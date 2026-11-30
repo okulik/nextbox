@@ -92,7 +92,8 @@ class DzrpTestBase(unittest.TestCase):
         self.fake.frames = None
         self.fake.nr[0x50:0x58] = bytes(MMU)
         self.dbg = PiDbg(self.fake)
-        self.server = dzrp.Server(self.dbg, host="127.0.0.1", port=0, poll_ms=1, log=lambda *a: None)
+        self.logs = []
+        self.server = dzrp.Server(self.dbg, host="127.0.0.1", port=0, poll_ms=1, log=self.logs.append)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.c = Client(self.server.port)
@@ -353,18 +354,58 @@ class BreakpointTest(DzrpTestBase):
         self.fake.nr[0x54] = 4
         self.assertEqual(self.c.ntf()[0], dzrp.BREAK_HIT)
 
-    def test_hit_mid_jr_completes_instruction(self):
+    def test_second_byte_entry_stops_before_it_runs(self):
+        # Code jumped to BP+1 (possible when BP holds a 1-byte instruction): FE xx is next.
+        # The bridge must stop there (reason 255), not step it, and put the real bytes back.
         self.add_bp(BP, 5)
         self.cont()
+        steps = self.fake.steps
+        self.fake.set_pc(BP + 1)
+        reason, addr, _, text = self.c.ntf()
+        self.assertEqual((reason, addr), (dzrp.BREAK_OTHER, BP + 1))
+        self.assertIn("second byte of breakpoint at 0x9729", text)
+        self.assertEqual(self.fake.steps, steps)                         # nothing executed
+        self.assertEqual(self.mem(BP, 2), b"\xDD\x34")                   # original code under PC again
 
-        def step():
-            if self.fake.pc == BP + 1:
-                self.fake.set_pc(BP)
-        self.fake.on_step = step
-        self.fake.set_pc(BP + 1)                                         # paused between jr's two bytes
-        reason, addr, _, _ = self.c.ntf()
-        self.assertEqual((reason, addr), (dzrp.BREAK_HIT, BP))
-        self.assertEqual(self.fake.pc, BP)
+    def test_add_while_running_with_pc_on_second_byte_is_deferred(self):
+        self.add_bp(0x9000, 5)                                           # something to poll for
+        self.cont()
+        self.fake.set_pc(BP + 1)
+        self.assertTrue(wait_until(lambda: not self.fake.paused))
+        bp_id = self.add_bp(BP, 5)
+        self.assertNotEqual(bp_id, 0)
+        self.assertEqual(self.mem(BP, 2), b"\xDD\x34")                   # not under the CPU's next fetch
+        self.fake.set_pc(BP + 3)                                         # the CPU moved on
+        self.assertTrue(wait_until(lambda: self.mem(BP, 2) == b"\x18\xFE"))
+        self.fake.set_pc(BP)
+        self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_HIT, BP))
+
+    def test_banked_hit_matches_page_and_offset(self):
+        # Page 4 patched through slot 4 (0x9729); the program then runs it from slot 5 (0xB729).
+        self.add_bp(BP, 4 + 1)
+        self.cont()
+        self.fake.nr[0x55] = 4
+        self.fake.set_pc(BP + 0x2000)
+        self.assertEqual(self.c.ntf()[:3], (dzrp.BREAK_HIT, BP, 5))     # DeZog's own long address
+
+    def test_refused_temp_breakpoint_steps_once(self):
+        # Step into a call to ROM: the ROM target can't be patched. Instead of running free,
+        # the bridge single-steps and reports where that took it.
+        self.fake.on_step = lambda: self.fake.set_pc(0x1601)
+        resumes = self.fake.resumes
+        self.cont(bp1=0x96A2, bp2=0x1601)
+        self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_NONE, 0x1601))
+        self.assertEqual(self.fake.steps, 1)
+        self.assertEqual(self.fake.resumes, resumes)
+        self.assertEqual(self.mem(0x96A2, 2), bytes(2))
+
+    def test_one_byte_instruction_breakpoint_warns(self):
+        self.code(0x969C, b"\xD1")                                      # pop de: code may jump to 0x969D
+        self.assertNotEqual(self.add_bp(0x969C, 5), 0)                   # accepted ...
+        self.assertTrue(any("1-byte" in m for m in self.logs))           # ... with a warning
+        self.logs.clear()
+        self.assertNotEqual(self.add_bp(BP, 5), 0)                       # DD 34 FC: no warning
+        self.assertFalse(any("1-byte" in m for m in self.logs))
 
     def test_temp_breakpoint_reason_0(self):
         self.cont(bp1=0x968A)                                            # step over the call
@@ -569,6 +610,62 @@ class StepOffTest(DzrpTestBase):
         self.fake.set_pc(BP)
         self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_HIT, BP))
 
+    def _interrupt_step(self, pc_after, pushes):
+        """on_step: the first step takes an interrupt (BP pushed) and runs `pushes` extra pushes."""
+        state = {"steps": 0}
+
+        def step():
+            state["steps"] += 1
+            if state["steps"] == 1:
+                sp = 0xFF4E - 2 * pushes
+                self.fake.set_pc(pc_after)
+                self.fake.regs[pidbg.REG_SPH], self.fake.regs[pidbg.REG_SPL] = sp >> 8, sp & 0xFF
+                p = page_phys(1) + 0x1F4E
+                self.fake.sram[p:p + 2] = struct.pack("<H", BP)
+                if pushes:
+                    self.fake.sram[p - 2:p] = b"\x11\x11"
+            else:
+                self.fake.set_pc(BP + 3)
+        self.fake.on_step = step
+        return state
+
+    def test_interrupt_detected_after_isr_first_push(self):
+        # The step took the interrupt and ran the ISR's first instruction (push af at 0x0038).
+        self._interrupt_step(0x0039, pushes=1)
+        self.cont()
+        self.assertIsNotNone(self.server.bridge.trap)
+
+    def test_interrupt_detected_im2_after_first_push(self):
+        # IM2 handler anywhere (here 0x8100): its first push leaves BP at SP+2, SP = sp0 - 4.
+        self._interrupt_step(0x8101, pushes=1)
+        self.cont()
+        self.assertIsNotNone(self.server.bridge.trap)
+
+    def test_interrupt_detected_at_im1_entry(self):
+        self._interrupt_step(0x0038, pushes=0)
+        self.cont()
+        self.assertIsNotNone(self.server.bridge.trap)
+
+    def test_trap_at_slot_edge_reports_instead(self):
+        # A return trap at offset 0x1FFF would straddle two slots.
+        edge = 0x9FFE                                                    # bp at 0x9FFE: second byte 0x9FFF
+        self.c.cmd(dzrp.CMD_REMOVE_BREAKPOINT, struct.pack("<H", self.bp_id))
+        self.code(edge, b"\x00\x00")
+        self.add_bp(edge, 5)
+        self.fake.set_pc(edge + 1)
+
+        def step():
+            self.fake.set_pc(0x0038)
+            self.fake.regs[pidbg.REG_SPL] = 0x4E
+            p = page_phys(1) + 0x1F4E
+            self.fake.sram[p:p + 2] = struct.pack("<H", edge + 1)
+        self.fake.on_step = step
+        self.cont()
+        reason, addr, _, text = self.c.ntf()
+        self.assertEqual((reason, addr), (dzrp.BREAK_OTHER, edge + 1))
+        self.assertIn("slot", text)
+        self.assertEqual(self.mem(edge, 2), b"\x00\x00")
+
     def test_push_at_breakpoint_is_not_an_interrupt(self):
         # PUSH HL with HL == BP leaves the stack looking like an interrupt took BP; the opcode
         # check rules that out, so the bridge carries on stepping instead of setting a trap.
@@ -592,6 +689,54 @@ class StepOffTest(DzrpTestBase):
         self.assertFalse(self.fake.paused)
         self.fake.set_pc(BP)
         self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_HIT, BP))
+
+
+class DetachTest(unittest.TestCase):
+    def test_detach_resumes_even_if_restore_fails(self):
+        fake = FakeNext()
+        b = dzrp.Bridge(PiDbg(fake), log=lambda *a: None)
+        b.cmd_init(bytes((2, 0, 0)) + b"t\0")
+        self.assertTrue(fake.paused)
+
+        def boom(keys=None):
+            raise RuntimeError("simulated failure")
+        b._unapply = boom
+        b.detach()
+        self.assertFalse(fake.paused)                                    # resumed in the finally
+        self.assertFalse(b.attached)
+
+
+class StdinTest(unittest.TestCase):
+    def test_stdin_eof_shuts_down_and_restores(self):
+        # make dzrp's ssh going away closes the bridge's stdin: it must stop and restore memory.
+        import os
+        fake = FakeNext()
+        fake.frames = None
+        fake.nr[0x50:0x58] = bytes(MMU)
+        p = cpu_phys(BP)
+        fake.sram[p:p + 2] = b"\xDD\x34"
+        r, w = os.pipe()
+        server = dzrp.Server(PiDbg(fake), port=0, poll_ms=1, stdin_fd=r)
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        c = Client(server.port)
+        try:
+            c.cmd(dzrp.CMD_INIT, bytes((2, 0, 0)) + b"test\0")
+            c.cmd(dzrp.CMD_ADD_BREAKPOINT, struct.pack("<HB", BP, 5) + b"\0")
+            c.cmd(dzrp.CMD_CONTINUE, bytes(11))
+            self.assertEqual(bytes(fake.sram[p:p + 2]), b"\x18\xFE")
+            os.write(w, b"typed keys are ignored\n")
+            time.sleep(0.05)
+            self.assertTrue(t.is_alive())
+            os.close(w)
+            t.join(TIMEOUT)
+            self.assertFalse(t.is_alive())                                # loop ended on EOF
+            server.close()
+            self.assertEqual(bytes(fake.sram[p:p + 2]), b"\xDD\x34")
+            self.assertFalse(fake.paused)
+        finally:
+            c.close()
+            os.close(r)
 
 
 class LockTest(unittest.TestCase):
@@ -666,8 +811,8 @@ class NxdevCliTest(unittest.TestCase):
         made = {}
 
         class FakeServer:
-            def __init__(self, dbg, host, port, poll_ms, log, lock_path):
-                made.update(host=host, port=port, poll_ms=poll_ms, lock_path=lock_path)
+            def __init__(self, dbg, host, port, poll_ms, log, lock_path, stdin_fd=None):
+                made.update(host=host, port=port, poll_ms=poll_ms, lock_path=lock_path, stdin_fd=stdin_fd)
                 self.port = port
 
             def serve_forever(self):
@@ -688,9 +833,16 @@ class NxdevCliTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual((made["host"], made["port"], made["poll_ms"]), ("127.0.0.1", 11001, 3))
         self.assertTrue(made["served"] and made["closed"])
+        self.assertIsNotNone(made["stdin_fd"])                           # watched by default
+
+    def test_dzrp_sigint_shuts_down_and_restores(self):
+        self._signal_shuts_down("SIGINT")
 
     def test_dzrp_sighup_shuts_down_and_restores(self):
-        # ssh dropping sends SIGHUP: the server must leave its loop and close (restore + resume).
+        self._signal_shuts_down("SIGHUP")
+
+    def _signal_shuts_down(self, name):
+        # ssh dropping sends SIGHUP, Ctrl-C SIGINT: the server must leave its loop and close.
         import contextlib
         import io
         import os
@@ -708,7 +860,7 @@ class NxdevCliTest(unittest.TestCase):
                 self.stop = True
 
             def serve_forever(self):
-                os.kill(os.getpid(), signal.SIGHUP)
+                os.kill(os.getpid(), getattr(signal, name))
                 end = time.monotonic() + TIMEOUT
                 while not self.stop and time.monotonic() < end:
                     time.sleep(0.001)
@@ -716,7 +868,7 @@ class NxdevCliTest(unittest.TestCase):
             def close(self):
                 events.append("close")
 
-        before = signal.getsignal(signal.SIGHUP)
+        before = signal.getsignal(getattr(signal, name))
         orig = dzrp.Server
         dzrp.Server = FakeServer
         try:
@@ -726,7 +878,7 @@ class NxdevCliTest(unittest.TestCase):
             dzrp.Server = orig
         self.assertEqual(rc, 0)
         self.assertEqual(events, ["shutdown", "close"])
-        self.assertIs(signal.getsignal(signal.SIGHUP), before)           # handler put back
+        self.assertIs(signal.getsignal(getattr(signal, name)), before)   # handler put back
 
 
 if __name__ == "__main__":

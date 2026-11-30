@@ -153,10 +153,12 @@ class PiDbg:
         self._xfer((CMD_CPU_STEP,))
 
     def wait_paused(self, timeout_s=0.5):
+        """Wait for busrq = 10; returns that STATUS (callers can check had_reset for free)."""
         end = time.monotonic() + timeout_s
         while True:
-            if self.status().busrq == BUSRQ_PAUSED:
-                return
+            st = self.status()
+            if st.busrq == BUSRQ_PAUSED:
+                return st
             if time.monotonic() >= end:
                 raise PiDbgError("CPU did not pause within %.2f s" % timeout_s)
             time.sleep(0.001)

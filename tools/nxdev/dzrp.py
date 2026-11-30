@@ -20,9 +20,12 @@ out: a refused write writes nothing.
 
 Breakpoints ("method A", see dzrp.md): the instruction is patched with JR $ (18 FE). Interrupts
 stay live (pushed apps run with IFF1 = 1), the ISR returns to the loop, and the program spins.
-While patches are in memory the bridge pauses the CPU every poll_ms, reads PC and resumes; PC on
-a patched address (with that page mapped in its slot) is a hit. On a hit the CPU stays paused,
-the patches come out (normal mode) and NTF_PAUSE goes to DeZog. Patches exist only while the
+While patches are in memory the bridge pauses the CPU every poll_ms, reads PC and resumes. Hits
+are matched by location: PC's slot gives the page, and (page, offset) starting a patch is a hit,
+so banked code hits from any slot. On a hit the CPU stays paused, the patches come out (normal
+mode) and NTF_PAUSE goes to DeZog. PC on a patch's second byte (code jumped to the byte after a
+1-byte instruction) stops with reason 255 before FE xx runs; such breakpoints are logged with a
+warning when set. This relies on pauses landing on instruction boundaries (bpbench checks it). Patches exist only while the
 program runs (normal mode), so DeZog always reads and disassembles the real code. Two patches may
 not overlap: a breakpoint whose JR $ would cover another's first byte is refused (ID 0).
 
@@ -106,7 +109,7 @@ ROM_BANKS = {0xFC: (0, 0x0000), 0xFD: (0, 0x2000), 0xFE: (3, 0x0000), 0xFF: (3, 
 
 STEP_OFF_MAX = 8        # single steps allowed to get clear of the patched bytes
 TRAP_RETRIES_MAX = 4    # interrupts in a row while stepping off before giving up
-RESET_CHECK_POLLS = 10  # look at STATUS had_reset every this many polls
+ISR_ENTRIES = {0x0038, 0x0039, 0x0066}     # IM1 entry (and after its first byte), NMI
 LOCK_PATH = "/run/nxdev-dzrp.lock"
 
 SUPPORTED = (CMD_INIT, CMD_CLOSE, CMD_GET_REGISTERS, CMD_SET_REGISTER, CMD_WRITE_BANK, CMD_CONTINUE,
@@ -139,6 +142,27 @@ PUSH_OPCODES = {0xC5, 0xD5, 0xE5, 0xF5}
 PUSH_PREFIXED = {(0xDD, 0xE5), (0xFD, 0xE5), (0xED, 0x8A)}
 
 
+def _oplen_table():
+    """Length of each unprefixed Z80 instruction; the prefixes CB, DD, ED, FD count as 2 (at least)."""
+    t = bytearray([1]) * 256
+    for op in (0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E,     # ld r,n / ld (hl),n
+               0x10, 0x18, 0x20, 0x28, 0x30, 0x38,                 # djnz, jr
+               0xC6, 0xCE, 0xD6, 0xDE, 0xE6, 0xEE, 0xF6, 0xFE,     # alu n
+               0xD3, 0xDB, 0xCB, 0xDD, 0xED, 0xFD):                # out/in (n), prefixes
+        t[op] = 2
+    for op in (0x01, 0x11, 0x21, 0x31, 0x22, 0x2A, 0x32, 0x3A,     # ld rr,nn / ld (nn),...
+               0xC2, 0xC3, 0xCA, 0xD2, 0xDA, 0xE2, 0xEA, 0xF2, 0xFA,    # jp
+               0xC4, 0xCC, 0xCD, 0xD4, 0xDC, 0xE4, 0xEC, 0xF4, 0xFC):   # call
+        t[op] = 3
+    return bytes(t)
+
+
+# A breakpoint on a 1-byte instruction is the one case where code can enter its jr $ at the
+# second byte (a jump to the next instruction) and run FE xx. Such breakpoints are accepted with
+# a warning in the log; a stop with PC on a second byte is reported as reason 255.
+OPLEN = _oplen_table()
+
+
 class DzrpError(Exception):
     pass
 
@@ -157,7 +181,7 @@ def take_lock(path):
 def lock_held(path):
     """True if a breakpoint controller holds the lock (nxdev push must not run under it)."""
     try:
-        fd = os.open(path, os.O_RDWR)
+        fd = os.open(path, os.O_RDONLY)
     except OSError:
         return False
     try:
@@ -193,8 +217,9 @@ class Bridge:
         self.poll_s = poll_s
         self.log = log or (lambda *a: None)
         self.out = []
-        # for bpbench / docs: polls, single steps to finish a jr $, step-offs, return traps
-        self.stats = {"polls": 0, "finish_jr_steps": 0, "step_offs": 0, "traps": 0}
+        # for bpbench / docs: polls, second-byte entries, step-offs, return traps, 1-byte breakpoints
+        self.stats = {"polls": 0, "second_byte_entries": 0, "step_offs": 0, "traps": 0,
+                      "one_byte_breakpoints": 0}
         self._reset_state()
 
     def _reset_state(self):
@@ -205,16 +230,17 @@ class Bridge:
         self.simple = {}        # key -> (Site, bank byte): simple-mode breakpoints, patched until RESTORE_MEM
         self.temp = []          # [Site]: CONTINUE's temporary breakpoints, for this run only
         self.patched = {}       # key -> [Site, original 2 bytes]: what is in memory now
+        self.pending = []       # [Site] added while running with PC on its second byte: patched later
         self.trap = None        # (Site, pc, sp, retries) while waiting for an ISR to return
         self.next_poll = 0.0
-        self.polls = 0
         self.reset_base = False     # STATUS had_reset at attach: only a 0 -> 1 change is a reset
 
     # ------------------------------------------------------------------ helpers
 
     def _pause(self):
+        """Pause the CPU; returns the STATUS that showed it paused."""
         self.dbg.cpu_pause()
-        self.dbg.wait_paused()
+        return self.dbg.wait_paused()
 
     class _Paused:
         def __init__(self, bridge):
@@ -410,42 +436,59 @@ class Bridge:
         """Take out everything except simple-mode patches (DeZog restores those)."""
         self._unapply([k for k in self.patched if k not in self.simple])
 
-    def _finish_jr(self, pc):
-        """Paused with PC between the two bytes of a patch: complete the jr $ so PC is on it."""
-        for _ in range(2):
-            entry = next((e for e in self.patched.values() if e[0].addr + 1 == pc), None)
-            if entry is None or not self._mapped(entry[0]):
-                return pc
-            self.dbg.cpu_step()
-            self.dbg.wait_paused()
-            self.stats["finish_jr_steps"] += 1
-            pc = self._pc()
-        return pc
+    def _loc(self, pc):
+        """(page, offset) the CPU sees at pc now: patches are matched by location, so a page
+        mapped into another slot than the one it was patched through still hits (banked code)."""
+        return self.dbg.nr_read(NR_MMU0 + (pc >> 13)), pc & 0x1FFF
 
-    def _mapped(self, site):
-        return self.dbg.nr_read(NR_MMU0 + (site.addr >> 13)) == site.page
+    def _patch_at(self, pc, second=False):
+        """The live patch whose first (or, with second=True, second) byte the CPU sees at pc."""
+        off = (pc & 0x1FFF) - (1 if second else 0)
+        cands = [e[0] for e in self.patched.values() if e[0].off == off]
+        if not cands:
+            return None
+        page = self.dbg.nr_read(NR_MMU0 + (pc >> 13))
+        return next((c for c in cands if c.page == page), None)
 
-    def _patched_at(self, pc):
-        entry = next((e for e in self.patched.values() if e[0].addr == pc), None)
-        if entry is not None and self._mapped(entry[0]):
-            return entry[0]
-        return None
+    def _second_byte_stop(self, pc):
+        """CPU paused with PC on a patch's second byte: code jumped into the jr $ (the patched
+        instruction is 1 byte long). FE xx would run next: stop before it, and the stop puts the
+        real bytes back under PC."""
+        site = self._patch_at(pc, second=True)
+        if site is None:
+            return False
+        self.stats["second_byte_entries"] += 1
+        self._stop(BREAK_OTHER, pc, 0, "entered the second byte of breakpoint at 0x%04X" % site.addr)
+        return True
 
-    def _guard(self, sites):
-        """CPU paused: if PC is inside the bytes about to change, finish that instruction first."""
-        pc = self._pc()
-        for site in sites:
-            if site.addr < pc < site.addr + 4:
-                self.dbg.cpu_step()
-                self.dbg.wait_paused()
-                return
+    def _apply_live(self, sites):
+        """Patch while the program runs: CPU paused, and a site whose second byte is PC's next fetch
+        is deferred to a later poll (writing FE there would run it)."""
+        with self.paused():
+            loc = self._loc(self._pc())
+            for site in sites:
+                if (site.page, site.off + 1) == loc:
+                    self.pending.append(site)
+                    self.log("0x%04X: PC is on its second byte; patched at a later poll" % site.addr)
+                else:
+                    self._apply([site])
 
     def _hit_report(self, site):
-        """(reason, address, bank byte) for a stop on `site`."""
+        """(reason, address, bank byte) for a stop on `site`: a user or simple-mode breakpoint at
+        that location is reported with DeZog's own long address."""
         for s, bank1 in list(self.user.values()) + list(self.simple.values()):
-            if s.key == site.key and s.addr == site.addr:
+            if s.key == site.key:
                 return BREAK_HIT, s.addr, bank1
         return BREAK_NONE, site.addr, 0
+
+    def _warn_one_byte(self, site):
+        entry = self.patched.get(site.key)
+        op = entry[1][0] if entry else self.dbg.mem_read(site.page, site.off, 1)[0]
+        if OPLEN[op] == 1:
+            self.stats["one_byte_breakpoints"] += 1
+            self.log("warning: breakpoint 0x%04X is on a 1-byte instruction (%02X): a jump to 0x%04X"
+                     " would enter its jr $ at the second byte; the bridge stops there (reason 255)"
+                     " if it sees it, but code may have run FE xx first" % (site.addr, op, site.addr + 1))
 
     def _ntf(self, reason, addr, bank1, text=""):
         self.out.append(bytes((NTF_PAUSE, reason, addr & 0xFF, addr >> 8 & 0xFF, bank1 & 0xFF))
@@ -457,29 +500,34 @@ class Bridge:
         self.trap = None
         self._unapply_run()
         self.temp = []
+        self.pending = []
         self._ntf(reason, addr, bank1, text)
         self.log("stop: reason %d at 0x%04X %s" % (reason, addr, text))
 
     def _interrupted(self, pc0, sp0, pc, sp):
-        """After a single step from pc0: did the CPU take an interrupt instead of executing it?"""
-        if pc == pc0 or sp != (sp0 - 2) & 0xFFFF:
+        """After a single step from pc0: did the CPU take an interrupt instead of executing it?
+        The interrupt pushed pc0 itself (nothing else does: call pushes pc0+3, rst pc0+1). The
+        step may also have run the ISR's first instruction, often a push: pc0 is then at SP+2."""
+        if pc == pc0:
             return False
-        if self.cpu_read(sp, 2) != struct.pack("<H", pc0):
-            return False
-        op = self.cpu_read(pc0, 2)
-        if op[0] in PUSH_OPCODES or (op[0], op[1]) in PUSH_PREFIXED:
-            return False
-        return True
+        want = struct.pack("<H", pc0)
+        at_sp = self.cpu_read(sp, 2) == want
+        if pc in ISR_ENTRIES and (at_sp or self.cpu_read((sp + 2) & 0xFFFF, 2) == want):
+            return True
+        if sp == (sp0 - 2) & 0xFFFF and at_sp:
+            op = self.cpu_read(pc0, 2)                  # push qq / push ix / push nn of a value = pc0?
+            return not (op[0] in PUSH_OPCODES or (op[0], op[1]) in PUSH_PREFIXED)
+        if sp == (sp0 - 4) & 0xFFFF and self.cpu_read((sp + 2) & 0xFFFF, 2) == want:
+            return True
+        return False
 
     def _step_off(self, sites):
         """CPU paused, no patches in memory. Single-step until PC is clear of every site's two
         bytes. Returns ("ok", None), ("hit", Site) or ("trap", (pc0, sp0))."""
-        slots = self._slots()
-        sites = [s for s in sites if slots[s.addr >> 13] == s.page]   # only bytes the CPU sees now
-        covered = {s.addr + i for s in sites for i in (0, 1)}
-        starts = {s.addr: s for s in sites}
+        covered = {(s.page, s.off + i) for s in sites for i in (0, 1)}    # by location, not address
+        starts = {s.key: s for s in sites}
         pc, sp = self._pc_sp()
-        if pc not in covered:
+        if self._loc(pc) not in covered:
             return "ok", None
         self.stats["step_offs"] += 1
         for _ in range(STEP_OFF_MAX):
@@ -489,10 +537,10 @@ class Bridge:
             pc, sp = self._pc_sp()
             if self._interrupted(pc0, sp0, pc, sp):
                 return "trap", (pc0, sp0)
-            site = starts.get(pc)
-            if site is not None and self._mapped(site):
-                return "hit", site
-            if pc not in covered:
+            loc = self._loc(pc)
+            if loc in starts:
+                return "hit", starts[loc]
+            if loc not in covered:
                 return "ok", None
         raise DzrpError("could not step clear of the breakpoint at 0x%04X" % pc)
 
@@ -513,8 +561,12 @@ class Bridge:
                 self._stop(BREAK_OTHER, info[0], 0, "interrupts kept firing while stepping off")
                 return
             pc0, sp0 = info
-            slot = pc0 >> 13
-            trap = Site(pc0, self.dbg.nr_read(NR_MMU0 + slot), pc0 & 0x1FFF)
+            page, off = self._loc(pc0)
+            if off == PAGE_SIZE - 1:
+                self._stop(BREAK_OTHER, pc0, 0, "interrupt while stepping off 0x%04X, the last byte of an"
+                           " 8 KB slot: no return trap possible; step or continue again" % pc0)
+                return
+            trap = Site(pc0, page, off)
             self._apply([trap])
             self.trap = (trap, pc0, sp0, retries + 1)
             self.stats["traps"] += 1
@@ -526,37 +578,43 @@ class Bridge:
 
     def poll_due(self):
         """Seconds until the next poll, or None if there is nothing to watch."""
-        if not (self.running and self.patched):
+        if not (self.running and (self.patched or self.pending)):
             return None
         return max(0.0, self.next_poll - time.monotonic())
 
     def poll(self):
-        """While running with patches: pause, look at PC, resume unless it is a hit."""
-        if not (self.running and self.patched):
+        """While running with patches: pause, look at PC, resume unless it is a stop."""
+        if not (self.running and (self.patched or self.pending)):
             return
         self.next_poll = time.monotonic() + self.poll_s
-        self._pause()
-        self.polls += 1
+        st = self._pause()
         self.stats["polls"] += 1
-        if self.polls % RESET_CHECK_POLLS == 0 and self.dbg.status().had_reset and not self.reset_base:
+        if st.had_reset and not self.reset_base:
             # The program is gone and NextZXOS may reuse the pages: forget the patches, write nothing.
             self.patched.clear()
             self.simple.clear()
             self.user.clear()
             self._stop(BREAK_OTHER, self._pc(), 0, "the Next was reset; breakpoints dropped, memory not touched")
             return
-        pc = self._finish_jr(self._pc())
-        if self.trap is not None and pc == self.trap[1] and self._mapped(self.trap[0]):
+        pc = self._pc()
+        if self._second_byte_stop(pc):
+            return
+        site = self._patch_at(pc)
+        if site is not None and self.trap is not None and site.key == self.trap[0].key:
             _, pc0, sp0, retries = self.trap
             self.trap = None
             self.log("ISR returned to 0x%04X; stepping off again" % pc0)
             self._unapply()
             self._start_run(retries)
             return
-        site = self._patched_at(pc)
         if site is not None:
             self._stop(*self._hit_report(site))
             return
+        if self.pending:
+            loc = self._loc(pc)
+            later = [p for p in self.pending if (p.page, p.off + 1) == loc]
+            self._apply([p for p in self.pending if p not in later])
+            self.pending = later
         self.dbg.cpu_resume()
 
     # ------------------------------------------------------------------ commands
@@ -587,19 +645,22 @@ class Bridge:
         return b""
 
     def detach(self):
-        """Session over: all patches out, CPU running."""
+        """Session over: all patches out (PC on a second byte then sees the real code), CPU running."""
         if not self.attached:
             return
         try:
             self._pause()
-            if self.patched:
-                self._finish_jr(self._pc())
-                self._unapply()
-            self.dbg.cpu_resume()
-            self.log("detached; patches restored, CPU resumed")
-        except PiDbgError as e:
-            self.log("detach: %s" % e)
-        self._reset_state()
+            self._unapply()
+            self.log("detached; patches restored")
+        except Exception as e:
+            self.log("detach: %r" % e)
+        finally:
+            try:
+                self.dbg.cpu_resume()
+                self.log("CPU resumed")
+            except Exception as e:
+                self.log("detach: resume failed: %r" % e)
+            self._reset_state()
 
     def cmd_get_registers(self, payload):
         with self.paused():
@@ -631,13 +692,24 @@ class Bridge:
             if en:
                 bps.append(lo | hi << 8)
         self.temp = []
+        refused = False
         for a in bps:
             try:
                 self.temp.append(self._site(a, 0))
             except DzrpError as e:
-                self.log("temporary breakpoint 0x%04X: %s; skipped" % (a, e))
+                self.log("temporary breakpoint 0x%04X: %s; single-stepping instead" % (a, e))
+                refused = True
         if len(payload) > 6 and payload[6]:
             self.log("alternate command %d ignored; temporary breakpoints used" % payload[6])
+        if refused:
+            # A step whose target can't be patched (ROM, a slot edge): one instruction, then stop,
+            # rather than letting the program run free.
+            self._unapply()
+            self.dbg.cpu_step()
+            self.dbg.wait_paused()
+            self.temp = []
+            self._ntf(BREAK_NONE, self._pc(), 0)
+            return b""
         self._start_run()
         return b""
 
@@ -645,9 +717,11 @@ class Bridge:
         if not self.running:
             return b""
         self._pause()
-        pc = self._finish_jr(self._pc())
-        site = self._patched_at(pc)
-        if site is not None and (self.trap is None or site.addr != self.trap[1]):
+        pc = self._pc()
+        if self._second_byte_stop(pc):
+            return b""
+        site = self._patch_at(pc)
+        if site is not None and (self.trap is None or site.key != self.trap[0].key):
             self._stop(*self._hit_report(site))
         else:
             self._stop(BREAK_MANUAL, pc, 0)
@@ -736,10 +810,9 @@ class Bridge:
         bp_id = self.next_id
         self.next_id = self.next_id % 0xFFFF + 1
         self.user[bp_id] = (site, bank1)
+        self._warn_one_byte(site)
         if self.running:
-            with self.paused():
-                self._guard([site])
-                self._apply([site])
+            self._apply_live([site])
         return struct.pack("<H", bp_id)
 
     def cmd_remove_breakpoint(self, payload):
@@ -749,9 +822,9 @@ class Bridge:
             site = entry[0]
             still = any(s.key == site.key for s, _ in self.user.values()) or \
                 any(s.key == site.key for s in self.temp) or site.key in self.simple
+            self.pending = [p for p in self.pending if p.key != site.key or still]
             if not still and site.key in self.patched:
                 with self.paused():
-                    self._finish_jr(self._pc())
                     self._unapply([site.key])
         return b""
 
@@ -769,10 +842,11 @@ class Bridge:
             entry = self.patched.get(site.key)
             out.append(entry[1][0] if entry else self.dbg.mem_read(site.page, site.off, 1)[0])
             self.simple[site.key] = (site, bank1)
+            self._warn_one_byte(site)
             sites.append(site)
-        with self.paused():
-            if self.running:
-                self._guard(sites)
+        if self.running:
+            self._apply_live(sites)
+        else:
             self._apply(sites)
         return bytes(out)
 
@@ -785,11 +859,10 @@ class Bridge:
                 except DzrpError:
                     continue
                 self.simple.pop(site.key, None)
+                self.pending = [p for p in self.pending if p.key != site.key]
                 entry = self.patched.get(site.key)
                 if entry is None:
                     continue
-                if self.running:
-                    self._finish_jr(self._pc())
                 entry[1] = bytes((value,)) + entry[1][1:]
                 self._unapply([site.key])
         return b""
@@ -838,8 +911,12 @@ def frame_notification(payload):
 class Server:
     """One DeZog client at a time over TCP; polls the bridge between requests."""
 
-    def __init__(self, dbg, host="127.0.0.1", port=11000, poll_ms=5, log=None, lock_path=None):
+    def __init__(self, dbg, host="127.0.0.1", port=11000, poll_ms=5, log=None, lock_path=None,
+                 stdin_fd=None):
+        """stdin_fd: watch this fd and shut down at EOF (make dzrp's ssh going away); other input
+        is ignored."""
         self.log = log or (lambda *a: None)
+        self.stdin_fd = stdin_fd
         self._lock_fd = take_lock(lock_path) if lock_path else None
         self.bridge = Bridge(dbg, poll_s=poll_ms / 1000.0, log=self.log)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -903,6 +980,8 @@ class Server:
     def serve_forever(self):
         sel = selectors.DefaultSelector()
         sel.register(self.sock, selectors.EVENT_READ)
+        if self.stdin_fd is not None:
+            sel.register(self.stdin_fd, selectors.EVENT_READ)
 
         def drop(why):
             self.log(why)
@@ -914,6 +993,16 @@ class Server:
             while not self._stop:
                 due = self.bridge.poll_due()
                 for key, _ in sel.select(0.1 if due is None else min(due, 0.1)):
+                    if key.fileobj == self.stdin_fd:
+                        try:
+                            data = os.read(self.stdin_fd, 4096)
+                        except OSError:
+                            data = b""
+                        if not data:
+                            self.log("stdin closed (ssh gone?); shutting down")
+                            sel.unregister(self.stdin_fd)
+                            self._stop = True
+                        continue
                     if key.fileobj is self.sock:
                         conn, peer = self.sock.accept()
                         if self.client is not None:

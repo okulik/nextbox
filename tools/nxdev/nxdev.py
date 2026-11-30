@@ -72,15 +72,23 @@ def cmd_dzrp(dbg, args, out=None, err=None):
             except (OSError, ValueError):
                 pass    # ssh gone: never let logging stop the cleanup
     try:
+        kw = {}
+        if not args.ignore_stdin:
+            try:
+                kw["stdin_fd"] = sys.stdin.fileno()
+            except (AttributeError, ValueError, OSError):
+                log("no stdin to watch")
         server = dzrp.Server(dbg, host=args.host, port=args.port, poll_ms=args.poll_ms, log=log,
-                             lock_path=args.lock)
+                             lock_path=args.lock, **kw)
     except (dzrp.DzrpError, OSError) as e:
         print("dzrp: %s" % e, file=err)
         return 1
     print("nxdev dzrp: listening on %s:%d (DZRP %d.%d.%d, poll %d ms)"
           % ((args.host, server.port) + dzrp.DZRP_VERSION + (args.poll_ms,)), file=out, flush=True)
-    # ssh going away (SIGHUP) or kill (SIGTERM) must still restore memory: stop the loop cleanly.
-    old = {sig: signal.signal(sig, lambda *a: server.shutdown()) for sig in (signal.SIGHUP, signal.SIGTERM)}
+    # ssh going away (SIGHUP, or EOF on stdin), Ctrl-C (SIGINT) or kill (SIGTERM) must still restore
+    # memory: each just ends the loop, and close() below does the cleanup.
+    old = {sig: signal.signal(sig, lambda *a: server.shutdown())
+           for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)}
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -106,6 +114,8 @@ def main(argv=None, xfer=None):
     p.add_argument("--poll-ms", type=int, default=5,
                    help="breakpoint poll interval while breakpoints are set (default 5)")
     p.add_argument("--lock", default=dzrp.LOCK_PATH, help="single-instance lock file")
+    p.add_argument("--ignore-stdin", action="store_true",
+                   help="don't shut down at EOF on stdin (default: stdin closing = ssh gone = stop)")
     p.add_argument("-v", "--verbose", action="store_true", help="log each event to stderr")
     args = ap.parse_args(argv)
     dbg = pidbg.PiDbg(xfer or pidbg.SpidevXfer())

@@ -12,7 +12,9 @@ catch it HITS times (continue, poll, stop, step off, ...) and reports:
     is at IX-4, incremented by the instruction under the breakpoint): it must advance by exactly 1
     between hits, or the loop went past the breakpoint unseen;
   - hit latency (continue to stop) and poll cost (pause, PC read, resume) against the poll interval;
-  - bridge counters (polls, single steps to finish a jr $, return traps);
+  - bridge counters (polls, second-byte entries, step-offs, return traps): on hello, whose
+    breakpoint is a 3-byte instruction, second_byte_entries must be 0 (pauses land on instruction
+    boundaries, the model the bridge relies on);
   - the STATUS read time, which bounds method B: B (HALT patch, poll STATUS halted) misses when
     the next interrupt comes before the bridge has seen the HALT and paused the CPU. With the
     interrupt phase uniform, the miss chance per hit is about (detect time) / (interrupt period).
@@ -21,6 +23,7 @@ The app keeps running afterwards; the breakpoint is removed.
 """
 import argparse
 import os
+import signal
 import struct
 import sys
 import time
@@ -31,6 +34,10 @@ import pidbg  # noqa: E402
 
 
 class BenchError(Exception):
+    pass
+
+
+class BenchInterrupted(Exception):
     pass
 
 
@@ -134,13 +141,23 @@ def main(argv=None, xfer=None):
     except (dzrp.DzrpError, OSError) as e:
         print("bpbench: %s" % e, file=sys.stderr)
         return 1
+    def interrupted(signum, frame):
+        raise BenchInterrupted(signal.Signals(signum).name)
+    # ssh going away (SIGHUP), Ctrl-C or kill: raise inside run(), whose finally detaches
+    # (breakpoint bytes restored, CPU resumed).
+    old = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)}
     try:
         dbg = pidbg.PiDbg(xfer or pidbg.SpidevXfer())
         res = run(dbg, args.addr, args.hits, args.counter_ix, args.poll_ms)
+    except BenchInterrupted as e:
+        print("bpbench: stopped by %s; breakpoint removed, CPU resumed" % e, file=sys.stderr)
+        return 130
     except (BenchError, pidbg.PiDbgError) as e:
         print("bpbench: %s" % e, file=sys.stderr)
         return 1
     finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
         os.close(lock_fd)
     report(res)
     return 0 if res["misses"] == 0 and res["wrong_stops"] == 0 else 2

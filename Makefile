@@ -136,8 +136,10 @@ install-launcher:
 
 # DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
 # with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code
-# launch config "KS3 (DZRP)"). The app must be running (make run-next). Ctrl-C (or closing the terminal)
-# stops the server, which first restores breakpoint bytes and resumes the CPU.
+# launch config "KS3 (DZRP)"). The app must be running (make run-next). Ctrl-C, closing the terminal or
+# killing ssh stops the server, which first restores breakpoint bytes and resumes the CPU: -tt always
+# gives the remote side a pty (SIGHUP when ssh goes), and the bridge also stops at EOF on its stdin.
+# Without a terminal, keep stdin open: `tail -f /dev/null | make dzrp` (kill the pipeline to stop).
 # dzrp-bench: measure breakpoint method A on the running app without DeZog (default: hello's frames++).
 DZRP_PORT ?= 11000
 DZRP_ARGS ?= -v
@@ -147,12 +149,12 @@ BENCH_ARGS ?= --counter-ix -4
 
 dzrp:
 	$(NXDEV_RSYNC)
-	ssh -t -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
+	ssh -tt -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
 	  python3 /opt/sloopd/nxdev/nxdev.py dzrp --host 127.0.0.1 --port $(DZRP_PORT) $(DZRP_ARGS)
 
 dzrp-bench:
 	$(NXDEV_RSYNC)
-	ssh nextpi python3 /opt/sloopd/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
+	ssh -tt nextpi python3 /opt/sloopd/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
 
 clean:
 	rm -rf build

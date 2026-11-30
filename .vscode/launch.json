@@ -1,13 +1,13 @@
 {
-    // DeZog on the real KS3 through `nxdev dzrp` on the Pi (docs/spikes/dzrp.md).
+    // DeZog on the real KS3 through `nxdev dzrp` on the Pi (docs/spikes/dzrp.md). VS Code or VSCodium.
     // First: the app runs on the Next (make run-next APP=hello), then `make dzrp` in a terminal
     // (it starts the bridge on the Pi and tunnels 127.0.0.1:11000 to it), then start a config below.
     // For another app, change "hello" in the three paths.
     "version": "0.2.0",
     "configurations": [
         {
-            // DeZog 3.7.x from the Marketplace. Its "zxnext" remote is serial-only, so this uses the
-            // "cspect" remote: DZRP over a socket, normal-mode breakpoints. The bridge serves both.
+            // DeZog 3.7.x (the owner: 3.7.0 from the GitHub .vsix, in VSCodium). Its "zxnext" remote is
+            // serial-only, so this uses the "cspect" remote: DZRP over a socket, normal-mode breakpoints.
             "type": "dezog",
             "request": "launch",
             "name": "KS3 (DZRP)",
