@@ -45,10 +45,10 @@ pi: gen pi-image
 	  make -C pi cross SLOOP=/src/$(SLOOP) GEN=/src/$(GEN) SLOOPD_VERSION='$(VERSION)'
 
 run-pi: pi
-	ssh nextpi 'date -s @$(shell date +%s) >/dev/null; mkdir -p /opt/sloopd'
-	rsync -a build/pi/sloopd.stripped nextpi:/opt/sloopd/sloopd
-	@if [ -d tools/nxdev ]; then rsync -a --delete tools/nxdev/ nextpi:/opt/sloopd/nxdev/; fi
-	rsync -a pi/init.d/sloopd nextpi:/etc/init.d/sloopd
+	ssh nextpi 'date -s @$(shell date +%s) >/dev/null && mkdir -p /opt/sloopd'
+	rsync -a --no-owner --no-group build/pi/sloopd.stripped nextpi:/opt/sloopd/sloopd
+	@if [ -d tools/nxdev ]; then rsync -a --no-owner --no-group --delete --exclude __pycache__ tools/nxdev/ nextpi:/opt/sloopd/nxdev/; fi
+	rsync -a --no-owner --no-group pi/init.d/sloopd nextpi:/etc/init.d/sloopd
 	ssh nextpi chmod 755 /etc/init.d/sloopd /opt/sloopd/sloopd
 	ssh nextpi 'test -e /etc/conf.d/sloopd || printf "# SLOOPD_ARGS=\"--demo\"\n" > /etc/conf.d/sloopd; touch /var/log/sloopd.log'
 	-ssh nextpi rc-service sloopd restart
@@ -106,7 +106,7 @@ QUIT    ?= 1
 NEXTSPI := /opt/nextpi/bin/nextspi
 
 # Keep $(MAKE) on lines of its own: `make -n` runs any line containing $(MAKE), and must never push.
-NXDEV_RSYNC := rsync -a --delete --exclude __pycache__ tools/nxdev/ nextpi:/opt/sloopd/nxdev/
+NXDEV_RSYNC := rsync -a --no-owner --no-group --delete --exclude __pycache__ tools/nxdev/ nextpi:/opt/sloopd/nxdev/
 RUN_T0      := build/run-next.t0
 ELAPSED      = python3 -c 'import sys, time; print("run-next $(APP): %.1f s, %s" % (time.time() - float(open(sys.argv[1]).read()), sys.argv[2]))' $(RUN_T0)
 

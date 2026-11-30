@@ -1,17 +1,158 @@
-/* sloopd: SLOOP synth daemon for the Pi inside the Next. Skeleton: --version only. */
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* sloopd: SLOOP synth daemon for the Pi inside the Next. Task 11: audio output, stats, --demo load. */
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+#include "audio.h"
 #include "sloop_core.h"
+#include "stats.h"
 
 #ifndef SLOOPD_VERSION
 #define SLOOPD_VERSION "unknown"
 #endif
 
-int main(int argc, char **argv) {
-    if (argc == 2 && strcmp(argv[1], "--version") == 0) {
-        printf("sloopd %s\n", SLOOPD_VERSION);
-        return 0;
+#define PLAYER_LOCK "/run/nextpi-player.lock"
+#define STATS_SOCK  "/run/sloopd.sock"
+
+static volatile sig_atomic_t g_stop;
+static void on_signal(int s) { (void)s; g_stop = 1; }
+
+static uint64_t now_ns(void)
+{
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ULL + (uint64_t)t.tv_nsec;
+}
+
+/* --demo: a fixed heavy load matching SLOOP's cpu/mix/3parts_heavy_now_drums: FM6, GRAIN and TRIO (preset 0),
+ * each holding a 4-note chord that changes every 2 s, plus drum hits every 16th note at 120 BPM. Driven by
+ * the rendered-frame count, so it is deterministic. */
+typedef struct { uint64_t frame; unsigned chord, step; uint64_t next_chord, chord_len; stats_t *st; } demo_t;
+
+static const int CHORDS[4][4] = { {0, 4, 7, 12}, {-3, 0, 4, 9}, {-7, -3, 0, 5}, {-5, -1, 2, 7} };
+static const int TRACK_BASE[3] = { 48, 60, 36 };
+
+static void demo_chord(demo_t *d, int on, unsigned chord)
+{
+    for (unsigned k = 0; k < 3; k++)
+        for (unsigned n = 0; n < 4; n++) {
+            core_note(k, (uint32_t)(TRACK_BASE[k] + CHORDS[chord][n] + (k == 2 ? 12 * (int)(n & 1) : 0)), on);
+            d->st->events++;
+        }
+}
+
+static void demo_init(demo_t *d, stats_t *st)
+{
+    memset(d, 0, sizeof *d);
+    d->st = st; d->chord_len = 2ULL * CORE_RATE;
+    const char *eng[3] = { "FM6", "GRAIN", "TRIO" };
+    for (uint32_t k = 0; k < 3; k++) core_track(k, core_engine_id(eng[k]), 0);
+    demo_chord(d, 1, 0);
+    d->next_chord = d->chord_len;
+}
+
+static void demo_tick(demo_t *d)   /* once per core block, before rendering it */
+{
+    if (d->frame >= d->next_chord) {
+        demo_chord(d, 0, d->chord & 3);
+        d->chord++;
+        demo_chord(d, 1, d->chord & 3);
+        d->next_chord += d->chord_len;
     }
-    fprintf(stderr, "sloopd: not implemented yet\n");
-    return 2;
+    /* 16th at 120 BPM = 5512.5 frames: step n is due at n * 11025 / 2 */
+    while (d->frame >= (uint64_t)d->step * 11025 / 2) {
+        unsigned s = d->step & 15;
+        if (s % 4 == 0) { core_hit(0, 0, 110); d->st->events++; }
+        if (s == 4 || s == 12) { core_hit(0, 1, 100); d->st->events++; }
+        core_hit(0, s == 14 ? 4 : 3, s % 2 ? 70 : 95); d->st->events++;
+        d->step++;
+    }
+    d->frame += CORE_FRAMES;
+}
+
+static int take_player_lock(void)
+{
+    int fd = open(PLAYER_LOCK, O_RDWR | O_CREAT, 0644);
+    if (fd < 0) { fprintf(stderr, "sloopd: cannot open %s: %s\n", PLAYER_LOCK, strerror(errno)); return -1; }
+    if (flock(fd, LOCK_EX | LOCK_NB) < 0) {
+        fprintf(stderr, "sloopd: another player is using the audio (%s is locked)\n", PLAYER_LOCK);
+        close(fd); return -1;
+    }
+    return fd;
+}
+
+static void go_realtime(void)
+{
+    if (mlockall(MCL_CURRENT | MCL_FUTURE) < 0) fprintf(stderr, "sloopd: mlockall: %s\n", strerror(errno));
+    struct sched_param sp = { .sched_priority = 80 };
+    int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+    if (e) fprintf(stderr, "sloopd: SCHED_FIFO 80: %s (running at normal priority)\n", strerror(e));
+}
+
+int main(int argc, char **argv)
+{
+    int demo = 0; unsigned period = 128, periods = 3; long seconds = 0;
+    const char *dev = "hw:0", *sock = STATS_SOCK;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        int more = i + 1 < argc;
+        if (!strcmp(a, "--version")) { printf("sloopd %s\n", SLOOPD_VERSION); return 0; }
+        else if (!strcmp(a, "--demo")) demo = 1;
+        else if (!strcmp(a, "--period") && more) period = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(a, "--periods") && more) periods = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(a, "--device") && more) dev = argv[++i];
+        else if (!strcmp(a, "--sock") && more) sock = argv[++i];
+        else if (!strcmp(a, "--seconds") && more) seconds = atol(argv[++i]);
+        else { fprintf(stderr, "sloopd: bad argument '%s'\n", a); return 2; }
+    }
+    if (!demo) { fprintf(stderr, "sloopd: only --demo is implemented so far\n"); return 2; }
+    if (period == 0 || period % CORE_FRAMES || periods < 2) {
+        fprintf(stderr, "sloopd: --period must be a multiple of %d, --periods at least 2\n", CORE_FRAMES);
+        return 2;
+    }
+    int null_dev = !strcmp(dev, "null");
+    int lock = -1;
+    if (!null_dev && (lock = take_player_lock()) < 0) return 3;
+
+    static stats_t st;
+    if (stats_serve(sock, &st) < 0) { fprintf(stderr, "sloopd: stats socket %s: %s\n", sock, strerror(errno)); return 1; }
+    signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
+
+    audio_t *au = audio_open(dev, CORE_RATE, period, periods);
+    if (!au) return 1;
+    core_init();
+    demo_t d; demo_init(&d, &st);
+    go_realtime();       /* after stats_serve, so the stats thread does not inherit SCHED_FIFO */
+
+    int16_t *buf = malloc((size_t)period * 2 * sizeof(int16_t));
+    if (!buf) return 1;
+    uint64_t end = seconds ? now_ns() + (uint64_t)seconds * 1000000000ULL : 0;
+    int rc = 0;
+    fprintf(stderr, "sloopd %s: demo on %s, %u x %u frames\n", SLOOPD_VERSION, dev, periods, period);
+    while (!g_stop && (!end || now_ns() < end)) {
+        for (unsigned f = 0; f < period; f += CORE_FRAMES) {
+            demo_tick(&d);
+            uint64_t t0 = now_ns();
+            core_render(buf + (size_t)f * 2);
+            uint64_t dt = now_ns() - t0;
+            stats_block(&st, dt > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)dt);
+        }
+        int r = audio_write(au, buf, period);
+        if (r > 0) st.xruns++;
+        else if (r < 0) { fprintf(stderr, "sloopd: audio write failed: %d\n", r); rc = 1; break; }
+    }
+    core_panic();
+    audio_close(au);
+    unlink(sock);
+    if (lock >= 0) close(lock);
+    free(buf);
+    return rc;
 }

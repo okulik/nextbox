@@ -7,4 +7,10 @@ command_args="${SLOOPD_ARGS:---demo}"
 output_log="/var/log/sloopd.log"
 error_log="/var/log/sloopd.log"
 respawn_delay=2
-respawn_max=0
+respawn_max=5
+respawn_period=60
+
+depend() {
+	need localmount
+	use alsa
+}

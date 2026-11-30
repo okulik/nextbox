@@ -102,11 +102,36 @@ def cmd_dzrp(dbg, args, out=None, err=None):
     return 0
 
 
+STATS_SOCK = "/run/sloopd.sock"
+
+
+def cmd_stats(path):
+    """Connect to sloopd's stats socket and print its one line."""
+    import socket
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(3)
+            s.connect(path)
+            data = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+    except OSError as e:
+        print("nxdev: cannot read stats from %s: %s (is sloopd running?)" % (path, e), file=sys.stderr)
+        return 1
+    sys.stdout.write(data.decode("ascii", "replace"))
+    return 0
+
+
 def main(argv=None, xfer=None):
     ap = argparse.ArgumentParser(prog="nxdev")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status", help="show version, capabilities and CPU status")
     sub.add_parser("reset", help="send a SYSTEM soft reset")
+    p = sub.add_parser("stats", help="print sloopd's counters (blocks, xruns, render times)")
+    p.add_argument("--sock", default=STATS_SOCK, help="stats socket (default %s)" % STATS_SOCK)
     p = sub.add_parser("push", help="load and start a .nex through the sloopdev launcher")
     p.add_argument("file", help=".nex file")
     p = sub.add_parser("dzrp", help="DeZog remote (DZRP) server: debug the running Next app from DeZog")
@@ -120,6 +145,8 @@ def main(argv=None, xfer=None):
                    help="don't shut down at EOF on stdin (default: stdin closing = ssh gone = stop)")
     p.add_argument("-v", "--verbose", action="store_true", help="log each event to stderr")
     args = ap.parse_args(argv)
+    if args.cmd == "stats":          # no SPI link needed
+        return cmd_stats(args.sock)
     dbg = pidbg.PiDbg(xfer or pidbg.SpidevXfer())
     if args.cmd == "push":
         return cmd_push(dbg, args.file)
