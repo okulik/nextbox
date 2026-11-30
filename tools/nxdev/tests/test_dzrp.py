@@ -409,6 +409,22 @@ class BreakpointTest(DzrpTestBase):
         self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_NONE, 0x96A1))
         self.assertEqual(self.mem(0x96A0, 3), b"\x9A\x00\x00")
 
+    def test_step_over_other_rst_keeps_pc_plus_1(self):
+        # Only rst 8 has an inline byte (esxDOS). rst 10h returns to pc+1: that breakpoint stays,
+        # and DeZog's extra pc+2 is the one dropped as an overlap.
+        self.code(0x969F, b"\xD7\x00\x00")
+        self.cont(bp1=0x96A0, bp2=0x96A1)
+        self.assertEqual(self.mem(0x96A0, 3), b"\x18\xFE\x00")
+        self.fake.set_pc(0x96A0)
+        self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_NONE, 0x96A0))
+
+    def test_command_counts_reset_at_attach(self):
+        self.c.cmd(dzrp.CMD_LOOPBACK, b"x")
+        self.init()                                                      # a second INIT: new session
+        self.c.cmd(dzrp.CMD_CLOSE)
+        used = [m for m in self.logs if "commands used" in m]
+        self.assertEqual(used[-1], "commands used (id:count): 1:1 2:1")
+
     def test_step_over_call_keeps_the_return_address(self):
         # DeZog 3.7 adds ret+1 to a call step-over; the overlap rule keeps ret (bp1), drops ret+1.
         self.cont(bp1=0x96A2, bp2=0x96A3)
@@ -542,7 +558,8 @@ class BreakpointTest(DzrpTestBase):
         self.add_bp(BP, 5)
         self.cont()
         self.assertEqual(self.c.cmd(dzrp.CMD_CLOSE), b"")
-        self.assertTrue(any("commands used" in m and "40:1" in m for m in self.logs))   # per-command counts
+        used = [m for m in self.logs if "commands used" in m]
+        self.assertEqual(used, ["commands used (id:count): 1:1 2:1 6:1 40:1"])   # INIT, CLOSE, CONTINUE, ADD
         self.assertEqual(self.mem(BP, 2), b"\xDD\x34")
         self.assertTrue(wait_until(lambda: not self.fake.paused))
 

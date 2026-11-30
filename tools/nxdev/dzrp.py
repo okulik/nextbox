@@ -638,6 +638,7 @@ class Bridge:
         self.reset_base = self.dbg.status().had_reset
         self._pause()
         self.attached = True
+        self.cmd_counts = {CMD_INIT: 1}         # counts are per session
         peer = payload[3:].split(b"\0")[0].decode("ascii", "replace")
         self.log("attached: %s, DZRP %d.%d.%d; CPU paused" % ((peer,) + tuple(payload[:3])))
         return bytes((0,) + DZRP_VERSION + (MACHINE_ZXNEXT,)) + name
@@ -650,8 +651,6 @@ class Bridge:
         """Session over: all patches out (PC on a second byte then sees the real code), CPU running."""
         if not self.attached:
             return
-        self.log("commands used (id:count): %s" % " ".join(
-            "%d:%d" % (c, n) for c, n in sorted(self.cmd_counts.items())))
         try:
             self._pause()
             self._unapply()
@@ -664,6 +663,8 @@ class Bridge:
                 self.log("CPU resumed")
             except Exception as e:
                 self.log("detach: resume failed: %r" % e)
+            self.log("commands used (id:count): %s" % " ".join(
+                "%d:%d" % (c, n) for c, n in sorted(self.cmd_counts.items())))
             self._reset_state()
 
     def cmd_get_registers(self, payload):
