@@ -38,7 +38,10 @@ If `ssh nextpi` times out:
 4. If `ifconfig en11` shows `status: inactive`, or it is active but the Pi never answers (`arp` shows `(incomplete)`),
    the USB network link has wedged. This happened on 2026-11-30 with the Pi healthy (no reboot, no crash log) and
    `usb0` up on its side. Toggling the Mac's service with `networksetup` and toggling `usb0` on the Pi did **not**
-   help. **Fix: type `reboot` in `.term` on the Next.** The Pi is back in about 2 minutes and the link comes up
+   help. Cause (likely): macOS suspends the idle USB device and the Pi's dwc2 gadget never resumes. It happened
+   after 5-10 quiet minutes, twice. **Prevention:** `/etc/local.d/usb0-keepalive.start` on the Pi (installed with the
+   owner's OK on 2026-11-30) pings the Mac every 2 s, so the link never idles (pid in `/run/usb0-keepalive.pid`;
+   delete the file to undo). **Fix if it still wedges: type `reboot` in `.term` on the Next.** The Pi is back in about 2 minutes and the link comes up
    clean. Never replug the cable.
 5. If the Mac's packet counters stop moving (`netstat -I en11 -b`), the Mac's adapter has hung. Power-cycle the
    Next with the cable plugged in. Don't replug the cable while the Next runs.
