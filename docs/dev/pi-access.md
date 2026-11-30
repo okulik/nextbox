@@ -35,7 +35,12 @@ If `ssh nextpi` times out:
    `networksetup -setmanual "RNDIS/Ethernet Gadget" 10.55.0.1 255.255.255.0`.
 3. On the Next, run `ip addr show usb0` in `.term`. It should show `10.55.0.2`. If it doesn't, run
    `ip link set usb0 up; ip addr add 10.55.0.2/24 dev usb0`.
-4. If the Mac's packet counters stop moving (`netstat -I en11 -b`), the Mac's adapter has hung. Power-cycle the
+4. If `ifconfig en11` shows `status: inactive`, or it is active but the Pi never answers (`arp` shows `(incomplete)`),
+   the USB network link has wedged. This happened on 2026-11-30 with the Pi healthy (no reboot, no crash log) and
+   `usb0` up on its side. Toggling the Mac's service with `networksetup` and toggling `usb0` on the Pi did **not**
+   help. **Fix: type `reboot` in `.term` on the Next.** The Pi is back in about 2 minutes and the link comes up
+   clean. Never replug the cable.
+5. If the Mac's packet counters stop moving (`netstat -I en11 -b`), the Mac's adapter has hung. Power-cycle the
    Next with the cable plugged in. Don't replug the cable while the Next runs.
 
 ## Pi-side setup that makes this work
