@@ -36,8 +36,19 @@ static void format_truncates_safely(void)
     CHECK(n < (int)sizeof buf);
     CHECK(strlen(buf) < sizeof buf);
 }
+static void period_tracks_max_and_avg(void)
+{
+    stats_t s; memset(&s, 0, sizeof s);
+    stats_period(&s, 1000000); stats_period(&s, 2500000); stats_period(&s, 1000000);
+    CHECK(s.period_ns_max == 2500000);
+    for (int i = 0; i < 1000; i++) stats_period(&s, 1000000);
+    CHECK(s.period_ns_avg >= 990000 && s.period_ns_avg <= 1010000);
+    char buf[512]; stats_format(&s, buf, sizeof buf);
+    CHECK(strstr(buf, "period_ns_max=2500000") != NULL);
+    CHECK(strstr(buf, "period_ns_avg=") != NULL);
+}
 int main(void)
 {
-    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_truncates_safely);
+    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg);
     T_DONE();
 }

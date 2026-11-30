@@ -7,11 +7,16 @@
 typedef struct {
     uint64_t blocks, xruns, events, ev_dropped;
     uint32_t render_ns_avg, render_ns_max;    /* per 32-frame core block */
+    /* Render time of one full ALSA period (all its core blocks). Spike 1b gate (ruling J): xruns=0 over 30 min
+     * AND period_ns_max < period time (128 frames = 2,902,494 ns). render_ns_max x blocks-per-period is NOT
+     * the gate: the worst blocks do not come back to back. render_ns_max is informational. */
+    uint32_t period_ns_avg, period_ns_max;
     uint32_t poll_us_max, spi_us_max;         /* filled by Task 12 */
     uint32_t key_to_dac_us_max;               /* Task 12: event read -> estimated DAC time */
 } stats_t;
 
 void stats_block(stats_t *s, uint32_t render_ns);          /* counts a block; EWMA avg (1/64), running max */
+void stats_period(stats_t *s, uint32_t render_ns);         /* one whole period: EWMA avg (1/64), running max */
 int  stats_format(const stats_t *s, char *buf, size_t n);  /* one "key=value ..." line ending in \n */
 int  stats_serve(const char *sock_path, const stats_t *s); /* thread; replies stats_format() per connection; 0 ok */
 

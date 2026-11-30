@@ -138,6 +138,7 @@ int main(int argc, char **argv)
     int rc = 0;
     fprintf(stderr, "sloopd %s: demo on %s, %u x %u frames\n", SLOOPD_VERSION, dev, periods, period);
     while (!g_stop && (!end || now_ns() < end)) {
+        uint64_t p0 = now_ns();
         for (unsigned f = 0; f < period; f += CORE_FRAMES) {
             demo_tick(&d);
             uint64_t t0 = now_ns();
@@ -145,6 +146,8 @@ int main(int argc, char **argv)
             uint64_t dt = now_ns() - t0;
             stats_block(&st, dt > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)dt);
         }
+        uint64_t pd = now_ns() - p0;   /* demo events + render of the whole period; gate: see stats.h */
+        stats_period(&st, pd > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)pd);
         int r = audio_write(au, buf, period);
         if (r > 0) st.xruns++;
         else if (r < 0) { fprintf(stderr, "sloopd: audio write failed: %d\n", r); rc = 1; break; }
