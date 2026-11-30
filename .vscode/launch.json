@@ -36,11 +36,10 @@
             // socket (controller ruling H). Same bridge, same tunnel.
             "type": "dezog",
             "request": "launch",
-            "name": "KS3 (DZRP, DeZog 3.8 zxnext socket)",
+            "name": "KS3 (DZRP, DeZog 3.8+ only, not for 3.7)",
             "remoteType": "zxnext",
             "zxnext": {
-                "hostname": "127.0.0.1",
-                "port": 11000
+                "serial": "true"
             },
             "z88dkv2": [
                 {

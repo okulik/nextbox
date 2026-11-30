@@ -56,6 +56,11 @@ If `ssh nextpi` times out:
   default runlevel.
 - The Pi runs **read-write**, not in AlpineNext's read-only overlay mode, so changes persist without
   `nextpi-admin_persist`.
+- **`/etc/ssh/sshd_config` has `AllowTcpForwarding local`.** AlpineNext 0.5.9 ships `no`, which makes every
+  `ssh -L` channel fail ("administratively prohibited"; the client sees ECONNRESET). `make dzrp`'s tunnel to
+  the DZRP bridge needs it. It was changed on 2026-11-30 with the owner's OK, and sshd reloaded; the original
+  is in `/etc/ssh/sshd_config.orig-0.5.9`. After an AlpineNext update, check it again:
+  `ssh nextpi 'sshd -T | grep -i allowtcpforwarding'` should print `allowtcpforwarding local`.
 
 ## AlpineNext version and the SPI link
 
@@ -115,7 +120,8 @@ If `ssh nextpi` times out:
   kills the program. Today `core_render` is not reachable, so this checks the `--version` path.
 - **Transport:** gdb talks to gdbserver through an ssh pipe, not TCP port 2345. The Homebrew gdb fails with
   "No route to host" to `10.55.0.2` (plain `nc` works, probably macOS local-network privacy for that binary),
-  and an ssh port forward gave "connection reset". The pipe has no port and leaves no gdbserver behind;
+  and an ssh port forward gave "connection reset" (the cause, found in Task 9: `AllowTcpForwarding no` in
+  sshd, since changed to `local`, see above). The pipe has no port and leaves no gdbserver behind;
   check with `ssh nextpi pgrep gdbserver`.
 - **gdb:** Homebrew `/opt/homebrew/bin/gdb` (all targets) works against the ARM remote; `gdb-multiarch` is not needed.
 - **VS Code:** `.vscode/tasks.json` has a `debug-pi` task that runs `make debug-pi`.
