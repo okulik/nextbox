@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include <stdint.h>
+#include <stdio.h>
+#include "t.h"
+#include "../src/sloop_core.h"
+
+static uint32_t max_abs(const int16_t *b, int n, uint32_t peak)
+{
+    for (int i = 0; i < n; i++) {
+        uint32_t a = b[i] < 0 ? (uint32_t)(-(int32_t)b[i]) : (uint32_t)b[i];
+        if (a > peak) peak = a;
+    }
+    return peak;
+}
+static void render_frames(uint32_t frames)
+{
+    int16_t b[CORE_FRAMES * 2];
+    for (uint32_t i = 0; i < frames; i += CORE_FRAMES) core_render(b);
+}
+static uint32_t peak_over_frames(uint32_t frames)
+{
+    int16_t b[CORE_FRAMES * 2]; uint32_t peak = 0;
+    for (uint32_t i = 0; i < frames; i += CORE_FRAMES) {
+        core_render(b);
+        peak = max_abs(b, CORE_FRAMES * 2, peak);
+    }
+    return peak;
+}
+
+static void silent_after_init(void)
+{
+    core_init();
+    int16_t b[64]; uint32_t peak = 0;
+    for (int i = 0; i < 100; i++) { core_render(b); peak = max_abs(b, 64, peak); }
+    CHECK(peak == 0);
+}
+static void note_sounds_then_releases(void)     /* ANALOG preset 0, note 48 */
+{
+    core_init(); core_track(0, core_engine_id("ANALOG"), 0); core_note(0, 48, 1);
+    CHECK(peak_over_frames(44100 / 2) > 250);   /* SLOOP regress LIM_PEAK_MIN */
+    core_note(0, 48, 0);
+    render_frames(44100 * 12);                  /* SLOOP's FREE_CAP_S */
+    CHECK(peak_over_frames(44100 / 4) <= 6);    /* SLOOP's LIM_TAIL */
+}
+static uint64_t render_phrase_hash(void)
+{
+    static const uint32_t notes[3] = { 48, 55, 60 };
+    uint64_t h = 1469598103934665603ULL;
+    int16_t b[CORE_FRAMES * 2];
+    core_init(); core_track(0, core_engine_id("ANALOG"), 0);
+    for (int n = 0; n < 3; n++) {
+        core_note(0, notes[n], 1);
+        for (uint32_t i = 0; i < CORE_RATE / 2; i += CORE_FRAMES) {
+            core_render(b);
+            for (int j = 0; j < CORE_FRAMES * 2; j++) {
+                h ^= (uint8_t)(b[j] & 0xFF); h *= 1099511628211ULL;
+                h ^= (uint8_t)((uint16_t)b[j] >> 8); h *= 1099511628211ULL;
+            }
+        }
+        core_note(0, notes[n], 0);
+    }
+    for (uint32_t i = 0; i < CORE_RATE * 2; i += CORE_FRAMES) {
+        core_render(b);
+        for (int j = 0; j < CORE_FRAMES * 2; j++) {
+            h ^= (uint8_t)(b[j] & 0xFF); h *= 1099511628211ULL;
+            h ^= (uint8_t)((uint16_t)b[j] >> 8); h *= 1099511628211ULL;
+        }
+    }
+    return h;
+}
+static void deterministic(void)
+{
+    uint64_t a = render_phrase_hash(), b = render_phrase_hash();
+    printf("phrase hash %016llx\n", (unsigned long long)a);
+    CHECK(a == b);
+}
+static void unknown_engine(void)
+{
+    CHECK(core_engine_id("NOPE") == UINT32_MAX);
+    CHECK(core_engine_id("FM6") != UINT32_MAX);
+}
+
+int main(void)
+{
+    RUN(silent_after_init);
+    RUN(note_sounds_then_releases);
+    RUN(deterministic);
+    RUN(unknown_engine);
+    T_DONE();
+}
