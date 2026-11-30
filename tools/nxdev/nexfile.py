@@ -34,6 +34,7 @@ PALETTE_SIZE = 512
 
 class NexFile:
     def __init__(self):
+        self.header = b""        # the raw 512-byte header
         self.version = ""
         self.ram_required = 0
         self.banks = []          # [(bank number, 16384 bytes)] in file order
@@ -53,6 +54,7 @@ class NexFile:
         if not (ver.startswith("V1.") and ver[3:].isdigit()):
             raise ValueError("unsupported NEX version %r" % ver)
         n = cls()
+        n.header = data[:HEADER_SIZE]
         n.version = ver
         n.ram_required = data[8]
         flags = data[10]

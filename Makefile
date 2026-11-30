@@ -6,7 +6,8 @@ ABS_SLOOP := $(abspath $(SLOOP))
 ABS_GEN   := $(abspath $(GEN))
 HEADERS   := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 
-.PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch pi-gdbserver-install debug-pi debug-pi-batch pi-deploy-debug
+.PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch pi-gdbserver-install debug-pi debug-pi-batch pi-deploy-debug \
+        nxdev-deploy run-next install-launcher
 
 all: gen
 
@@ -92,6 +93,46 @@ debug-pi: pi-deploy-debug
 
 debug-pi-batch: pi-deploy-debug
 	$(GDB) -batch $(GDBFLAGS) -ex 'break $(BREAK)' -ex continue -ex bt -ex list -ex kill
+
+# Next dev loop (task 8). nxdev-deploy: copy tools/nxdev to the Pi.
+# run-next APP=hello: build the app, copy it to the Pi and load it through the resident launcher
+# (sloopdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time.
+# install-launcher: put sloopdev.nex and hello.nex on the Next's card in $(DEVDIR) through AlpineNext's
+# spiserve, each read back and compared, then stop spiserve (QUIT=0 to leave it running). spiserve must
+# already run on the Next: `ssh nextpi $(NEXTSPI) fs push`, then the owner runs .spiserve on the Next.
+APP     ?= hello
+DEVDIR  ?= /dev
+QUIT    ?= 1
+NEXTSPI := /opt/nextpi/bin/nextspi
+
+# Keep $(MAKE) on lines of its own: `make -n` runs any line containing $(MAKE), and must never push.
+NXDEV_RSYNC := rsync -a --delete --exclude __pycache__ tools/nxdev/ nextpi:/opt/sloopd/nxdev/
+RUN_T0      := build/run-next.t0
+ELAPSED      = python3 -c 'import sys, time; print("run-next $(APP): %.1f s, %s" % (time.time() - float(open(sys.argv[1]).read()), sys.argv[2]))' $(RUN_T0)
+
+nxdev-deploy:
+	ssh nextpi 'mkdir -p /opt/sloopd'
+	$(NXDEV_RSYNC)
+
+run-next:
+	@mkdir -p build && python3 -c 'import time; print(time.time())' > $(RUN_T0)
+	$(MAKE) --no-print-directory -C next $(APP)
+	$(NXDEV_RSYNC)
+	scp -q build/next/$(APP).nex nextpi:/tmp/$(APP).nex
+	@ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py push /tmp/$(APP).nex || { $(ELAPSED) FAILED; exit 1; }
+	@$(ELAPSED) ok
+
+install-launcher:
+	$(MAKE) --no-print-directory -C next sloopdev hello
+	scp -q build/next/sloopdev.nex build/next/hello.nex nextpi:/tmp/
+	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
+	-ssh nextpi '$(NEXTSPI) fs mkdir $(DEVDIR)'
+	ssh nextpi 'set -e; for f in sloopdev hello; do \
+	  $(NEXTSPI) fs put /tmp/$$f.nex $(DEVDIR)/$$f.nex; rm -f /tmp/$$f.chk; \
+	  $(NEXTSPI) fs get $(DEVDIR)/$$f.nex /tmp/$$f.chk; cmp /tmp/$$f.nex /tmp/$$f.chk; rm -f /tmp/$$f.chk; \
+	  echo "$$f.nex installed and verified in $(DEVDIR)"; done'
+	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
+	@echo "start $(DEVDIR)/sloopdev.nex on the Next (Browser), then: make run-next APP=hello"
 
 clean:
 	rm -rf build

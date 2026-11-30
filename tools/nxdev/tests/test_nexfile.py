@@ -52,6 +52,10 @@ class TestNexFile(unittest.TestCase):
         with self.assertRaises(ValueError):
             nexfile.NexFile.parse(b"Next")
 
+    def test_keeps_raw_header(self):
+        raw = make_nex([5, 2, 0])
+        self.assertEqual(nexfile.NexFile.parse(raw).header, raw[:512])
+
     def test_bank_order(self):
         n = nexfile.NexFile.parse(make_nex([0, 2, 5]))
         self.assertEqual([b for b, _ in n.banks], [5, 2, 0])

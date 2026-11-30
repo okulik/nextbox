@@ -6,7 +6,9 @@ FakeNext(tx) -> rx implements the FPGA byte state machine for one SPI transfer
 Test hooks: pause(), resume(), set_pc(pc), attributes sram (2 MB bytearray),
 nr (256), regs (256), halted, dma_active, had_reset, hotkeys, steps,
 system_cmds, pause_polls (STATUS reads reporting busrq=01 before 10),
-frames (list of every tx received; set to None to disable).
+frames (list of every tx received; set to None to disable),
+on_sram_write (None, or a callable(addr, data) run after each SRAM write: lets a
+test model Next-side code that reacts to what the Pi writes).
 """
 from pidbg import (PiDbgError, SRAM_SIZE, SYS_SOFT_RESET, SYS_HARD_RESET,
                    REG_PCH, REG_PCL)
@@ -37,6 +39,7 @@ class FakeNext:
         self._polls_left = 0
         self._stopping = False
         self.frames = []
+        self.on_sram_write = None
 
     # test hooks
     def pause(self):
@@ -106,8 +109,11 @@ class FakeNext:
                     if i < length:
                         rx[7 + i] = self.sram[(addr + i) % SRAM_SIZE]
             else:
-                for i, b in enumerate(tx[6:6 + length]):
+                data = tx[6:6 + length]
+                for i, b in enumerate(data):
                     self.sram[(addr + i) % SRAM_SIZE] = b
+                if self.on_sram_write is not None:
+                    self.on_sram_write(addr, data)
         elif cmd == 0xB and n > 1:
             self._put(rx, 3, self.nr[tx[1]])
         elif cmd == 0xC and n > 2:

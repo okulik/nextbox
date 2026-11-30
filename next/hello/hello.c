@@ -1,10 +1,10 @@
 /* hello: opens the Pi SPI link, routes Pi I2S audio, shows a frame counter.
  * BREAK (Caps Shift + Space) soft-resets the Next. */
 #include <arch/zxn.h>
-#include <intrinsic.h>
 #include <z80.h>
 #include <stdio.h>
 #include "../common/nextreg.h"
+#include "../common/frame.h"
 
 int main(void)
 {
@@ -17,7 +17,7 @@ int main(void)
     printf("BREAK = reset\n");
 
     for (;;) {
-        intrinsic_halt();
+        wait_frame();  /* not HALT: the crt leaves interrupts off */
         frames++;
         printf("\x16\x01\x04" "frame %lu   ", frames);
         /* Caps Shift (row 0 bit 0) and Space (row 7 bit 0), active low */
