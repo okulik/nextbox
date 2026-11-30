@@ -4,6 +4,8 @@ FakeNext(tx) -> rx implements the FPGA byte state machine for one SPI transfer
 (CS high resets, so each call starts in S_IDLE).
 
 Test hooks: pause(), resume(), set_pc(pc), attributes sram (2 MB bytearray),
+bram5 (16 KB) and bram7 (8 KB) (the ULA block RAM: what the CPU sees as pages
+10-11 and 14),
 nr (256), regs (256), halted, dma_active, had_reset, hotkeys, steps,
 system_cmds, pause_polls (STATUS reads reporting busrq=01 before 10),
 frames (list of every tx received; set to None to disable),
@@ -26,6 +28,8 @@ class FakeNext:
 
     def __init__(self):
         self.sram = bytearray(SRAM_SIZE)
+        self.bram5 = bytearray(0x4000)
+        self.bram7 = bytearray(0x2000)
         self.nr = bytearray(256)
         self.nr[0xA0] = 0x02
         self.regs = bytearray(256)
@@ -119,6 +123,18 @@ class FakeNext:
                     self.sram[(addr + i) % SRAM_SIZE] = b
                 if self.on_sram_write is not None:
                     self.on_sram_write(addr, data)
+        elif cmd in (0x9, 0xA) and n >= 5:
+            addr = tx[1] << 8 | tx[2]
+            length = tx[3] << 8 | tx[4]
+            mem = self.bram7 if addr & 0x8000 else self.bram5
+            base = addr & 0x7FFF
+            if cmd == 0x9:
+                for i in range(n - 6):
+                    if i < length:
+                        rx[6 + i] = mem[(base + i) % len(mem)]
+            else:
+                for i, b in enumerate(tx[5:5 + length]):
+                    mem[(base + i) % len(mem)] = b
         elif cmd == 0xB and n > 1:
             self._put(rx, 3, self.nr[tx[1]])
         elif cmd == 0xC and n > 2:

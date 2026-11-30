@@ -189,5 +189,66 @@ class NxdevCliTest(unittest.TestCase):
         self.assertEqual(fake.system_cmds, [pidbg.SYS_SOFT_RESET])
 
 
+class BramAndRoutingTest(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeNext()
+        self.dbg = PiDbg(self.fake)
+
+    def test_bram_write_frame_exact(self):
+        self.dbg.bram_write(0x1234, b"\x11\x22\x33")
+        self.assertEqual(self.fake.frames[-1], bytes([0xAA, 0x12, 0x34, 0x00, 0x03, 0x11, 0x22, 0x33]))
+        self.assertEqual(bytes(self.fake.bram5[0x1234:0x1237]), b"\x11\x22\x33")
+
+    def test_bram_read_frame_exact(self):
+        self.fake.bram7[0x0010:0x0012] = b"\xAB\xCD"
+        self.assertEqual(self.dbg.bram_read(0x8010, 2), b"\xAB\xCD")
+        self.assertEqual(self.fake.frames[-1], bytes([0xA9, 0x80, 0x10, 0x00, 0x02, 0x00, 0x00, 0x00]))
+
+    def test_bram_chunked(self):
+        data = bytes(i * 3 & 0xFF for i in range(0x4000))
+        self.dbg.bram_write(0, data)
+        self.assertEqual(bytes(self.fake.bram5), data)
+        self.assertEqual(self.dbg.bram_read(0, 0x4000), data)
+        self.assertTrue(all(len(f) <= pidbg.MAX_XFER for f in self.fake.frames))
+
+    def test_bram_range_checked(self):
+        with self.assertRaises(ValueError):
+            self.dbg.bram_write(0x3FFF, b"\x00\x00")       # past bank 5
+        with self.assertRaises(ValueError):
+            self.dbg.bram_read(0x8000 | 0x1FFF, 2)          # past bank 7 (8 KB)
+
+    def test_mem_write_bank5_pages_use_bram(self):
+        self.dbg.mem_write(10, 0, b"\x01" * 0x2000)
+        self.dbg.mem_write(11, 0x100, b"\x02\x03")
+        self.assertEqual(bytes(self.fake.bram5[0:0x2000]), b"\x01" * 0x2000)
+        self.assertEqual(bytes(self.fake.bram5[0x2100:0x2102]), b"\x02\x03")
+        self.assertEqual(bytes(self.fake.sram[page_phys(10):page_phys(12)]), bytes(0x4000))
+        self.assertFalse([f for f in self.fake.frames if f[0] == pidbg.CMD_SRAM_W])
+
+    def test_mem_write_page14_bram7_page15_sram(self):
+        self.dbg.mem_write(14, 0, b"\x07" * 0x4000)   # bank 7: page 14 BRAM, page 15 SRAM
+        self.assertEqual(bytes(self.fake.bram7), b"\x07" * 0x2000)
+        self.assertEqual(bytes(self.fake.sram[page_phys(14):page_phys(15)]), bytes(0x2000))
+        self.assertEqual(bytes(self.fake.sram[page_phys(15):page_phys(16)]), b"\x07" * 0x2000)
+
+    def test_mem_write_other_pages_use_sram(self):
+        self.dbg.mem_write(4, 0x1FFE, b"\xAA\xBB\xCC\xDD")  # spans pages 4 and 5
+        self.assertEqual(bytes(self.fake.sram[page_phys(4) + 0x1FFE:page_phys(4) + 0x2002]), b"\xAA\xBB\xCC\xDD")
+        self.assertFalse([f for f in self.fake.frames if f[0] == pidbg.CMD_BRAM_W])
+
+    def test_mem_read_routes(self):
+        self.fake.bram5[0x2000] = 0x55
+        self.fake.sram[page_phys(12)] = 0x66
+        self.assertEqual(self.dbg.mem_read(11, 0, 1), b"\x55")
+        self.assertEqual(self.dbg.mem_read(11, 0x2000, 1), b"\x66")   # runs into page 12
+        self.assertEqual(self.dbg.mem_read(10, 0x3FFF, 2), b"\x00\x66")
+
+    def test_mem_refuses_reserved_pages(self):
+        with self.assertRaises(ValueError):
+            self.dbg.mem_write(32, 0, b"\x00")
+        with self.assertRaises(ValueError):
+            self.dbg.mem_write(39, 0x1FFF, b"\x00\x00")  # runs into page 40
+
+
 if __name__ == "__main__":
     unittest.main()

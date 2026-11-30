@@ -22,7 +22,8 @@ because the launcher can't remap the memory it is running from):
      Z80's halt flip-flop);
   3. push waits for state 3, pauses the CPU, single-steps it (at most
      MAX_STEPS) until PC is the spin address, so PC is never replaced in the
-     middle of an instruction; then it writes every bank, sets MMU slots
+     middle of an instruction; then it writes every bank (PiDbg.mem_write:
+     bank 5 and page 14 go to the ULA BRAM, where the CPU sees them), sets MMU slots
      like the NEX loader (NR 0x50-0x57 = FF FF 0A 0B 04 05 00 01: ROM, banks
      5, 2, 0; if the header's entry bank is non-zero it goes in slots 6/7
      instead of bank 0), writes SP and PC, sets state 2 and resumes.
@@ -187,7 +188,9 @@ def push(dbg, nex, timeout_s=5.0):
     # resuming would run garbage. `nxdev reset` recovers.
     try:
         for bank, data in nex.banks:
-            dbg.sram_write(page_phys(2 * bank), data)  # 16 KB = pages 2b and 2b+1
+            # 16 KB = pages 2b and 2b+1, routed as the CPU sees them: bank 5 and
+            # page 14 (bank 7's first half) are in the ULA BRAM, the rest in SRAM.
+            dbg.mem_write(2 * bank, 0, data)
         for i, v in enumerate(mmu):
             dbg.nr_write(0x50 + i, v)
         dbg.reg_write(REG_SPH, nex.sp >> 8 & 0xFF)

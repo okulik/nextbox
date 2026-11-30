@@ -23,6 +23,8 @@ CMD_CPU_RESUME = 0xA5
 CMD_CPU_STEP = 0xA6
 CMD_SRAM_R = 0xA7
 CMD_SRAM_W = 0xA8
+CMD_BRAM_R = 0xA9
+CMD_BRAM_W = 0xAA
 CMD_NR_R = 0xAB
 CMD_NR_W = 0xAC
 CMD_REG_R = 0xAD
@@ -42,6 +44,14 @@ PAGE_SIZE = 0x2000
 # spidev's default buffer is 4096 bytes; keep each transfer under it.
 MAX_XFER = 4096
 SRAM_CHUNK = MAX_XFER - 7
+BRAM_CHUNK = MAX_XFER - 6
+
+# The CPU sees bank 5 (pages 10, 11) and the first half of bank 7 (page 14) in the
+# FPGA's ULA block RAM, not in SRAM (checked on hardware 2026-11-30: SRAM page 10
+# did not hold the screen hello drew; BRAM did). BRAM address: bit 15 selects
+# bank 7; it wraps at the bank size (bank 5 16 KB, bank 7 8 KB).
+BRAM_BANK7 = 0x8000
+BRAM_PAGES = {10: 0x0000, 11: 0x2000, 14: BRAM_BANK7}
 
 CAPS = ("system", "nextreg_r", "nextreg_w", "sram_rw", "cpu_pause_resume_step",
         "bram_rw", "cpu_reg_rw", "hotkeys")  # capability bits 0..7
@@ -62,6 +72,23 @@ def page_phys(page):
     if 40 <= page <= 43:
         raise ValueError("pages 40-43 (0x090000-0x097FFF) are .xspi staging")
     return ROM_OFFSET + page * PAGE_SIZE
+
+
+def page_route(page, offset, n):
+    """Split (page, offset, n), which may run past the page end, into per-page pieces:
+    yields (kind, address, start, length) with kind "bram" or "sram"."""
+    if offset < 0 or n < 0:
+        raise ValueError("negative offset or length")
+    done = 0
+    while done < n:
+        p = page + (offset + done) // PAGE_SIZE
+        o = (offset + done) % PAGE_SIZE
+        k = min(PAGE_SIZE - o, n - done)
+        if p in BRAM_PAGES:
+            yield "bram", BRAM_PAGES[p] | o, done, k
+        else:
+            yield "sram", page_phys(p) + o, done, k
+        done += k
 
 
 def cap_names(caps):
@@ -165,6 +192,48 @@ class PiDbg:
         for off in range(0, n, SRAM_CHUNK):
             chunk = data[off:off + SRAM_CHUNK]
             self._xfer(self._sram_hdr(CMD_SRAM_W, phys + off, len(chunk)) + chunk)
+
+    @staticmethod
+    def _bram_check(addr, n):
+        if not 0 <= n <= 0xFFFF:
+            raise ValueError("length %d out of range" % n)
+        size = 0x2000 if addr & BRAM_BANK7 else 0x4000
+        if (addr & 0x7FFF) + n > size:
+            raise ValueError("BRAM range 0x%04X+%d outside bank %d" % (addr, n, 7 if addr & BRAM_BANK7 else 5))
+
+    def bram_read(self, addr, n):
+        """Read ULA BRAM. addr: offset in bank 5 (0..0x3FFF), or 0x8000 | offset in bank 7 (0..0x1FFF)."""
+        self._bram_check(addr, n)
+        out = bytearray()
+        while len(out) < n:
+            k = min(BRAM_CHUNK, n - len(out))
+            a = addr + len(out)
+            rx = self._xfer(bytes((CMD_BRAM_R, a >> 8 & 0xFF, a & 0xFF, k >> 8, k & 0xFF, 0)) + bytes(k))
+            out += rx[6:]
+        return bytes(out)
+
+    def bram_write(self, addr, data):
+        """Write ULA BRAM (addressing as bram_read)."""
+        data = bytes(data)
+        self._bram_check(addr, len(data))
+        for off in range(0, len(data), BRAM_CHUNK):
+            chunk = data[off:off + BRAM_CHUNK]
+            a = addr + off
+            self._xfer(bytes((CMD_BRAM_W, a >> 8 & 0xFF, a & 0xFF, len(chunk) >> 8, len(chunk) & 0xFF)) + chunk)
+
+    def mem_read(self, page, offset, n):
+        """Read n bytes as the CPU sees 8 KB page `page` from `offset` (may run into the
+        following pages): pages 10, 11 and 14 come from BRAM, the rest from SRAM."""
+        out = bytearray(n)
+        for kind, addr, start, k in page_route(page, offset, n):
+            out[start:start + k] = (self.bram_read if kind == "bram" else self.sram_read)(addr, k)
+        return bytes(out)
+
+    def mem_write(self, page, offset, data):
+        """Write as the CPU sees memory (routing as mem_read)."""
+        data = bytes(data)
+        for kind, addr, start, k in page_route(page, offset, len(data)):
+            (self.bram_write if kind == "bram" else self.sram_write)(addr, data[start:start + k])
 
     def nr_read(self, reg):
         return self._xfer((CMD_NR_R, reg, 0, 0))[3]

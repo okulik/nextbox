@@ -22,12 +22,24 @@ def is_sram_w(f):
     return f[0] == pidbg.CMD_SRAM_W
 
 
+def is_bram_w(f):
+    return f[0] == pidbg.CMD_BRAM_W
+
+
+def is_mem_w(f):
+    return is_sram_w(f) or is_bram_w(f)
+
+
 def sram_w_addr(f):
     return (f[1] & 0x1F) << 16 | f[2] << 8 | f[3]
 
 
 def in_dev_page(f):
-    return DEV_PHYS <= sram_w_addr(f) < DEV_PHYS + pidbg.PAGE_SIZE
+    return is_sram_w(f) and DEV_PHYS <= sram_w_addr(f) < DEV_PHYS + pidbg.PAGE_SIZE
+
+
+def is_bank_w(f):
+    return is_mem_w(f) and not in_dev_page(f)
 
 
 class PushTest(unittest.TestCase):
@@ -67,7 +79,9 @@ class PushTest(unittest.TestCase):
         n = nexfile.NexFile.parse(raw)
         push(self.dbg, n)
         s = self.fake.sram
-        self.assertEqual(bytes(s[page_phys(10):page_phys(10) + 16384]), bytes([5]) * 16384)
+        # bank 5 lives in the ULA BRAM (what the CPU sees), not in SRAM pages 10-11
+        self.assertEqual(bytes(self.fake.bram5), bytes([5]) * 16384)
+        self.assertEqual(bytes(s[page_phys(10):page_phys(10) + 16384]), bytes(16384))
         self.assertEqual(bytes(s[page_phys(4):page_phys(4) + 16384]), bytes([2]) * 16384)
         self.assertEqual(bytes(s[page_phys(0):page_phys(0) + 16384]), bytes([0]) * 16384)
         self.assertEqual(bytes(s[DEV_PHYS + OFF_HEADER:DEV_PHYS + OFF_HEADER + 512]), raw[:512])
@@ -91,10 +105,17 @@ class PushTest(unittest.TestCase):
         self.assertEqual(self.fake.pc, n.pc)
         self.assertEqual(self.state(), ST_JUMPED)
 
+    def test_bank_7_split_bram_and_sram(self):
+        push(self.dbg, self.nex([5, 2, 0, 7]))
+        self.assertEqual(bytes(self.fake.bram7), bytes([7]) * 0x2000)           # page 14
+        self.assertEqual(bytes(self.fake.sram[page_phys(14):page_phys(15)]), bytes(0x2000))
+        self.assertEqual(bytes(self.fake.sram[page_phys(15):page_phys(16)]), bytes([7]) * 0x2000)
+        self.assertEqual(bytes(self.fake.bram5), bytes([5]) * 0x4000)
+
     def test_entry_bank_maps_slots_6_7(self):
         push(self.dbg, self.nex([5, 2, 0, 7], entry=7))
         self.assertEqual(bytes(self.fake.nr[0x56:0x58]), bytes([14, 15]))
-        self.assertEqual(bytes(self.fake.sram[page_phys(14):page_phys(14) + 16384]), bytes([7]) * 16384)
+        self.assertEqual(self.dbg.mem_read(14, 0, 16384), bytes([7]) * 16384)  # as the CPU sees it
 
     def test_palette_copied_to_dev_page(self):
         pal = bytes(i & 0xFF for i in range(512))
@@ -118,8 +139,8 @@ class PushTest(unittest.TestCase):
         n_bank = n_nr = n_reg = 0
         for i, f in enumerate(frames):
             inside = a4 < i < a5
-            if is_sram_w(f) and not in_dev_page(f):
-                self.assertTrue(inside, "bank SRAM write outside pause at frame %d" % i)
+            if is_bank_w(f):
+                self.assertTrue(inside, "bank memory write outside pause at frame %d" % i)
                 n_bank += 1
             elif f[0] == pidbg.CMD_NR_W:
                 self.assertTrue(inside, "NR write outside pause at frame %d" % i)
@@ -141,7 +162,7 @@ class PushTest(unittest.TestCase):
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex(banks))
         self.assertIn("bank %d" % bank, str(cm.exception))
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)], "SRAM written")
+        self.assertFalse([f for f in self.fake.frames if is_mem_w(f)], "SRAM written")
         self.assertNotIn(pidbg.CMD_CPU_PAUSE, [f[0] for f in self.fake.frames])
         self.assertEqual(self.state(), ST_READY)
 
@@ -163,7 +184,7 @@ class PushTest(unittest.TestCase):
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0]))
         self.assertEqual(str(cm.exception), "launcher not running")
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+        self.assertFalse([f for f in self.fake.frames if is_mem_w(f)])
 
     def test_no_launcher_bad_page_number(self):
         for page in (0xFF, 32, 41):
@@ -182,7 +203,7 @@ class PushTest(unittest.TestCase):
                     push(self.dbg, self.nex([5, 2, 0]), timeout_s=60)  # no wait
                 self.assertIn("state %d" % st, str(cm.exception))
                 self.assertIn("restart", str(cm.exception))
-                self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+                self.assertFalse([f for f in self.fake.frames if is_mem_w(f)])
                 self.assertEqual(self.state(), st)
 
     def test_pending_request_times_out(self):
@@ -190,13 +211,13 @@ class PushTest(unittest.TestCase):
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0]), timeout_s=0.05)
         self.assertIn("state 1", str(cm.exception))
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+        self.assertFalse([f for f in self.fake.frames if is_mem_w(f)])
 
     def test_entry_bank_out_of_range(self):
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0], entry=128))
         self.assertIn("entry bank 128", str(cm.exception))
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+        self.assertFalse([f for f in self.fake.frames if is_mem_w(f)])
         self.assertNotIn(pidbg.CMD_CPU_PAUSE, [f[0] for f in self.fake.frames])
 
     def test_no_spin_address(self):
@@ -204,7 +225,7 @@ class PushTest(unittest.TestCase):
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0]))
         self.assertIn("spin", str(cm.exception))
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+        self.assertFalse([f for f in self.fake.frames if is_mem_w(f)])
 
     def test_header_written_before_load_request(self):
         pal = bytes(512)
@@ -225,7 +246,7 @@ class PushTest(unittest.TestCase):
         res = push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
         self.assertEqual(self.fake.steps, 1)
         self.assertEqual(res, (DEV, 1))
-        first_bank = next(i for i, f in enumerate(self.fake.frames) if is_sram_w(f) and not in_dev_page(f))
+        first_bank = next(i for i, f in enumerate(self.fake.frames) if is_bank_w(f))
         self.assertLess(log[0], first_bank)
         self.assertEqual(self.fake.pc, 0x8123)
         self.assertEqual(self.state(), ST_JUMPED)
@@ -239,7 +260,7 @@ class PushTest(unittest.TestCase):
         cmds = [f[0] for f in self.fake.frames]
         self.assertIn(pidbg.CMD_CPU_RESUME, cmds)
         self.assertFalse(self.fake.paused)
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f) and not in_dev_page(f)])
+        self.assertFalse([f for f in self.fake.frames if is_bank_w(f)])
         self.assertNotIn(pidbg.CMD_NR_W, cmds)
         self.assertNotIn(pidbg.CMD_REG_W, cmds)
         self.assertEqual(self.state(), ST_PARKED)  # next push says restart
@@ -250,7 +271,7 @@ class PushTest(unittest.TestCase):
             push(self.dbg, self.nex([5, 2, 0]))
         cmds = [f[0] for f in self.fake.frames]
         self.assertIn(pidbg.CMD_CPU_RESUME, cmds)
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f) and not in_dev_page(f)])
+        self.assertFalse([f for f in self.fake.frames if is_bank_w(f)])
         self.assertNotIn(pidbg.CMD_NR_W, cmds)
 
     def failing_dbg(self, exc, after=1):
@@ -258,7 +279,7 @@ class PushTest(unittest.TestCase):
         n = [0]
 
         def xfer(tx):
-            if is_sram_w(tx) and not in_dev_page(tx):
+            if is_bank_w(tx):
                 n[0] += 1
                 if n[0] > after:
                     raise exc
@@ -297,7 +318,7 @@ class PushTest(unittest.TestCase):
             push(self.dbg, self.nex([5, 2, 0]), timeout_s=0.05)
         self.assertIn("park", str(cm.exception))
         self.assertNotIn(pidbg.CMD_CPU_PAUSE, [f[0] for f in self.fake.frames])
-        self.assertFalse([f for f in self.fake.frames if is_sram_w(f) and not in_dev_page(f)])
+        self.assertFalse([f for f in self.fake.frames if is_bank_w(f)])
         self.assertEqual(self.state(), ST_READY)  # request withdrawn
 
     def test_nxdev_push_cli(self):
