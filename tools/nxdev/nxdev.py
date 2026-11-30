@@ -68,7 +68,9 @@ def cmd_dzrp(dbg, args, out=None, err=None):
     def log(msg):
         if args.verbose:
             try:
-                print("dzrp: %s" % msg, file=err, flush=True)
+                t = time.time()
+                print("%s.%03d dzrp: %s" % (time.strftime("%H:%M:%S", time.localtime(t)), int(t * 1000) % 1000, msg),
+                      file=err, flush=True)
             except (OSError, ValueError):
                 pass    # ssh gone: never let logging stop the cleanup
     try:

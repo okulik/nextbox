@@ -399,6 +399,23 @@ class BreakpointTest(DzrpTestBase):
         self.assertEqual(self.fake.resumes, resumes)
         self.assertEqual(self.mem(0x96A2, 2), bytes(2))
 
+    def test_step_over_rst8_never_patches_the_esxdos_function_byte(self):
+        # DeZog 3.7 steps over rst 8 with temporary breakpoints at pc+1 (the esxDOS function byte)
+        # and pc+2. Patching pc+1 would turn the esxDOS call into another; only pc+2 may be patched.
+        self.code(0x969F, b"\xCF\x9A\x00\x00")                          # rst 8 ; db 0x9A ; nop
+        self.cont(bp1=0x96A0, bp2=0x96A1)
+        self.assertEqual(self.mem(0x96A0, 3), b"\x9A\x18\xFE")           # function byte untouched
+        self.fake.set_pc(0x96A1)                                         # esxDOS returned past the byte
+        self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_NONE, 0x96A1))
+        self.assertEqual(self.mem(0x96A0, 3), b"\x9A\x00\x00")
+
+    def test_step_over_call_keeps_the_return_address(self):
+        # DeZog 3.7 adds ret+1 to a call step-over; the overlap rule keeps ret (bp1), drops ret+1.
+        self.cont(bp1=0x96A2, bp2=0x96A3)
+        self.assertEqual(self.mem(0x96A2, 3), b"\x18\xFE\x00")
+        self.fake.set_pc(0x96A2)
+        self.assertEqual(self.c.ntf()[:2], (dzrp.BREAK_NONE, 0x96A2))
+
     def test_one_byte_instruction_breakpoint_warns(self):
         self.code(0x969C, b"\xD1")                                      # pop de: code may jump to 0x969D
         self.assertNotEqual(self.add_bp(0x969C, 5), 0)                   # accepted ...
@@ -525,6 +542,7 @@ class BreakpointTest(DzrpTestBase):
         self.add_bp(BP, 5)
         self.cont()
         self.assertEqual(self.c.cmd(dzrp.CMD_CLOSE), b"")
+        self.assertTrue(any("commands used" in m and "40:1" in m for m in self.logs))   # per-command counts
         self.assertEqual(self.mem(BP, 2), b"\xDD\x34")
         self.assertTrue(wait_until(lambda: not self.fake.paused))
 

@@ -234,6 +234,7 @@ class Bridge:
         self.trap = None        # (Site, pc, sp, retries) while waiting for an ISR to return
         self.next_poll = 0.0
         self.reset_base = False     # STATUS had_reset at attach: only a 0 -> 1 change is a reset
+        self.cmd_counts = {}        # DZRP command id -> count, logged at detach
 
     # ------------------------------------------------------------------ helpers
 
@@ -620,6 +621,7 @@ class Bridge:
     # ------------------------------------------------------------------ commands
 
     def handle(self, cmd, payload):
+        self.cmd_counts[cmd] = self.cmd_counts.get(cmd, 0) + 1
         fn = self.COMMANDS.get(cmd)
         if fn is None:
             return self.cmd_unsupported(payload, cmd)
@@ -648,6 +650,8 @@ class Bridge:
         """Session over: all patches out (PC on a second byte then sees the real code), CPU running."""
         if not self.attached:
             return
+        self.log("commands used (id:count): %s" % " ".join(
+            "%d:%d" % (c, n) for c, n in sorted(self.cmd_counts.items())))
         try:
             self._pause()
             self._unapply()
@@ -691,6 +695,13 @@ class Bridge:
         for en, lo, hi in ((payload[0], payload[1], payload[2]), (payload[3], payload[4], payload[5])):
             if en:
                 bps.append(lo | hi << 8)
+        if bps:
+            pc = self._pc()
+            if self.cpu_read(pc, 1)[0] == 0xCF and (pc + 1) & 0xFFFF in bps:
+                # DeZog 3.7 steps over rst 8 (esxDOS) with breakpoints at pc+1 and pc+2, but pc+1 is
+                # the esxDOS function byte: patching it would make esxDOS run another call. esxDOS
+                # returns past that byte, so pc+2 alone is right (as DeZog's own simple mode does).
+                bps = [(pc + 2) & 0xFFFF]
         self.temp = []
         refused = False
         for a in bps:
