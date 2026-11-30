@@ -249,6 +249,39 @@ class BramAndRoutingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.dbg.mem_write(39, 0x1FFF, b"\x00\x00")  # runs into page 40
 
+    def test_mem_write_refused_range_writes_nothing(self):
+        # The whole route is checked before the first transfer: page 39 is not touched
+        # when the range runs on into page 40.
+        n = len(self.fake.frames)
+        with self.assertRaises(ValueError):
+            self.dbg.mem_write(39, 0x1FFF, b"\xAA\xBB")
+        self.assertEqual(self.fake.sram[page_phys(39) + 0x1FFF], 0)
+        self.assertEqual(len(self.fake.frames), n)
+
+    def test_mem_read_refused_range_sends_nothing(self):
+        n = len(self.fake.frames)
+        with self.assertRaises(ValueError):
+            self.dbg.mem_read(31, 0x1FFF, 2)             # runs into page 32
+        self.assertEqual(len(self.fake.frames), n)
+
+    def test_regs_read_checks_pause_once(self):
+        with self.assertRaises(PiDbgError):
+            self.dbg.regs_read([pidbg.REG_A])
+        self.fake.pause()
+        self.fake.regs[pidbg.REG_A] = 0x12
+        self.fake.regs[pidbg.REG_I] = 0x34
+        n = len(self.fake.frames)
+        self.assertEqual(self.dbg.regs_read([pidbg.REG_A, pidbg.REG_I]), b"\x12\x34")
+        self.assertEqual(len(self.fake.frames) - n, 3)    # one STATUS, two REG_R
+
+    def test_rom_read(self):
+        self.fake.sram[3 * 0x4000 + 0x10:3 * 0x4000 + 0x12] = b"\xF3\xAF"
+        self.assertEqual(self.dbg.rom_read(3, 0x10, 2), b"\xF3\xAF")
+        with self.assertRaises(ValueError):
+            self.dbg.rom_read(4, 0, 1)
+        with self.assertRaises(ValueError):
+            self.dbg.rom_read(0, 0x3FFF, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

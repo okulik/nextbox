@@ -76,7 +76,8 @@ def page_phys(page):
 
 def page_route(page, offset, n):
     """Split (page, offset, n), which may run past the page end, into per-page pieces:
-    yields (kind, address, start, length) with kind "bram" or "sram"."""
+    yields (kind, address, start, length) with kind "bram" or "sram". A generator: callers
+    that transfer must take list() of it first, so a refused page refuses the whole range."""
     if offset < 0 or n < 0:
         raise ValueError("negative offset or length")
     done = 0
@@ -225,15 +226,26 @@ class PiDbg:
         """Read n bytes as the CPU sees 8 KB page `page` from `offset` (may run into the
         following pages): pages 10, 11 and 14 come from BRAM, the rest from SRAM."""
         out = bytearray(n)
-        for kind, addr, start, k in page_route(page, offset, n):
+        route = list(page_route(page, offset, n))   # refuse the whole range before any transfer
+        for kind, addr, start, k in route:
             out[start:start + k] = (self.bram_read if kind == "bram" else self.sram_read)(addr, k)
         return bytes(out)
 
     def mem_write(self, page, offset, data):
         """Write as the CPU sees memory (routing as mem_read)."""
         data = bytes(data)
-        for kind, addr, start, k in page_route(page, offset, len(data)):
+        route = list(page_route(page, offset, len(data)))   # refuse the whole range before any write
+        for kind, addr, start, k in route:
             (self.bram_write if kind == "bram" else self.sram_write)(addr, data[start:start + k])
+
+    def rom_read(self, rom, offset, n):
+        """Read ROM `rom` (0-3, 16 KB each, at physical 0x000000) from `offset`; the ROM area
+        is below page 0, so page_phys does not cover it."""
+        if not 0 <= rom <= 3:
+            raise ValueError("ROM %d out of range (0..3)" % rom)
+        if offset < 0 or n < 0 or offset + n > 0x4000:
+            raise ValueError("ROM range 0x%04X+%d outside 16 KB" % (offset, n))
+        return self.sram_read(rom * 0x4000 + offset, n)
 
     def nr_read(self, reg):
         return self._xfer((CMD_NR_R, reg, 0, 0))[3]
@@ -253,9 +265,15 @@ class PiDbg:
         self._require_paused()
         self._xfer((CMD_REG_W, reg, val, 0))
 
+    def regs_read(self, regs):
+        """Read several CPU register bytes, checking the pause once (CPU must be paused)."""
+        self._require_paused()
+        return bytes(self._xfer((CMD_REG_R, r, 0, 0))[3] for r in regs)
+
     def pc_read(self):
         """PC (CPU must be paused)."""
-        return self.reg_read(REG_PCH) << 8 | self.reg_read(REG_PCL)
+        hi, lo = self.regs_read((REG_PCH, REG_PCL))
+        return hi << 8 | lo
 
     def pc_write(self, addr):
         """Set PC (CPU must be paused)."""
