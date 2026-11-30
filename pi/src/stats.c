@@ -6,12 +6,25 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <signal.h>
 #include "stats.h"
+
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0   /* macOS: SIGPIPE is ignored in stats_serve instead */
+#endif
+
+/* EWMA step 1/64 that rounds away from zero, so the average reaches the input instead of stalling up to 63 off */
+static uint32_t ewma64(uint32_t avg, uint32_t x)
+{
+    int64_t diff = (int64_t)x - (int64_t)avg;
+    int64_t step = diff >= 0 ? (diff + 63) / 64 : -((-diff + 63) / 64);
+    return (uint32_t)((int64_t)avg + step);
+}
 
 void stats_block(stats_t *s, uint32_t render_ns)
 {
     if (s->blocks == 0) s->render_ns_avg = render_ns;
-    else s->render_ns_avg = (uint32_t)((int64_t)s->render_ns_avg + ((int64_t)render_ns - (int64_t)s->render_ns_avg) / 64);
+    else s->render_ns_avg = ewma64(s->render_ns_avg, render_ns);
     if (render_ns > s->render_ns_max) s->render_ns_max = render_ns;
     s->blocks++;
 }
@@ -19,7 +32,7 @@ void stats_block(stats_t *s, uint32_t render_ns)
 void stats_period(stats_t *s, uint32_t render_ns)
 {
     if (s->period_ns_avg == 0) s->period_ns_avg = render_ns;
-    else s->period_ns_avg = (uint32_t)((int64_t)s->period_ns_avg + ((int64_t)render_ns - (int64_t)s->period_ns_avg) / 64);
+    else s->period_ns_avg = ewma64(s->period_ns_avg, render_ns);
     if (render_ns > s->period_ns_max) s->period_ns_max = render_ns;
 }
 
@@ -42,11 +55,15 @@ static void *serve_main(void *arg)
     serve_t *sv = arg;
     for (;;) {
         int c = accept(sv->fd, NULL, NULL);
-        if (c < 0) { if (errno == EINTR) continue; break; }
+        if (c < 0) {
+            if (errno == EBADF || errno == EINVAL) break;
+            if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) usleep(100000);
+            continue;                       /* EINTR, ECONNABORTED, ... */
+        }
         char buf[512];
         stats_t snap = *sv->s;       /* a plain copy: counters are written by the audio thread */
         int n = stats_format(&snap, buf, sizeof buf);
-        if (n > 0) { ssize_t w = write(c, buf, (size_t)n); (void)w; }
+        if (n > 0) { ssize_t w = send(c, buf, (size_t)n, MSG_NOSIGNAL); (void)w; }
         close(c);
     }
     return NULL;
@@ -55,6 +72,7 @@ static void *serve_main(void *arg)
 int stats_serve(const char *sock_path, const stats_t *s)
 {
     static serve_t sv;
+    signal(SIGPIPE, SIG_IGN);   /* a client that disconnects early must never kill the daemon */
     struct sockaddr_un a;
     if (strlen(sock_path) >= sizeof a.sun_path) return -1;
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);

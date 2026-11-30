@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include <string.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include "t.h"
 #include "../src/stats.h"
 
@@ -13,6 +17,7 @@ static void max_tracks_worst(void)
 static void avg_converges(void)
 {
     stats_t s; memset(&s, 0, sizeof s);
+    stats_block(&s, 5000);                       /* a poisoned first sample must wash out */
     for (int i = 0; i < 1000; i++) stats_block(&s, 500);
     CHECK(s.render_ns_avg >= 490 && s.render_ns_avg <= 510);
 }
@@ -47,8 +52,30 @@ static void period_tracks_max_and_avg(void)
     CHECK(strstr(buf, "period_ns_max=2500000") != NULL);
     CHECK(strstr(buf, "period_ns_avg=") != NULL);
 }
+static void serve_survives_early_close(void)   /* a client closing before the reply must not kill us */
+{
+    static stats_t s;
+    const char *path = "/tmp/sloopd_test_stats.sock";
+    CHECK(stats_serve(path, &s) == 0);
+    for (int i = 0; i < 50; i++) {
+        struct sockaddr_un a; memset(&a, 0, sizeof a); a.sun_family = AF_UNIX; strcpy(a.sun_path, path);
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (connect(fd, (struct sockaddr *)&a, sizeof a) == 0) {
+            struct linger l = { 1, 0 }; setsockopt(fd, SOL_SOCKET, SO_LINGER, &l, sizeof l);
+        }
+        close(fd);
+    }
+    usleep(100000);
+    /* still alive and serving */
+    struct sockaddr_un a; memset(&a, 0, sizeof a); a.sun_family = AF_UNIX; strcpy(a.sun_path, path);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(connect(fd, (struct sockaddr *)&a, sizeof a) == 0);
+    char b[512]; ssize_t n = read(fd, b, sizeof b - 1); close(fd);
+    CHECK(n > 0);
+    unlink(path);
+}
 int main(void)
 {
-    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg);
+    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
     T_DONE();
 }

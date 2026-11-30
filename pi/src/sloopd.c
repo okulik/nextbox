@@ -37,26 +37,36 @@ static uint64_t now_ns(void)
  * the rendered-frame count, so it is deterministic. */
 typedef struct { uint64_t frame; unsigned chord, step; uint64_t next_chord, chord_len; stats_t *st; } demo_t;
 
-static const int CHORDS[4][4] = { {0, 4, 7, 12}, {-3, 0, 4, 9}, {-7, -3, 0, 5}, {-5, -1, 2, 7} };
-static const int TRACK_BASE[3] = { 48, 60, 36 };
+/* Exactly SLOOP regress's cpu/mix/3parts_heavy_now_drums (tests/regress.c job_cpu): FM6 preset 0, GRAIN
+ * preset 0, TRIO preset 3; V_POLY, sustain 127; 8 held notes per part: NOTES[i] + 12 * part. The chord change
+ * transposes the 8 notes by a semitone offset every 2 s. */
+static const int NOTES[8] = {48, 52, 55, 59, 60, 64, 67, 71};
+static const int TRANSPOSE[4] = { 0, -3, -7, -5 };
+static const uint32_t DEMO_PRESET[3] = { 0, 0, 3 };
 
 static void demo_chord(demo_t *d, int on, unsigned chord)
 {
     for (unsigned k = 0; k < 3; k++)
-        for (unsigned n = 0; n < 4; n++) {
-            core_note(k, (uint32_t)(TRACK_BASE[k] + CHORDS[chord][n] + (k == 2 ? 12 * (int)(n & 1) : 0)), on);
+        for (unsigned n = 0; n < 8; n++) {
+            core_note(k, (uint32_t)(NOTES[n] + 12 * (int)k + TRANSPOSE[chord]), on);
             d->st->events++;
         }
 }
 
-static void demo_init(demo_t *d, stats_t *st)
+static int demo_init(demo_t *d, stats_t *st)
 {
     memset(d, 0, sizeof *d);
     d->st = st; d->chord_len = 2ULL * CORE_RATE;
     const char *eng[3] = { "FM6", "GRAIN", "TRIO" };
-    for (uint32_t k = 0; k < 3; k++) core_track(k, core_engine_id(eng[k]), 0);
+    for (uint32_t k = 0; k < 3; k++) {
+        uint32_t id = core_engine_id(eng[k]);
+        if (id == UINT32_MAX) { fprintf(stderr, "sloopd: unknown engine %s\n", eng[k]); return -1; }
+        core_track(k, id, DEMO_PRESET[k]);
+        core_poly_sustain(k);
+    }
     demo_chord(d, 1, 0);
     d->next_chord = d->chord_len;
+    return 0;
 }
 
 static void demo_tick(demo_t *d)   /* once per core block, before rendering it */
@@ -89,12 +99,15 @@ static int take_player_lock(void)
     return fd;
 }
 
-static void go_realtime(void)
+static int go_realtime(void)     /* 0 ok, -1 failed (each failure is reported) */
 {
-    if (mlockall(MCL_CURRENT | MCL_FUTURE) < 0) fprintf(stderr, "sloopd: mlockall: %s\n", strerror(errno));
+    int bad = 0;
+    if (mlockall(MCL_CURRENT | MCL_FUTURE) < 0) { fprintf(stderr, "rt: mlockall failed: %s\n", strerror(errno)); bad = 1; }
     struct sched_param sp = { .sched_priority = 80 };
     int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
-    if (e) fprintf(stderr, "sloopd: SCHED_FIFO 80: %s (running at normal priority)\n", strerror(e));
+    if (e) { fprintf(stderr, "rt: SCHED_FIFO 80 failed: %s\n", strerror(e)); bad = 1; }
+    if (!bad) fprintf(stderr, "rt: SCHED_FIFO 80 ok, mlockall ok\n");
+    return bad ? -1 : 0;
 }
 
 int main(int argc, char **argv)
@@ -129,13 +142,17 @@ int main(int argc, char **argv)
     audio_t *au = audio_open(dev, CORE_RATE, period, periods);
     if (!au) return 1;
     core_init();
-    demo_t d; demo_init(&d, &st);
-    go_realtime();       /* after stats_serve, so the stats thread does not inherit SCHED_FIFO */
+    demo_t d;
+    if (demo_init(&d, &st) < 0) return 1;
+    /* after stats_serve, so the stats thread does not inherit SCHED_FIFO. Fatal on the Pi: a soak at normal
+     * priority would prove nothing. The null device (Mac, tests) may run without it. */
+    if (go_realtime() < 0 && !null_dev) return 1;
 
     int16_t *buf = malloc((size_t)period * 2 * sizeof(int16_t));
     if (!buf) return 1;
     uint64_t end = seconds ? now_ns() + (uint64_t)seconds * 1000000000ULL : 0;
     int rc = 0;
+    unsigned skip = periods;   /* periods whose timing is not counted: start-up and xrun recovery */
     fprintf(stderr, "sloopd %s: demo on %s, %u x %u frames\n", SLOOPD_VERSION, dev, periods, period);
     while (!g_stop && (!end || now_ns() < end)) {
         uint64_t p0 = now_ns();
@@ -147,10 +164,12 @@ int main(int argc, char **argv)
             stats_block(&st, dt > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)dt);
         }
         uint64_t pd = now_ns() - p0;   /* demo events + render of the whole period; gate: see stats.h */
-        stats_period(&st, pd > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)pd);
+        if (skip) skip--;
+        else stats_period(&st, pd > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)pd);
         int r = audio_write(au, buf, period);
-        if (r > 0) st.xruns++;
-        else if (r < 0) { fprintf(stderr, "sloopd: audio write failed: %d\n", r); rc = 1; break; }
+        if (r > 0) { st.xruns++; skip = periods; }
+        else if (r < 0) {
+            if (g_stop) break; fprintf(stderr, "sloopd: audio write failed: %d\n", r); rc = 1; break; }
     }
     core_panic();
     audio_close(au);

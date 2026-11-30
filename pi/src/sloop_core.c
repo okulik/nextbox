@@ -19,6 +19,12 @@ void core_render(int16_t out[CORE_FRAMES * 2])
 }
 
 void core_track(uint32_t k, uint32_t engine, uint32_t preset) { preview_track(k, engine, preset); }
+void core_poly_sustain(uint32_t k)
+{
+    preview_param(k, P_VOICE, V_POLY);
+    preview_param(k, P_SUS, 127);
+    preview_param(k, P_AMODE, 0);
+}
 void core_note(uint32_t k, uint32_t note, uint32_t on) { preview_note(k, note, on); }
 void core_hit(uint32_t kit, uint32_t lane, uint32_t velocity) { preview_hit(kit, lane, velocity); }
 void core_play(uint32_t on) { preview_play(on); }

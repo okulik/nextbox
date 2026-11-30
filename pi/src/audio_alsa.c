@@ -29,8 +29,12 @@ audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsi
     if ((err = snd_pcm_sw_params_current(a->pcm, sw)) < 0 ||
         (err = snd_pcm_sw_params_set_start_threshold(a->pcm, sw, buffer)) < 0 ||
         (err = snd_pcm_sw_params(a->pcm, sw)) < 0) { fprintf(stderr, "audio: sw_params: %s\n", snd_strerror(err)); goto fail; }
-    fprintf(stderr, "audio: %s %u Hz period %lu buffer %lu frames\n", dev, rr,
-            (unsigned long)period, (unsigned long)buffer);
+    snd_pcm_uframes_t gp = 0, gb = 0;
+    snd_pcm_get_params(a->pcm, &gb, &gp);
+    fprintf(stderr, "audio: %s %u Hz period %lu buffer %lu frames\n", dev, rr, (unsigned long)gp, (unsigned long)gb);
+    if (gp != period_frames || gb != (snd_pcm_uframes_t)period_frames * periods)
+        fprintf(stderr, "audio: WARNING: device gave period %lu buffer %lu, wanted %u x %u\n",
+                (unsigned long)gp, (unsigned long)gb, period_frames, periods);
     return a;
 fail:
     snd_pcm_close(a->pcm); free(a); return NULL;
@@ -42,13 +46,13 @@ int audio_write(audio_t *a, const int16_t *lr, unsigned frames)
     while (frames) {
         snd_pcm_sframes_t n = snd_pcm_writei(a->pcm, lr, frames);
         if (n == -EPIPE || n == -ESTRPIPE) {
+            if (xrun) return -EPIPE;           /* a second xrun in one write: give up, never spin */
             int e = snd_pcm_prepare(a->pcm);
             if (e < 0) return e;
             xrun = 1;
             continue;                          /* write the same data again after recovering */
         }
-        if (n == -EINTR || n == -EAGAIN) continue;
-        if (n < 0) return (int)n;
+        if (n < 0) return (int)n;              /* includes -EINTR (caller checks its stop flag) and -EAGAIN */
         lr += (unsigned)n * 2; frames -= (unsigned)n;
     }
     return xrun;
