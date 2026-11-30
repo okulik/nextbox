@@ -101,7 +101,7 @@ debug-pi-batch: pi-deploy-debug
 # spiserve, each read back and compared, then stop spiserve (QUIT=0 to leave it running). spiserve must
 # already run on the Next: `ssh nextpi $(NEXTSPI) fs push`, then the owner runs .spiserve on the Next.
 APP     ?= hello
-DEVDIR  ?= /dev
+DEVDIR  ?= C:/DEV
 QUIT    ?= 1
 NEXTSPI := /opt/nextpi/bin/nextspi
 
