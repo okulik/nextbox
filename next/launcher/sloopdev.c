@@ -18,11 +18,15 @@
  *   +0x005 number of reserved pages (1)
  *   +0x006 reserved page numbers (the dev page)
  *   +0x016 palette flag (push writes 1 if +0x400 holds a palette)
+ *   +0x018 address of the spin instruction (jr $), little-endian: push
+ *          single-steps the paused CPU until PC is there before replacing PC
  *   +0x200 the 512-byte NEX header being loaded
  *   +0x400 the 512-byte NEX palette
  *
  * The dev page is mapped at MMU slot 3 (0x6000-0x7FFF) while waiting: z88dk puts
- * code at 0x8000 and the stack at 0xFF58, so slot 3 is free. Interrupts stay off
+ * code at 0x8000 and BSS ends near 0x9B30, so slot 3 is free. The stack is at
+ * 0xBFE0, not z88dk's 0xFF58: +3DOS calls (M_P3DOS, used for IDE_BANK) page RAM 7
+ * into 0xC000-0xFFFF and need SP below 0xBFE0. Interrupts stay off
  * (z88dk's crt does DI and never EI; the ROM IM1 handler would need IY = 0x5C3A).
  *
  * Not supported compared with the NEX loader: loading screens, the file handle,
@@ -37,11 +41,14 @@
 #include "../common/nextreg.h"
 #include "../common/frame.h"
 
+#pragma output REGISTER_SP = 0xBFE0
+
 #define DEV          ((volatile unsigned char *)0x6000)   /* MMU slot 3 */
 #define OFF_STATE    0x004
 #define OFF_NRES     0x005
 #define OFF_RES      0x006
 #define OFF_PALFLAG  0x016
+#define OFF_SPIN     0x018
 #define OFF_HEADER   0x200
 #define OFF_PALETTE  0x400
 
@@ -60,6 +67,19 @@
 
 static unsigned char page;
 
+extern void sloopdev_spin(void);   /* the jr $ in park() */
+
+/* IY = 0x5C3A is what BASIC leaves for the ROM's IM1 handler; set it before
+ * NextZXOS calls in case one runs with interrupts on. The compiler keeps off IY
+ * (sdcc_iy: --reserve-regs-iy). */
+static void iy_sysvars(void) __naked
+{
+    __asm
+    ld iy, 0x5C3A
+    ret
+    __endasm;
+}
+
 /* An 8 KB page from NextZXOS, never 32 or 40-43 (AlpineNext's): rejected pages
  * stay allocated while retrying so the allocator can't hand them back, then are
  * freed. Returns 0xFF on failure. */
@@ -68,6 +88,7 @@ static unsigned char alloc_dev_page(void)
     unsigned char rej[6];
     unsigned char n = 0, p = 0xFF, i;
 
+    iy_sysvars();
     while (n < sizeof(rej)) {
         p = esx_ide_bank_alloc(ESX_BANKTYPE_RAM);
         if (p == 0xFF)
@@ -89,8 +110,9 @@ static void park(void) __naked
     __asm
     di
     ld iy, 0x5C3A
-sloopdev_spin:
-    jr sloopdev_spin
+    PUBLIC _sloopdev_spin
+_sloopdev_spin:
+    jr _sloopdev_spin
     __endasm;
 }
 
@@ -115,7 +137,9 @@ static void launch(void)
 static void leave(void)
 {
     DEV[0] = 0;
-    ZXN_WRITE_REG(NR_USER_7F, 0);
+    ZXN_WRITE_REG(NR_USER_7F, 0xFF);
+    ZXN_WRITE_MMU3(11);               /* bank 5's upper half, as before */
+    iy_sysvars();
     esx_ide_bank_free(ESX_BANKTYPE_RAM, page);
     ZXN_WRITE_REG(NR_RESET, 0x01);
     for (;;)
@@ -142,6 +166,8 @@ int main(void)
     DEV[OFF_STATE] = ST_READY;
     DEV[OFF_NRES] = 1;
     DEV[OFF_RES] = page;
+    DEV[OFF_SPIN] = (unsigned int)sloopdev_spin & 0xFF;
+    DEV[OFF_SPIN + 1] = (unsigned int)sloopdev_spin >> 8;
     DEV[1] = 'L';
     DEV[2] = 'D';
     DEV[3] = 'V';

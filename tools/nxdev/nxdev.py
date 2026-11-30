@@ -46,6 +46,8 @@ def cmd_push(dbg, path, out=None, err=None):
     except (pushmod.PushError, pidbg.PiDbgError) as e:
         print("push: %s" % e, file=err)
         return 1
+    except KeyboardInterrupt:
+        return 130  # push already said what state the Next is in
     banks = ",".join(str(b) for b, _ in nex.banks)
     print("pushed %s: banks %s, PC=0x%04X SP=0x%04X entry bank %d, dev page %d, %.2f s" % (
         os.path.basename(path), banks, nex.pc, nex.sp, nex.entry_bank, page,

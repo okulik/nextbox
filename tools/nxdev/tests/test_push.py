@@ -10,11 +10,12 @@ import pidbg
 from fakenext import FakeNext
 from pidbg import PiDbg, page_phys
 from push import (PushError, push, DEV_MAGIC, OFF_STATE, OFF_PALFLAG, OFF_HEADER,
-                  OFF_PALETTE, ST_READY, ST_LOAD, ST_JUMPED, ST_PARKED)
+                  OFF_PALETTE, OFF_SPIN, MAX_STEPS, ST_READY, ST_LOAD, ST_JUMPED, ST_PARKED)
 from tests.test_nexfile import make_nex
 
 DEV = 120
 DEV_PHYS = page_phys(DEV)
+SPIN = 0x80A0  # where the launcher's jr $ is
 
 
 def is_sram_w(f):
@@ -36,13 +37,15 @@ class PushTest(unittest.TestCase):
         self.seen_states = []
         self.seed()
 
-    def seed(self, state=ST_READY, reserved=(DEV,), magic=DEV_MAGIC, park=True):
+    def seed(self, state=ST_READY, reserved=(DEV,), magic=DEV_MAGIC, park=True, spin=SPIN):
         s = self.fake.sram
         s[DEV_PHYS:DEV_PHYS + 4] = magic
         s[DEV_PHYS + OFF_STATE] = state
         s[DEV_PHYS + 5] = len(reserved)
         s[DEV_PHYS + 6:DEV_PHYS + 6 + len(reserved)] = bytes(reserved)
+        s[DEV_PHYS + OFF_SPIN:DEV_PHYS + OFF_SPIN + 2] = spin.to_bytes(2, "little")
         self.fake.nr[0x7F] = DEV
+        self.fake.set_pc(SPIN)  # parked in jr $
 
         def launcher(addr, data):
             # Model of the launcher's loop: on state 1 it applies the border and
@@ -171,11 +174,121 @@ class PushTest(unittest.TestCase):
                 self.assertEqual(str(cm.exception), "launcher not running")
 
     def test_launcher_busy(self):
-        self.seed(state=ST_JUMPED)
+        for st in (ST_JUMPED, ST_PARKED):  # never go back to 0 alone: fail at once
+            with self.subTest(state=st):
+                self.seed(state=st)
+                self.fake.frames.clear()
+                with self.assertRaises(PushError) as cm:
+                    push(self.dbg, self.nex([5, 2, 0]), timeout_s=60)  # no wait
+                self.assertIn("state %d" % st, str(cm.exception))
+                self.assertIn("restart", str(cm.exception))
+                self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+                self.assertEqual(self.state(), st)
+
+    def test_pending_request_times_out(self):
+        self.seed(state=ST_LOAD, park=False)
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0]), timeout_s=0.05)
-        self.assertIn("state 2", str(cm.exception))
+        self.assertIn("state 1", str(cm.exception))
         self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+
+    def test_entry_bank_out_of_range(self):
+        with self.assertRaises(PushError) as cm:
+            push(self.dbg, self.nex([5, 2, 0], entry=128))
+        self.assertIn("entry bank 128", str(cm.exception))
+        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+        self.assertNotIn(pidbg.CMD_CPU_PAUSE, [f[0] for f in self.fake.frames])
+
+    def test_no_spin_address(self):
+        self.seed(spin=0)
+        with self.assertRaises(PushError) as cm:
+            push(self.dbg, self.nex([5, 2, 0]))
+        self.assertIn("spin", str(cm.exception))
+        self.assertFalse([f for f in self.fake.frames if is_sram_w(f)])
+
+    def test_header_written_before_load_request(self):
+        pal = bytes(512)
+        push(self.dbg, self.nex([5, 2, 0], flags=0x01, palette=pal, screen_len=49152))
+        w = [sram_w_addr(f) - DEV_PHYS for f in self.fake.frames if is_sram_w(f) and in_dev_page(f)]
+        i_state1 = w.index(OFF_STATE)
+        for off in (OFF_HEADER, OFF_PALETTE, OFF_PALFLAG):
+            self.assertLess(w.index(off), i_state1, "offset 0x%X written after state 1" % off)
+
+    def test_steps_to_spin_before_writing(self):
+        self.fake.set_pc(SPIN - 2)  # paused between the state-3 write and jr $
+        log = []
+
+        def step():
+            log.append(len(self.fake.frames))
+            self.fake.set_pc(SPIN)
+        self.fake.on_step = step
+        push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
+        self.assertEqual(self.fake.steps, 1)
+        first_bank = next(i for i, f in enumerate(self.fake.frames) if is_sram_w(f) and not in_dev_page(f))
+        self.assertLess(log[0], first_bank)
+        self.assertEqual(self.fake.pc, 0x8123)
+        self.assertEqual(self.state(), ST_JUMPED)
+
+    def test_spin_never_reached_resumes(self):
+        self.fake.set_pc(0x1234)
+        with self.assertRaises(PushError) as cm:
+            push(self.dbg, self.nex([5, 2, 0]))
+        self.assertIn("spin", str(cm.exception))
+        self.assertEqual(self.fake.steps, MAX_STEPS)
+        cmds = [f[0] for f in self.fake.frames]
+        self.assertIn(pidbg.CMD_CPU_RESUME, cmds)
+        self.assertFalse(self.fake.paused)
+        self.assertFalse([f for f in self.fake.frames if is_sram_w(f) and not in_dev_page(f)])
+        self.assertNotIn(pidbg.CMD_NR_W, cmds)
+        self.assertNotIn(pidbg.CMD_REG_W, cmds)
+        self.assertEqual(self.state(), ST_PARKED)  # next push says restart
+
+    def test_wait_paused_failure_resumes(self):
+        self.fake.pause_polls = 10 ** 9  # never reports paused
+        with self.assertRaises(PushError):
+            push(self.dbg, self.nex([5, 2, 0]))
+        cmds = [f[0] for f in self.fake.frames]
+        self.assertIn(pidbg.CMD_CPU_RESUME, cmds)
+        self.assertFalse([f for f in self.fake.frames if is_sram_w(f) and not in_dev_page(f)])
+        self.assertNotIn(pidbg.CMD_NR_W, cmds)
+
+    def failing_dbg(self, exc, after=1):
+        """A PiDbg whose link raises `exc` on the (after+1)-th bank SRAM write."""
+        n = [0]
+
+        def xfer(tx):
+            if is_sram_w(tx) and not in_dev_page(tx):
+                n[0] += 1
+                if n[0] > after:
+                    raise exc
+            return self.fake(tx)
+        return PiDbg(xfer)
+
+    def test_failure_mid_bank_leaves_cpu_paused(self):
+        with self.assertRaises(PushError) as cm:
+            push(self.failing_dbg(OSError(5, "Input/output error")), self.nex([5, 2, 0]))
+        self.assertIn("OSError", str(cm.exception))
+        self.assertIn("CPU left paused; run nxdev reset", str(cm.exception))
+        self.assertNotIn(pidbg.CMD_CPU_RESUME, [f[0] for f in self.fake.frames])
+        self.assertTrue(self.fake.paused)
+
+    def test_ctrl_c_mid_bank_reraises(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(KeyboardInterrupt):
+            push(self.failing_dbg(KeyboardInterrupt()), self.nex([5, 2, 0]))
+        self.assertIn("CPU left paused; run nxdev reset", err.getvalue())
+        self.assertNotIn(pidbg.CMD_CPU_RESUME, [f[0] for f in self.fake.frames])
+
+    def test_ctrl_c_while_waiting_withdraws_request(self):
+        def launcher(addr, data):
+            if addr == DEV_PHYS + OFF_STATE and data == bytes([ST_LOAD]):
+                self.fake.on_sram_write = None
+                raise KeyboardInterrupt  # arrives while push waits for state 3
+        self.fake.on_sram_write = launcher
+        with self.assertRaises(KeyboardInterrupt):
+            push(self.dbg, self.nex([5, 2, 0]))
+        self.assertEqual(self.state(), ST_READY)
+        self.assertNotIn(pidbg.CMD_CPU_PAUSE, [f[0] for f in self.fake.frames])
 
     def test_launcher_does_not_park(self):
         self.seed(park=False)

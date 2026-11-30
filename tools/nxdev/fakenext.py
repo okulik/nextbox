@@ -8,7 +8,9 @@ nr (256), regs (256), halted, dma_active, had_reset, hotkeys, steps,
 system_cmds, pause_polls (STATUS reads reporting busrq=01 before 10),
 frames (list of every tx received; set to None to disable),
 on_sram_write (None, or a callable(addr, data) run after each SRAM write: lets a
-test model Next-side code that reacts to what the Pi writes).
+test model Next-side code that reacts to what the Pi writes),
+on_step (None, or a callable() run after each CPU_STEP while paused: lets a test
+move the PC as an executed instruction would).
 """
 from pidbg import (PiDbgError, SRAM_SIZE, SYS_SOFT_RESET, SYS_HARD_RESET,
                    REG_PCH, REG_PCL)
@@ -40,6 +42,7 @@ class FakeNext:
         self._stopping = False
         self.frames = []
         self.on_sram_write = None
+        self.on_step = None
 
     # test hooks
     def pause(self):
@@ -99,6 +102,8 @@ class FakeNext:
         elif cmd == 0x6:
             if self.paused:
                 self.steps += 1
+                if self.on_step is not None:
+                    self.on_step()
             elif not self._stopping:
                 self._stopping, self._polls_left = True, self.pause_polls
         elif cmd in (0x7, 0x8) and n >= 6:
