@@ -6,7 +6,7 @@ ABS_SLOOP := $(abspath $(SLOOP))
 ABS_GEN   := $(abspath $(GEN))
 HEADERS   := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 
-.PHONY: all gen test clean pi pi-image run-pi
+.PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch
 
 all: gen
 
@@ -29,7 +29,7 @@ $(HEADERS):
 # Later tasks append host test steps here (C tests via pi/Makefile, Python via unittest).
 test: gen
 	$(MAKE) -C pi test SLOOP=$(ABS_SLOOP) GEN=$(ABS_GEN)
-	@if [ -d tools/nxdev/tests ]; then python3 -m unittest discover tools/nxdev/tests; fi
+	@if [ -d tools/nxdev/tests ]; then python3 -m unittest discover -s tools/nxdev/tests -t tools/nxdev; fi
 
 IMAGE := sloopnext/pi-build:3.23
 VERSION := $(shell git describe --always --dirty 2>/dev/null || echo unknown)
@@ -52,6 +52,22 @@ run-pi: pi
 	ssh nextpi 'test -e /etc/conf.d/sloopd || printf "# SLOOPD_ARGS=\"--demo\"\n" > /etc/conf.d/sloopd; touch /var/log/sloopd.log'
 	-ssh nextpi rc-service sloopd restart
 	@if [ "$(FOLLOW)" != 0 ]; then ssh nextpi tail -n 20 -f /var/log/sloopd.log; fi
+
+# Spike 1a. bench-pi: cross-build in the container, copy to /tmp/bench on the Pi, run test_core, and start
+# regress DETACHED (it takes a long time on a Pi Zero). bench-pi-fetch: pull regress.out back once it has
+# printed EXIT=; run it again until it succeeds.
+bench-pi: gen pi-image
+	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(IMAGE) \
+	  make -C pi bench-cross SLOOP=/src/$(SLOOP) GEN=/src/$(GEN)
+	ssh nextpi 'mkdir -p /tmp/bench && rm -f /tmp/bench/regress.out'
+	scp build/bench/regress build/bench/test_core $(SLOOP)/tests/golden.txt $(SLOOP)/tests/cpu_baseline.txt nextpi:/tmp/bench/
+	ssh nextpi '/tmp/bench/test_core' | tee build/bench/test_core.out
+	ssh nextpi 'cd /tmp/bench && nohup sh -c "CPU_NS=1 VERBOSE=1 JOBS=1 ./regress golden.txt cpu_baseline.txt > regress.out 2>&1; echo EXIT=\$$? >> regress.out" >/dev/null 2>&1 &'
+
+bench-pi-fetch:
+	ssh nextpi 'grep -q ^EXIT= /tmp/bench/regress.out'
+	scp nextpi:/tmp/bench/regress.out build/bench/regress.out
+	python3 tools/spikes/cpu_report.py build/bench/regress.out
 
 clean:
 	rm -rf build
