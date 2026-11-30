@@ -26,8 +26,12 @@
  * The dev page is mapped at MMU slot 3 (0x6000-0x7FFF) while waiting: z88dk puts
  * code at 0x8000 and BSS ends near 0x9B30, so slot 3 is free. The stack is at
  * 0xBFE0, not z88dk's 0xFF58: +3DOS calls (M_P3DOS, used for IDE_BANK) page RAM 7
- * into 0xC000-0xFFFF and need SP below 0xBFE0. Interrupts stay off
- * (z88dk's crt does DI and never EI; the ROM IM1 handler would need IY = 0x5C3A).
+ * into 0xC000-0xFFFF and need SP below 0xBFE0. The launcher executes DI itself
+ * (z88dk's crt DI at start, again after IDE_BANK, and in park()); it does not
+ * rely on interrupts. Note that pushed apps were seen running with interrupts
+ * ENABLED although their crt only executes DI (cause unknown, see
+ * docs/spikes/launcher.md), which is one more reason park() leaves IY = 0x5C3A
+ * for the ROM IM1 handler.
  *
  * Not supported compared with the NEX loader: loading screens, the file handle,
  * the core version check and NextReg reset. BREAK (Caps Shift + Space) releases

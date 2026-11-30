@@ -17,7 +17,7 @@ int main(void)
     printf("BREAK = reset\n");
 
     for (;;) {
-        wait_frame();  /* not HALT: the crt leaves interrupts off */
+        wait_frame();  /* raster polling, not HALT: see common/frame.h */
         frames++;
         printf("\x16\x01\x04" "frame %lu   ", frames);
         /* Caps Shift (row 0 bit 0) and Space (row 7 bit 0), active low */
