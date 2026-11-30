@@ -1,24 +1,25 @@
 # Next apps, built with z88dk in Docker (image pinned in Z88DK_IMAGE).
-# -startup=1: z88dk's 32-column terminal (font from the ROM), so printf and AT codes
-# work (startup 31 has no stdout).
+# -startup=1 (default): z88dk's 32-column terminal (font from the ROM), so printf and
+# AT codes work. -startup=31: no stdio at all (bank5test, which must not touch the screen).
 # Outputs: ../build/next/<app>.nex, .lis (per-file list), .map
 IMAGE := $(shell cat Z88DK_IMAGE)
 OUT   := ../build/next
 ZCC   := docker run --rm -v $(CURDIR)/..:/src -w /src/next $(IMAGE) zcc +zxn \
-         -subtype=nex -clib=sdcc_iy -startup=1 -SO3 --list -m -create-app
+         -subtype=nex -clib=sdcc_iy -SO3 --list -m -create-app
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
-# $(call build,<source>,<app>)
+# $(call build,<sources>,<app>[,<startup>])
 define build
 	@mkdir -p $(OUT)
-	$(ZCC) $(1) -o ../build/next/$(2).bin
-	@mv -f $(dir $(1))*.lis ../build/next/ 2>/dev/null || true
+	$(ZCC) -startup=$(if $(3),$(3),1) $(1) -o ../build/next/$(2).bin
+	@mv -f $(dir $(firstword $(1)))*.lis ../build/next/ 2>/dev/null || true
 	@ls -l $@
 endef
 
-.PHONY: hello sloopdev clean
+.PHONY: hello sloopdev bank5test clean
 hello: $(OUT)/hello.nex
 sloopdev: $(OUT)/sloopdev.nex
+bank5test: $(OUT)/bank5test.nex
 
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
@@ -26,6 +27,10 @@ $(OUT)/hello.nex: hello/hello.c $(COMMON)
 # The resident dev launcher (task 8): see launcher/sloopdev.c and tools/nxdev/push.py.
 $(OUT)/sloopdev.nex: launcher/sloopdev.c $(COMMON)
 	$(call build,launcher/sloopdev.c,sloopdev)
+
+# Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8, ruling G).
+$(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
+	$(call build,bank5test/bank5test.c bank5test/screen.asm,bank5test,31)
 
 clean:
 	rm -rf $(OUT)
