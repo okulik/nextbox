@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/wait.h>
 #include "t.h"
 #include "../src/sloop_core.h"
 
@@ -68,9 +71,22 @@ static uint64_t render_phrase_hash(void)
     }
     return h;
 }
+/* run fn in a fresh process (the effects state survives core_init) and return the hash it computes */
+static uint64_t in_fresh_process(uint64_t (*fn)(void))
+{
+    int fd[2]; uint64_t h = 0;
+    fflush(stdout);
+    if (pipe(fd) != 0) return 0;
+    pid_t p = fork();
+    if (p == 0) { uint64_t v = fn(); ssize_t w = write(fd[1], &v, sizeof v); (void)w; _exit(0); }
+    close(fd[1]);
+    ssize_t r = read(fd[0], &h, sizeof h); (void)r;
+    close(fd[0]); waitpid(p, NULL, 0);
+    return h;
+}
 static void deterministic(void)
 {
-    uint64_t a = render_phrase_hash(), b = render_phrase_hash();
+    uint64_t a = in_fresh_process(render_phrase_hash), b = in_fresh_process(render_phrase_hash);
     printf("phrase hash %016llx\n", (unsigned long long)a);
     CHECK(a == b);
 }
@@ -80,11 +96,45 @@ static void unknown_engine(void)
     CHECK(core_engine_id("FM6") != UINT32_MAX);
 }
 
+static void track_loads_preset_params(void)
+{
+    uint32_t trio = core_engine_id("TRIO"), fm6 = core_engine_id("FM6");
+    core_init();
+    core_track(2, trio, 3);
+    CHECK(core_track_has_preset(2, trio, 3));
+    CHECK(!core_track_has_preset(2, trio, 0));       /* presets differ, so this check can fail */
+    core_track(0, fm6, 5);
+    CHECK(core_track_has_preset(0, fm6, 5));
+}
+static uint64_t hash_engine_preset(const char *eng, uint32_t preset)
+{
+    uint64_t h = 1469598103934665603ULL;
+    int16_t b[CORE_FRAMES * 2];
+    core_init(); core_track(0, core_engine_id(eng), preset); core_note(0, 48, 1);
+    for (uint32_t i = 0; i < CORE_RATE; i += CORE_FRAMES) {
+        core_render(b);
+        for (int j = 0; j < CORE_FRAMES * 2; j++) { h ^= (uint16_t)b[j]; h *= 1099511628211ULL; }
+    }
+    return h;
+}
+static uint64_t h_trio0(void) { return hash_engine_preset("TRIO", 0); }
+static uint64_t h_trio3(void) { return hash_engine_preset("TRIO", 3); }
+static uint64_t h_fm6_0(void) { return hash_engine_preset("FM6", 0); }
+static uint64_t h_fm6_5(void) { return hash_engine_preset("FM6", 5); }
+static void presets_sound_different(void)
+{
+    CHECK(in_fresh_process(h_trio0) != in_fresh_process(h_trio3));
+    CHECK(in_fresh_process(h_fm6_0) != in_fresh_process(h_fm6_5));
+    CHECK(in_fresh_process(h_trio3) == in_fresh_process(h_trio3));
+}
+
 int main(void)
 {
     RUN(silent_after_init);
     RUN(note_sounds_then_releases);
     RUN(deterministic);
     RUN(unknown_engine);
+    RUN(track_loads_preset_params);
+    RUN(presets_sound_different);
     T_DONE();
 }

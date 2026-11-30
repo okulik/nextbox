@@ -9,6 +9,9 @@
 _Static_assert(CORE_FRAMES == CTL, "CORE_FRAMES must equal SLOOP CTL");
 _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
 
+/* NOTE: preview_init() assumes process-fresh statics. Effects buffers (reverb/delay tails) and voices are not
+ * reset, so a second core_init in the same process can render differently once presets with sends are loaded.
+ * sloopd calls it once per process; tests that compare renders run each in a fresh forked process. */
 void core_init(void) { preview_init(); }
 
 void core_render(int16_t out[CORE_FRAMES * 2])
@@ -18,7 +21,52 @@ void core_render(int16_t out[CORE_FRAMES * 2])
     for (uint32_t i = 0; i < CTL * 2; i++) out[i] = (int16_t)clamp(block[i], -32768, 32767);
 }
 
-void core_track(uint32_t k, uint32_t engine, uint32_t preset) { preview_track(k, engine, preset); }
+/* Select engine and LOAD the preset's sound, as the device UI does (ui.c apply_preset_to, which is UI code and not
+ * reachable headless; mirrored here and in SLOOP's tests/hostsim.c host_preset_req): the rest of the sound to its
+ * defaults, then the preset's engine params, envelope, filter env, trim, voice mode, sends, arp and extras.
+ * No pattern or mix parameters (param_kept), and no arpeggiator carry-over (a fresh load). */
+static int core_param_kept(uint32_t i)
+{
+    return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_SLEN && i <= P_SGATE) ||
+           (i >= P_ROOT && i <= P_QUANT) || i == P_CHORD || i == P_TFLT || i == P_STRUM || i == P_VLEAD;
+}
+void core_track(uint32_t k, uint32_t engine, uint32_t preset)
+{
+    static const uint8_t FX_DEF[4] = {0, 24, 28, 36};
+    if (k >= NPART || engine >= NENGINES) return;
+    const engine_t *e = ENGINES[engine];
+    uint32_t pi = e->npresets ? preset % e->npresets : 0, i;
+    preview_track(k, engine, pi);                  /* eng_req, preset, and the fade of the old sound */
+    if (!e->npresets) return;
+    track_t *t = &trk[k];
+    const preset_t *pr = &e->presets[pi];
+    t->user = 0;
+    for (i = 0; i < P_E0; i++)
+        if (!core_param_kept(i)) t->p[i] = TP[i].def;
+    for (i = 0; i < 8u; i++) t->p[P_E0 + i] = (int16_t)pr->e[i];
+    t->p[P_ATK] = pr->env[0]; t->p[P_DEC] = pr->env[1]; t->p[P_SUS] = pr->env[2]; t->p[P_REL] = pr->env[3];
+    t->p[P_ED_FLT] = pr->fenv;
+    t->p[P_ED_FX] = preset_trim(engine, pi);
+    t->p[P_VOICE] = pr->mono ? V_LEGATO : V_POLY;
+    for (i = 0; i < 4u; i++) {
+        t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
+        t->p[P_AMODE + i] = (int16_t)(pr->arp[i] ? pr->arp[i] - 1 : TP[P_AMODE + i].def);
+    }
+    preset_extras(t->p, pr);
+    fm6_track_loaded(t);
+}
+/* test hook: 1 if track k's engine params, envelope and filter env equal the engine's preset table entry */
+int core_track_has_preset(uint32_t k, uint32_t engine, uint32_t preset)
+{
+    if (k >= NPART || engine >= NENGINES || !ENGINES[engine]->npresets) return 0;
+    const preset_t *pr = &ENGINES[engine]->presets[preset % ENGINES[engine]->npresets];
+    const track_t *t = &trk[k];
+    for (int i = 0; i < 8; i++) if (t->p[P_E0 + i] != (int16_t)pr->e[i]) return 0;
+    return t->p[P_ATK] == pr->env[0] && t->p[P_DEC] == pr->env[1] && t->p[P_SUS] == pr->env[2] &&
+           t->p[P_REL] == pr->env[3] && t->p[P_ED_FLT] == pr->fenv && t->eng_req == engine &&
+           t->preset == preset % ENGINES[engine]->npresets;
+}
+
 void core_poly_sustain(uint32_t k)
 {
     preview_param(k, P_VOICE, V_POLY);
