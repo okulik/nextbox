@@ -7,7 +7,7 @@ ABS_GEN   := $(abspath $(GEN))
 HEADERS   := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 
 .PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch pi-gdbserver-install debug-pi debug-pi-batch pi-deploy-debug \
-        nxdev-deploy run-next install-launcher
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench
 
 all: gen
 
@@ -133,6 +133,26 @@ install-launcher:
 	  echo "$$f.nex installed and verified in $(DEVDIR)"; done'
 	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
 	@echo "start $(DEVDIR)/sloopdev.nex on the Next (Browser), then: make run-next APP=hello"
+
+# DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
+# with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code
+# launch config "KS3 (DZRP)"). The app must be running (make run-next). Ctrl-C (or closing the terminal)
+# stops the server, which first restores breakpoint bytes and resumes the CPU.
+# dzrp-bench: measure breakpoint method A on the running app without DeZog (default: hello's frames++).
+DZRP_PORT ?= 11000
+DZRP_ARGS ?= -v
+BENCH_ADDR ?= 0x9729
+BENCH_HITS ?= 1000
+BENCH_ARGS ?= --counter-ix -4
+
+dzrp:
+	$(NXDEV_RSYNC)
+	ssh -t -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
+	  python3 /opt/sloopd/nxdev/nxdev.py dzrp --host 127.0.0.1 --port $(DZRP_PORT) $(DZRP_ARGS)
+
+dzrp-bench:
+	$(NXDEV_RSYNC)
+	ssh nextpi python3 /opt/sloopd/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
 
 clean:
 	rm -rf build

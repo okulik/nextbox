@@ -5,7 +5,7 @@
 IMAGE := $(shell cat Z88DK_IMAGE)
 OUT   := ../build/next
 ZCC   := docker run --rm -v $(CURDIR)/..:/src -w /src/next $(IMAGE) zcc +zxn \
-         -subtype=nex -clib=sdcc_iy -SO3 --list -m -create-app
+         -subtype=nex -clib=sdcc_iy -SO3 --list --c-code-in-asm -m -create-app
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
 # $(call build,<sources>,<app>[,<startup>])

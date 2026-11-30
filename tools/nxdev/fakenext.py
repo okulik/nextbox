@@ -12,7 +12,10 @@ frames (list of every tx received; set to None to disable),
 on_sram_write (None, or a callable(addr, data) run after each SRAM write: lets a
 test model Next-side code that reacts to what the Pi writes),
 on_step (None, or a callable() run after each CPU_STEP while paused: lets a test
-move the PC as an executed instruction would).
+move the PC as an executed instruction would),
+on_pause (None, or a callable() run when a CPU_PAUSE takes effect: lets a test move
+the PC as the code that ran since the last resume would),
+pauses / resumes (counts of CPU_PAUSE taking effect and of CPU_RESUME received).
 """
 from pidbg import (PiDbgError, SRAM_SIZE, SYS_SOFT_RESET, SYS_HARD_RESET,
                    REG_PCH, REG_PCL)
@@ -47,6 +50,9 @@ class FakeNext:
         self.frames = []
         self.on_sram_write = None
         self.on_step = None
+        self.on_pause = None
+        self.pauses = 0
+        self.resumes = 0
 
     # test hooks
     def pause(self):
@@ -76,6 +82,9 @@ class FakeNext:
                 self._polls_left -= 1
             else:
                 self._stopping, self.paused = False, True
+                self.pauses += 1
+                if self.on_pause is not None:
+                    self.on_pause()
         return (self.had_reset << 7 | self._busrq() << 5
                 | (not self.dma_active) << 4 | (not self.halted) << 3
                 | self.error)
@@ -102,6 +111,7 @@ class FakeNext:
             if not self.paused and not self._stopping:
                 self._stopping, self._polls_left = True, self.pause_polls
         elif cmd == 0x5:
+            self.resumes += 1
             self.resume()
         elif cmd == 0x6:
             if self.paused:
