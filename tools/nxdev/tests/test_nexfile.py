@@ -20,8 +20,11 @@ def make_nex(banks, version=b"V1.2", flags=0, pc=0x8000, sp=0x5AFF, border=3,
     h[14:16] = pc.to_bytes(2, "little")
     for b in banks:
         h[18 + b] = 1
-    h[136:139] = bytes(core)
-    h[140] = entry
+    # offsets from z88dk src/appmake/zx-util.c struct nex_hdr
+    h[135:138] = bytes(core)
+    h[138] = 0x77  # hires colour: must not be mistaken for entry/core
+    h[139] = entry
+    h[140:142] = b"\xAA\xBB"  # file handle address
     out = bytes(h)
     if palette is not None:
         out += palette
@@ -65,6 +68,11 @@ class TestNexFile(unittest.TestCase):
                          ("V1.2", 0x6000, 0xBFFE, 5, 2))
         self.assertEqual(n.core_min, (3, 1, 5))
         self.assertIsNone(n.palette)
+
+    def test_core_and_entry_offsets(self):
+        n = nexfile.NexFile.parse(make_nex([5, 2], entry=7, core=(3, 2, 11)))
+        self.assertEqual(n.entry_bank, 7)
+        self.assertEqual(n.core_min, (3, 2, 11))
 
     def test_palette_and_screen_offsets(self):
         pal = bytes(range(256)) * 2

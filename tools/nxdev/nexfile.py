@@ -1,5 +1,13 @@
 """Parser for ZX Spectrum Next .nex files (format V1.1 to V1.3, 512-byte header).
 
+Header layout (offsets), per z88dk's `struct nex_hdr` in src/appmake/zx-util.c
+(also in the pinned z88dk image, /opt/z88dk/src/appmake/zx-util.c):
+  0 "Next", 4 version, 8 RAM required, 9 num banks, 10 loading screen flags,
+  11 border, 12 SP, 14 PC, 16 num extra files, 18..129 bank presence (112),
+  130 load bar, 131 bar colour, 132 load delay, 133 start delay,
+  134 don't reset NextRegs, 135..137 core major/minor/sub, 138 hires colour,
+  139 entry bank (V1.2), 140..141 file handle addr (V1.2), 142 exp bus (V1.3).
+
 Only the fields nxdev needs are exposed. Palette and loading-screen blocks are
 skipped correctly so the bank offsets are right.
 """
@@ -52,8 +60,8 @@ class NexFile:
         n.sp = int.from_bytes(data[12:14], "little")
         n.pc = int.from_bytes(data[14:16], "little")
         present = [b for b in range(112) if data[18 + b]]
-        n.core_min = (data[136], data[137], data[138])
-        n.entry_bank = data[140]
+        n.core_min = (data[135], data[136], data[137])
+        n.entry_bank = data[139]
 
         off = HEADER_SIZE
         if flags:

@@ -12,6 +12,7 @@ hello: $(OUT)/hello.nex
 $(OUT)/hello.nex: hello/hello.c common/nextreg.h Z88DK_IMAGE
 	@mkdir -p $(OUT)
 	$(ZCC) hello/hello.c -o ../build/next/hello.bin
+	@mv -f hello/*.lis ../build/next/ 2>/dev/null || true
 	@ls -l $@
 
 clean:
