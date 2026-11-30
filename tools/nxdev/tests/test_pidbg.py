@@ -129,6 +129,16 @@ class PiDbgTest(unittest.TestCase):
     def test_set_pc_hook(self):
         self.fake.set_pc(0x8000)
         self.assertEqual(self.fake.pc, 0x8000)
+        self.fake.set_pc(0x8123)
+        self.assertEqual(self.fake.regs[0x16], 0x81)
+        self.assertEqual(self.fake.regs[0x17], 0x23)
+
+    def test_pc_read_write(self):
+        self.fake.pause()
+        self.dbg.pc_write(0x8123)
+        self.assertEqual(self.fake.pc, 0x8123)
+        self.assertEqual(self.dbg.pc_read(), 0x8123)
+        self.assertEqual((pidbg.REG_PCH, pidbg.REG_PCL, pidbg.REG_SPH, pidbg.REG_SPL), (0x16, 0x17, 0x14, 0x15))
 
     def test_cs_high_resets_module_state(self):
         # one transfer = one command; a truncated frame must not leak into the next

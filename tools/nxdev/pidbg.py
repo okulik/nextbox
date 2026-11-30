@@ -28,6 +28,13 @@ CMD_NR_W = 0xAC
 CMD_REG_R = 0xAD
 CMD_REG_W = 0xAE
 
+# CPU register ids (from AlpineNext nextspi.py)
+REG_A, REG_F, REG_B, REG_C, REG_D, REG_E, REG_H, REG_L = range(0x00, 0x08)
+REG_AP, REG_FP, REG_BP, REG_CP, REG_DP, REG_EP, REG_HP, REG_LP = range(0x08, 0x10)
+REG_IXH, REG_IXL, REG_IYH, REG_IYL = 0x10, 0x11, 0x12, 0x13
+REG_SPH, REG_SPL, REG_PCH, REG_PCL = 0x14, 0x15, 0x16, 0x17
+REG_I, REG_R, REG_FLAGS = 0x18, 0x19, 0x1A
+
 BUSRQ_PAUSED = 0b10
 SRAM_SIZE = 0x200000
 ROM_OFFSET = 0x040000          # physical address of 8 KB page 0
@@ -124,6 +131,7 @@ class PiDbg:
                 return
             if time.monotonic() >= end:
                 raise PiDbgError("CPU did not pause within %.2f s" % timeout_s)
+            time.sleep(0.001)
 
     @staticmethod
     def _sram_hdr(cmd, phys, n):
@@ -175,3 +183,12 @@ class PiDbg:
     def reg_write(self, reg, val):
         self._require_paused()
         self._xfer((CMD_REG_W, reg, val, 0))
+
+    def pc_read(self):
+        """PC (CPU must be paused)."""
+        return self.reg_read(REG_PCH) << 8 | self.reg_read(REG_PCL)
+
+    def pc_write(self, addr):
+        """Set PC (CPU must be paused)."""
+        self.reg_write(REG_PCH, addr >> 8 & 0xFF)
+        self.reg_write(REG_PCL, addr & 0xFF)

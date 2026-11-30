@@ -8,10 +8,8 @@ nr (256), regs (256), halted, dma_active, had_reset, hotkeys, steps,
 system_cmds, pause_polls (STATUS reads reporting busrq=01 before 10),
 frames (list of every tx received; set to None to disable).
 """
-from pidbg import (PiDbgError, SRAM_SIZE, SYS_SOFT_RESET, SYS_HARD_RESET)
-
-REG_PC_LO = 0x16  # assumed ids; cpu readme: 14-17 are SP and PC halves
-REG_PC_HI = 0x17
+from pidbg import (PiDbgError, SRAM_SIZE, SYS_SOFT_RESET, SYS_HARD_RESET,
+                   REG_PCH, REG_PCL)
 
 
 class FakeNextError(PiDbgError):
@@ -51,11 +49,11 @@ class FakeNext:
 
     @property
     def pc(self):
-        return self.regs[REG_PC_HI] << 8 | self.regs[REG_PC_LO]
+        return self.regs[REG_PCH] << 8 | self.regs[REG_PCL]
 
     def set_pc(self, pc):
-        self.regs[REG_PC_LO] = pc & 0xFF
-        self.regs[REG_PC_HI] = pc >> 8 & 0xFF
+        self.regs[REG_PCL] = pc & 0xFF
+        self.regs[REG_PCH] = pc >> 8 & 0xFF
 
     def _busrq(self):
         if self._stopping:
