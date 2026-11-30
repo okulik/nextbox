@@ -88,6 +88,44 @@ static void demo_tick(demo_t *d)   /* once per core block, before rendering it *
     d->frame += CORE_FRAMES;
 }
 
+/* CPU governor: while playing on a real device, run `performance` (the Pi may reach 1000 MHz, see
+ * /boot/usercfg.txt arm_freq) so ondemand never ramps late in the middle of a period. The previous governor is
+ * saved and restored from atexit, so every exit path (end of main, error returns, SIGINT/SIGTERM which only set
+ * g_stop) puts it back. A failure to read or write it is only a warning: it is an optimisation, not a need. */
+#define GOV_PATH "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+static char g_gov_prev[32];
+
+static int gov_write(const char *v)
+{
+    FILE *f = fopen(GOV_PATH, "w");
+    if (!f) return -1;
+    int ok = fputs(v, f) >= 0;
+    return (fclose(f) == 0 && ok) ? 0 : -1;
+}
+static void gov_restore(void)
+{
+    if (!g_gov_prev[0]) return;
+    if (gov_write(g_gov_prev) == 0) fprintf(stderr, "cpu: governor restored to %s\n", g_gov_prev);
+    else fprintf(stderr, "cpu: WARNING: could not restore governor %s\n", g_gov_prev);
+    g_gov_prev[0] = 0;
+}
+static void gov_performance(void)
+{
+    FILE *f = fopen(GOV_PATH, "r");
+    if (!f || !fgets(g_gov_prev, sizeof g_gov_prev, f)) {
+        fprintf(stderr, "cpu: WARNING: cannot read governor, leaving it alone\n");
+        g_gov_prev[0] = 0; if (f) fclose(f); return;
+    }
+    fclose(f);
+    g_gov_prev[strcspn(g_gov_prev, "\r\n")] = 0;
+    if (gov_write("performance") != 0) {
+        fprintf(stderr, "cpu: WARNING: cannot set governor performance (%s), continuing\n", strerror(errno));
+        g_gov_prev[0] = 0; return;
+    }
+    fprintf(stderr, "cpu: governor %s -> performance\n", g_gov_prev);
+    atexit(gov_restore);
+}
+
 static int take_player_lock(void)
 {
     int fd = open(PLAYER_LOCK, O_RDWR | O_CREAT, 0644);
@@ -147,6 +185,7 @@ int main(int argc, char **argv)
     /* after stats_serve, so the stats thread does not inherit SCHED_FIFO. Fatal on the Pi: a soak at normal
      * priority would prove nothing. The null device (Mac, tests) may run without it. */
     if (go_realtime() < 0 && !null_dev) return 1;
+    if (!null_dev) gov_performance();
 
     int16_t *buf = malloc((size_t)period * 2 * sizeof(int16_t));
     if (!buf) return 1;
