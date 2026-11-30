@@ -16,10 +16,11 @@ define build
 	@ls -l $@
 endef
 
-.PHONY: hello sloopdev bank5test clean
+.PHONY: hello sloopdev bank5test uartprobe clean
 hello: $(OUT)/hello.nex
 sloopdev: $(OUT)/sloopdev.nex
 bank5test: $(OUT)/bank5test.nex
+uartprobe: $(OUT)/uartprobe.nex
 
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
@@ -31,6 +32,10 @@ $(OUT)/sloopdev.nex: launcher/sloopdev.c $(COMMON)
 # Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8, ruling G).
 $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
 	$(call build,bank5test/bank5test.c bank5test/screen.asm,bank5test,31)
+
+# UART launch spike (task 10): types a command on the Pi's serial console. See docs/spikes/uart-launch.md.
+$(OUT)/uartprobe.nex: uartprobe/uartprobe.c $(COMMON)
+	$(call build,uartprobe/uartprobe.c,uartprobe)
 
 clean:
 	rm -rf $(OUT)
