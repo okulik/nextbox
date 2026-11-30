@@ -1,0 +1,177 @@
+"""Pi debug control client for the ZX Spectrum Next FPGA (SPI slave, Pi is master).
+
+Protocol: cores/zxnext/src/device/pi_debug_control/readme.txt. One SPI transfer
+is one command; the command byte goes first, then address/length bytes, then one
+junk byte before read data. Undefined transmit bytes are 0x00.
+"""
+import fcntl
+import os
+import time
+from collections import namedtuple
+
+SYS_SOFT_RESET = 0x01
+SYS_HARD_RESET = 0x02
+SYS_DIVMMC_NMI = 0x04
+SYS_MF_NMI = 0x08
+SYS_CTC3_INT = 0x10
+
+CMD_VERSION = 0xA1
+CMD_STATUS = 0xA2
+CMD_SYSTEM = 0xA3
+CMD_CPU_PAUSE = 0xA4
+CMD_CPU_RESUME = 0xA5
+CMD_CPU_STEP = 0xA6
+CMD_SRAM_R = 0xA7
+CMD_SRAM_W = 0xA8
+CMD_NR_R = 0xAB
+CMD_NR_W = 0xAC
+CMD_REG_R = 0xAD
+CMD_REG_W = 0xAE
+
+BUSRQ_PAUSED = 0b10
+SRAM_SIZE = 0x200000
+ROM_OFFSET = 0x040000          # physical address of 8 KB page 0
+PAGE_SIZE = 0x2000
+# spidev's default buffer is 4096 bytes; keep each transfer under it.
+MAX_XFER = 4096
+SRAM_CHUNK = MAX_XFER - 7
+
+CAPS = ("system", "nextreg_r", "nextreg_w", "sram_rw", "cpu_pause_resume_step",
+        "bram_rw", "cpu_reg_rw", "hotkeys")  # capability bits 0..7
+
+Status = namedtuple("Status", "had_reset busrq dma_active halted error hotkeys")
+
+
+class PiDbgError(Exception):
+    pass
+
+
+def page_phys(page):
+    """Physical SRAM address of 8 KB page `page`; refuses reserved pages."""
+    if not 0 <= page < 224:
+        raise ValueError("page %d out of range (0..223)" % page)
+    if page == 32:
+        raise ValueError("page 32 (0x080000) is the AlpineNext doorbell")
+    if 40 <= page <= 43:
+        raise ValueError("pages 40-43 (0x090000-0x097FFF) are .xspi staging")
+    return ROM_OFFSET + page * PAGE_SIZE
+
+
+def cap_names(caps):
+    return [n for i, n in enumerate(CAPS) if caps >> i & 1]
+
+
+class SpidevXfer:
+    """spidev transport; takes /run/nextspi.lock (LOCK_EX) for each transaction."""
+
+    def __init__(self, bus=0, dev=0, hz=2_000_000, lock="/run/nextspi.lock"):
+        import spidev  # lazy: only present on the Pi
+        self._spi = spidev.SpiDev()
+        self._spi.open(bus, dev)
+        self._spi.max_speed_hz = hz
+        self._spi.mode = 0
+        self._lock_path = lock
+
+    def __call__(self, tx):
+        fd = os.open(self._lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            return bytes(self._spi.xfer2(list(tx)))
+        finally:
+            os.close(fd)  # closing releases the flock
+
+    def close(self):
+        self._spi.close()
+
+
+class PiDbg:
+    def __init__(self, xfer):
+        self._x = xfer
+
+    def _xfer(self, tx):
+        rx = self._x(bytes(tx))
+        if len(rx) != len(tx):
+            raise PiDbgError("short SPI reply: %d of %d bytes" % (len(rx), len(tx)))
+        return rx
+
+    def version(self):
+        rx = self._xfer((CMD_VERSION, 0, 0, 0))
+        return rx[2], rx[3]
+
+    def status(self):
+        rx = self._xfer((CMD_STATUS, 0, 0, 0))
+        s = rx[2]
+        return Status(had_reset=bool(s & 0x80), busrq=(s >> 5) & 3,
+                      dma_active=not s & 0x10, halted=not s & 0x08,
+                      error=bool(s & 1), hotkeys=rx[3])
+
+    def system(self, cmd):
+        self._xfer((CMD_SYSTEM, cmd))
+
+    def cpu_pause(self):
+        self._xfer((CMD_CPU_PAUSE,))
+
+    def cpu_resume(self):
+        self._xfer((CMD_CPU_RESUME,))
+
+    def cpu_step(self):
+        self._xfer((CMD_CPU_STEP,))
+
+    def wait_paused(self, timeout_s=0.5):
+        end = time.monotonic() + timeout_s
+        while True:
+            if self.status().busrq == BUSRQ_PAUSED:
+                return
+            if time.monotonic() >= end:
+                raise PiDbgError("CPU did not pause within %.2f s" % timeout_s)
+
+    @staticmethod
+    def _sram_hdr(cmd, phys, n):
+        if not 0 <= n <= 0xFFFF:
+            raise ValueError("length %d out of range" % n)
+        if phys < 0 or phys + n > SRAM_SIZE:
+            raise ValueError("SRAM range 0x%X+%d outside 2 MB" % (phys, n))
+        return bytes((cmd, phys >> 16 & 0x1F, phys >> 8 & 0xFF, phys & 0xFF,
+                      n >> 8, n & 0xFF))
+
+    def sram_read(self, phys, n):
+        if not 0 <= n <= 0xFFFF:
+            raise ValueError("length %d out of range" % n)
+        if phys < 0 or phys + n > SRAM_SIZE:
+            raise ValueError("SRAM range 0x%X+%d outside 2 MB" % (phys, n))
+        out = bytearray()
+        while len(out) < n:
+            k = min(SRAM_CHUNK, n - len(out))
+            hdr = self._sram_hdr(CMD_SRAM_R, phys + len(out), k)
+            rx = self._xfer(hdr + bytes(1 + k))
+            out += rx[7:]
+        return bytes(out)
+
+    def sram_write(self, phys, data):
+        data = bytes(data)
+        n = len(data)
+        if not 0 <= n <= 0xFFFF:
+            raise ValueError("length %d out of range" % n)
+        if phys < 0 or phys + n > SRAM_SIZE:
+            raise ValueError("SRAM range 0x%X+%d outside 2 MB" % (phys, n))
+        for off in range(0, n, SRAM_CHUNK):
+            chunk = data[off:off + SRAM_CHUNK]
+            self._xfer(self._sram_hdr(CMD_SRAM_W, phys + off, len(chunk)) + chunk)
+
+    def nr_read(self, reg):
+        return self._xfer((CMD_NR_R, reg, 0, 0))[3]
+
+    def nr_write(self, reg, val):
+        self._xfer((CMD_NR_W, reg, val, 0))
+
+    def _require_paused(self):
+        if self.status().busrq != BUSRQ_PAUSED:
+            raise PiDbgError("CPU must be paused for CPU register access")
+
+    def reg_read(self, reg):
+        self._require_paused()
+        return self._xfer((CMD_REG_R, reg, 0, 0))[3]
+
+    def reg_write(self, reg, val):
+        self._require_paused()
+        self._xfer((CMD_REG_W, reg, val, 0))
