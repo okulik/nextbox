@@ -94,6 +94,8 @@ If `ssh nextpi` times out:
     are newer than the Pi's 3.23.3, so `apk add` would upgrade musl, zlib, xz-libs, zstd-libs, libexpat and
     python3 on the Pi. Instead the script takes the one binary out of the `.apk`. The Pi already has its three
     libraries: libstdc++, libgcc_s and musl.
+  - The gdb version is pinned (`GDB_VER`, default `16.3-r2`). After copying, the script runs `ldd` on the Pi and fails on
+    any "not found" library. Extraction is checked non-empty before `scp`.
   - It builds `build/pi-sysroot` from the Pi's own libraries (not the image's, which are newer), so gdb's
     view of musl matches the target.
 - **Interactive:** `make debug-pi ARGS=--demo`. It builds, deploys the stripped binary, then runs on the Mac

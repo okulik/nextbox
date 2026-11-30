@@ -4,7 +4,7 @@
     {
       "label": "debug-pi",
       "type": "shell",
-      "command": "make debug-pi ARGS=${input:sloopdArgs}",
+      "command": "make debug-pi ARGS=\"${input:sloopdArgs}\"",
       "problemMatcher": []
     }
   ],

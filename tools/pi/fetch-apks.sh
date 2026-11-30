@@ -9,11 +9,19 @@ cd "$(dirname "$0")/../.."
 IMAGE=${IMAGE:-sloopnext/pi-build:3.23}
 OUT=build/pi-apks
 mkdir -p "$OUT"
-docker run --rm --platform linux/arm/v6 -v "$PWD/$OUT:/out" "$IMAGE" sh -c '
-  apk update >/dev/null 2>&1; cd /out; rm -f gdb-*.apk gdbserver
-  apk fetch gdb >/dev/null && tar xzf gdb-*.apk usr/bin/gdbserver -O > gdbserver && chmod 755 gdbserver'
+GDB_VER=${GDB_VER:-16.3-r2}   # pinned: the version checked against the Pi's 3.23.3 libs
+docker run --rm --platform linux/arm/v6 -v "$PWD/$OUT:/out" -e GDB_VER="$GDB_VER" "$IMAGE" sh -c '
+  set -e; apk update >/dev/null 2>&1; cd /out; rm -f gdb-*.apk gdbserver gdbserver.tmp
+  apk fetch gdb >/dev/null   # apk fetch cannot take gdb=VER here, so pin by checking the file name
+  test -f "gdb-$GDB_VER.apk" || { echo "repo has $(ls gdb-*.apk), expected gdb-$GDB_VER; review, then set GDB_VER" >&2; exit 1; }
+  tar xzf gdb-*.apk usr/bin/gdbserver -O > gdbserver.tmp
+  test -s gdbserver.tmp
+  chmod 755 gdbserver.tmp; mv gdbserver.tmp gdbserver'
+test -s "$OUT/gdbserver"
 scp "$OUT/gdbserver" nextpi:/usr/local/bin/gdbserver
-ssh nextpi 'chmod 755 /usr/local/bin/gdbserver; gdbserver --version | head -1'
+ssh nextpi 'chmod 755 /usr/local/bin/gdbserver
+  if ldd /usr/local/bin/gdbserver 2>&1 | grep -i "not found"; then echo "gdbserver has unresolved libraries" >&2; exit 1; fi
+  gdbserver --version | head -1'
 
 SYSROOT=build/pi-sysroot
 mkdir -p "$SYSROOT/lib" "$SYSROOT/usr/lib"
