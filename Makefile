@@ -143,7 +143,7 @@ install-launcher:
 # dzrp-bench: measure breakpoint method A on the running app without DeZog (default: hello's frames++).
 DZRP_PORT ?= 11000
 DZRP_ARGS ?= -v
-BENCH_ADDR ?= 0x9729
+BENCH_ADDR ?= 0x96F6
 BENCH_HITS ?= 1000
 BENCH_ARGS ?= --counter-ix -4
 

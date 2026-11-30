@@ -3,7 +3,7 @@
 
 Task 9 phase 2. Runs on the Pi against the app that is running (hello: make run-next APP=hello):
 
-    python3 bpbench.py --addr 0x9729 --hits 1000 --counter-ix -4
+    python3 bpbench.py --addr 0x96F6 --hits 1000 --counter-ix -4
 
 It sets one breakpoint at ADDR through the DZRP bridge's own code (dzrp.Bridge), lets the bridge
 catch it HITS times (continue, poll, stop, step off, ...) and reports:
