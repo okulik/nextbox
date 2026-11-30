@@ -222,8 +222,9 @@ class PushTest(unittest.TestCase):
             log.append(len(self.fake.frames))
             self.fake.set_pc(SPIN)
         self.fake.on_step = step
-        push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
+        res = push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
         self.assertEqual(self.fake.steps, 1)
+        self.assertEqual(res, (DEV, 1))
         first_bank = next(i for i, f in enumerate(self.fake.frames) if is_sram_w(f) and not in_dev_page(f))
         self.assertLess(log[0], first_bank)
         self.assertEqual(self.fake.pc, 0x8123)
@@ -310,6 +311,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(self.state(), ST_JUMPED)
         self.assertIn("pushed", out.getvalue())
+        self.assertIn("0 steps to spin", out.getvalue())
 
     def test_nxdev_push_cli_error(self):
         self.seed(magic=b"XXXX")

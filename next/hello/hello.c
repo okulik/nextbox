@@ -13,7 +13,7 @@ int main(void)
     ZXN_WRITE_REG(NR_PI_PERIPH, ZXN_READ_REG(NR_PI_PERIPH) | PI_PERIPH_SPI_SLAVE);
     ZXN_WRITE_REG(NR_PI_I2S, PI_I2S_ROUTE);
 
-    printf("\x16\x01\x01hello v2 %s %s\n", __DATE__, __TIME__);
+    printf("\x16\x01\x01hello v3 %s %s\n", __DATE__, __TIME__);
     printf("BREAK = reset\n");
 
     for (;;) {

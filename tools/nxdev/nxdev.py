@@ -42,15 +42,15 @@ def cmd_push(dbg, path, out=None, err=None):
         print("push: %s: %s" % (path, e), file=err)
         return 1
     try:
-        page = pushmod.push(dbg, nex)
+        res = pushmod.push(dbg, nex)
     except (pushmod.PushError, pidbg.PiDbgError) as e:
         print("push: %s" % e, file=err)
         return 1
     except KeyboardInterrupt:
         return 130  # push already said what state the Next is in
     banks = ",".join(str(b) for b, _ in nex.banks)
-    print("pushed %s: banks %s, PC=0x%04X SP=0x%04X entry bank %d, dev page %d, %.2f s" % (
-        os.path.basename(path), banks, nex.pc, nex.sp, nex.entry_bank, page,
+    print("pushed %s: banks %s, PC=0x%04X SP=0x%04X entry bank %d, dev page %d, %d steps to spin, %.2f s" % (
+        os.path.basename(path), banks, nex.pc, nex.sp, nex.entry_bank, res.page, res.steps,
         time.monotonic() - t0), file=out)
     return 0
 

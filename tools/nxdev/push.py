@@ -32,6 +32,7 @@ parking. Only the dev page is reserved.
 """
 import sys
 import time
+from collections import namedtuple
 
 from pidbg import page_phys, REG_SPH, REG_SPL
 
@@ -61,6 +62,9 @@ LEFT_PAUSED = "CPU left paused; run nxdev reset"
 
 class PushError(Exception):
     pass
+
+
+PushResult = namedtuple("PushResult", "page steps")  # steps: single steps taken to reach the spin
 
 
 def _find_launcher(dbg):
@@ -117,11 +121,11 @@ def _wait_state(dbg, phys, want, timeout_s):
 
 
 def _reach_spin(dbg, spin):
-    """With the CPU paused, single-step until PC is the spin instruction."""
+    """With the CPU paused, single-step until PC is the spin instruction; return the steps taken."""
     for i in range(MAX_STEPS + 1):
         pc = dbg.pc_read()
         if pc == spin:
-            return
+            return i
         if i == MAX_STEPS:
             break
         dbg.cpu_step()
@@ -165,7 +169,7 @@ def push(dbg, nex, timeout_s=5.0):
         dbg.cpu_pause()
         try:
             dbg.wait_paused()
-            _reach_spin(dbg, spin)
+            steps = _reach_spin(dbg, spin)
         except BaseException as e:
             # Nothing written yet: let the launcher spin. It stays in state 3, so
             # the next push says to restart it.
@@ -196,7 +200,7 @@ def push(dbg, nex, timeout_s=5.0):
     except BaseException as e:
         raise PushError("%s: %s (%s)" % (type(e).__name__, e, LEFT_PAUSED)) from e
     dbg.cpu_resume()
-    return page
+    return PushResult(page, steps)
 
 
 def _withdraw(dbg, phys):
