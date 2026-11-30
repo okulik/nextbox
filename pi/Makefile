@@ -18,7 +18,7 @@ test-core: $(HOSTDIR)/test_core
 # Cross build, run inside the pi-build container (see top-level `make pi`).
 SLOOPD_VERSION ?= unknown
 PIDIR    := ../build/pi
-CROSSFLAGS := -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
+CROSSFLAGS := -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
   -I$(GEN) -I$(SLOOP)/firmware/src -DSLOOPD_VERSION='"$(SLOOPD_VERSION)"'
 
 .PHONY: cross

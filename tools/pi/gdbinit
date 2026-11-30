@@ -1,0 +1,7 @@
+# Shared gdb settings for debugging sloopd on the Pi. Used by `make debug-pi` and the batch check.
+# The Makefile passes -ex 'set substitute-path /src <repo>' because the build ran at /src in the container.
+set architecture arm
+set sysroot build/pi-sysroot
+set pagination off
+set confirm off
+set debuginfod enabled off

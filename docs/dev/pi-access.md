@@ -83,5 +83,29 @@ If `ssh nextpi` times out:
   Every call takes the `/run/nextspi.lock` lock per transaction, so our own tools must do the same.
 - **Debugging our programs** (once the project tooling exists; see the plan):
   - `make run-pi` cross-builds, copies to the Pi and restarts `sloopd`;
-  - `gdbserver` on the Pi plus `gdb-multiarch` or VS Code on the Mac attach over `10.55.0.2`;
+  - `make debug-pi` source-level debugging, see below;
   - `nxdev` is the Mac-side helper for pushing Next builds and the DeZog bridge.
+
+## gdb (`make debug-pi`)
+
+- **One-time setup:** `make pi-gdbserver-install` (`tools/pi/fetch-apks.sh`).
+  - It copies `gdbserver` to `/usr/local/bin` on the Pi (GNU gdbserver 16.3).
+  - It does **not** use `apk add gdb`. Alpine ships gdbserver inside the `gdb` package. The Docker image's repos
+    are newer than the Pi's 3.23.3, so `apk add` would upgrade musl, zlib, xz-libs, zstd-libs, libexpat and
+    python3 on the Pi. Instead the script takes the one binary out of the `.apk`. The Pi already has its three
+    libraries: libstdc++, libgcc_s and musl.
+  - It builds `build/pi-sysroot` from the Pi's own libraries (not the image's, which are newer), so gdb's
+    view of musl matches the target.
+- **Interactive:** `make debug-pi ARGS=--demo`. It builds, deploys the stripped binary, then runs on the Mac
+  `gdb build/pi/sloopd` with `target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $ARGS`.
+  The unstripped `build/pi/sloopd` is built with `-g`, which provides symbols and source. `tools/pi/gdbinit` holds the
+  shared settings (sysroot, `set substitute-path /src <repo>`, since the build ran at `/src` in the container).
+  The program stops at the first instruction; type `break core_render` (once Task 11 lands) and `continue`.
+- **Non-interactive:** `make debug-pi-batch BREAK=sloopd.c:12` prints the stop, a backtrace and the source, then
+  kills the program. Today `core_render` is not reachable, so this checks the `--version` path.
+- **Transport:** gdb talks to gdbserver through an ssh pipe, not TCP port 2345. The Homebrew gdb fails with
+  "No route to host" to `10.55.0.2` (plain `nc` works, probably macOS local-network privacy for that binary),
+  and an ssh port forward gave "connection reset". The pipe has no port and leaves no gdbserver behind;
+  check with `ssh nextpi pgrep gdbserver`.
+- **gdb:** Homebrew `/opt/homebrew/bin/gdb` (all targets) works against the ARM remote; `gdb-multiarch` is not needed.
+- **VS Code:** `.vscode/tasks.json` has a `debug-pi` task that runs `make debug-pi`.

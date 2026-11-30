@@ -6,7 +6,7 @@ ABS_SLOOP := $(abspath $(SLOOP))
 ABS_GEN   := $(abspath $(GEN))
 HEADERS   := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 
-.PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch
+.PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch pi-gdbserver-install debug-pi debug-pi-batch pi-deploy-debug
 
 all: gen
 
@@ -68,6 +68,30 @@ bench-pi-fetch:
 	ssh nextpi 'grep -q ^EXIT= /tmp/bench/regress.out'
 	scp nextpi:/tmp/bench/regress.out build/bench/regress.out
 	python3 tools/spikes/cpu_report.py build/bench/regress.out
+
+# gdb. pi-gdbserver-install: one-time install of gdbserver on the Pi (no internet there) and the sysroot.
+# debug-pi: deploy, then gdb on the Mac runs gdbserver on the Pi through ssh (`target remote | ssh ...`).
+# ARGS are sloopd's arguments. No TCP port is used (the Homebrew gdb gets "No route to host" to 10.55.0.2
+# directly, likely macOS local-network privacy), so no gdbserver is left running when gdb exits.
+# debug-pi-batch: the same, non-interactive: BREAK=sloopd.c:12 prints the stop, a backtrace and source.
+ARGS ?= --version
+BREAK ?= main
+GDB ?= gdb
+GDBFLAGS = -x tools/pi/gdbinit -ex 'set substitute-path /src $(CURDIR)' -ex 'file build/pi/sloopd' \
+  -ex 'target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $(ARGS)'
+
+pi-gdbserver-install:
+	tools/pi/fetch-apks.sh
+
+pi-deploy-debug: pi
+	ssh nextpi 'mkdir -p /opt/sloopd; rc-service sloopd stop >/dev/null 2>&1; true'
+	rsync -a build/pi/sloopd.stripped nextpi:/opt/sloopd/sloopd
+
+debug-pi: pi-deploy-debug
+	$(GDB) $(GDBFLAGS)
+
+debug-pi-batch: pi-deploy-debug
+	$(GDB) -batch $(GDBFLAGS) -ex 'break $(BREAK)' -ex continue -ex bt -ex list -ex kill
 
 clean:
 	rm -rf build
