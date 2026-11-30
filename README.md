@@ -1,0 +1,8 @@
+# next-fm1
+
+A port of the SLOOP synth firmware (from the M-VAVE FM-1) to the ZX Spectrum Next, with a Raspberry Pi Zero doing the synthesis and the Next supplying keys and UI over SPI.
+
+Licensed under GPL-3.0. It builds on [SLOOP](https://github.com/isod89/sloop-fm1) by isod89 and on Felucca by Leo Kuroshita (Hügelton Instruments).
+
+- Design: [docs/superpowers/specs/2026-11-30-next-sloop-design.md](docs/superpowers/specs/2026-11-30-next-sloop-design.md)
+- Pi access: [docs/dev/pi-access.md](docs/dev/pi-access.md)
