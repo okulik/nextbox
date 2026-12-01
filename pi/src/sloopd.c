@@ -2,7 +2,8 @@
 /* sloopd: SLOOP synth daemon for the Pi inside the Next.
  * Default (attach mode, Task 12): idle until a Next app publishes an SLNX mailbox (spec 5.2), then take the
  * player lock, open ALSA and play the app's note events; on detach silence, release, go back to idle.
- * --demo (Task 11): the fixed heavy load on ALSA, for the soak. */
+ * --demo (Task 11): the fixed heavy load on ALSA, for the soak.
+ * --preset ENGINE:N (Task 13): attach mode plays track 0 with that preset (spike 1c: ANALOG:10, TRAP PLUCK). */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -105,7 +106,7 @@ static int go_realtime(void)     /* 0 ok, -1 failed (each failure is reported) *
 }
 
 typedef struct {
-    const char *dev, *sock, *link;
+    const char *dev, *sock, *link, *preset;   /* preset: attach mode track 0 sound, "ENGINE:N" or NULL */
     unsigned period, periods;
     long seconds;
     uint32_t spi_hz;
@@ -361,6 +362,8 @@ static int run_attach(const opts_t *o)
     if (stats_serve(o->sock, &g_st) < 0) { fprintf(stderr, "sloopd: stats socket %s: %s\n", o->sock, strerror(errno)); return 1; }
     signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
     core_init();
+    uint32_t eng, pre;
+    if (o->preset && core_parse_preset(o->preset, &eng, &pre) == 0) core_track(0, eng, pre);
     if (go_realtime() < 0 && !null_dev) return 1;   /* after stats_serve: see run_demo */
     int16_t *buf = malloc((size_t)o->period * 2 * sizeof(int16_t));
     if (!buf) return 1;
@@ -369,8 +372,8 @@ static int run_attach(const opts_t *o)
     args.mb = mb; args.link = link; args.need_rt = !null_dev;
     pthread_t mt;
     if (pthread_create(&mt, NULL, mailbox_thread, &args) != 0) { fprintf(stderr, "sloopd: mailbox thread failed\n"); return 1; }
-    fprintf(stderr, "sloopd %s: attach mode, link %s (%u Hz), audio %s %u x %u frames; waiting for a Next app\n",
-            SLOOPD_VERSION, o->link, o->spi_hz, o->dev, o->periods, o->period);
+    fprintf(stderr, "sloopd %s: attach mode, link %s (%u Hz), audio %s %u x %u frames, track 0 %s; waiting for a Next app\n",
+            SLOOPD_VERSION, o->link, o->spi_hz, o->dev, o->periods, o->period, o->preset ? o->preset : "default sound");
     uint64_t end = o->seconds ? now_ns() + (uint64_t)o->seconds * 1000000000ULL : 0, backoff_until = 0;
     while (!g_stop && (!end || now_ns() < end)) {
         if (!atomic_load(&g_attached)) { drain_queue(); usleep(5000); continue; }
@@ -405,6 +408,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--seconds") && more) o.seconds = atol(argv[++i]);
         else if (!strcmp(a, "--link") && more) o.link = argv[++i];
         else if (!strcmp(a, "--spi-hz") && more) o.spi_hz = (uint32_t)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(a, "--preset") && more) o.preset = argv[++i];
         else { fprintf(stderr, "sloopd: bad argument '%s'\n", a); return 2; }
     }
     if (o.period == 0 || o.period % CORE_FRAMES || o.periods < 2) {
@@ -416,5 +420,10 @@ int main(int argc, char **argv)
         return 2;
     }
     if (o.spi_hz == 0) { fprintf(stderr, "sloopd: --spi-hz must be > 0\n"); return 2; }
+    uint32_t eng, pre;
+    if (o.preset && (demo || core_parse_preset(o.preset, &eng, &pre) < 0)) {
+        fprintf(stderr, "sloopd: --preset takes ENGINE:N (e.g. ANALOG:10), attach mode only\n");
+        return 2;
+    }
     return demo ? run_demo(&o) : run_attach(&o);
 }

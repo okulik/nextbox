@@ -21,5 +21,7 @@ void     core_poly_sustain(uint32_t k);  /* V_POLY, sustain 127, AMODE 0 (SLOOP 
 void     core_play(uint32_t on);
 void     core_panic(void);
 uint32_t core_engine_id(const char *name);  /* UINT32_MAX if unknown */
+/* "ENGINE:N" (e.g. ANALOG:10): 0 and the engine id and preset index, or -1 (unknown engine, N not a preset) */
+int      core_parse_preset(const char *spec, uint32_t *engine, uint32_t *preset);
 
 #endif

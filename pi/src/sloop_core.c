@@ -94,3 +94,21 @@ uint32_t core_engine_id(const char *name)
         if (strcmp(ENGINES[i]->name, name) == 0) return i;
     return UINT32_MAX;
 }
+
+int core_parse_preset(const char *spec, uint32_t *engine, uint32_t *preset)
+{
+    const char *colon = strchr(spec, ':');
+    char name[16];
+    if (!colon || colon == spec || (size_t)(colon - spec) >= sizeof name || !colon[1]) return -1;
+    memcpy(name, spec, (size_t)(colon - spec));
+    name[colon - spec] = 0;
+    uint32_t e = core_engine_id(name), p = 0;
+    if (e == UINT32_MAX) return -1;
+    for (const char *c = colon + 1; *c; c++) {
+        if (*c < '0' || *c > '9' || p > 1000) return -1;
+        p = p * 10 + (uint32_t)(*c - '0');
+    }
+    if (p >= ENGINES[e]->npresets) return -1;
+    *engine = e; *preset = p;
+    return 0;
+}

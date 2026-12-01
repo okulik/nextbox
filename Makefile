@@ -28,8 +28,16 @@ $(HEADERS):
 	cd $(ABS_SLOOP) && python3 tools/$(SCRIPT) $(ABS_GEN)/$(notdir $@)
 
 # Later tasks append host test steps here (C tests via pi/Makefile, Python via unittest).
-test: gen
+# next/tests: the Next app's portable C (evring.c), built with the host cc.
+NEXT_TESTS := build/host/test_evring
+
+build/host/test_evring: next/tests/test_evring.c next/common/evring.c next/common/evring.h proto/slnx.h pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -o $@ next/tests/test_evring.c
+
+test: gen $(NEXT_TESTS)
 	$(MAKE) -C pi test SLOOP=$(ABS_SLOOP) GEN=$(ABS_GEN)
+	@for t in $(NEXT_TESTS); do $$t || exit 1; done
 	@if [ -d tools/nxdev/tests ]; then python3 -m unittest discover -s tools/nxdev/tests -t tools/nxdev; fi
 
 IMAGE := sloopnext/pi-build:3.23

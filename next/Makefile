@@ -16,12 +16,13 @@ define build
 	@ls -l $@
 endef
 
-.PHONY: hello sloopdev bank5test uartprobe mbtest clean
+.PHONY: hello sloopdev bank5test uartprobe mbtest spike clean
 hello: $(OUT)/hello.nex
 sloopdev: $(OUT)/sloopdev.nex
 bank5test: $(OUT)/bank5test.nex
 uartprobe: $(OUT)/uartprobe.nex
 mbtest: $(OUT)/mbtest.nex
+spike: $(OUT)/spike.nex
 
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
@@ -41,6 +42,12 @@ $(OUT)/uartprobe.nex: uartprobe/uartprobe.c $(COMMON)
 # sloopd attach/detach check (task 12): a fixed-page SLNX mailbox with a moving heartbeat, no events.
 $(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
 	$(call build,mbtest/mbtest.c,mbtest)
+
+# Spikes 1c/1d (task 13): NextZXOS mailbox, 1 kHz keyboard scan on CTC 0, event ring.
+SPIKE_SRC := spike/spike.c common/mailbox.c common/evring.c common/kbd.asm
+$(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/evring.h ../proto/slnx.h $(COMMON)
+	$(call build,$(SPIKE_SRC),spike)
+	@mv -f common/*.lis ../build/next/ 2>/dev/null || true
 
 clean:
 	rm -rf $(OUT)
