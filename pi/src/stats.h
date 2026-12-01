@@ -13,6 +13,7 @@ typedef struct {
     uint32_t period_ns_avg, period_ns_max;
     uint32_t poll_us_max, spi_us_max;         /* filled by Task 12 */
     uint32_t key_to_dac_us_max;               /* Task 12: event read -> estimated DAC time */
+    uint32_t link_errors;                     /* Task 12: SPI link errors (not busy) seen by the mailbox */
 } stats_t;
 
 void stats_block(stats_t *s, uint32_t render_ns);          /* counts a block; EWMA avg (1/64), running max */

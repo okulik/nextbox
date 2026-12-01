@@ -12,7 +12,7 @@
 
 #define EVQ_SIZE 256u   /* power of two */
 
-typedef struct { mb_event_t ev; uint64_t t_read_us; } evq_item_t;
+typedef struct { mb_event_t ev; uint64_t t_read_us; uint32_t gen; } evq_item_t;   /* gen: attach number */
 typedef struct {
     _Atomic uint32_t head, tail;
     evq_item_t item[EVQ_SIZE];

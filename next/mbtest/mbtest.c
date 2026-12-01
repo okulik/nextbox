@@ -1,6 +1,6 @@
 /* mbtest: Task 12 hardware check for sloopd attach/detach. Publishes an SLNX mailbox v1 header
  * (proto/slnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
- * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by sloopd every poll while attached).
+ * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by sloopd every 10 ms while attached).
  *
  * SPIKE ONLY: the mailbox is FIXED at page MB_PAGE instead of being allocated from NextZXOS (that is Task 13 /
  * Plan 2). Page 120 (physical 0x130000) because it is: not reserved (32 is the AlpineNext doorbell, 40-43 its

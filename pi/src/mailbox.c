@@ -14,6 +14,9 @@ struct mailbox {
     int page;
     uint32_t phys;
     uint64_t last_now;
+    /* link errors (never busy): counted, the first and the last kept */
+    uint32_t errors;
+    int first_err, last_err;
     /* idle */
     uint64_t next_idle_us;
     int have_idle, idle_page, need_live;
@@ -21,9 +24,12 @@ struct mailbox {
     /* attached */
     uint8_t tail, drop_prev;
     uint16_t pi_hb, app_hb;
-    unsigned hb_polls;   /* completed polls since the last PI_HB write */
+    unsigned hb_polls;          /* completed polls since the last PI_HB write */
     int reset_prev;
     uint64_t next_check_us, hb_seen_us;
+    int err_since_ok;           /* a link error since the last completed check (or the attach) */
+    uint64_t err_first_us;      /* when the first of those errors happened */
+    int last_op_err;            /* the latest link op failed (an error, not busy) */
     uint32_t dropped;
     char reason[48];
 };
@@ -49,6 +55,7 @@ mailbox_t *mb_open(link_t *l)
     mailbox_t *m = calloc(1, sizeof *m);
     if (!m) return NULL;
     m->l = l; m->st = MB_IDLE; m->page = -1;
+    m->need_live = 1;      /* a header left over from before (soft reset, NextZXOS welcome screen) must not attach */
     return m;
 }
 void mb_close(mailbox_t *m) { free(m); }
@@ -57,6 +64,12 @@ mb_state_t  mb_state(const mailbox_t *m) { return m->st; }
 int         mb_page(const mailbox_t *m) { return m->st == MB_ATTACHED ? m->page : -1; }
 const char *mb_reason(const mailbox_t *m) { return m->reason; }
 uint32_t    mb_z80_dropped(const mailbox_t *m) { return m->dropped; }
+uint32_t    mb_link_errors(const mailbox_t *m, int *first, int *last)
+{
+    if (first) *first = m->first_err;
+    if (last) *last = m->last_err;
+    return m->errors;
+}
 
 void mb_detach(mailbox_t *m, const char *reason)
 {
@@ -66,28 +79,40 @@ void mb_detach(mailbox_t *m, const char *reason)
     m->next_idle_us = m->last_now + MB_IDLE_US;
 }
 
+/* r: a link result. 0 ok; 1 busy or error: give up on this tick (errors are counted). */
+static int bad(mailbox_t *m, int r)
+{
+    m->last_op_err = r < 0;
+    if (r < 0) {
+        if (!m->errors) m->first_err = r;
+        m->last_err = r; m->errors++;
+        if (!m->err_since_ok) { m->err_since_ok = 1; m->err_first_us = m->last_now; }
+    }
+    return r != 0;
+}
+
 static int idle_tick(mailbox_t *m, uint64_t now)
 {
     if (now < m->next_idle_us) return 0;
     uint8_t page, h[SLNX_HDR_LEN];
     int r = link_nr_read(m->l, NR_MAILBOX, &page);
-    if (r) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }   /* busy: try again next tick */
+    if (bad(m, r)) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }   /* busy: try again next tick */
     if (!mb_page_ok(page)) { m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0; }
     uint32_t phys = PIDBG_PAGE_PHYS(page);
     r = link_read(m->l, phys, h, sizeof h);
-    if (r) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }
+    if (bad(m, r)) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }
     if (!header_ok(h)) { m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0; }
     uint16_t hb = hdr_hb(h);
     int live = m->have_idle && m->idle_page == page && m->idle_hb != hb;
     if (m->need_live && !live) {
         m->have_idle = 1; m->idle_page = page; m->idle_hb = hb;
-        m->next_idle_us = now + MB_IDLE_US;
+        m->next_idle_us = now + MB_LIVE_US;          /* look again soon: a live app moves APP_HB every 20 ms */
         return 0;
     }
     /* attach: STATUS for the had_reset baseline, then tail = head */
     uint8_t st, ring[3];
-    if ((r = link_status(m->l, &st)) != 0 || (r = link_read(m->l, phys + SLNX_OFF_EV_HEAD, ring, 3)) != 0 ||
-        (r = link_write(m->l, phys + SLNX_OFF_EV_TAIL, &ring[0], 1)) != 0) {
+    if (bad(m, r = link_status(m->l, &st)) || bad(m, r = link_read(m->l, phys + SLNX_OFF_EV_HEAD, ring, 3)) ||
+        bad(m, r = link_write(m->l, phys + SLNX_OFF_EV_TAIL, &ring[0], 1))) {
         if (r < 0) m->next_idle_us = now + MB_IDLE_US;
         return 0;                                    /* busy: the next tick tries again (the idle record stays) */
     }
@@ -96,16 +121,18 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
     m->app_hb = hb; m->hb_seen_us = now;
     m->next_check_us = now + MB_CHECK_US;
+    m->err_since_ok = 0;
     m->need_live = 0; m->have_idle = 0; m->reason[0] = 0;
     return 0;
 }
 
-/* Every MB_CHECK_US: 1 still attached (or busy), -1 detached. */
+/* Every MB_CHECK_US: 1 still attached (or busy/error: retried next tick), -1 detached. */
 static int check(mailbox_t *m, uint64_t now)
 {
     uint8_t st, h[SLNX_HDR_LEN];
-    if (link_status(m->l, &st) != 0 || link_read(m->l, m->phys, h, sizeof h) != 0) return 1;
+    if (bad(m, link_status(m->l, &st)) || bad(m, link_read(m->l, m->phys, h, sizeof h))) return 1;
     m->next_check_us = now + MB_CHECK_US;
+    m->err_since_ok = 0;
     int reset = (st & PIDBG_ST_HAD_RESET) != 0, was = m->reset_prev;
     m->reset_prev = reset;
     if (reset && !was) { mb_detach(m, "had_reset"); return -1; }
@@ -116,10 +143,10 @@ static int check(mailbox_t *m, uint64_t now)
     return 1;
 }
 
-static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
+static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
 {
     uint8_t ring[3];                                 /* head, tail (ours), drop */
-    if (link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, ring, 3) != 0) return 0;
+    if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, ring, 3))) return 0;
     m->dropped += (uint8_t)(ring[2] - m->drop_prev);
     m->drop_prev = ring[2];
     int n = (uint8_t)(ring[0] - m->tail);
@@ -127,11 +154,12 @@ static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
     if (n > 0) {
         uint8_t buf[256 * 4];
         int first = 256 - m->tail < n ? 256 - m->tail : n;     /* entries before the wrap */
-        if (link_read(m->l, m->phys + SLNX_OFF_EVRING + m->tail * 4u, buf, (uint16_t)(first * 4)) != 0) return 0;
-        if (n > first && link_read(m->l, m->phys + SLNX_OFF_EVRING, buf + first * 4, (uint16_t)((n - first) * 4)) != 0)
+        if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EVRING + m->tail * 4u, buf, (uint16_t)(first * 4)))) return 0;
+        if (n > first &&
+            bad(m, link_read(m->l, m->phys + SLNX_OFF_EVRING, buf + first * 4, (uint16_t)((n - first) * 4))))
             return 0;
         uint8_t tail = (uint8_t)(m->tail + n);
-        if (link_write(m->l, m->phys + SLNX_OFF_EV_TAIL, &tail, 1) != 0) return 0;
+        if (bad(m, link_write(m->l, m->phys + SLNX_OFF_EV_TAIL, &tail, 1))) return 0;
         m->tail = tail;
         for (int i = 0; i < n; i++) {
             out[i].status = buf[i * 4]; out[i].data1 = buf[i * 4 + 1];
@@ -141,10 +169,23 @@ static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
     if (++m->hb_polls >= MB_PI_HB_POLLS) {
         uint16_t hb = (uint16_t)(m->pi_hb + 1);
         uint8_t hbb[2] = { (uint8_t)hb, (uint8_t)(hb >> 8) };
-        if (link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2) != 0) return n;   /* due again next poll */
+        if (bad(m, link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2))) return n;   /* due again next poll */
         m->pi_hb = hb; m->hb_polls = 0;
     }
     if (now >= m->next_check_us && check(m, now) < 0) return -1;
+    return n;
+}
+
+static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
+{
+    int n = attached_poll(m, now, out, max);
+    if (n < 0) return -1;
+    /* Errors stop the checks, so the heartbeat timeout could never fire. Give up when errors have kept every
+     * check from completing for MB_HB_TIMEOUT_US and the latest op failed too. Busy alone never detaches, and a
+     * busy op after an error holds this off (see mailbox.h). */
+    if (m->err_since_ok && m->last_op_err && now - m->err_first_us >= MB_HB_TIMEOUT_US) {
+        mb_detach(m, "link"); return -1;
+    }
     return n;
 }
 

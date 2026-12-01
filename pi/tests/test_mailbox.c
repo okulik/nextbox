@@ -87,12 +87,14 @@ static long run(long ms, int hb_page)
     return -1;
 }
 
-/* Publish a header at `page` and tick until attached; returns the ms it took, or -1. */
+/* Publish a header at `page` and tick until attached (the app bumps APP_HB every 20 ms, as the Z80 does every
+ * frame); returns the ms it took, or -1. */
 static long attach(int page)
 {
     header(page, 1);
     nr[0x7F] = (uint8_t)page;
     for (long t = 1; t <= 1000; t++) {
+        if (t % 20 == 0) bump_hb(page);
         tick();
         if (mb_state(mb) == MB_ATTACHED) return t;
     }
@@ -106,6 +108,25 @@ static void attaches_on_valid_magic(void)
     CHECK(t >= 0 && t <= 250);
     CHECK(mb_state(mb) == MB_ATTACHED);
     CHECK(mb_page(mb) == 120);
+    fx_free();
+}
+
+/* M3: sloopd starting while an old header is still valid (a soft reset left SRAM and NR 0x7F; the Next sits at
+ * the NextZXOS welcome screen) must not attach until APP_HB moves. */
+static void fresh_start_ignores_stale_header(void)
+{
+    fx_init();
+    header(120, 77);
+    nr[0x7F] = 120;
+    CHECK(run(2000, -1) < 0);
+    CHECK(mb_state(mb) == MB_IDLE);
+    long t;
+    for (t = 1; t <= 1000 && mb_state(mb) == MB_IDLE; t++) {
+        if (t % 20 == 0) bump_hb(120);
+        tick();
+    }
+    CHECK(mb_state(mb) == MB_ATTACHED);
+    CHECK(t <= 350);
     fx_free();
 }
 
@@ -276,6 +297,86 @@ static void poll_skips_when_lock_busy(void)
     fx_free();
 }
 
+/* I1: persistent link errors while attached stop every check; they must not keep sloopd attached for ever. */
+static void link_errors_while_attached_detach(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    CHECK(run(300, 120) < 0);
+    link_loopback_fail(lk, -5);
+    long t = run(2000, 120);
+    CHECK(t >= 500 && t <= 700);
+    CHECK(mb_state(mb) == MB_IDLE);
+    CHECK(strcmp(mb_reason(mb), "link") == 0);
+    int first = 0, last = 0;
+    CHECK(mb_link_errors(mb, &first, &last) > 0);
+    CHECK(first == -5 && last == -5);
+    fx_free();
+}
+
+/* Busy is a legitimate other user (push, debugger): never a detach, however long. Chosen: no limit, because
+ * once the lock is free the next check compares APP_HB with the last value seen (next test). */
+static void busy_never_detaches(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    lock_hold();
+    CHECK(run(3000, 120) < 0);
+    lock_free();
+    CHECK(run(1000, 120) < 0);
+    CHECK(mb_state(mb) == MB_ATTACHED);
+    int first, last;
+    CHECK(mb_link_errors(mb, &first, &last) == 0);
+    fx_free();
+}
+
+static void app_died_under_busy_detaches_at_first_check(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    lock_hold();
+    CHECK(run(2000, -1) < 0);                  /* the app stops while the lock is held */
+    lock_free();
+    long t = run(1000, -1);
+    CHECK(t >= 0 && t <= 110);                 /* the next check: APP_HB unchanged for 2 s */
+    CHECK(strcmp(mb_reason(mb), "heartbeat") == 0);
+    fx_free();
+}
+
+/* One transient error, then the lock is busy for a long time: busy holds the link detach off. */
+static void transient_error_then_busy_stays_attached(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    link_loopback_fail(lk, -5);
+    CHECK(tick() == 0);
+    link_loopback_fail(lk, 0);
+    lock_hold();
+    CHECK(run(2000, 120) < 0);
+    lock_free();
+    CHECK(run(1000, 120) < 0);
+    CHECK(mb_state(mb) == MB_ATTACHED);
+    fx_free();
+}
+
+static void idle_link_errors_are_counted(void)
+{
+    fx_init();
+    header(120, 1);
+    nr[0x7F] = 120;
+    link_loopback_fail(lk, -110);
+    run(1000, 120);
+    CHECK(mb_state(mb) == MB_IDLE);
+    int first = 0, last = 0;
+    uint32_t n = mb_link_errors(mb, &first, &last);
+    CHECK(n >= 4 && n <= 5);                   /* one per idle check (every 250 ms), not one per tick */
+    CHECK(first == -110);
+    link_loopback_fail(lk, 0);
+    CHECK(run(1000, 120) < 0);
+    CHECK(mb_state(mb) == MB_ATTACHED);
+    fx_free();
+}
+
 static void detach_on_magic_cleared(void)
 {
     fx_init();
@@ -401,5 +502,11 @@ int main(void)
     RUN(live_heartbeat_stays_attached);
     RUN(no_reattach_to_stale_header);
     RUN(forced_detach_returns_to_idle);
+    RUN(fresh_start_ignores_stale_header);
+    RUN(link_errors_while_attached_detach);
+    RUN(busy_never_detaches);
+    RUN(app_died_under_busy_detaches_at_first_check);
+    RUN(transient_error_then_busy_stays_attached);
+    RUN(idle_link_errors_are_counted);
     T_DONE();
 }
