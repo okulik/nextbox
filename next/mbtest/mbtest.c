@@ -1,0 +1,60 @@
+/* mbtest: Task 12 hardware check for sloopd attach/detach. Publishes an SLNX mailbox v1 header
+ * (proto/slnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
+ * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by sloopd every poll while attached).
+ *
+ * SPIKE ONLY: the mailbox is FIXED at page MB_PAGE instead of being allocated from NextZXOS (that is Task 13 /
+ * Plan 2). Page 120 (physical 0x130000) because it is: not reserved (32 is the AlpineNext doorbell, 40-43 its
+ * .xspi staging); not in the ULA BRAM (10, 11, 14); not one of this NEX banks (only bank 2: pages 4, 5);
+ * not Layer 2 default banks 8-13 (pages 16-27); and far from the top of RAM, where NextZXOS
+ * IDE_BANK hands out pages (the launcher dev page was 222). Nothing in NextZXOS runs while this app does.
+ *
+ * The page is mapped at MMU slot 3 (0x6000-0x7FFF), free in z88dk apps (see launcher/sloopdev.c).
+ * BREAK (Caps Shift + Space) clears the magic and NR 0x7F, then soft-resets: sloopd detaches ("magic"). */
+#include <arch/zxn.h>
+#include <z80.h>
+#include <stdio.h>
+#include "../common/nextreg.h"
+#include "../common/frame.h"
+#include "../../proto/slnx.h"
+
+#define MB_PAGE 120
+#define MB ((volatile unsigned char *)0x6000)
+
+static unsigned int rd16(unsigned int off) { return MB[off] | (unsigned int)MB[off + 1] << 8; }
+
+int main(void)
+{
+    unsigned int i, hb = 0;
+
+    ZXN_WRITE_REG(NR_PI_PERIPH, ZXN_READ_REG(NR_PI_PERIPH) | PI_PERIPH_SPI_SLAVE);
+    ZXN_WRITE_REG(NR_PI_I2S, PI_I2S_ROUTE);
+
+    ZXN_WRITE_MMU3(MB_PAGE);
+    for (i = 0; i < SLNX_OFF_EVRING; i++)
+        MB[i] = 0;
+    MB[SLNX_OFF_VERSION] = SLNX_VERSION;
+    MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;
+    MB[1] = SLNX_MAGIC1;
+    MB[2] = SLNX_MAGIC2;
+    MB[3] = SLNX_MAGIC3;
+    MB[0] = SLNX_MAGIC0;              /* magic last: the header is complete */
+    ZXN_WRITE_REG(NR_USER_7F, MB_PAGE);
+
+    printf("\x16\x01\x01mbtest %s %s\n", __DATE__, __TIME__);
+    printf("SLNX v%u page %u (fixed)\n", SLNX_VERSION, MB_PAGE);
+    printf("BREAK = quit + reset\n");
+
+    for (;;) {
+        wait_frame();
+        hb++;
+        MB[SLNX_OFF_APP_HB] = hb & 0xFF;
+        MB[SLNX_OFF_APP_HB + 1] = hb >> 8;
+        if ((hb & 7) == 0)
+            printf("\x16\x01\x06" "app hb %u   \n" "pi hb  %u   ", hb, rd16(SLNX_OFF_PI_HB));
+        if ((z80_inp(0xFEFE) & 0x01) == 0 && (z80_inp(0x7FFE) & 0x01) == 0) {
+            MB[0] = 0;
+            ZXN_WRITE_REG(NR_USER_7F, 0xFF);
+            ZXN_WRITE_REG(NR_RESET, 0x01);
+        }
+    }
+}

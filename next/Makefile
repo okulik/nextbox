@@ -16,11 +16,12 @@ define build
 	@ls -l $@
 endef
 
-.PHONY: hello sloopdev bank5test uartprobe clean
+.PHONY: hello sloopdev bank5test uartprobe mbtest clean
 hello: $(OUT)/hello.nex
 sloopdev: $(OUT)/sloopdev.nex
 bank5test: $(OUT)/bank5test.nex
 uartprobe: $(OUT)/uartprobe.nex
+mbtest: $(OUT)/mbtest.nex
 
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
@@ -36,6 +37,10 @@ $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
 # UART launch spike (task 10): types a command on the Pi's serial console. See docs/spikes/uart-launch.md.
 $(OUT)/uartprobe.nex: uartprobe/uartprobe.c $(COMMON)
 	$(call build,uartprobe/uartprobe.c,uartprobe)
+
+# sloopd attach/detach check (task 12): a fixed-page SLNX mailbox with a moving heartbeat, no events.
+$(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
+	$(call build,mbtest/mbtest.c,mbtest)
 
 clean:
 	rm -rf $(OUT)
