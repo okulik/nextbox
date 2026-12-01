@@ -1,0 +1,153 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../../proto/slnx.h"
+#include "mailbox.h"
+#include "pidbg.h"
+
+#define NR_MAILBOX 0x7F
+
+struct mailbox {
+    link_t *l;
+    mb_state_t st;
+    int page;
+    uint32_t phys;
+    uint64_t last_now;
+    /* idle */
+    uint64_t next_idle_us;
+    int have_idle, idle_page, need_live;
+    uint16_t idle_hb;
+    /* attached */
+    uint8_t tail, drop_prev;
+    uint16_t pi_hb, app_hb;
+    int reset_prev;
+    uint64_t next_check_us, hb_seen_us;
+    uint32_t dropped;
+    char reason[48];
+};
+
+int mb_page_ok(int page)
+{
+    if (page < 0 || page >= 224) return 0;           /* 0xFF: nothing published */
+    if (page == 32) return 0;                        /* AlpineNext doorbell */
+    if (page >= 40 && page <= 43) return 0;          /* AlpineNext .xspi staging */
+    if (page == 10 || page == 11 || page == 14) return 0;   /* ULA BRAM: the SRAM copy is not what the CPU sees */
+    return 1;
+}
+
+static int header_ok(const uint8_t *h)
+{
+    return h[0] == SLNX_MAGIC0 && h[1] == SLNX_MAGIC1 && h[2] == SLNX_MAGIC2 && h[3] == SLNX_MAGIC3
+        && h[SLNX_OFF_VERSION] == SLNX_VERSION;
+}
+static uint16_t hdr_hb(const uint8_t *h) { return (uint16_t)(h[SLNX_OFF_APP_HB] | h[SLNX_OFF_APP_HB + 1] << 8); }
+
+mailbox_t *mb_open(link_t *l)
+{
+    mailbox_t *m = calloc(1, sizeof *m);
+    if (!m) return NULL;
+    m->l = l; m->st = MB_IDLE; m->page = -1;
+    return m;
+}
+void mb_close(mailbox_t *m) { free(m); }
+
+mb_state_t  mb_state(const mailbox_t *m) { return m->st; }
+int         mb_page(const mailbox_t *m) { return m->st == MB_ATTACHED ? m->page : -1; }
+const char *mb_reason(const mailbox_t *m) { return m->reason; }
+uint32_t    mb_z80_dropped(const mailbox_t *m) { return m->dropped; }
+
+void mb_detach(mailbox_t *m, const char *reason)
+{
+    snprintf(m->reason, sizeof m->reason, "%s", reason);
+    m->st = MB_IDLE; m->page = -1;
+    m->have_idle = 0; m->need_live = 1;
+    m->next_idle_us = m->last_now + MB_IDLE_US;
+}
+
+static int idle_tick(mailbox_t *m, uint64_t now)
+{
+    if (now < m->next_idle_us) return 0;
+    uint8_t page, h[SLNX_HDR_LEN];
+    int r = link_nr_read(m->l, NR_MAILBOX, &page);
+    if (r) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }   /* busy: try again next tick */
+    if (!mb_page_ok(page)) { m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0; }
+    uint32_t phys = PIDBG_PAGE_PHYS(page);
+    r = link_read(m->l, phys, h, sizeof h);
+    if (r) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }
+    if (!header_ok(h)) { m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0; }
+    uint16_t hb = hdr_hb(h);
+    int live = m->have_idle && m->idle_page == page && m->idle_hb != hb;
+    if (m->need_live && !live) {
+        m->have_idle = 1; m->idle_page = page; m->idle_hb = hb;
+        m->next_idle_us = now + MB_IDLE_US;
+        return 0;
+    }
+    /* attach: STATUS for the had_reset baseline, then tail = head */
+    uint8_t st, ring[3];
+    if ((r = link_status(m->l, &st)) != 0 || (r = link_read(m->l, phys + SLNX_OFF_EV_HEAD, ring, 3)) != 0 ||
+        (r = link_write(m->l, phys + SLNX_OFF_EV_TAIL, &ring[0], 1)) != 0) {
+        if (r < 0) m->next_idle_us = now + MB_IDLE_US;
+        return 0;                                    /* busy: the next tick tries again (the idle record stays) */
+    }
+    m->st = MB_ATTACHED; m->page = page; m->phys = phys;
+    m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0;
+    m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
+    m->app_hb = hb; m->hb_seen_us = now;
+    m->next_check_us = now + MB_CHECK_US;
+    m->need_live = 0; m->have_idle = 0; m->reason[0] = 0;
+    return 0;
+}
+
+/* Every MB_CHECK_US: 1 still attached (or busy), -1 detached. */
+static int check(mailbox_t *m, uint64_t now)
+{
+    uint8_t st, h[SLNX_HDR_LEN];
+    if (link_status(m->l, &st) != 0 || link_read(m->l, m->phys, h, sizeof h) != 0) return 1;
+    m->next_check_us = now + MB_CHECK_US;
+    int reset = (st & PIDBG_ST_HAD_RESET) != 0, was = m->reset_prev;
+    m->reset_prev = reset;
+    if (reset && !was) { mb_detach(m, "had_reset"); return -1; }
+    if (!header_ok(h)) { mb_detach(m, "magic"); return -1; }
+    uint16_t hb = hdr_hb(h);
+    if (hb != m->app_hb || PIDBG_ST_BUSRQ(st) == PIDBG_BUSRQ_PAUSED) { m->app_hb = hb; m->hb_seen_us = now; }
+    else if (now - m->hb_seen_us >= MB_HB_TIMEOUT_US) { mb_detach(m, "heartbeat"); return -1; }
+    return 1;
+}
+
+static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
+{
+    uint8_t ring[3];                                 /* head, tail (ours), drop */
+    if (link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, ring, 3) != 0) return 0;
+    m->dropped += (uint8_t)(ring[2] - m->drop_prev);
+    m->drop_prev = ring[2];
+    int n = (uint8_t)(ring[0] - m->tail);
+    if (n > max) n = max;
+    if (n > 0) {
+        uint8_t buf[256 * 4];
+        int first = 256 - m->tail < n ? 256 - m->tail : n;     /* entries before the wrap */
+        if (link_read(m->l, m->phys + SLNX_OFF_EVRING + m->tail * 4u, buf, (uint16_t)(first * 4)) != 0) return 0;
+        if (n > first && link_read(m->l, m->phys + SLNX_OFF_EVRING, buf + first * 4, (uint16_t)((n - first) * 4)) != 0)
+            return 0;
+        uint8_t tail = (uint8_t)(m->tail + n);
+        if (link_write(m->l, m->phys + SLNX_OFF_EV_TAIL, &tail, 1) != 0) return 0;
+        m->tail = tail;
+        for (int i = 0; i < n; i++) {
+            out[i].status = buf[i * 4]; out[i].data1 = buf[i * 4 + 1];
+            out[i].data2 = buf[i * 4 + 2]; out[i].tick = buf[i * 4 + 3];
+        }
+    }
+    uint16_t hb = (uint16_t)(m->pi_hb + 1);
+    uint8_t hbb[2] = { (uint8_t)hb, (uint8_t)(hb >> 8) };
+    if (link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2) != 0) return n;
+    m->pi_hb = hb;
+    if (now >= m->next_check_us && check(m, now) < 0) return -1;
+    return n;
+}
+
+int mb_tick(mailbox_t *m, uint64_t now_us, mb_event_t *out, int max)
+{
+    m->last_now = now_us;
+    if (m->st == MB_IDLE) return idle_tick(m, now_us);
+    return attached_tick(m, now_us, out, max < 0 ? 0 : max);
+}

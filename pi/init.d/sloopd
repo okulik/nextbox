@@ -3,7 +3,7 @@
 description="SLOOP synth daemon"
 supervisor="supervise-daemon"
 command="/opt/sloopd/sloopd"
-command_args="${SLOOPD_ARGS:---demo}"
+command_args="${SLOOPD_ARGS}"   # empty: attach mode (the default); SLOOPD_ARGS="--demo" for the soak load
 output_log="/var/log/sloopd.log"
 error_log="/var/log/sloopd.log"
 respawn_delay=2

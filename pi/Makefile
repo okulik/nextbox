@@ -20,15 +20,32 @@ $(HOSTDIR)/test_demo: tests/test_demo.c tests/t.h tests/fresh.h src/demo.c src/d
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_demo.c src/demo.c src/sloop_core.c -lm
 
-test-core: $(HOSTDIR)/test_core $(HOSTDIR)/test_stats $(HOSTDIR)/test_demo
+$(HOSTDIR)/test_pidbg: tests/test_pidbg.c tests/t.h src/pidbg.c src/pidbg.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_pidbg.c src/pidbg.c
+
+MAILBOX_SRC := src/mailbox.c src/link_loopback.c src/spilock.c
+$(HOSTDIR)/test_mailbox: tests/test_mailbox.c tests/t.h $(MAILBOX_SRC) src/mailbox.h src/link.h src/spilock.h src/pidbg.h ../proto/slnx.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_mailbox.c $(MAILBOX_SRC)
+
+$(HOSTDIR)/test_evq: tests/test_evq.c tests/t.h src/evq.h src/mailbox.h ../proto/slnx.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_evq.c -lpthread
+
+test-core: $(HOSTDIR)/test_core $(HOSTDIR)/test_stats $(HOSTDIR)/test_demo $(HOSTDIR)/test_pidbg $(HOSTDIR)/test_mailbox $(HOSTDIR)/test_evq
 	$(HOSTDIR)/test_core
 	$(HOSTDIR)/test_stats
 	$(HOSTDIR)/test_demo
+	$(HOSTDIR)/test_pidbg
+	$(HOSTDIR)/test_mailbox
+	$(HOSTDIR)/test_evq
 
 # sloopd on the Mac (null audio back-end), for the demo and Task 11's host run.
-$(HOSTDIR)/sloopd: src/sloopd.c src/demo.c src/stats.c src/audio_null.c src/sloop_core.c src/*.h
+SLOOPD_LINK_SRC := src/mailbox.c src/link_spi.c src/link_loopback.c src/spilock.c src/spidev.c src/pidbg.c
+$(HOSTDIR)/sloopd: src/sloopd.c src/demo.c src/stats.c src/audio_null.c src/sloop_core.c $(SLOOPD_LINK_SRC) src/*.h ../proto/slnx.h
 	@mkdir -p $(HOSTDIR)
-	$(HOSTCC) $(HOSTFLAGS) -o $@ src/sloopd.c src/demo.c src/stats.c src/audio_null.c src/sloop_core.c -lm -lpthread
+	$(HOSTCC) $(HOSTFLAGS) -o $@ src/sloopd.c src/demo.c src/stats.c src/audio_null.c src/sloop_core.c $(SLOOPD_LINK_SRC) -lm -lpthread
 
 .PHONY: host-sloopd
 host-sloopd: $(HOSTDIR)/sloopd
@@ -42,7 +59,7 @@ CROSSFLAGS := -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract
 .PHONY: cross
 cross:
 	@mkdir -p $(PIDIR)
-	$(CC) $(CROSSFLAGS) -o $(PIDIR)/sloopd src/sloopd.c src/demo.c src/stats.c src/audio_alsa.c src/sloop_core.c -lm -lasound -lpthread
+	$(CC) $(CROSSFLAGS) -o $(PIDIR)/sloopd src/sloopd.c src/demo.c src/stats.c src/audio_alsa.c src/sloop_core.c $(SLOOPD_LINK_SRC) -lm -lasound -lpthread
 	strip -o $(PIDIR)/sloopd.stripped $(PIDIR)/sloopd
 
 # Spike 1a: SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in build/bench, since
