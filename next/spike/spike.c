@@ -260,7 +260,8 @@ static void quit(void)
 
 int main(void)
 {
-    unsigned long frames = 0;        /* first local: the counter make dzrp-bench reads at IX-4 */
+    unsigned long frames = 0;        /* first local, at IX-5 (not IX-4 as in hello): make dzrp-bench
+                                      * BENCH_ADDR=<frames++ in build/next/spike.c.lis> BENCH_ARGS="--counter-ix -5" */
     uint8_t i, k, b1_down, n;
     uint16_t hb;
 

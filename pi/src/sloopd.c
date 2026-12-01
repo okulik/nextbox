@@ -107,6 +107,7 @@ static int go_realtime(void)     /* 0 ok, -1 failed (each failure is reported) *
 
 typedef struct {
     const char *dev, *sock, *link, *preset;   /* preset: attach mode track 0 sound, "ENGINE:N" or NULL */
+    uint32_t preset_engine, preset_index;     /* parsed from preset by main */
     unsigned period, periods;
     long seconds;
     uint32_t spi_hz;
@@ -362,8 +363,7 @@ static int run_attach(const opts_t *o)
     if (stats_serve(o->sock, &g_st) < 0) { fprintf(stderr, "sloopd: stats socket %s: %s\n", o->sock, strerror(errno)); return 1; }
     signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
     core_init();
-    uint32_t eng, pre;
-    if (o->preset && core_parse_preset(o->preset, &eng, &pre) == 0) core_track(0, eng, pre);
+    if (o->preset) core_track(0, o->preset_engine, o->preset_index);
     if (go_realtime() < 0 && !null_dev) return 1;   /* after stats_serve: see run_demo */
     int16_t *buf = malloc((size_t)o->period * 2 * sizeof(int16_t));
     if (!buf) return 1;
@@ -420,8 +420,10 @@ int main(int argc, char **argv)
         return 2;
     }
     if (o.spi_hz == 0) { fprintf(stderr, "sloopd: --spi-hz must be > 0\n"); return 2; }
-    uint32_t eng, pre;
-    if (o.preset && (demo || core_parse_preset(o.preset, &eng, &pre) < 0)) {
+    if (o.spi_hz > 2000000)   /* Task 13: every read came back wrong at 4 and 8 MHz, and the link cannot tell */
+        fprintf(stderr, "sloopd: WARNING: --spi-hz %u: the KS3 corrupts SPI reads above 2000000 (4 and 8 MHz "
+                "measured), silently (link_errors stays 0)\n", o.spi_hz);
+    if (o.preset && (demo || core_parse_preset(o.preset, &o.preset_engine, &o.preset_index) < 0)) {
         fprintf(stderr, "sloopd: --preset takes ENGINE:N (e.g. ANALOG:10), attach mode only\n");
         return 2;
     }

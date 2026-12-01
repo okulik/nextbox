@@ -149,6 +149,7 @@ install-launcher:
 # gives the remote side a pty (SIGHUP when ssh goes), and the bridge also stops at EOF on its stdin.
 # Without a terminal, keep stdin open: `tail -f /dev/null | make dzrp` (kill the pipeline to stop).
 # dzrp-bench: measure breakpoint method A on the running app without DeZog (default: hello's frames++).
+# On spike: BENCH_ADDR=<frames++ in build/next/spike.c.lis> BENCH_ARGS="--counter-ix -5" (its counter is at IX-5).
 DZRP_PORT ?= 11000
 DZRP_ARGS ?= -v
 BENCH_ADDR ?= 0x96F6

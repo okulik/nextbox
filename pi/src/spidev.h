@@ -6,8 +6,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The clock is set on EVERY transfer: spidev keeps one default speed per device, and any other opener (the nxdev
+ * tools at 2 MHz, AlpineNext) would otherwise change ours (Task 13). */
+typedef struct { int fd; uint32_t hz; } spidev_t;
+
 int  spidev_open(const char *dev, uint32_t hz);   /* fd, or -1 (reported) */
-int  spidev_xfer(void *fd_ctx, const uint8_t *tx, uint8_t *rx, size_t n);   /* pidbg_xfer_fn; ctx = &fd */
+int  spidev_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t n);   /* pidbg_xfer_fn; ctx = spidev_t * */
 void spidev_close(int fd);
 
 #endif

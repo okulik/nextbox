@@ -22,16 +22,18 @@ int spidev_open(const char *dev, uint32_t hz)
     return fd;
 }
 
-int spidev_xfer(void *fd_ctx, const uint8_t *tx, uint8_t *rx, size_t n)
+int spidev_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t n)
 {
+    const spidev_t *s = ctx;
     struct spi_ioc_transfer t;
     memset(&t, 0, sizeof t);
     t.tx_buf = (uintptr_t)tx; t.rx_buf = (uintptr_t)rx; t.len = (uint32_t)n;
-    return ioctl(*(int *)fd_ctx, SPI_IOC_MESSAGE(1), &t) < 0 ? -errno : 0;
+    t.speed_hz = s->hz; t.bits_per_word = 8;
+    return ioctl(s->fd, SPI_IOC_MESSAGE(1), &t) < 0 ? -errno : 0;
 }
 #else
 int spidev_open(const char *dev, uint32_t hz) { (void)hz; fprintf(stderr, "spi: %s: no spidev on this system\n", dev); return -1; }
-int spidev_xfer(void *fd_ctx, const uint8_t *tx, uint8_t *rx, size_t n) { (void)fd_ctx; (void)tx; (void)rx; (void)n; return -ENOSYS; }
+int spidev_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t n) { (void)ctx; (void)tx; (void)rx; (void)n; return -ENOSYS; }
 #endif
 
 void spidev_close(int fd) { if (fd >= 0) close(fd); }
