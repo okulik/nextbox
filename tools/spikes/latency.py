@@ -3,20 +3,29 @@
 
 The spike app (next/spike) toggles the beeper (port 0xFE bit 4) on every note-on it pushes, so a recording holds,
 for each note, a beeper click (the moment the key scan saw the key) and, some ms later, sloopd's note. Both reach
-the recorder by the same path (line-in, or a microphone near the speaker), so their distance is the latency from
+the recorder by the same path (line-in, or headphones held to a microphone), so their distance is the latency from
 the event push to the sound.
 
-    python3 tools/spikes/latency.py rec.wav
+    python3 tools/spikes/latency.py rec.wav [-v]
 
-Method (stdlib only): mix to mono, high-pass at 200 Hz (removes the slow decay of the beeper step through the
-AC-coupled output, keeps the note), take the peak of |signal| in 0.25 ms blocks, and set the floor at the 20th
-percentile of the blocks. A rise more than --db (20) dB above the floor that is back under the threshold within
---click-ms (5) is a click; the next rise within --window-ms (50) is its note, which lasts until 30 ms of quiet.
-Onsets are the first sample over the threshold.
+Method (stdlib only), shaped by the owner's recordings of Task 13 (headphones on the MacBook microphone: about
+10 dB of note above a room-noise floor, key clacks, and a click that rings for ~17 ms with an echo at +15.5 ms):
 
-Play single notes, short, about 1 s apart: a click on top of a note still sounding is not seen.
-Record lossless (WAV, AIFF or Apple Lossless, converted with afconvert -f WAVE -d LEI16 in.m4a rec.wav): AAC smears
-the note onset forward by milliseconds (a test round trip through AAC moved the median from 11.4 to 3.2 ms).
+1. Band-pass 200-4000 Hz (no room rumble) for the notes; high-pass 3 kHz for the transients.
+2. A note is a rise of the band envelope (5 ms RMS) above the floor (its 10th percentile) + 6 dB after at least
+   20 ms of quiet, reaching +9 dB within 30 ms and staying up for 100 ms. Nothing starts while a note sounds: a
+   transient then (a key-release clack) is rejected.
+3. The click candidates are the transients (bursts of |high-pass| above 10x its median) from 30 ms before to
+   10 ms after the start of the rise. The click is the candidate that best matches the click template (the mean of
+   the first candidates, each flipped to the template polarity), so a key clack just before it is rejected.
+4. When the clicks alternate in polarity, as the beeper toggle makes them (at least 70 % of neighbours), the
+   template (click, its ringing and echo; signs restored) is subtracted from every note, which leaves the note.
+   Otherwise nothing is subtracted (a click of fixed polarity cannot be told from a note locked to it).
+5. The note onset is where what is left rises --db (9) above its own level just before the click, after the
+   click remnant has died down, and stays up for 5 ms: the first sample over that level, within --window-ms (50).
+
+Play single notes about 1 s apart and let each note end before the next. Record lossless (WAV, AIFF or Apple
+Lossless, converted with afconvert -f WAVE -d LEI16 in.m4a rec.wav): AAC smears the onsets by milliseconds.
 """
 import argparse
 import math
@@ -24,13 +33,15 @@ import statistics
 import struct
 import sys
 
-BLOCK_S = 0.00025
-QUIET_BLOCKS = 4          # 1 ms under the threshold ends a click
-NOTE_QUIET_MS = 30.0      # a note ends after 30 ms under the threshold
-HP_HZ = 200.0
 SCAN_MS = 1.0             # the app scans every ~1 ms ...
 DEBOUNCE_MS = 2.0         # ... and needs two equal scans
 GATE_MS = 15.0
+CLICK_WIN = (-0.030, 0.020)   # click candidates around the start of a note rise (s; the zero-phase rise leads)
+TEMPLATE_S = (-0.001, 0.003)  # the part of a candidate matched against the click template (s)
+ALTERNATING = 0.7         # share of neighbouring clicks of opposite polarity reported as alternating
+BAND = (200.0, 2000.0)    # the note band (Hz), zero phase, for finding notes
+DET_HP = 150.0            # causal high-pass for the onsets (Hz): removes room rumble, delays a note < 0.5 ms
+HF_K = 8.0                # a transient: |high-pass 3 kHz| above HF_K x its median
 
 
 def read_mono(path):
@@ -77,80 +88,217 @@ def read_mono(path):
     return rate, [sum(vals[i * ch:(i + 1) * ch]) / ch for i in range(n)]
 
 
-def highpass(x, rate, hz=HP_HZ):
-    rc = 1.0 / (2 * math.pi * hz)
-    a = rc / (rc + 1.0 / rate)
-    y, prev_x, prev_y = [0.0] * len(x), x[0] if x else 0.0, 0.0
+def _biquad(x, b0, b1, b2, a1, a2):
+    y, x1, x2, y1, y2 = [0.0] * len(x), 0.0, 0.0, 0.0, 0.0
     for i, v in enumerate(x):
-        prev_y = a * (prev_y + v - prev_x)
-        prev_x = v
-        y[i] = prev_y
+        o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, v, y1, o
+        y[i] = o
     return y
 
 
-def envelope(z, rate, db):
-    """(block size, block peaks, threshold): peak |z| per 0.25 ms block; threshold = db above the floor."""
-    b = max(1, int(round(BLOCK_S * rate)))
-    env = [max(abs(v) for v in z[i:i + b]) for i in range(0, len(z), b)]
-    srt = sorted(env) or [0.0]
-    floor = srt[len(srt) // 5] or min((v for v in srt if v > 0), default=1e-9)
-    return b, env, floor * 10 ** (db / 20.0)
+def _filter(x, rate, hz, kind, order=4):
+    """Butterworth-Q biquads (RBJ cookbook), order/2 of them in cascade."""
+    w = 2 * math.pi * hz / rate
+    alpha, cw = math.sin(w) / (2 * 0.7071067811865476), math.cos(w)
+    if kind == "hp":
+        b = ((1 + cw) / 2, -(1 + cw), (1 + cw) / 2)
+    else:
+        b = ((1 - cw) / 2, 1 - cw, (1 - cw) / 2)
+    a0 = 1 + alpha
+    for _ in range(order // 2):
+        x = _biquad(x, b[0] / a0, b[1] / a0, b[2] / a0, -2 * cw / a0, (1 - alpha) / a0)
+    return x
 
 
-def measure(path, db=20.0, click_ms=5.0, window_ms=50.0, unpaired=False):
-    """[(click_s, note_s)] for each click followed by a note within window_ms.
-    With unpaired=True: (pairs, clicks without a note, notes without a click).
+def _filtfilt(x, rate, hz, kind):
+    """Zero phase (forward, then backward): no group delay between the click and the note."""
+    return _filter(_filter(x, rate, hz, kind)[::-1], rate, hz, kind)[::-1]
 
-    One pass over the block envelope. Idle: a rise that is back under the threshold (for 1 ms) within click_ms
-    is a click, a longer one a note without a click. After a click, the next rise within window_ms is its note.
-    A note lasts until NOTE_QUIET_MS under the threshold (a low note dips under it at each zero crossing), and
-    nothing starts while it lasts."""
-    rate, x = read_mono(path)
-    z = highpass(x, rate)
-    b, env, thr = envelope(z, rate, db)
-    nb = len(env)
-    note_quiet = int(NOTE_QUIET_MS / 1000.0 / BLOCK_S)
 
-    def onset(i):
-        s0 = i * b
-        return next((k for k in range(s0, min(len(z), s0 + b)) if abs(z[k]) > thr), s0) / rate
+def _trailing_rms(x, n):
+    """RMS of the n samples up to and including each one."""
+    c = [0.0]
+    for v in x:
+        c.append(c[-1] + v * v)
+    return [math.sqrt(max(0.0, c[i + 1] - c[max(0, i + 1 - n)]) / n) for i in range(len(x))]
 
-    def note_end(i):             # first block after the note at i has been quiet for note_quiet blocks
-        quiet = 0
-        while i < nb and quiet < note_quiet:
-            quiet = quiet + 1 if env[i] <= thr else 0
-            i += 1
-        return i
 
-    pairs, lost, lone, i = [], 0, 0, 0
-    while i < nb:
-        if env[i] <= thr:
-            i += 1
-            continue
-        last, quiet, j = i, 0, i + 1
-        while j < nb and quiet < QUIET_BLOCKS:
-            if env[j] > thr:
-                last, quiet = j, 0
-            else:
-                quiet += 1
-            j += 1
-        if (last - i + 1) * b / rate > click_ms / 1000.0:
-            lone += 1
-            i = note_end(i)
-            continue
-        c = onset(i)
-        deadline = c + window_ms / 1000.0
-        while j < nb and env[j] <= thr:
-            j += 1
-        if j < nb and onset(j) <= deadline:
-            pairs.append((c, onset(j)))
-            i = note_end(j)
+def _rms(x, n):
+    """Centred running RMS over n samples."""
+    c = [0.0]
+    for v in x:
+        c.append(c[-1] + v * v)
+    h, last = n // 2, len(x)
+    return [math.sqrt(max(0.0, c[min(last, i + h)] - c[max(0, i - h)]) / n) for i in range(last)]
+
+
+def _bursts(a, thr, lo, hi, rate):
+    """Starts of the runs of a[i] > thr in [lo, hi); a run ends after 1 ms under thr / 2."""
+    out, i, gap = [], max(0, lo), int(0.001 * rate)
+    hi = min(len(a), hi)
+    while i < hi:
+        if a[i] > thr:
+            out.append(i)
+            quiet = 0
+            while i < len(a) and quiet < gap:
+                quiet = quiet + 1 if a[i] < thr / 2 else 0
+                i += 1
         else:
+            i += 1
+    return out
+
+
+def _ncc(u, v):
+    d = math.sqrt(sum(a * a for a in u) * sum(b * b for b in v))
+    return sum(a * b for a, b in zip(u, v)) / d if d else 0.0
+
+
+def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
+    """dict: pairs [(click_s, note_s)], rejected [(time_s, reason)], clicks_without_note, notes_without_click,
+    alternating (bool), subtracted (bool), signs (+1/-1 per accepted click)."""
+    rate, x = read_mono(path)
+    band = _filtfilt(_filtfilt(x, rate, BAND[0], "hp"), rate, BAND[1], "lp")
+    hf = [abs(v) for v in _filter(x, rate, 3000.0, "hp")]    # causal: nothing before the click
+    det = _filter(x, rate, DET_HP, "hp", order=2)   # click subtraction and onsets: little group delay
+    ms = int(0.001 * rate)
+    env = _rms(band, 5 * ms)
+    grid = env[::ms] or [0.0]
+    floor = sorted(grid)[len(grid) // 10] or 1e-9
+    hfl = sorted(hf[::ms])[len(hf[::ms]) // 2] or 1e-9
+    n = len(x)
+    rejected, rises, ends, quiet = [], [], [], 0
+    i = 0
+    while i < n:                                     # 1. note rises, from quiet
+        if env[i] < 2 * floor:
+            quiet += 1
+            i += 1
+            continue
+        up = env[i:i + 30 * ms]
+        hold = env[i:i + 100 * ms]
+        if quiet >= 20 * ms and up and max(up) > 2.8 * floor and \
+                sum(1 for v in hold if v > 1.6 * floor) >= 0.9 * len(hold):
+            j, q = i, 0                              # the note sounds until 20 ms of quiet (the gap between
+            while j < n and q < 20 * ms:             # the click and the note is shorter)
+                q = q + 1 if env[j] < 2 * floor else 0
+                j += 1
+            j -= q
+            rises.append(i)
+            ends.append(j)
+            i, quiet = j, 0
+            continue
+        quiet, i = 0, i + 1
+    lone = 0
+    cand = []                                        # 2. click candidates per rise
+    for r0 in rises:
+        c = _bursts(hf, HF_K * hfl, r0 + int(CLICK_WIN[0] * rate), r0 + int(CLICK_WIN[1] * rate), rate)
+        if c:
+            cand.append((r0, c))
+        else:
+            lone += 1
+            rejected.append((r0 / rate, "note rise without a click"))
+    t0, t1 = int(TEMPLATE_S[0] * rate), int(TEMPLATE_S[1] * rate)
+    seg = lambda s, a=t0, b=t1: band[max(0, s + a):s + b] if s + a >= 0 and s + b <= n else None
+    # the template from the rises with one candidate only (no clack to confuse it), else from every first one
+    first = [seg(c[0]) for _, c in cand if len(c) == 1 and seg(c[0]) is not None]
+    if len(first) < 2:
+        first = [seg(c[0]) for _, c in cand if seg(c[0]) is not None]
+    tmpl = None
+    if first:                                        # 3. the click template, polarity-aligned
+        tmpl = first[0]
+        for _ in range(3):
+            acc = [0.0] * len(tmpl)
+            for u in first:
+                sg = 1.0 if _ncc(u, tmpl) >= 0 else -1.0
+                acc = [a + sg * v for a, v in zip(acc, u)]
+            tmpl = [a / len(first) for a in acc]
+    clicks = []
+    for r0, c in cand:                               # every sample of every burst may be the click's start
+        thr = HF_K * hfl
+        pos = [k for b in c for k in range(b, min(n, b + 5 * ms)) if hf[k] > thr / 2]
+        best = max(pos, key=lambda k: abs(_ncc(seg(k), tmpl)) if seg(k) is not None else -1.0)
+        for b in c:
+            if abs(b - best) > ms:
+                rejected.append((b / rate, "transient near a note, not the click"))
+        clicks.append(best)
+    for r0, r1 in zip(rises, ends):                  # transients while a note sounds: release clacks etc.
+        for b in _bursts(hf, HF_K * hfl, r0 + int((window_ms + 20) / 1000.0 * rate), r1, rate):
+            rejected.append((b / rate, "transient during a note"))
+    signs = [1.0 if _ncc(seg(c), tmpl) >= 0 else -1.0 for c in clicks]
+    flips = sum(1 for a, b in zip(signs, signs[1:]) if a != b)
+    alternating = len(signs) >= 3 and flips >= ALTERNATING * (len(signs) - 1)
+    # subtracting is safe when both polarities are common: a note (not locked to the toggle) then averages out
+    balanced = len(signs) >= 2 and min(signs.count(1.0), signs.count(-1.0)) >= 0.25 * len(signs)
+    lo, hi = int(0.010 * rate), int(window_ms / 1000.0 * rate) + 10 * ms
+    long_tmpl = None
+    found = list(clicks)                             # the reported click times (before the alignment below)
+    if balanced:                                     # align the clicks to their mean, to the sample
+        click_part = range(lo - ms, lo + 5 * ms)    # the click edge: a note in it would pull the alignment
+        for _ in range(2):
+            ok = [(c, sg) for c, sg in zip(clicks, signs) if c - lo - ms >= 0 and c + hi + ms <= n]
+            mean = [sum(sg * det[c - lo + k] for c, sg in ok) / len(ok) for k in click_part]
+            moved = []
+            for c, sg in zip(clicks, signs):
+                if c - lo - ms < 0 or c + hi + ms > n:
+                    moved.append(c)
+                    continue
+                moved.append(max(range(c - ms // 2, c + ms // 2 + 1), key=lambda d: sg * sum(
+                    det[d - lo + k] * m for k, m in zip(click_part, mean))))
+            clicks = moved
+    segs = None
+    if balanced:                                     # 4. subtract the click (ringing, echo): both polarities
+        segs = [[sg * v for v in det[c - lo:c + hi]] if c - lo >= 0 and c + hi <= n else None
+                for c, sg in zip(clicks, signs)]
+        if sum(1 for g in segs if g) < 2:
+            segs = None
+    end = lo + int(window_ms / 1000.0 * rate)
+    def onset_in(res):                               # 5. the note onset in what is left (index in res, or None)
+        e = _trailing_rms(res, ms)
+        e2 = _rms(res, 2 * ms)
+        e4 = _trailing_rms(res, 4 * ms)              # a period of a ~250 Hz note: no dips at zero crossings
+        pre = min(e[k] for k in range(2 * ms, lo - ms, ms // 2 or 1))   # the quietest 1 ms before the click
+        thr = pre * 10 ** (db / 20.0)
+        j = lo + 2 * ms
+        while j < len(e) and e[j] > thr:             # the click remnant
+            j += 1
+        while j < end and j + 9 * ms < len(e4):
+            if e[j] > thr and min(e2[j:j + 4 * ms]) > thr / 2 and min(e4[j + 4 * ms:j + 9 * ms]) > thr:
+                # a rise that goes on into a note (not a remnant that dies before the note comes)
+                k = max(lo, j - ms)                  # the first sample over thr in the 1 ms that crossed
+                while k < j and abs(res[k]) <= thr:
+                    k += 1
+                return k
+            j += 1
+        return None
+
+    raw = [det[c - lo:c + hi] if c - lo >= 0 and c + hi <= n else None for c in clicks]
+    onsets = [onset_in(r) if r is not None else None for r in raw]
+    if segs:
+        # the median of the OTHER clicks: the click is in all of them, their notes (other phases, other times) are
+        # not; only over the click response (click_ms), so later notes of the others are not subtracted
+        taper = [1.0 if t < lo + click_ms * ms else max(0.0, 1.0 - (t - lo - click_ms * ms) / (2.0 * ms))
+                 for t in range(lo + hi)]
+        for i, (r, sg) in enumerate(zip(raw, signs)):
+            if r is None:
+                continue
+            others = [g for k, g in enumerate(segs) if k != i and g is not None]
+            tm = [statistics.median(col) * taper[t] for t, col in enumerate(zip(*others))]
+            onsets[i] = onset_in([v - sg * t for v, t in zip(r, tm)])
+    pairs, lost = [], 0
+    for c0, c, o in zip(found, clicks, onsets):
+        if o is None:
             lost += 1
-            i = j if j < nb else nb
-    if unpaired:
-        return pairs, lost, lone
-    return pairs
+            rejected.append((c0 / rate, "click without a note within %.0f ms" % window_ms))
+        else:
+            pairs.append((c0 / rate, (c - lo + o) / rate))
+    rejected.sort()
+    return {"pairs": pairs, "rejected": rejected, "clicks_without_note": lost, "notes_without_click": lone,
+            "alternating": alternating, "subtracted": segs is not None, "signs": signs}
+
+
+def measure(path, db=9.0, window_ms=50.0, click_ms=20):
+    """[(click_s, note_s)] for each click followed by its note."""
+    return analyse(path, db, window_ms, click_ms)["pairs"]
 
 
 def stats(delays_ms):
@@ -165,22 +313,29 @@ def stats(delays_ms):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("wav")
-    ap.add_argument("--db", type=float, default=20.0, help="rise above the floor that starts an event (dB)")
-    ap.add_argument("--click-ms", type=float, default=5.0, help="longest event counted as a click (ms)")
+    ap.add_argument("--db", type=float, default=9.0, help="rise of the note above the level before its click (dB)")
     ap.add_argument("--window-ms", type=float, default=50.0, help="a note must start this soon after its click")
-    ap.add_argument("-v", "--verbose", action="store_true", help="print every pair")
+    ap.add_argument("--click-ms", type=int, default=20, help="length of the click response to subtract (ms)")
+    ap.add_argument("-v", "--verbose", action="store_true", help="print every pair and every rejected candidate")
     a = ap.parse_args(argv)
     try:
-        pairs, lost_clicks, lone_notes = measure(a.wav, a.db, a.click_ms, a.window_ms, unpaired=True)
+        res = analyse(a.wav, a.db, a.window_ms, a.click_ms)
     except (OSError, ValueError, struct.error) as e:
         print("%s: %s (convert on the Mac: afconvert -f WAVE -d LEI16 rec.m4a rec.wav)" % (a.wav, e))
         return 2
-    delays = [1000.0 * (n - c) for c, n in pairs]
+    delays = [1000.0 * (n - c) for c, n in res["pairs"]]
     if a.verbose:
-        for (c, n), d in zip(pairs, delays):
+        for (c, n), d in zip(res["pairs"], delays):
             print("click %8.3f s  note %8.3f s  %6.2f ms" % (c, n, d))
+        for t, why in res["rejected"]:
+            print("rejected %8.3f s  %s" % (t, why))
     st = stats(delays)
-    print("pairs %d (clicks without a note %d, notes without a click %d)" % (st["n"], lost_clicks, lone_notes))
+    print("pairs %d (clicks without a note %d, note rises without a click %d, other candidates rejected %d)" % (
+        st["n"], res["clicks_without_note"], res["notes_without_click"],
+        sum(1 for _, w in res["rejected"] if "without" not in w)))
+    print("click polarity %s; click template %s" % (
+        "alternates (the beeper toggle)" if res["alternating"] else "does NOT alternate: check the clicks",
+        "subtracted" if res["subtracted"] else "not subtracted"))
     if not st["n"]:
         return 1
     print("click -> note: median %.2f ms, p95 %.2f ms, max %.2f ms" % (st["median"], st["p95"], st["max"]))
