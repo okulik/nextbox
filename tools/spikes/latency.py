@@ -11,18 +11,24 @@ the event push to the sound.
 Method (stdlib only), shaped by the owner's recordings of Task 13 (headphones on the MacBook microphone: about
 10 dB of note above a room-noise floor, key clacks, and a click that rings for ~17 ms with an echo at +15.5 ms):
 
-1. Band-pass 200-4000 Hz (no room rumble) for the notes; high-pass 3 kHz for the transients.
+1. Band-pass 200-2000 Hz, zero phase (no room rumble), to find the notes; high-pass 3 kHz, causal, for the
+   transients; high-pass 150 Hz, causal, for the onsets.
 2. A note is a rise of the band envelope (5 ms RMS) above the floor (its 10th percentile) + 6 dB after at least
    20 ms of quiet, reaching +9 dB within 30 ms and staying up for 100 ms. Nothing starts while a note sounds: a
    transient then (a key-release clack) is rejected.
-3. The click candidates are the transients (bursts of |high-pass| above 10x its median) from 30 ms before to
-   10 ms after the start of the rise. The click is the candidate that best matches the click template (the mean of
+3. The click candidates are the transients (bursts of |high-pass| above 8x its median) from 30 ms before to
+   20 ms after the start of the rise. The click is the candidate that best matches the click template (the mean of
    the first candidates, each flipped to the template polarity), so a key clack just before it is rejected.
-4. When the clicks alternate in polarity, as the beeper toggle makes them (at least 70 % of neighbours), the
-   template (click, its ringing and echo; signs restored) is subtracted from every note, which leaves the note.
-   Otherwise nothing is subtracted (a click of fixed polarity cannot be told from a note locked to it).
-5. The note onset is where what is left rises --db (9) above its own level just before the click, after the
-   click remnant has died down, and stays up for 5 ms: the first sample over that level, within --window-ms (50).
+4. When both click polarities are common (the beeper toggle alternates them), the median of the OTHER clicks'
+   responses (signs restored, aligned to the sample, the first --click-ms 20 ms: the click, its ringing and echo)
+   is subtracted from each note. Otherwise nothing is subtracted (a click of fixed polarity cannot be told from a
+   note locked to it).
+5. The note onset is where what is left rises --db (9) above its quietest level just before the click, after the
+   click remnant has died down, and goes on into a note: the first sample over that level, within --window-ms.
+
+The thresholds of step 2 (+6 dB, +9 dB, 1.6x for 90 % of 100 ms) and the transient level (8x) were fitted to the two
+owner recordings of Task 13; they are not general. On those recordings (note ~10 dB above the noise) the onsets are
+noise-limited: see docs/spikes/1c-latency.md before trusting a p95 from a microphone recording.
 
 Play single notes about 1 s apart and let each note end before the next. Record lossless (WAV, AIFF or Apple
 Lossless, converted with afconvert -f WAVE -d LEI16 in.m4a rec.wav): AAC smears the onsets by milliseconds.
@@ -150,6 +156,8 @@ def _bursts(a, thr, lo, hi, rate):
 
 
 def _ncc(u, v):
+    if u is None or v is None:                       # a segment cut off by the start or end of the file
+        return 0.0
     d = math.sqrt(sum(a * a for a in u) * sum(b * b for b in v))
     return sum(a * b for a, b in zip(u, v)) / d if d else 0.0
 
@@ -230,12 +238,13 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
     # subtracting is safe when both polarities are common: a note (not locked to the toggle) then averages out
     balanced = len(signs) >= 2 and min(signs.count(1.0), signs.count(-1.0)) >= 0.25 * len(signs)
     lo, hi = int(0.010 * rate), int(window_ms / 1000.0 * rate) + 10 * ms
-    long_tmpl = None
     found = list(clicks)                             # the reported click times (before the alignment below)
     if balanced:                                     # align the clicks to their mean, to the sample
         click_part = range(lo - ms, lo + 5 * ms)    # the click edge: a note in it would pull the alignment
         for _ in range(2):
             ok = [(c, sg) for c, sg in zip(clicks, signs) if c - lo - ms >= 0 and c + hi + ms <= n]
+            if not ok:
+                break
             mean = [sum(sg * det[c - lo + k] for c, sg in ok) / len(ok) for k in click_part]
             moved = []
             for c, sg in zip(clicks, signs):

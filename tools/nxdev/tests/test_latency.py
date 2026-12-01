@@ -34,7 +34,7 @@ def synth(rate, clicks, delay_s, tone_hz=330.0, noise=0.002, seed=1, length_s=No
 
 
 def realistic(rate, n, delays, hold_s=0.35, gap_s=0.7, press_clack=(), release_clack=True, echo=True, seed=3,
-              noise=0.0015):
+              noise=0.0015, room=0.0):
     """Mono float samples shaped like the owner's earcup-on-microphone recordings (Task 13 phase 2):
     LF room rumble and noise; per note a beeper click whose polarity ALTERNATES (the app toggles port 0xFE bit 4)
     with an echo of the click 15.5 ms later; the note (262 Hz, three harmonics, 3 ms attack, random phase) delays[k]
@@ -68,8 +68,11 @@ def realistic(rate, n, delays, hold_s=0.35, gap_s=0.7, press_clack=(), release_c
         add(c + delays[k], note, hold_s + 0.15)
         if release_clack:
             add(c + delays[k] + hold_s - 0.05, burst(0.08), 0.003)
-    return [v + 0.01 * math.sin(2 * math.pi * 40 * i / rate) + rnd.gauss(0.0, noise)
-            for i, v in enumerate(x)], clicks
+    out, lp, a = [], 0.0, math.exp(-2 * math.pi * 600.0 / rate)
+    for i, v in enumerate(x):              # room noise: mostly under 600 Hz, like the owner recordings
+        lp = a * lp + (1 - a) * rnd.gauss(0.0, room)
+        out.append(v + 0.01 * math.sin(2 * math.pi * 40 * i / rate) + rnd.gauss(0.0, noise) + lp)
+    return out, clicks
 
 
 def write_wav(path, rate, samples, channels=1, width=2):
@@ -184,6 +187,31 @@ class LatencyTest(unittest.TestCase):
         x, clicks = realistic(22050, 8, d, release_clack=False)
         res = latency.analyse(self.wav("echo.wav", 22050, x))
         self.check_delays(res["pairs"], clicks, d)
+
+    def test_click_at_the_end_of_the_file(self):
+        # a transient 1 ms before the end: no click template can be cut from it (review, Task 13 round 1)
+        rnd = random.Random(5)
+        x = [rnd.gauss(0.0, 0.0015) for _ in range(22050)]
+        for i in range(22050 - 22, 22050):
+            x[i] += 0.3
+        res = latency.analyse(self.wav("edge.wav", 22050, x))
+        self.assertEqual(res["pairs"], [])
+
+    def test_low_snr(self):
+        # the owner recordings: the note only ~10 dB above room noise (mostly under 600 Hz) in its band. Here the
+        # method pairs about half the notes, and reads a delay -3..+8 ms from the truth (median about +1 ms):
+        # an honest tolerance, measured with this generator (see the Task 13 report).
+        d = self.delays(12, 0.012, 0.021, 7)
+        x, clicks = realistic(22050, 12, d, room=0.03, seed=1)
+        res = latency.analyse(self.wav("lowsnr.wav", 22050, x))
+        self.assertGreaterEqual(len(res["pairs"]), 3)
+        errs = []
+        for c, o in res["pairs"]:
+            k = min(range(12), key=lambda i: abs(clicks[i] - c))
+            self.assertLess(abs(clicks[k] - c), 0.0005)        # still the beeper click
+            errs.append(1000.0 * (o - c - d[k]))
+        for e in errs:
+            self.assertTrue(-3.0 <= e <= 8.0, errs)
 
     def test_stats_nearest_rank(self):
         st = latency.stats([float(v) for v in range(1, 21)])
