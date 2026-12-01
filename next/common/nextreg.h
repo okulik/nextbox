@@ -15,11 +15,10 @@
  *   1 reserved, must be 1 (slave mode), 0 direct to EAR (0).
  * PI_I2S_ROUTE = stereo | Pi direction | slave = 0xC0 | 0x10 | 0x02.
  *
- * UNVERIFIED: AlpineNext 0.5.9's Pi-side tools (/opt/nextpi/bin/nextpi-player,
- * nextpi-play_*, nextspi.py) never write NR 0xA2, so there was no value to copy.
- * This value comes from the wiki bit fields above. Bit 4 (Pi vs Pi hat) is the
- * least certain bit; if the Pi's audio is silent, try 0xC2. Read back on the
- * Next with the link on, before any audio, was 0x02 (I2S off).
+ * VERIFIED on hardware 2026-12-01 (KS3, core 3.03.03): with NR 0xA2 = 0xD2 the owner hears sloopd's output
+ * (ALSA hw:0) from the Next's audio output. AlpineNext 0.5.9's Pi-side tools never write NR 0xA2, so the value
+ * comes from the wiki bit fields above; 0xC2 was not needed. Reading it with the link on before any app wrote it
+ * gave 0x02 (I2S off).
  */
 #define PI_I2S_ROUTE    0xD2
 
