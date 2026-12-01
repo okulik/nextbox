@@ -148,13 +148,15 @@ install-launcher:
 # killing ssh stops the server, which first restores breakpoint bytes and resumes the CPU: -tt always
 # gives the remote side a pty (SIGHUP when ssh goes), and the bridge also stops at EOF on its stdin.
 # Without a terminal, keep stdin open: `tail -f /dev/null | make dzrp` (kill the pipeline to stop).
-# dzrp-bench: measure breakpoint method A on the running app without DeZog (default: hello's frames++).
-# On spike: BENCH_ADDR=<frames++ in build/next/spike.c.lis> BENCH_ARGS="--counter-ix -5" (its counter is at IX-5).
+# dzrp-bench: measure breakpoint method A on the running app without DeZog: `make dzrp-bench APP=spike` breaks on
+# that app's frames++, found in build/next/$(APP).c.lis and .map by tools/nxdev/benchaddr.py (hello: 0x96F6, IX-4;
+# spike: IX-5). Without a build of APP it falls back to hello's values. BENCH_ADDR/BENCH_ARGS override.
 DZRP_PORT ?= 11000
 DZRP_ARGS ?= -v
-BENCH_ADDR ?= 0x96F6
+BENCH_SPEC  = $(shell python3 tools/nxdev/benchaddr.py build/next/$(APP) 2>/dev/null)
+BENCH_ADDR ?= $(or $(word 1,$(BENCH_SPEC)),0x96F6)
 BENCH_HITS ?= 1000
-BENCH_ARGS ?= --counter-ix -4
+BENCH_ARGS ?= --counter-ix $(or $(word 2,$(BENCH_SPEC)),-4)
 
 dzrp:
 	$(NXDEV_RSYNC)
