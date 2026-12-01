@@ -21,6 +21,7 @@ struct mailbox {
     /* attached */
     uint8_t tail, drop_prev;
     uint16_t pi_hb, app_hb;
+    unsigned hb_polls;   /* completed polls since the last PI_HB write */
     int reset_prev;
     uint64_t next_check_us, hb_seen_us;
     uint32_t dropped;
@@ -91,7 +92,7 @@ static int idle_tick(mailbox_t *m, uint64_t now)
         return 0;                                    /* busy: the next tick tries again (the idle record stays) */
     }
     m->st = MB_ATTACHED; m->page = page; m->phys = phys;
-    m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0;
+    m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0; m->hb_polls = 0;
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
     m->app_hb = hb; m->hb_seen_us = now;
     m->next_check_us = now + MB_CHECK_US;
@@ -137,10 +138,12 @@ static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
             out[i].data2 = buf[i * 4 + 2]; out[i].tick = buf[i * 4 + 3];
         }
     }
-    uint16_t hb = (uint16_t)(m->pi_hb + 1);
-    uint8_t hbb[2] = { (uint8_t)hb, (uint8_t)(hb >> 8) };
-    if (link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2) != 0) return n;
-    m->pi_hb = hb;
+    if (++m->hb_polls >= MB_PI_HB_POLLS) {
+        uint16_t hb = (uint16_t)(m->pi_hb + 1);
+        uint8_t hbb[2] = { (uint8_t)hb, (uint8_t)(hb >> 8) };
+        if (link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2) != 0) return n;   /* due again next poll */
+        m->pi_hb = hb; m->hb_polls = 0;
+    }
     if (now >= m->next_check_us && check(m, now) < 0) return -1;
     return n;
 }

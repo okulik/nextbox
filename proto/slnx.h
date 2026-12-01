@@ -18,7 +18,7 @@
 #define SLNX_OFF_VERSION 0x04   /* u8 */
 #define SLNX_OFF_FLAGS   0x05   /* u8: bit0 = dev build (skip upload) */
 #define SLNX_OFF_APP_HB  0x06   /* u16 LE, Z80 increments every frame */
-#define SLNX_OFF_PI_HB   0x08   /* u16 LE, Pi increments every poll */
+#define SLNX_OFF_PI_HB   0x08   /* u16 LE, Pi increments every 10 ms (every 10th poll) */
 #define SLNX_OFF_EV_HEAD 0x10   /* u8, written by Z80 only */
 #define SLNX_OFF_EV_TAIL 0x11   /* u8, written by Pi only */
 #define SLNX_OFF_EV_DROP 0x12   /* u8, Z80 overflow counter (wraps) */

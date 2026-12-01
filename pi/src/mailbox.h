@@ -7,11 +7,14 @@
  * version. After a detach (SRAM and NR 0x7F survive a soft reset, so the old header can still look valid) it
  * also waits for APP_HB to move between two idle checks. Attaching reads STATUS (had_reset baseline), reads the
  * ring head and sets tail = head: events from before the attach are dropped.
- * Attached (call every 1 ms): read head; read [tail, head); write tail; bump PI_HB; every MB_CHECK_US read the
+ * Attached (call every 1 ms): read head; read [tail, head); write tail; every MB_PI_HB_POLLS completed polls
+ * bump PI_HB (one SPI transaction per poll instead of two: CPU, ruling O); every MB_CHECK_US read the
  * header and STATUS. Detach on: magic or version gone ("magic"), STATUS had_reset going 0 -> 1 ("had_reset"),
  * APP_HB unchanged for MB_HB_TIMEOUT_US while the CPU is not paused by the debugger ("heartbeat").
  * A busy SPI lock (link op returns 1) skips the rest of the tick; events are returned only once their tail
- * write has gone through, so none is lost or repeated. Link errors (<0) are treated like busy. */
+ * write has gone through, so none is lost or repeated. A busy tick is not a completed poll; a busy PI_HB write is
+ * retried on the next poll, and the count restarts only when it succeeds (one bump, never two). Link errors (<0)
+ * are treated like busy. */
 #ifndef MAILBOX_H
 #define MAILBOX_H
 #include <stdint.h>
@@ -20,6 +23,7 @@
 #define MB_IDLE_US        250000u
 #define MB_CHECK_US       100000u
 #define MB_HB_TIMEOUT_US  500000u
+#define MB_PI_HB_POLLS    10u      /* PI_HB every 10th attached poll: every 10 ms at 1 ms polls */
 
 typedef enum { MB_IDLE, MB_ATTACHED } mb_state_t;
 typedef struct { uint8_t status, data1, data2, tick; } mb_event_t;

@@ -197,13 +197,65 @@ static void max_limits_events_per_tick(void)
     fx_free();
 }
 
-static void bumps_pi_hb(void)
+/* Another nextspi user holding the lock: a real child process with flock(LOCK_EX) on the lock path. */
+static pid_t holder_pid;
+static int holder_go[2];
+static void lock_hold(void)
+{
+    int ready[2];
+    CHECK(pipe(ready) == 0 && pipe(holder_go) == 0);
+    holder_pid = fork();
+    if (holder_pid == 0) {
+        int fd = open(lock_path, O_RDWR);
+        char c = flock(fd, LOCK_EX) == 0 ? 'y' : 'n';
+        if (write(ready[1], &c, 1) != 1) _exit(2);
+        if (read(holder_go[0], &c, 1) < 0) _exit(3);  /* until the parent says so (or closes the pipe) */
+        _exit(0);
+    }
+    char c = 0;
+    CHECK(read(ready[0], &c, 1) == 1 && c == 'y');
+    close(ready[0]); close(ready[1]);
+}
+static void lock_free(void)
+{
+    char c = 'x';
+    CHECK(write(holder_go[1], &c, 1) == 1);
+    int ws = 0;
+    CHECK(waitpid(holder_pid, &ws, 0) == holder_pid && WIFEXITED(ws) && WEXITSTATUS(ws) == 0);
+    close(holder_go[0]); close(holder_go[1]);
+}
+
+static void pi_hb_every_10_polls(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
     unsigned hb0 = u16(pg(120) + SLNX_OFF_PI_HB);
-    for (int i = 0; i < 10; i++) tick();
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 10) & 0xFFFF));
+    for (int i = 0; i < 9; i++) tick();
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == hb0);                      /* not yet */
+    tick();
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));     /* the 10th poll */
+    for (int i = 0; i < 90; i++) tick();
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 10) & 0xFFFF));    /* 100 polls: 10 bumps */
+    fx_free();
+}
+
+/* Busy ticks are not polls: the cadence pauses, then resumes with one bump, never two. */
+static void pi_hb_busy_tick_keeps_cadence(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    unsigned hb0 = u16(pg(120) + SLNX_OFF_PI_HB);
+    for (int i = 0; i < 9; i++) tick();                                /* one poll short of a bump */
+    lock_hold();
+    for (int i = 0; i < 5; i++) CHECK(tick() == 0);
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == hb0);
+    lock_free();
+    tick();                                                            /* the 10th completed poll */
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));
+    for (int i = 0; i < 9; i++) tick();
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));
+    tick();
+    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 2) & 0xFFFF));
     fx_free();
 }
 
@@ -214,32 +266,13 @@ static void poll_skips_when_lock_busy(void)
     push_ev(120, SLNX_EV_ON, 60, 100, 0);
     push_ev(120, SLNX_EV_ON, 64, 100, 0);
     push_ev(120, SLNX_EV_ON, 67, 100, 0);
-    unsigned hb0 = u16(pg(120) + SLNX_OFF_PI_HB);
-
-    int ready[2], go[2];
-    CHECK(pipe(ready) == 0 && pipe(go) == 0);
-    pid_t pid = fork();
-    if (pid == 0) {                            /* another nextspi user, holding the lock */
-        int fd = open(lock_path, O_RDWR);
-        char c = flock(fd, LOCK_EX) == 0 ? 'y' : 'n';
-        if (write(ready[1], &c, 1) != 1) _exit(2);
-        if (read(go[0], &c, 1) < 0) _exit(3);  /* until the parent says so (or closes the pipe) */
-        _exit(0);
-    }
-    char c = 0;
-    CHECK(read(ready[0], &c, 1) == 1 && c == 'y');
+    lock_hold();
     for (int i = 0; i < 5; i++) CHECK(tick() == 0);
     CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 0);
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == hb0);
     CHECK(mb_state(mb) == MB_ATTACHED);
-
-    c = 'x';
-    CHECK(write(go[1], &c, 1) == 1);
-    int ws = 0;
-    CHECK(waitpid(pid, &ws, 0) == pid && WIFEXITED(ws) && WEXITSTATUS(ws) == 0);
+    lock_free();
     CHECK(tick() == 3);
     CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 3);
-    close(ready[0]); close(ready[1]); close(go[0]); close(go[1]);
     fx_free();
 }
 
@@ -357,7 +390,8 @@ int main(void)
     RUN(reads_events_in_order_and_advances_tail);
     RUN(wraps_at_256);
     RUN(max_limits_events_per_tick);
-    RUN(bumps_pi_hb);
+    RUN(pi_hb_every_10_polls);
+    RUN(pi_hb_busy_tick_keeps_cadence);
     RUN(poll_skips_when_lock_busy);
     RUN(detach_on_magic_cleared);
     RUN(detach_on_had_reset);
