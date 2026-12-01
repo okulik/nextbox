@@ -75,6 +75,16 @@ void core_poly_sustain(uint32_t k)
 }
 void core_note(uint32_t k, uint32_t note, uint32_t on) { preview_note(k, note, on); }
 void core_hit(uint32_t kit, uint32_t lane, uint32_t velocity) { preview_hit(kit, lane, velocity); }
+/* The drum track as SLOOP regress's CPU mixes play it (tests/regress.c cpu_drums): drum_on straight on the track's
+ * own kit. regress forks each job from a process that never touched the DSP state, so its drum track's P_E0 is 0:
+ * kit 0, ACOUSTIC (the GM sample kit), not the device's power-on 808 (main.c DRUM_DEFAULT_KIT). */
+void core_drum_kit(uint32_t kit) { preview_param(TRK_DRUM, P_E0, (int32_t)kit); }
+void core_drum(uint32_t note, uint32_t velocity)
+{
+    if (note <= 127) drum_on(note, (uint32_t)clamp((int32_t)velocity, 1, 127));
+}
+void core_level(uint32_t k, uint32_t level) { if (k < NPART) preview_param(k, P_LEVEL, (int32_t)level); }
+void core_mute(uint32_t k, uint32_t on) { if (k < NTRK) preview_param(k, P_MUTE, on ? 1 : 0); }
 void core_play(uint32_t on) { preview_play(on); }
 void core_panic(void) { preview_panic(); }
 

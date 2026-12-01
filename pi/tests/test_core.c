@@ -1,10 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <sys/wait.h>
 #include "t.h"
+#include "fresh.h"
 #include "../src/sloop_core.h"
 
 static uint32_t max_abs(const int16_t *b, int n, uint32_t peak)
@@ -69,19 +67,6 @@ static uint64_t render_phrase_hash(void)
             h ^= (uint8_t)((uint16_t)b[j] >> 8); h *= 1099511628211ULL;
         }
     }
-    return h;
-}
-/* run fn in a fresh process (the effects state survives core_init) and return the hash it computes */
-static uint64_t in_fresh_process(uint64_t (*fn)(void))
-{
-    int fd[2]; uint64_t h = 0;
-    fflush(stdout);
-    if (pipe(fd) != 0) return 0;
-    pid_t p = fork();
-    if (p == 0) { uint64_t v = fn(); ssize_t w = write(fd[1], &v, sizeof v); (void)w; _exit(0); }
-    close(fd[1]);
-    ssize_t r = read(fd[0], &h, sizeof h); (void)r;
-    close(fd[0]); waitpid(p, NULL, 0);
     return h;
 }
 static void deterministic(void)

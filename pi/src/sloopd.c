@@ -13,6 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "audio.h"
+#include "demo.h"
 #include "sloop_core.h"
 #include "stats.h"
 
@@ -30,62 +31,6 @@ static uint64_t now_ns(void)
 {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000000000ULL + (uint64_t)t.tv_nsec;
-}
-
-/* --demo: a fixed heavy load matching SLOOP's cpu/mix/3parts_heavy_now_drums: FM6, GRAIN and TRIO (preset 0),
- * each holding a 4-note chord that changes every 2 s, plus drum hits every 16th note at 120 BPM. Driven by
- * the rendered-frame count, so it is deterministic. */
-typedef struct { uint64_t frame; unsigned chord, step; uint64_t next_chord, chord_len; stats_t *st; } demo_t;
-
-/* Exactly SLOOP regress's cpu/mix/3parts_heavy_now_drums (tests/regress.c job_cpu): FM6 preset 0, GRAIN
- * preset 0, TRIO preset 3; V_POLY, sustain 127; 8 held notes per part: NOTES[i] + 12 * part. The chord change
- * transposes the 8 notes by a semitone offset every 2 s. */
-static const int NOTES[8] = {48, 52, 55, 59, 60, 64, 67, 71};
-static const int TRANSPOSE[4] = { 0, -3, -7, -5 };
-static const uint32_t DEMO_PRESET[3] = { 0, 0, 3 };
-
-static void demo_chord(demo_t *d, int on, unsigned chord)
-{
-    for (unsigned k = 0; k < 3; k++)
-        for (unsigned n = 0; n < 8; n++) {
-            core_note(k, (uint32_t)(NOTES[n] + 12 * (int)k + TRANSPOSE[chord]), on);
-            d->st->events++;
-        }
-}
-
-static int demo_init(demo_t *d, stats_t *st)
-{
-    memset(d, 0, sizeof *d);
-    d->st = st; d->chord_len = 2ULL * CORE_RATE;
-    const char *eng[3] = { "FM6", "GRAIN", "TRIO" };
-    for (uint32_t k = 0; k < 3; k++) {
-        uint32_t id = core_engine_id(eng[k]);
-        if (id == UINT32_MAX) { fprintf(stderr, "sloopd: unknown engine %s\n", eng[k]); return -1; }
-        core_track(k, id, DEMO_PRESET[k]);
-        core_poly_sustain(k);
-    }
-    demo_chord(d, 1, 0);
-    d->next_chord = d->chord_len;
-    return 0;
-}
-
-static void demo_tick(demo_t *d)   /* once per core block, before rendering it */
-{
-    if (d->frame >= d->next_chord) {
-        demo_chord(d, 0, d->chord & 3);
-        d->chord++;
-        demo_chord(d, 1, d->chord & 3);
-        d->next_chord += d->chord_len;
-    }
-    /* 16th at 120 BPM = 5512.5 frames: step n is due at n * 11025 / 2 */
-    while (d->frame >= (uint64_t)d->step * 11025 / 2) {
-        unsigned s = d->step & 15;
-        if (s % 4 == 0) { core_hit(0, 0, 110); d->st->events++; }
-        if (s == 4 || s == 12) { core_hit(0, 1, 100); d->st->events++; }
-        core_hit(0, s == 14 ? 4 : 3, s % 2 ? 70 : 95); d->st->events++;
-        d->step++;
-    }
-    d->frame += CORE_FRAMES;
 }
 
 /* CPU governor: while playing on a real device, run `performance` (the Pi may reach 1000 MHz, see
