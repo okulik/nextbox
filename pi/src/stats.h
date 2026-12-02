@@ -10,11 +10,13 @@ typedef struct {
     /* Render time of one full ALSA period (all its core blocks). Spike 1b gate (ruling J): xruns=0 over 30 min
      * AND period_ns_max < period time (then 128 frames = 2,902,494 ns; the default is 64 frames = 1,451,247 ns since
      * ruling S). render_ns_max x blocks-per-period is NOT
-     * the gate: the worst blocks do not come back to back. render_ns_max is informational. */
+     * the gate: the worst blocks did not come back to back in the soaks. render_ns_max is informational. */
     uint32_t period_ns_avg, period_ns_max;
     uint32_t poll_us_max, spi_us_max;         /* filled by Task 12 */
     uint32_t key_to_dac_us_max;               /* Task 12: event read -> estimated DAC time */
     uint32_t link_errors;                     /* Task 12: SPI link errors (not busy) seen by the mailbox */
+    uint32_t attached;                        /* attach mode: 1 while playing for a Next app (main thread) */
+    int32_t page;                             /* the mailbox page while attached; printed as -1 otherwise */
 } stats_t;
 
 void stats_block(stats_t *s, uint32_t render_ns);          /* counts a block; EWMA avg (1/64), running max */

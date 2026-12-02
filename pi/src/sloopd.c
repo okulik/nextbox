@@ -193,7 +193,7 @@ static int run_demo(const opts_t *o)
  * playing; g_refuse (written by the main thread) asks the mailbox thread to drop an attach it cannot serve
  * (player lock busy, or audio failing: then for AUDIO_BACKOFF_NS). The mailbox re-attaches once APP_HB moves,
  * and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
- * xruns, events, render/period, key_to_dac_us_max), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
+ * xruns, events, render/period, key_to_dac_us_max, attached, page), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
  * link_errors). */
 #define AUDIO_BACKOFF_NS 5000000000ULL
 static evq_t g_q;
@@ -319,6 +319,8 @@ static int play_attached(const opts_t *o, int null_dev, int16_t *buf, uint64_t e
     }
     refused = 0;
     log_ts("attached page=%d", atomic_load(&g_page));
+    g_st.page = atomic_load(&g_page);
+    g_st.attached = 1;                     /* stats: attached=1 page=N (make smoke checks it) */
     if (!null_dev) gov_performance();
     unsigned skip = o->periods;
     int rc = PLAY_DONE;
@@ -331,6 +333,7 @@ static int play_attached(const opts_t *o, int null_dev, int16_t *buf, uint64_t e
             break;
         }
     }
+    g_st.attached = 0;
     core_panic();                          /* all notes off */
     audio_close(c.au);
     if (lock >= 0) close(lock);

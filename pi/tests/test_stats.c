@@ -31,7 +31,15 @@ static void format_has_keys(void)
     CHECK(strstr(buf, "blocks=1") != NULL);
     CHECK(strstr(buf, "xruns=0") != NULL);
     CHECK(strstr(buf, "render_ns_max=1234") != NULL);
+    CHECK(strstr(buf, " attached=0 page=-1") != NULL);
     CHECK(buf[n - 1] == '\n');
+}
+static void format_shows_attach(void)
+{
+    stats_t s; memset(&s, 0, sizeof s);
+    s.attached = 1; s.page = 221;
+    char buf[512]; stats_format(&s, buf, sizeof buf);
+    CHECK(strstr(buf, " attached=1 page=221\n") != NULL);
 }
 static void format_truncates_safely(void)
 {
@@ -76,6 +84,6 @@ static void serve_survives_early_close(void)   /* a client closing before the re
 }
 int main(void)
 {
-    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
+    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_shows_attach); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
     T_DONE();
 }
