@@ -42,6 +42,17 @@ def is_bank_w(f):
     return is_mem_w(f) and not in_dev_page(f)
 
 
+class DevPageInBramTest(unittest.TestCase):
+    def test_launcher_found_on_a_bram_page(self):
+        """The dev page is read as the CPU sees it: page 10 lives in BRAM, not SRAM."""
+        import push as pushmod
+        fake = FakeNext()
+        fake.nr[0x7F] = 10
+        fake.bram5[0:0x1A] = DEV_MAGIC + bytes([ST_READY, 1, 10]) + bytes(17) + bytes([SPIN & 0xFF, SPIN >> 8])
+        page, reserved, spin = pushmod._find_launcher(PiDbg(fake))
+        self.assertEqual((page, reserved, spin), (10, [10], SPIN))
+
+
 class PushTest(unittest.TestCase):
     def setUp(self):
         self.fake = FakeNext()

@@ -12,7 +12,7 @@ NextZXOS and publishes its page number in NR 0x7F. Dev page layout:
   +0x200  the 512-byte NEX header being loaded (written by push)
   +0x400  the 512-byte NEX palette, when the flag is 1 (written by push)
 
-Hand-off (controller ruling F: the Pi does the final step while the CPU is paused,
+Hand-off (the Pi does the final step while the CPU is paused,
 because the launcher can't remap the memory it is running from):
 
   1. push checks for the launcher and for collisions, copies the header (and
@@ -69,20 +69,22 @@ PushResult = namedtuple("PushResult", "page steps")  # steps: single steps taken
 
 
 def _find_launcher(dbg):
-    """Return (dev page, physical address, reserved pages, spin address) or raise PushError."""
+    """Return (dev page, reserved pages, spin address) or raise PushError. The dev page is read and written
+    through PiDbg.mem_read/mem_write, routed as the CPU sees memory (the launcher's allocator does not exclude
+    the BRAM pages 10, 11 and 14 yet)."""
     page = dbg.nr_read(NR_DEV_PAGE)
     try:
-        phys = page_phys(page)
+        page_phys(page)
     except ValueError:
         raise PushError("launcher not running")
-    hdr = dbg.sram_read(phys, DEV_FIXED)
+    hdr = dbg.mem_read(page, 0, DEV_FIXED)
     if hdr[0:4] != DEV_MAGIC or hdr[OFF_NRES] > MAX_RES:
         raise PushError("launcher not running")
     reserved = list(hdr[OFF_RES:OFF_RES + hdr[OFF_NRES]])
     spin = int.from_bytes(hdr[OFF_SPIN:OFF_SPIN + 2], "little")
     if spin == 0:
         raise PushError("launcher gives no spin address (old sloopdev.nex? reinstall it)")
-    return page, phys, reserved, spin
+    return page, reserved, spin
 
 
 def check_banks(nex, reserved):
@@ -106,14 +108,14 @@ def mmu_pages(nex):
     return [0xFF, 0xFF, 0x0A, 0x0B, 0x04, 0x05] + list(top)
 
 
-def _state(dbg, phys):
-    return dbg.sram_read(phys + OFF_STATE, 1)[0]
+def _state(dbg, page):
+    return dbg.mem_read(page, OFF_STATE, 1)[0]
 
 
-def _wait_state(dbg, phys, want, timeout_s):
+def _wait_state(dbg, page, want, timeout_s):
     end = time.monotonic() + timeout_s
     while True:
-        st = _state(dbg, phys)
+        st = _state(dbg, page)
         if st == want:
             return st
         if time.monotonic() >= end:
@@ -138,18 +140,18 @@ def _reach_spin(dbg, spin):
 def push(dbg, nex, timeout_s=5.0):
     """Load `nex` (a NexFile) through the dev launcher and start it."""
     # Everything that can refuse the push runs before the first write.
-    page, phys, reserved, spin = _find_launcher(dbg)
+    page, reserved, spin = _find_launcher(dbg)
     check_banks(nex, reserved)
     mmu = mmu_pages(nex)
     if len(nex.header) != 512:
         raise PushError("NEX header missing")
 
-    st = _state(dbg, phys)
+    st = _state(dbg, page)
     if st in (ST_JUMPED, ST_PARKED):
         # Neither goes back to 0 by itself: an app runs, or a push died after parking.
         raise PushError("launcher not ready (state %d); restart it / nxdev reset" % st)
     if st != ST_READY:
-        st = _wait_state(dbg, phys, ST_READY, timeout_s)
+        st = _wait_state(dbg, page, ST_READY, timeout_s)
         if st != ST_READY:
             raise PushError("launcher not ready (state %d) after %.1f s; restart it / nxdev reset"
                             % (st, timeout_s))
@@ -157,13 +159,13 @@ def push(dbg, nex, timeout_s=5.0):
     paused = False
     try:
         # The launcher only reads these after it sees state 1.
-        dbg.sram_write(phys + OFF_HEADER, nex.header)
+        dbg.mem_write(page, OFF_HEADER, nex.header)
         if nex.palette is not None:
-            dbg.sram_write(phys + OFF_PALETTE, nex.palette)
-        dbg.sram_write(phys + OFF_PALFLAG, bytes([1 if nex.palette is not None else 0]))
-        dbg.sram_write(phys + OFF_STATE, bytes([ST_LOAD]))
+            dbg.mem_write(page, OFF_PALETTE, nex.palette)
+        dbg.mem_write(page, OFF_PALFLAG, bytes([1 if nex.palette is not None else 0]))
+        dbg.mem_write(page, OFF_STATE, bytes([ST_LOAD]))
 
-        st = _wait_state(dbg, phys, ST_PARKED, timeout_s)
+        st = _wait_state(dbg, page, ST_PARKED, timeout_s)
         if st != ST_PARKED:
             raise PushError("launcher did not park (state %d) within %.1f s" % (st, timeout_s))
 
@@ -182,7 +184,7 @@ def push(dbg, nex, timeout_s=5.0):
         paused = True
     finally:
         if not paused:
-            _withdraw(dbg, phys)
+            _withdraw(dbg, page)
 
     # From here on a failure leaves the CPU paused: memory is half written and
     # resuming would run garbage. `nxdev reset` recovers.
@@ -196,7 +198,7 @@ def push(dbg, nex, timeout_s=5.0):
         dbg.reg_write(REG_SPH, nex.sp >> 8 & 0xFF)
         dbg.reg_write(REG_SPL, nex.sp & 0xFF)
         dbg.pc_write(nex.pc)
-        dbg.sram_write(phys + OFF_STATE, bytes([ST_JUMPED]))
+        dbg.mem_write(page, OFF_STATE, bytes([ST_JUMPED]))
     except KeyboardInterrupt:
         print("push: interrupted; " + LEFT_PAUSED, file=sys.stderr)
         raise
@@ -206,10 +208,10 @@ def push(dbg, nex, timeout_s=5.0):
     return PushResult(page, steps)
 
 
-def _withdraw(dbg, phys):
+def _withdraw(dbg, page):
     """Take back a load request the launcher hasn't acted on (state 1 -> 0)."""
     try:
-        if _state(dbg, phys) == ST_LOAD:
-            dbg.sram_write(phys + OFF_STATE, bytes([ST_READY]))
+        if _state(dbg, page) == ST_LOAD:
+            dbg.mem_write(page, OFF_STATE, bytes([ST_READY]))
     except Exception:
         pass  # best effort: the original error matters more
