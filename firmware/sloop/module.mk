@@ -40,12 +40,17 @@ NB_ENGINE_DEPS   += gen
 MODULE_TESTS     += sloop-test
 MODULE_PY_TESTS  += $(SLOOP_MOD)/tools/tests
 
-$(BUILD)/host/sloop_core.o: $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS)
+# sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
+# prerequisites, so a submodule bump or edit rebuilds the object.
+SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]')
+SLOOP_CORE_DEP := $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS) $(SLOOP_FW)
+
+$(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
 	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
 
 # Built in the pi-build container (`make pi`).
-$(BUILD)/pi/sloop_core.o: $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS)
+$(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
 	$(CC) $(NB_CROSSBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
 
@@ -79,7 +84,8 @@ SLOOP_TESTS := test_core test_demo test_sloop_opts
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/sloopd.sock, cannot be created on the
 # Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/pi/Makefile).
-sloop-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) nextboxd-host
+# After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
+sloop-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 	@for t in $(SLOOP_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
 	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine sloop --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }

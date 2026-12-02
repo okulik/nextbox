@@ -16,14 +16,14 @@ lint-image:
 	  docker build -t $(LINT_IMAGE) -f $(LINT_DOCKER) $(dir $(LINT_DOCKER))
 
 lint-py: lint-image
-	git ls-files '*.py' | grep -v 'third_party/' | xargs $(LINT_RUN) ruff check --config ruff.toml
+	git ls-files '*.py' | xargs $(LINT_RUN) ruff check --config ruff.toml
 
 lint-sh: lint-image
 	$(LINT_RUN) shellcheck $(NB_PLATFORM)/tools/pi/fetch-apks.sh
 	$(LINT_RUN) shellcheck --shell=sh $(NB_PLATFORM)/pi/init.d/sloopd
 
 lint-json: lint-image
-	git ls-files '*.json' | grep -v 'third_party/' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py
+	git ls-files '*.json' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py
 
 LINT_C_SRC := $(wildcard $(NB_PLATFORM)/pi/src/*.c $(NB_PLATFORM)/pi/tests/*.c $(NB_PLATFORM)/next/tests/*.c) \
   $(NB_PLATFORM)/next/common/evring.c

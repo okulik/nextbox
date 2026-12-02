@@ -1,2 +1,3 @@
 # The platform's settings apply to the whole repo (firmware modules included).
 extend = "platform/ruff.toml"
+extend-exclude = ["third_party"]

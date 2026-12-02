@@ -11,7 +11,14 @@ FOLLOW ?= 1
 nxdev-test:
 	python3 -m unittest discover -s $(NB_TOOLS)/nxdev/tests -t $(NB_TOOLS)/nxdev
 
-run-pi: pi
+# The Pi daemon must have a real engine: from platform/ alone the variant is testeng, refused unless TESTENG=1.
+# $(error) in the recipe, so `make -n` refuses too.
+TESTENG ?= 0
+.PHONY: nb-deploy-check
+nb-deploy-check:
+	@$(if $(and $(filter testeng,$(NB_VARIANT)),$(filter-out 1,$(TESTENG))),$(error refusing to deploy nextboxd-testeng as the Pi daemon; use the root Makefile, or TESTENG=1))true
+
+run-pi: nb-deploy-check pi
 	ssh nextpi 'date -s @$(shell date +%s) >/dev/null && mkdir -p /opt/sloopd'
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/sloopd/sloopd
 	rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/sloopd/nxdev/
@@ -36,7 +43,7 @@ GDBFLAGS = -x $(NB_TOOLS)/pi/gdbinit -ex 'set sysroot $(BUILD)/pi-sysroot' -ex '
 pi-gdbserver-install:
 	BUILD=$(BUILD) IMAGE=$(NB_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
 
-pi-deploy-debug: pi
+pi-deploy-debug: nb-deploy-check pi
 	ssh nextpi 'mkdir -p /opt/sloopd; rc-service sloopd stop >/dev/null 2>&1; true'
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/sloopd/sloopd
 
