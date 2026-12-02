@@ -6,9 +6,26 @@ GEN   ?= ../build/gen
 WARN      := -Wall -Wextra -Werror
 HOSTCC    ?= cc
 HOSTBASE  := -O2 -ffp-contract=off -I$(GEN) -I$(SLOOP)/firmware/src
-HOSTFLAGS := $(HOSTBASE) $(WARN)
+HOSTFLAGS := $(HOSTBASE) $(WARN) -Isrc
 HOSTDIR   := ../build/host
 HOSTCORE  := $(HOSTDIR)/sloop_core.o
+
+# The engine table, $(GEN)/nb_engines_<variant>.c, defines nb_engines[] (engine.h) from NB_ENGINES_<variant>:
+# the engines that variant links, the first one the default. It is rewritten only when its text changes, so
+# nothing rebuilds needlessly and a table from an older list cannot survive.
+NB_ENGINES_sloopd  := sloop
+NB_ENGINES_testeng := testeng
+
+.PHONY: FORCE
+$(GEN)/nb_engines_%.c: FORCE
+	$(if $(NB_ENGINES_$*),,$(error no NB_ENGINES_$* list for $@))
+	@mkdir -p $(@D)
+	@{ echo '#include "engine.h"'; \
+	   for n in $(NB_ENGINES_$*); do echo "extern const engine_t $${n}_engine;"; done; \
+	   printf 'const engine_t *const nb_engines[] = {'; \
+	   for n in $(NB_ENGINES_$*); do printf ' &%s_engine,' $$n; done; \
+	   echo ' NULL };'; } > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 
 $(HOSTCORE): src/sloop_core.c src/sloop_core.h
 	@mkdir -p $(HOSTDIR)
@@ -46,20 +63,39 @@ $(HOSTDIR)/test_gov: tests/test_gov.c tests/t.h src/gov.h
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_gov.c
 
-test-core: $(HOSTDIR)/test_core $(HOSTDIR)/test_stats $(HOSTDIR)/test_demo $(HOSTDIR)/test_pidbg $(HOSTDIR)/test_mailbox $(HOSTDIR)/test_evq $(HOSTDIR)/test_gov
-	$(HOSTDIR)/test_core
-	$(HOSTDIR)/test_stats
-	$(HOSTDIR)/test_demo
-	$(HOSTDIR)/test_pidbg
-	$(HOSTDIR)/test_mailbox
-	$(HOSTDIR)/test_evq
-	$(HOSTDIR)/test_gov
-
-# sloopd on the Mac (null audio back-end), for the demo and Task 11's host run.
-SLOOPD_LINK_SRC := src/mailbox.c src/link_spi.c src/link_loopback.c src/spilock.c src/spidev.c src/pidbg.c
-$(HOSTDIR)/sloopd: src/sloopd.c src/demo.c src/stats.c src/audio_null.c $(HOSTCORE) $(SLOOPD_LINK_SRC) src/*.h ../proto/slnx.h
+OPTS_SRC := src/nbopts.c src/nbopts.h src/engine.h src/stats.h
+$(HOSTDIR)/test_opts: tests/test_opts.c tests/t.h tests/capture.h tests/testeng.c $(OPTS_SRC)
 	@mkdir -p $(HOSTDIR)
-	$(HOSTCC) $(HOSTFLAGS) -o $@ src/sloopd.c src/demo.c src/stats.c src/audio_null.c $(HOSTCORE) $(SLOOPD_LINK_SRC) -lm -lpthread
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_opts.c src/nbopts.c tests/testeng.c
+
+SLOOP_ENGINE_SRC := src/engine_sloop.c src/demo.c
+$(HOSTDIR)/test_sloop_opts: tests/test_sloop_opts.c tests/t.h tests/fresh.h tests/capture.h $(OPTS_SRC) $(SLOOP_ENGINE_SRC) src/demo.h src/stats.c $(HOSTCORE) src/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_sloop_opts.c src/nbopts.c $(SLOOP_ENGINE_SRC) src/stats.c $(HOSTCORE) -lm -lpthread
+
+HOST_TESTS := test_core test_stats test_demo test_pidbg test_mailbox test_evq test_gov test_opts test_sloop_opts
+
+# Then a short host run of each daemon variant; stderr goes to $(HOSTDIR)/*.log and is shown if the run fails.
+# --sock: the default, /run/sloopd.sock, cannot be created on the Mac.
+test-core: $(addprefix $(HOSTDIR)/,$(HOST_TESTS)) $(HOSTDIR)/sloopd $(HOSTDIR)/sloopd-testeng
+	@for t in $(HOST_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+	$(HOSTDIR)/sloopd-testeng --link loopback --device null --seconds 1 --sock $(HOSTDIR)/sloopd-testeng.sock \
+	  2> $(HOSTDIR)/sloopd-testeng.log || { cat $(HOSTDIR)/sloopd-testeng.log; exit 1; }
+	$(HOSTDIR)/sloopd --demo --device null --seconds 1 --sock $(HOSTDIR)/sloopd-demo.sock \
+	  2> $(HOSTDIR)/sloopd-demo.log || { cat $(HOSTDIR)/sloopd-demo.log; exit 1; }
+
+# sloopd on the Mac (null audio back-end), for the demo and Task 11's host run. DAEMON_SRC is the daemon with
+# no engine; each variant adds its engines and its table.
+SLOOPD_LINK_SRC := src/mailbox.c src/link_spi.c src/link_loopback.c src/spilock.c src/spidev.c src/pidbg.c
+DAEMON_SRC := src/sloopd.c src/nbopts.c src/stats.c $(SLOOPD_LINK_SRC)
+$(HOSTDIR)/sloopd: $(DAEMON_SRC) src/audio_null.c $(SLOOP_ENGINE_SRC) $(HOSTCORE) $(GEN)/nb_engines_sloopd.c src/*.h ../proto/slnx.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ $(DAEMON_SRC) src/audio_null.c $(SLOOP_ENGINE_SRC) $(HOSTCORE) $(GEN)/nb_engines_sloopd.c -lm -lpthread
+
+# sloopd with only testeng, no SLOOP code: what the platform alone can build and run.
+$(HOSTDIR)/sloopd-testeng: $(DAEMON_SRC) src/audio_null.c tests/testeng.c $(GEN)/nb_engines_testeng.c src/*.h ../proto/slnx.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ $(DAEMON_SRC) src/audio_null.c tests/testeng.c $(GEN)/nb_engines_testeng.c -lpthread
 
 .PHONY: host-sloopd
 host-sloopd: $(HOSTDIR)/sloopd
@@ -69,13 +105,13 @@ SLOOPD_VERSION ?= unknown
 PIDIR    := ../build/pi
 CROSSBASE  := -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off \
   -I$(GEN) -I$(SLOOP)/firmware/src
-CROSSFLAGS := $(CROSSBASE) $(WARN) -DSLOOPD_VERSION='"$(SLOOPD_VERSION)"'
+CROSSFLAGS := $(CROSSBASE) $(WARN) -Isrc -DSLOOPD_VERSION='"$(SLOOPD_VERSION)"'
 
 .PHONY: cross
-cross:
+cross: $(GEN)/nb_engines_sloopd.c
 	@mkdir -p $(PIDIR)
 	$(CC) $(CROSSBASE) -w -c -o $(PIDIR)/sloop_core.o src/sloop_core.c
-	$(CC) $(CROSSFLAGS) -o $(PIDIR)/sloopd src/sloopd.c src/demo.c src/stats.c src/audio_alsa.c $(PIDIR)/sloop_core.o $(SLOOPD_LINK_SRC) -lm -lasound -lpthread
+	$(CC) $(CROSSFLAGS) -o $(PIDIR)/sloopd $(DAEMON_SRC) src/audio_alsa.c $(SLOOP_ENGINE_SRC) $(PIDIR)/sloop_core.o $(GEN)/nb_engines_sloopd.c -lm -lasound -lpthread
 	strip -o $(PIDIR)/sloopd.stripped $(PIDIR)/sloopd
 
 # Spike 1a: SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in build/bench, since
