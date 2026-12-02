@@ -84,6 +84,10 @@ static unsigned int raster_line(void)
     return (unsigned int)msb << 8 | lsb;
 }
 
+/* Spins of the idle loop below: the Z80 time the main loop has left over. Read through pidbg (symbol _idle_spins in
+ * the map) to measure what SPI traffic from the Pi costs the Z80 (spec section 10, "SPI traffic slows the Z80"). */
+uint32_t idle_spins;
+
 /* One raster look per ISR tick, not a busy loop: nr_read holds interrupts off for a moment, and in pulse mode a
  * CTC interrupt that arrives then is lost (busy polling lost about 5 % of them). */
 static void tick_wait(void)
@@ -91,7 +95,7 @@ static void tick_wait(void)
     uint8_t t = *(volatile uint8_t *)&kbd_ticks;
 
     while (*(volatile uint8_t *)&kbd_ticks == t)
-        ;
+        idle_spins++;
 }
 
 static void wait_frame(void)
