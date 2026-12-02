@@ -8,10 +8,19 @@ ZCC   := docker run --rm -v $(CURDIR)/..:/src -w /src/next $(IMAGE) zcc +zxn \
          -subtype=nex -clib=sdcc_iy -SO3 --list --c-code-in-asm -m -create-app
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
+# Warnings fail the build: zcc output (sdcc C and z80asm alike) goes to $(OUT)/<app>.log, and any line with
+# "warning" (case-insensitive) fails the recipe. Checked with the pinned image: sdcc prints its C warnings on
+# stderr as "file.c:N: warning NNN: ..." (e.g. 110 in spike.c, since fixed), so they do fail reliably. The
+# pinned zcc prints no warnings for its crt or libraries on any of these apps, so no filter is needed.
 # $(call build,<sources>,<app>[,<startup>])
 define build
 	@mkdir -p $(OUT)
-	$(ZCC) -startup=$(if $(3),$(3),1) $(1) -o ../build/next/$(2).bin
+	@# zcc output is kept in $(OUT)/<app>.log; any warning in it fails the build (see the note above the macro).
+	@# zcc's own exit status is kept via a status file, because plain sh has no pipefail.
+	@{ $(ZCC) -startup=$(if $(3),$(3),1) $(1) -o ../build/next/$(2).bin 2>&1; echo $$? >$(OUT)/$(2).rc; } | tee $(OUT)/$(2).log; \
+	  rc=`cat $(OUT)/$(2).rc`; rm -f $(OUT)/$(2).rc; \
+	  if [ "$$rc" != 0 ]; then echo "zcc failed ($$rc)"; exit 1; fi; \
+	  if grep -i 'warning' $(OUT)/$(2).log; then echo "error: zcc warnings in $(2) (lines above)"; rm -f $@; exit 1; fi
 	@mv -f $(dir $(firstword $(1)))*.lis ../build/next/ 2>/dev/null || true
 	@ls -l $@
 endef

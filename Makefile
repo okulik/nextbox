@@ -33,7 +33,7 @@ NEXT_TESTS := build/host/test_evring
 
 build/host/test_evring: next/tests/test_evring.c next/common/evring.c next/common/evring.h proto/slnx.h pi/tests/t.h
 	@mkdir -p $(@D)
-	cc -O2 -Wall -Wextra -o $@ next/tests/test_evring.c
+	cc -O2 -Wall -Wextra -Werror -o $@ next/tests/test_evring.c
 
 test: gen $(NEXT_TESTS)
 	$(MAKE) -C pi test SLOOP=$(ABS_SLOOP) GEN=$(ABS_GEN)

@@ -3,7 +3,7 @@ GEN   ?= ../build/gen
 
 # Warnings are on for our own C. Only SLOOP's sources (pulled in by src/sloop_core.c, which includes SLOOP's
 # firmware/host/preview.c) are built with -w, as a separate object: they are upstream code we don't change.
-WARN      := -Wall -Wextra
+WARN      := -Wall -Wextra -Werror
 HOSTCC    ?= cc
 HOSTBASE  := -O2 -ffp-contract=off -I$(GEN) -I$(SLOOP)/firmware/src
 HOSTFLAGS := $(HOSTBASE) $(WARN)
