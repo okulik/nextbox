@@ -76,7 +76,7 @@ def _find_launcher(dbg):
     try:
         page_phys(page)
     except ValueError:
-        raise PushError("launcher not running")
+        raise PushError("launcher not running") from None
     hdr = dbg.mem_read(page, 0, DEV_FIXED)
     if hdr[0:4] != DEV_MAGIC or hdr[OFF_NRES] > MAX_RES:
         raise PushError("launcher not running")

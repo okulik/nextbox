@@ -1,4 +1,9 @@
-import io, os, socket, tempfile, threading, unittest
+import io
+import os
+import socket
+import tempfile
+import threading
+import unittest
 from contextlib import redirect_stderr, redirect_stdout
 import nxdev
 
@@ -8,10 +13,13 @@ class StatsCmd(unittest.TestCase):
         d = tempfile.mkdtemp()
         path = os.path.join(d, "s.sock")
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        srv.bind(path); srv.listen(1)
+        srv.bind(path)
+        srv.listen(1)
 
         def serve():
-            c, _ = srv.accept(); c.sendall(b"blocks=5 xruns=0\n"); c.close()
+            c, _ = srv.accept()
+            c.sendall(b"blocks=5 xruns=0\n")
+            c.close()
         threading.Thread(target=serve, daemon=True).start()
         out = io.StringIO()
         with redirect_stdout(out):

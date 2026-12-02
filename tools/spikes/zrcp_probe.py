@@ -61,7 +61,7 @@ def main():
     machine = z.cmd("get-current-machine")
     print("ZEsarUX version:", version, "| machine:", machine)
 
-    names = {l.split()[0] for l in helptext.splitlines() if l and not l.startswith(" ")}
+    names = {ln.split()[0] for ln in helptext.splitlines() if ln and not ln.startswith(" ")}
     for need in ("read-memory", "write-memory-raw", "set-memory-zone", "tbblue-get-register",
                  "tbblue-set-register", "get-registers", "get-memory-zones", "get-memory-pages"):
         check("help lists " + need, [need], need in names)

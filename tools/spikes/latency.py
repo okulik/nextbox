@@ -159,7 +159,7 @@ def _ncc(u, v):
     if u is None or v is None:                       # a segment cut off by the start or end of the file
         return 0.0
     d = math.sqrt(sum(a * a for a in u) * sum(b * b for b in v))
-    return sum(a * b for a, b in zip(u, v)) / d if d else 0.0
+    return sum(a * b for a, b in zip(u, v, strict=True)) / d if d else 0.0
 
 
 def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
@@ -206,7 +206,10 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
             lone += 1
             rejected.append((r0 / rate, "note rise without a click"))
     t0, t1 = int(TEMPLATE_S[0] * rate), int(TEMPLATE_S[1] * rate)
-    seg = lambda s, a=t0, b=t1: band[max(0, s + a):s + b] if s + a >= 0 and s + b <= n else None
+
+    def seg(s, a=t0, b=t1):
+        return band[max(0, s + a):s + b] if s + a >= 0 and s + b <= n else None
+
     # the template from the rises with one candidate only (no clack to confuse it), else from every first one
     first = [seg(c[0]) for _, c in cand if len(c) == 1 and seg(c[0]) is not None]
     if len(first) < 2:
@@ -218,10 +221,10 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
             acc = [0.0] * len(tmpl)
             for u in first:
                 sg = 1.0 if _ncc(u, tmpl) >= 0 else -1.0
-                acc = [a + sg * v for a, v in zip(acc, u)]
+                acc = [a + sg * v for a, v in zip(acc, u, strict=True)]
             tmpl = [a / len(first) for a in acc]
     clicks = []
-    for r0, c in cand:                               # every sample of every burst may be the click's start
+    for _r0, c in cand:                              # every sample of every burst may be the click's start
         thr = HF_K * hfl
         pos = [k for b in c for k in range(b, min(n, b + 5 * ms)) if hf[k] > thr / 2]
         best = max(pos, key=lambda k: abs(_ncc(seg(k), tmpl)) if seg(k) is not None else -1.0)
@@ -229,11 +232,11 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
             if abs(b - best) > ms:
                 rejected.append((b / rate, "transient near a note, not the click"))
         clicks.append(best)
-    for r0, r1 in zip(rises, ends):                  # transients while a note sounds: release clacks etc.
+    for r0, r1 in zip(rises, ends, strict=True):     # transients while a note sounds: release clacks etc.
         for b in _bursts(hf, HF_K * hfl, r0 + int((window_ms + 20) / 1000.0 * rate), r1, rate):
             rejected.append((b / rate, "transient during a note"))
     signs = [1.0 if _ncc(seg(c), tmpl) >= 0 else -1.0 for c in clicks]
-    flips = sum(1 for a, b in zip(signs, signs[1:]) if a != b)
+    flips = sum(1 for a, b in zip(signs, signs[1:], strict=False) if a != b)
     alternating = len(signs) >= 3 and flips >= ALTERNATING * (len(signs) - 1)
     # subtracting is safe when both polarities are common: a note (not locked to the toggle) then averages out
     balanced = len(signs) >= 2 and min(signs.count(1.0), signs.count(-1.0)) >= 0.25 * len(signs)
@@ -242,22 +245,22 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
     if balanced:                                     # align the clicks to their mean, to the sample
         click_part = range(lo - ms, lo + 5 * ms)    # the click edge: a note in it would pull the alignment
         for _ in range(2):
-            ok = [(c, sg) for c, sg in zip(clicks, signs) if c - lo - ms >= 0 and c + hi + ms <= n]
+            ok = [(c, sg) for c, sg in zip(clicks, signs, strict=True) if c - lo - ms >= 0 and c + hi + ms <= n]
             if not ok:
                 break
             mean = [sum(sg * det[c - lo + k] for c, sg in ok) / len(ok) for k in click_part]
             moved = []
-            for c, sg in zip(clicks, signs):
+            for c, sg in zip(clicks, signs, strict=True):
                 if c - lo - ms < 0 or c + hi + ms > n:
                     moved.append(c)
                     continue
                 moved.append(max(range(c - ms // 2, c + ms // 2 + 1), key=lambda d: sg * sum(
-                    det[d - lo + k] * m for k, m in zip(click_part, mean))))
+                    det[d - lo + k] * m for k, m in zip(click_part, mean, strict=True))))
             clicks = moved
     segs = None
     if balanced:                                     # 4. subtract the click (ringing, echo): both polarities
         segs = [[sg * v for v in det[c - lo:c + hi]] if c - lo >= 0 and c + hi <= n else None
-                for c, sg in zip(clicks, signs)]
+                for c, sg in zip(clicks, signs, strict=True)]
         if sum(1 for g in segs if g) < 2:
             segs = None
     end = lo + int(window_ms / 1000.0 * rate)
@@ -287,14 +290,14 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
         # not; only over the click response (click_ms), so later notes of the others are not subtracted
         taper = [1.0 if t < lo + click_ms * ms else max(0.0, 1.0 - (t - lo - click_ms * ms) / (2.0 * ms))
                  for t in range(lo + hi)]
-        for i, (r, sg) in enumerate(zip(raw, signs)):
+        for i, (r, sg) in enumerate(zip(raw, signs, strict=True)):
             if r is None:
                 continue
             others = [g for k, g in enumerate(segs) if k != i and g is not None]
-            tm = [statistics.median(col) * taper[t] for t, col in enumerate(zip(*others))]
-            onsets[i] = onset_in([v - sg * t for v, t in zip(r, tm)])
+            tm = [statistics.median(col) * taper[t] for t, col in enumerate(zip(*others, strict=True))]
+            onsets[i] = onset_in([v - sg * t for v, t in zip(r, tm, strict=True)])
     pairs, lost = [], 0
-    for c0, c, o in zip(found, clicks, onsets):
+    for c0, c, o in zip(found, clicks, onsets, strict=True):
         if o is None:
             lost += 1
             rejected.append((c0 / rate, "click without a note within %.0f ms" % window_ms))
@@ -334,7 +337,7 @@ def main(argv=None):
         return 2
     delays = [1000.0 * (n - c) for c, n in res["pairs"]]
     if a.verbose:
-        for (c, n), d in zip(res["pairs"], delays):
+        for (c, n), d in zip(res["pairs"], delays, strict=True):
             print("click %8.3f s  note %8.3f s  %6.2f ms" % (c, n, d))
         for t, why in res["rejected"]:
             print("rejected %8.3f s  %s" % (t, why))

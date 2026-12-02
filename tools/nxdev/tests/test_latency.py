@@ -106,7 +106,7 @@ class LatencyTest(unittest.TestCase):
         path = self.wav("rec.wav", 48000, synth(48000, clicks, 0.009))
         pairs = latency.measure(path)
         self.assertEqual(len(pairs), 5)
-        for (c, _), t in zip(pairs, clicks):
+        for (c, _), t in zip(pairs, clicks, strict=True):
             self.assertAlmostEqual(c, t, delta=0.0005)
         delays = [1000.0 * (o - c) for c, o in pairs]
         st = latency.stats(delays)
@@ -131,7 +131,8 @@ class LatencyTest(unittest.TestCase):
             self.assertAlmostEqual(1000.0 * (o - c), 9.0, delta=0.3)
 
     def test_float32_wav(self):
-        # what a Mac recorder (or afconvert -d LEF32) writes: IEEE float, which the wave module refuses or reads as integers
+        # what a Mac recorder (or afconvert -d LEF32) writes: IEEE float, which the wave module refuses or reads as
+        # integers
         x = synth(48000, [0.5, 1.5], 0.009)
         body = struct.pack("<%df" % len(x), *x)
         fmt = struct.pack("<HHIIHH", 3, 1, 48000, 48000 * 4, 4, 32)
@@ -154,7 +155,7 @@ class LatencyTest(unittest.TestCase):
     def check_delays(self, pairs, clicks, delays):
         self.assertEqual(len(pairs), len(delays))
         errs = []
-        for (c, o), t, d in zip(pairs, clicks, delays):
+        for (c, o), t, d in zip(pairs, clicks, delays, strict=True):
             self.assertAlmostEqual(c, t, delta=0.0005)          # the beeper click itself
             errs.append(1000.0 * (o - c - d))
         for e in errs:

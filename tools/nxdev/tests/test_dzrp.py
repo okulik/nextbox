@@ -71,7 +71,7 @@ class Client:
         self.sock.settimeout(wait)
         try:
             return not self.sock.recv(1, socket.MSG_PEEK)
-        except socket.timeout:
+        except TimeoutError:
             return True
         finally:
             self.sock.settimeout(TIMEOUT)

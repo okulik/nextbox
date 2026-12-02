@@ -43,7 +43,7 @@ class TestNexFile(unittest.TestCase):
             n = nexfile.NexFile.parse(f.read())
         self.assertNotEqual(n.pc, 0)
         self.assertTrue(n.banks)
-        for num, data in n.banks:
+        for _num, data in n.banks:
             self.assertEqual(len(data), 16384)
 
     def test_rejects_non_nex(self):

@@ -58,7 +58,7 @@ def read_stats(path):
                     break
                 data += chunk
     except OSError as e:
-        raise SmokeError("cannot read stats from %s: %s (is sloopd running?)" % (path, e))
+        raise SmokeError("cannot read stats from %s: %s (is sloopd running?)" % (path, e)) from e
     stats = {}
     for item in data.decode("ascii", "replace").split():
         k, sep, v = item.partition("=")
@@ -77,7 +77,7 @@ def find_mailbox(dbg, stats):
     try:
         pidbg.page_phys(page)
     except ValueError as e:
-        raise SmokeError("NR 0x7F = %d: %s" % (page, e))
+        raise SmokeError("NR 0x7F = %d: %s" % (page, e)) from e
     magic = dbg.mem_read(page, 0, 4)
     if magic != MAGIC:
         raise SmokeError("no SLNX mailbox at NR 0x7F = page %d (found %r): is the app running?" % (page, magic))

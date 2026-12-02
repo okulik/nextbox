@@ -25,7 +25,8 @@ are matched by location: PC's slot gives the page, and (page, offset) starting a
 so banked code hits from any slot. On a hit the CPU stays paused, the patches come out (normal
 mode) and NTF_PAUSE goes to DeZog. PC on a patch's second byte (code jumped to the byte after a
 1-byte instruction) stops with reason 255 before FE xx runs; such breakpoints are logged with a
-warning when set. This relies on pauses landing on instruction boundaries (bpbench checks it). Patches exist only while the
+warning when set. This relies on pauses landing on instruction boundaries (bpbench checks it).
+Patches exist only while the
 program runs (normal mode), so DeZog always reads and disassembles the real code. Two patches may
 not overlap: a breakpoint whose JR $ would cover another's first byte is refused (ID 0).
 
@@ -41,7 +42,7 @@ import struct
 import time
 
 import pidbg
-from pidbg import (PiDbgError, PAGE_SIZE,
+from pidbg import (PAGE_SIZE,
                    REG_A, REG_F, REG_B, REG_C, REG_D, REG_E, REG_H, REG_L,
                    REG_AP, REG_FP, REG_BP, REG_CP, REG_DP, REG_EP, REG_HP, REG_LP,
                    REG_IXH, REG_IXL, REG_IYH, REG_IYL, REG_SPH, REG_SPL, REG_PCH, REG_PCL,
@@ -174,7 +175,7 @@ def take_lock(path):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(fd)
-        raise DzrpError("nxdev dzrp or bpbench is already running (%s is locked)" % path)
+        raise DzrpError("nxdev dzrp or bpbench is already running (%s is locked)" % path) from None
     return fd
 
 
@@ -339,7 +340,7 @@ class Bridge:
             try:
                 list(pidbg.page_route(page, off, len(data)))
             except ValueError as e:
-                raise DzrpError(str(e))
+                raise DzrpError(str(e)) from e
 
     def _write_pieces(self, pieces):
         """Write checked pieces with the CPU paused, keeping live patches in place (the new bytes
@@ -391,7 +392,7 @@ class Bridge:
         try:
             list(pidbg.page_route(page, off, 2))
         except ValueError as e:
-            raise DzrpError(str(e))
+            raise DzrpError(str(e)) from e
         return Site(addr, page, off)
 
     @staticmethod
