@@ -39,6 +39,9 @@ test: gen $(NEXT_TESTS)
 	$(MAKE) -C pi test SLOOP=$(ABS_SLOOP) GEN=$(ABS_GEN)
 	@for t in $(NEXT_TESTS); do $$t || exit 1; done
 	@if [ -d tools/nxdev/tests ]; then python3 -m unittest discover -s tools/nxdev/tests -t tools/nxdev; fi
+	python3 -m unittest discover -s tools/lint/tests -t tools/lint
+
+include mk/lint.mk
 
 IMAGE := sloopnext/pi-build:3.23
 VERSION := $(shell git describe --always --dirty 2>/dev/null || echo unknown)

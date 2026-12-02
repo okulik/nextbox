@@ -1,5 +1,6 @@
 #!/sbin/openrc-run
 # sloopd service. Deliberately NOT added to any runlevel (no rc-update add).
+# shellcheck disable=SC2034  # the respawn_* and other variables are read by OpenRC supervise-daemon
 description="SLOOP synth daemon"
 supervisor="supervise-daemon"
 command="/opt/sloopd/sloopd"

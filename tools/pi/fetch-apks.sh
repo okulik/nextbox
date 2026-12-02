@@ -21,6 +21,7 @@ test -s "$OUT/gdbserver"
 scp "$OUT/gdbserver" nextpi:/usr/local/bin/gdbserver
 # CHECK_BIN lets the negative test point the check at a deliberately broken copy.
 CHECK_BIN=${CHECK_BIN:-/usr/local/bin/gdbserver}
+# shellcheck disable=SC2029  # CHECK_BIN is meant to expand here, on the client
 ssh nextpi "chmod 755 /usr/local/bin/gdbserver
   out=\$(ldd '$CHECK_BIN' 2>&1) || { echo \"ldd failed on $CHECK_BIN:\" >&2; echo \"\$out\" >&2; exit 1; }
   if echo \"\$out\" | grep -iE 'not found|Error loading shared library'; then echo 'gdbserver has unresolved libraries' >&2; exit 1; fi
