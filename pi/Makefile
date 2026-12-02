@@ -64,12 +64,12 @@ $(HOSTDIR)/test_gov: tests/test_gov.c tests/t.h src/gov.h
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_gov.c
 
 OPTS_SRC := src/nbopts.c src/nbopts.h src/engine.h src/stats.h
-$(HOSTDIR)/test_opts: tests/test_opts.c tests/t.h tests/capture.h tests/testeng.c $(OPTS_SRC)
+$(HOSTDIR)/test_opts: tests/test_opts.c tests/t.h tests/capture.h tests/parse.h tests/testeng.c $(OPTS_SRC)
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_opts.c src/nbopts.c tests/testeng.c
 
 SLOOP_ENGINE_SRC := src/engine_sloop.c src/demo.c
-$(HOSTDIR)/test_sloop_opts: tests/test_sloop_opts.c tests/t.h tests/fresh.h tests/capture.h $(OPTS_SRC) $(SLOOP_ENGINE_SRC) src/demo.h src/stats.c $(HOSTCORE) src/sloop_core.h
+$(HOSTDIR)/test_sloop_opts: tests/test_sloop_opts.c tests/t.h tests/fresh.h tests/capture.h tests/parse.h $(OPTS_SRC) $(SLOOP_ENGINE_SRC) src/demo.h src/stats.c $(HOSTCORE) src/sloop_core.h
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_sloop_opts.c src/nbopts.c $(SLOOP_ENGINE_SRC) src/stats.c $(HOSTCORE) -lm -lpthread
 

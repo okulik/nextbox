@@ -5,14 +5,14 @@
 #include <unistd.h>
 #include "t.h"
 #include "capture.h"
-#include "../src/nbopts.h"
+#include "parse.h"
 
 extern const engine_t testeng_engine;
 extern int testeng_level;                       /* testeng.c */
 
 static const engine_t *const engines[] = { &testeng_engine, NULL };
 
-/* other: a second engine for the --engine tests; it knows no options */
+/* other: a second engine for the --engine tests; it knows no options and has no demo load */
 static int other_init(void) { return 0; }
 static void other_render(int16_t *out) { (void)out; }
 static void other_note(uint32_t k, uint32_t note, uint32_t on) { (void)k; (void)note; (void)on; }
@@ -24,30 +24,26 @@ static const engine_t other_engine = {
 };
 static const engine_t *const two_engines[] = { &other_engine, &testeng_engine, NULL };
 
-/* parse "a b c" (split on spaces) with `table`; the args are copied, so each call gets a fresh argv */
-static char g_buf[512];
-static nb_opts_t g_o;
-static int parse_with(const engine_t *const *table, const char *args)
-{
-    static char *argv[32];
-    int argc = 0;
-    argv[argc++] = "sloopd";
-    snprintf(g_buf, sizeof g_buf, "%s", args);
-    for (char *p = strtok(g_buf, " "); p && argc < 31; p = strtok(NULL, " ")) argv[argc++] = p;
-    argv[argc] = NULL;
-    memset(&g_o, 0, sizeof g_o);
-    return nb_parse_args(argc, argv, table, &g_o);
-}
-static int parse(const char *args) { return parse_with(engines, args); }
+/* halfdemo: demo_init without demo_tick, which is no demo load */
+static int halfdemo_init(stats_t *st) { (void)st; return 0; }
+static const engine_t halfdemo_engine = {
+    .name = "halfdemo", .rate = 44100, .block_frames = 32, .init = other_init, .render = other_render,
+    .note = other_note, .panic = other_panic, .demo_init = halfdemo_init,
+};
+static const engine_t *const halfdemo_engines[] = { &halfdemo_engine, NULL };
 
-/* parse, capturing stderr (or stdout) into *text */
-static int parse_cap(int fd, const char *args, const char **text)
+static nb_opts_t g_o;
+static int parse(const char *args) { return parse_with(engines, args, &g_o); }
+
+/* parse with `table`, capturing stderr (or stdout) into *text */
+static int parse_cap_with(const engine_t *const *table, int fd, const char *args, const char **text)
 {
     cap_begin(fd);
-    int r = parse(args);
+    int r = parse_with(table, args, &g_o);
     *text = cap_end();
     return r;
 }
+static int parse_cap(int fd, const char *args, const char **text) { return parse_cap_with(engines, fd, args, text); }
 
 static void test_defaults(void)
 {
@@ -89,13 +85,18 @@ static void test_engine_resolved_first(void)
     CHECK(parse("--level 3 --engine testeng") == 0);
     CHECK(testeng_level == 3);
     CHECK(g_o.eng == &testeng_engine);
+    /* the default, other, knows no --level: it must reach testeng, named after it */
+    testeng_level = 0;
+    CHECK(parse_with(two_engines, "--level 3 --engine testeng", &g_o) == 0);
+    CHECK(testeng_level == 3);
+    CHECK(g_o.eng == &testeng_engine);
 }
 
 static void test_engine_twice_last_wins(void)
 {
-    CHECK(parse_with(two_engines, "") == 0);
+    CHECK(parse_with(two_engines, "", &g_o) == 0);
     CHECK(g_o.eng == &other_engine);             /* [0] is the default */
-    CHECK(parse_with(two_engines, "--engine other --engine testeng") == 0);
+    CHECK(parse_with(two_engines, "--engine other --engine testeng", &g_o) == 0);
     CHECK(g_o.eng == &testeng_engine);
 }
 
@@ -126,6 +127,14 @@ static void test_demo_without_demo_load(void)
     const char *err;
     CHECK(parse_cap(STDERR_FILENO, "--demo", &err) == 2);
     CHECK(strstr(err, "has no demo") != NULL);
+}
+
+static void test_demo_needs_init_and_tick(void)
+{
+    const char *err;
+    CHECK(parse_cap_with(halfdemo_engines, STDERR_FILENO, "--demo", &err) == 2);
+    CHECK(strstr(err, "has no demo") != NULL);
+    CHECK(parse_with(halfdemo_engines, "", &g_o) == 0);      /* attach mode is fine without a demo */
 }
 
 static void test_period_rules(void)
@@ -173,6 +182,7 @@ int main(void)
     RUN(test_unknown_option);
     RUN(test_bad_engine_value);
     RUN(test_demo_without_demo_load);
+    RUN(test_demo_needs_init_and_tick);
     RUN(test_period_rules);
     RUN(test_spi_warning);
     RUN(test_version);

@@ -22,7 +22,8 @@ typedef struct engine {
     int  (*check_options)(int demo);      /* after parsing, e.g. --preset is attach mode only; 0 ok; may be NULL */
     int  (*attach_setup)(void);           /* attach mode, after init, e.g. --preset's track sound; 0 ok; may be NULL */
     const char *(*describe)(void);        /* attach-mode startup text, e.g. "track 0 ANALOG:17"; may be NULL */
-    int  (*demo_init)(stats_t *st);       /* --demo, after init; 0 ok. NULL: the engine has no demo load */
+    /* The demo load comes as a pair: both set, or the engine has no demo load and --demo is refused. */
+    int  (*demo_init)(stats_t *st);       /* --demo, after init; 0 ok */
     void (*demo_tick)(void);              /* --demo: once per block, before render */
 } engine_t;
 

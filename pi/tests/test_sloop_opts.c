@@ -6,24 +6,13 @@
 #include "t.h"
 #include "fresh.h"
 #include "capture.h"
-#include "../src/nbopts.h"
+#include "parse.h"
 
 extern const engine_t sloop_engine;
 static const engine_t *const engines[] = { &sloop_engine, NULL };
 
-static char g_buf[512];
 static nb_opts_t g_o;
-static int parse(const char *args)          /* "a b c", split on spaces, as a fresh argv */
-{
-    static char *argv[32];
-    int argc = 0;
-    argv[argc++] = "sloopd";
-    snprintf(g_buf, sizeof g_buf, "%s", args);
-    for (char *p = strtok(g_buf, " "); p && argc < 31; p = strtok(NULL, " ")) argv[argc++] = p;
-    argv[argc] = NULL;
-    memset(&g_o, 0, sizeof g_o);
-    return nb_parse_args(argc, argv, engines, &g_o);
-}
+static int parse(const char *args) { return parse_with(engines, args, &g_o); }
 
 static void test_preset_ok(void)
 {

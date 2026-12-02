@@ -80,7 +80,7 @@ int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts
     if (o->spi_hz > 2000000)   /* Task 13: every read came back wrong at 4 and 8 MHz, and the link cannot tell */
         fprintf(stderr, NB_DAEMON ": WARNING: --spi-hz %u: the KS3 corrupts SPI reads above 2000000 (4 and 8 MHz "
                 "measured), silently (link_errors stays 0)\n", o->spi_hz);
-    if (o->demo && !eng->demo_init) {
+    if (o->demo && (!eng->demo_init || !eng->demo_tick)) {   /* a demo load is the pair */
         fprintf(stderr, NB_DAEMON ": --demo: engine %s has no demo load\n", eng->name);
         return 2;
     }
