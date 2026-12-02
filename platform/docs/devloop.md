@@ -60,9 +60,18 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
   "KS3 (DZRP)" entry in `.vscode/launch.json` uses `remoteType` `"cspect"`, because DeZog 3.7's `zxnext` remote is
   serial-only. It connects to 127.0.0.1:11000, the `make dzrp` tunnel. It loads `build/next/hello.*`: for another app
   change the three paths.
-- **`C:/NEXTZXOS/AUTOEXEC.BAS`** shows a 3 s countdown (any key skips it), then runs `.nexload /dev/nbdev.nex`. (Until the card switch-over with the owner, the card still has the old `sloopdev.nex` line.) It
+- **`C:/NEXTZXOS/AUTOEXEC.BAS`** shows a 3 s countdown (any key skips it), then runs `.nexload /dev/nbdev.nex` (line 40). It
   must be saved with `SAVE "c:/nextzxos/autoexec.bas" LINE 10`. The path has no drive letter because `:` splits
-  BASIC statements.
+  BASIC statements. To change it in NextBASIC: `NEW`, then `MERGE "c:/nextzxos/autoexec.bas"` (LOAD would run it),
+  `LIST`, then retype the whole line with its number (the cursor cannot move up into the listing there), `LIST` to
+  check, and save as above.
+- **Switch-over, 2026-12-02:** sloopd became nextboxd. The Pi now has `/opt/nextbox/{nextboxd,nxdev,smoke.py}`,
+  `/etc/init.d/nextboxd`, `/etc/conf.d/nextboxd` (`NEXTBOXD_ARGS`), `/var/log/nextboxd.log`, `/run/nextboxd.sock`;
+  `/opt/sloopd`, `/etc/init.d/sloopd`, `/etc/conf.d/sloopd` and the old log were removed. On the card,
+  AUTOEXEC.BAS loads `nbdev.nex` and `C:/DEV/sloopdev.nex` was deleted. Checked: smoke OK, keys with
+  `--preset ANALOG:17`, a 20 s `--demo` with 0 xruns, `--engine nosuch` (exit 2), the new launcher, DeZog on
+  `hello.c`. Without `--preset`, track 0 plays SLOOP's start-up sound, which is close to silent: use a preset to
+  listen.
 - **ZEsarUX** (`/Applications/zesarux.app`) runs only after its macOS quarantine flag was cleared
   (`xattr -dr com.apple.quarantine /Applications/zesarux.app`). The ZRCP spike notes of the repo this platform lives in have the details.
 
