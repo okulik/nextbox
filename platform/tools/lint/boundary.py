@@ -21,7 +21,7 @@ def scan(path, forbid):
         return
     if b"\0" in data[:8192]:
         return
-    for n, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+    for n, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
         for s in forbid:
             if s in line:
                 yield n, s
@@ -32,6 +32,9 @@ def main(argv):
     ap.add_argument("--forbid", action="append", required=True, metavar="STR")
     ap.add_argument("dir")
     args = ap.parse_args(argv)
+    if not os.path.isdir(args.dir):
+        print("boundary: %s is not a directory" % args.dir)
+        return 2
     bad = 0
     for top, dirs, files in os.walk(args.dir):
         dirs[:] = sorted(d for d in dirs if d not in (".git", "build", "__pycache__"))

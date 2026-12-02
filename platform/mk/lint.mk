@@ -20,7 +20,7 @@ lint-py: lint-image
 	git ls-files '*.py' | xargs $(LINT_RUN) ruff check --config ruff.toml
 
 lint-sh: lint-image
-	$(LINT_RUN) shellcheck $(NB_PLATFORM)/tools/pi/fetch-apks.sh
+	$(LINT_RUN) shellcheck $(NB_PLATFORM)/tools/pi/fetch-apks.sh $(LINT_DIR)/standalone.sh
 	$(LINT_RUN) shellcheck --shell=sh $(NB_PLATFORM)/pi/init.d/sloopd
 
 lint-json: lint-image

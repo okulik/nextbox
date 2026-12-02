@@ -66,6 +66,16 @@ class BoundaryTests(unittest.TestCase):
         self.assertIn(a + ":1: reaches one/", out)
         self.assertIn(b + ":1: reaches two/", out)
 
+    def test_form_feed_keeps_line_numbers(self):
+        p = self.write("a.c", "int a;\n\x0c\n#include <forbidden/x.h>\n")
+        rc, out = self.run_check("--forbid", "forbidden/", self.root)
+        self.assertIn(p + ":3: reaches", out)
+
+    def test_missing_dir_is_error(self):
+        rc, out = self.run_check("--forbid", "forbidden/", os.path.join(self.root, "nope"))
+        self.assertEqual(rc, 2)
+        self.assertIn("not a directory", out)
+
 
 if __name__ == "__main__":
     unittest.main()

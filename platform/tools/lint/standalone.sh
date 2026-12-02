@@ -10,6 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/nb"
 cd "$top"
 git ls-files platform | tar -cf - -T - | tar -xf - -C "$tmp/nb"
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 (cd "$tmp/nb/platform" && git init -q && git add -A)
 make -C "$tmp/nb/platform" test lint
 found=$(ls -A "$tmp/nb")
