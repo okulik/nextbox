@@ -444,6 +444,23 @@ static void heartbeat_timeout_detaches(void)
     fx_free();
 }
 
+/* The heartbeat detach comes within 500 ms of the app's last APP_HB bump, not up to a check interval later. */
+static void heartbeat_detach_within_500ms_of_last_bump(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    for (int phase = 0; phase < 100; phase += 7) {   /* the app stops at different points between two checks */
+        CHECK(run(1000 + phase, 120) < 0);           /* live; the last bump is at the run's last multiple of 20 */
+        long since = (1000 + phase) % 20;            /* ms from that bump to the end of the live run */
+        long t = run(2000, -1);
+        CHECK(t > 0 && since + t <= 500 && since + t >= 400);   /* 400..500 ms after the last bump */
+        CHECK(strcmp(mb_reason(mb), "heartbeat") == 0);
+        long a = attach(120);                        /* back for the next phase */
+        CHECK(a >= 0);
+    }
+    fx_free();
+}
+
 static void live_heartbeat_stays_attached(void)
 {
     fx_init();
@@ -499,6 +516,7 @@ int main(void)
     RUN(had_reset_already_set_at_attach_is_not_detach);
     RUN(paused_cpu_is_not_detach);
     RUN(heartbeat_timeout_detaches);
+    RUN(heartbeat_detach_within_500ms_of_last_bump);
     RUN(live_heartbeat_stays_attached);
     RUN(no_reattach_to_stale_header);
     RUN(forced_detach_returns_to_idle);

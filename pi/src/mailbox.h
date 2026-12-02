@@ -8,9 +8,10 @@
  * reset, so a header left by an app that is gone can still look valid (at start-up too). Attaching reads STATUS
  * (had_reset baseline), reads the ring head and sets tail = head: events from before the attach are dropped.
  * Attached (call every 1 ms): read head; read [tail, head); write tail; every MB_PI_HB_POLLS completed polls
- * bump PI_HB (one SPI transaction per poll instead of two: CPU, ruling O); every MB_CHECK_US read the
+ * bump PI_HB (one SPI transaction per poll instead of two, to save CPU); every MB_CHECK_US read the
  * header and STATUS. Detach on: magic or version gone ("magic"), STATUS had_reset going 0 -> 1 ("had_reset"),
- * APP_HB unchanged for MB_HB_TIMEOUT_US while the CPU is not paused by the debugger ("heartbeat"), or link
+ * APP_HB unchanged for MB_HB_TIMEOUT_US while the CPU is not paused by the debugger ("heartbeat": timed from the
+ * check before the one that saw APP_HB move, so it comes 400-500 ms after the app's last bump), or link
  * errors keeping every check from completing for MB_HB_TIMEOUT_US, counted from the first of them, with the
  * latest op failing too ("link").
  * Busy (link op returns 1: another nextspi user holds the lock) skips the rest of the tick and never detaches,

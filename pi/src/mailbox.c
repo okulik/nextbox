@@ -19,14 +19,14 @@ struct mailbox {
     int first_err, last_err;
     /* idle */
     uint64_t next_idle_us;
-    int have_idle, idle_page, need_live;
+    int have_idle, idle_page;
     uint16_t idle_hb;
     /* attached */
     uint8_t tail, drop_prev;
     uint16_t pi_hb, app_hb;
     unsigned hb_polls;          /* completed polls since the last PI_HB write */
     int reset_prev;
-    uint64_t next_check_us, hb_seen_us;
+    uint64_t next_check_us, hb_seen_us, last_check_us;   /* hb_seen_us: APP_HB last moved no earlier than this */
     int err_since_ok;           /* a link error since the last completed check (or the attach) */
     uint64_t err_first_us;      /* when the first of those errors happened */
     int last_op_err;            /* the latest link op failed (an error, not busy) */
@@ -55,7 +55,6 @@ mailbox_t *mb_open(link_t *l)
     mailbox_t *m = calloc(1, sizeof *m);
     if (!m) return NULL;
     m->l = l; m->st = MB_IDLE; m->page = -1;
-    m->need_live = 1;      /* a header left over from before (soft reset, NextZXOS welcome screen) must not attach */
     return m;
 }
 void mb_close(mailbox_t *m) { free(m); }
@@ -75,7 +74,7 @@ void mb_detach(mailbox_t *m, const char *reason)
 {
     snprintf(m->reason, sizeof m->reason, "%s", reason);
     m->st = MB_IDLE; m->page = -1;
-    m->have_idle = 0; m->need_live = 1;
+    m->have_idle = 0;
     m->next_idle_us = m->last_now + MB_IDLE_US;
 }
 
@@ -103,8 +102,10 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     if (bad(m, r)) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }
     if (!header_ok(h)) { m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0; }
     uint16_t hb = hdr_hb(h);
+    /* Every attach needs a live app: APP_HB must move between two looks MB_LIVE_US apart, because a header left
+     * over from before (soft reset, NextZXOS welcome screen, an earlier attach) stays valid in SRAM. */
     int live = m->have_idle && m->idle_page == page && m->idle_hb != hb;
-    if (m->need_live && !live) {
+    if (!live) {
         m->have_idle = 1; m->idle_page = page; m->idle_hb = hb;
         m->next_idle_us = now + MB_LIVE_US;          /* look again soon: a live app moves APP_HB every 20 ms */
         return 0;
@@ -119,10 +120,10 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     m->st = MB_ATTACHED; m->page = page; m->phys = phys;
     m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0; m->hb_polls = 0;
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
-    m->app_hb = hb; m->hb_seen_us = now;
+    m->app_hb = hb; m->hb_seen_us = now; m->last_check_us = now;
     m->next_check_us = now + MB_CHECK_US;
     m->err_since_ok = 0;
-    m->need_live = 0; m->have_idle = 0; m->reason[0] = 0;
+    m->have_idle = 0; m->reason[0] = 0;
     return 0;
 }
 
@@ -138,7 +139,17 @@ static int check(mailbox_t *m, uint64_t now)
     if (reset && !was) { mb_detach(m, "had_reset"); return -1; }
     if (!header_ok(h)) { mb_detach(m, "magic"); return -1; }
     uint16_t hb = hdr_hb(h);
-    if (hb != m->app_hb || PIDBG_ST_BUSRQ(st) == PIDBG_BUSRQ_PAUSED) { m->app_hb = hb; m->hb_seen_us = now; }
+    /* APP_HB moved since the previous check, so the app's last bump came after that check: time the timeout
+     * from there (capped at one check interval back, in case busy delayed this check), so the detach comes at
+     * most MB_HB_TIMEOUT_US after the last bump instead of up to MB_CHECK_US later. A paused CPU is not a
+     * dead app: the timeout restarts now. */
+    uint64_t prev = m->last_check_us;
+    m->last_check_us = now;
+    if (PIDBG_ST_BUSRQ(st) == PIDBG_BUSRQ_PAUSED) { m->app_hb = hb; m->hb_seen_us = now; }
+    else if (hb != m->app_hb) {
+        m->app_hb = hb;
+        m->hb_seen_us = now - prev > MB_CHECK_US ? now - MB_CHECK_US : prev;
+    }
     else if (now - m->hb_seen_us >= MB_HB_TIMEOUT_US) { mb_detach(m, "heartbeat"); return -1; }
     return 1;
 }
