@@ -73,5 +73,7 @@ bench-cross:
 	@mkdir -p $(BENCHDIR)
 	sed 's|j->r\.rel = rel;|j->r.rel = rel; if (getenv("CPU_NS")) printf("regress: cpuns %s %.1f\\n", j->name, j->r.ns);|' \
 	  $(SLOOP)/tests/regress.c > $(BENCHDIR)/regress_ns.c
+	@grep -q 'regress: cpuns' $(BENCHDIR)/regress_ns.c || \
+	  { echo "bench-cross: the cpuns sed matched nothing in $(SLOOP)/tests/regress.c (did regress.c change?)"; exit 1; }
 	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(BENCHDIR)/regress $(BENCHDIR)/regress_ns.c -lm -lpthread
 	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(BENCHDIR)/test_core tests/test_core.c src/sloop_core.c -lm
