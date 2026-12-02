@@ -71,6 +71,28 @@ class BoundaryTests(unittest.TestCase):
         rc, out = self.run_check("--forbid", "forbidden/", self.root)
         self.assertIn(p + ":3: reaches", out)
 
+    RX = r"\b(from|import)\s+forbidden\.[A-Za-z_]"
+
+    def test_regex_sentence_ending_passes(self):
+        self.write("a.c", "/* see the other tree. */\n// ends with forbidden.\n")
+        self.assertEqual(self.run_check("--forbid-re", self.RX, self.root), (0, ""))
+
+    def test_regex_from_import_fails(self):
+        p = self.write("a.py", "from forbidden.mod import x\n")
+        rc, out = self.run_check("--forbid-re", self.RX, self.root)
+        self.assertEqual(rc, 1)
+        self.assertIn(p + ":1: reaches", out)
+
+    def test_regex_plain_import_fails(self):
+        p = self.write("a.py", "import forbidden.mod\n")
+        rc, out = self.run_check("--forbid-re", self.RX, self.root)
+        self.assertEqual(rc, 1)
+        self.assertIn(p + ":1:", out)
+
+    def test_bad_regex_is_error(self):
+        rc, out = self.run_check("--forbid-re", "(", self.root)
+        self.assertEqual(rc, 2)
+
     def test_missing_dir_is_error(self):
         rc, out = self.run_check("--forbid", "forbidden/", os.path.join(self.root, "nope"))
         self.assertEqual(rc, 2)

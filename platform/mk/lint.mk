@@ -3,7 +3,7 @@
 # top-level makefiles (root, platform/Makefile); the top dir is mounted at /src, so paths are relative to it.
 # Python and JSON: the files git tracks under the top dir. C: the platform's sources plus what modules add to
 # LINT_C_SRC and LINT_C_INC (after their NB_ENGINE_DEPS, e.g. generated headers, are made).
-LINT_IMAGE  := nextbox/lint:1
+LINT_IMAGE  := nextbox/lint:2
 LINT_DOCKER := $(NB_PLATFORM)/docker/lint.Dockerfile
 LINT_DIR    := $(NB_PLATFORM)/tools/lint
 # Run as the caller, not root, and without ruff's cache, so the container leaves no root-owned files in the tree
@@ -38,7 +38,7 @@ lint-spdx: lint-image
 	  $(addprefix --area ,$(SPDX_AREAS))
 
 # Boundary (tools/lint/boundary.py): the platform must not reach a module. A top-level Makefile sets
-# BOUNDARY_FORBID (--forbid STR words); standalone there is nothing to forbid and check-standalone covers it.
+# BOUNDARY_FORBID (--forbid STR and --forbid-re PATTERN words); standalone there is nothing to forbid and check-standalone covers it.
 lint-boundary: lint-image
 ifdef BOUNDARY_FORBID
 	$(LINT_RUN) python3 $(LINT_DIR)/boundary.py $(BOUNDARY_FORBID) $(NB_PLATFORM)
@@ -55,6 +55,7 @@ LINT_C_SRC := $(wildcard $(NB_PLATFORM)/pi/src/*.c $(NB_PLATFORM)/pi/tests/*.c $
 LINT_C_INC := -I $(NB_PLATFORM)/pi/src -I $(NB_PLATFORM)/proto
 
 .SECONDEXPANSION:
+# exhaustive: at the default level cppcheck 2.18.3 exits 1 on the normalCheckLevelMaxBranches information message.
 lint-c: lint-image $$(NB_ENGINE_DEPS)
 	$(LINT_RUN) cppcheck --enable=warning,portability,performance --error-exitcode=1 --inline-suppr --std=c11 --check-level=exhaustive \
 	  $(LINT_C_INC) $(LINT_C_SRC)

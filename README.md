@@ -1,6 +1,6 @@
-# next-fm1
+# nextbox
 
-A port of the SLOOP synth firmware (from the M-VAVE FM-1) to the ZX Spectrum Next, with a Raspberry Pi Zero doing the synthesis and the Next supplying keys and UI over SPI.
+A synth platform for the ZX Spectrum Next: a Raspberry Pi Zero does the synthesis and the Next supplies keys and UI over SPI. Its first module is SLOOP, a port of the SLOOP synth firmware (from the M-VAVE FM-1).
 
 The repository holds the **nextbox platform** (`platform/`, MIT): the Pi daemon `nextboxd`, the Next-side apps, the wire protocol and the dev tools, reusable for any synth engine. On top of it sits the **SLOOP module** (`firmware/sloop/`, GPL-3.0-only): the SLOOP engine and, later, its screens. See [LICENSING.md](LICENSING.md) for which folder carries which licence and why; `platform/` is MIT, the SLOOP `.nex` and `nextboxd` with the SLOOP engine are GPL-3.0-only.
 

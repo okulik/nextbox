@@ -44,7 +44,7 @@ SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.
-SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]')
+SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
 SLOOP_CORE_DEP := $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS) $(SLOOP_FW)
 
 $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)

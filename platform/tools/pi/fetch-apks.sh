@@ -5,7 +5,7 @@
 # upgrades from the (newer) Docker repos. The Pi already has gdbserver's three libraries (libstdc++,
 # libgcc_s, musl), so we pull the one binary out of the arm/v6 image's gdb .apk and scp it.
 # Also builds $BUILD/pi-sysroot from the Pi's own libraries, so gdb's symbols match what the Pi really runs.
-# BUILD: the build dir (`make pi-gdbserver-install` passes it); default: build/ next to the platform's tools/.
+# BUILD: the build dir (`make pi-gdbserver-install` passes it); default: build/ under the platform root (the script changes there first).
 set -eu
 cd "$(dirname "$0")/../.."
 BUILD=${BUILD:-$PWD/build}

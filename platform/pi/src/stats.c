@@ -76,7 +76,7 @@ int stats_serve(const char *sock_path, const stats_t *s)
     static serve_t sv;
     signal(SIGPIPE, SIG_IGN);   /* a client that disconnects early must never kill the daemon */
     struct sockaddr_un a;
-    if (strlen(sock_path) >= sizeof a.sun_path) return -1;
+    if (strlen(sock_path) >= sizeof a.sun_path) { errno = ENAMETOOLONG; return -1; }
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     memset(&a, 0, sizeof a);

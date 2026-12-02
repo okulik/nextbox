@@ -24,7 +24,8 @@ ZCC   := docker run --rm -v $(NB_MOUNT):/src -w $(ZWD) $(IMAGE) zcc +zxn \
          -subtype=nex -clib=sdcc_iy -SO3 --list --c-code-in-asm -m -create-app
 
 # Warnings fail the build: zcc output (sdcc C and z80asm alike) goes to $(OUT)/<app>.log, and any line with
-# "warning" (case-insensitive) fails the recipe. Checked with the pinned image: sdcc prints its C warnings on
+# ": warning" or "warning at file" (case-insensitive: compiler and assembler diagnostics, not a Docker
+# "WARNING: platform mismatch" line) fails the recipe. Checked with the pinned image: sdcc prints its C warnings on
 # stderr as "file.c:N: warning NNN: ..." (e.g. 110 in spike.c, since fixed), so they do fail reliably. The
 # pinned zcc prints no warnings for its crt or libraries on any of these apps, so no filter is needed.
 # $(call build,<sources>,<app>[,<startup>])
@@ -35,7 +36,7 @@ define build
 	@{ $(ZCC) -startup=$(if $(3),$(3),1) $(1) -o $(ZOUT)/$(2).bin 2>&1; echo $$? >$(OUT)/$(2).rc; } | tee $(OUT)/$(2).log; \
 	  rc=`cat $(OUT)/$(2).rc`; rm -f $(OUT)/$(2).rc; \
 	  if [ "$$rc" != 0 ]; then echo "zcc failed ($$rc)"; exit 1; fi; \
-	  if grep -i 'warning' $(OUT)/$(2).log; then echo "error: zcc warnings in $(2) (lines above)"; rm -f $@; exit 1; fi
+	  if grep -iE ': warning|warning at file' $(OUT)/$(2).log; then echo "error: zcc warnings in $(2) (lines above)"; rm -f $@; exit 1; fi
 	@mv -f $(dir $(firstword $(1)))*.lis $(OUT)/ 2>/dev/null || true
 	@ls -l $@
 endef

@@ -43,8 +43,8 @@ It registers its engine by appending to these variables (paths absolute, so the 
 | `MODULE_PY_TESTS` | directories of Python unit tests, run by the root `make test` |
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
 
-The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck. The SLOOP module's `module.mk` is
-a worked example. The module's licence is its own; the platform never refers to a module (the boundary rule in
+The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck. A module's `module.mk` in the repo this platform lives
+in is a worked example. The module's licence is its own; the platform never refers to a module (the boundary rule in
 LICENSING.md).
 
 ## Rule for the command channel (Plan 2)
