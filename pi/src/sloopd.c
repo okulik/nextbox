@@ -4,7 +4,7 @@
  * player lock, open ALSA and play the app's note events; on detach silence, release, go back to idle.
  * --demo (Task 11): the fixed heavy load on ALSA, for the soak.
  * --preset ENGINE:N (Task 13): attach mode plays track 0 with that preset (spike 1c used ANALOG:17, FAT LEAD).
- * ALSA defaults: --period 64 --periods 4 (ruling S, spike 1c: 3 x 128 missed the 15 ms latency gate; 4 x 64 passed a
+ * ALSA defaults: --period 64 --periods 4 (spike 1c: 3 x 128 missed the 15 ms latency gate; 4 x 64 passed a
  * 30-minute demo soak, where 3 x 64 crept up to 88 % of the period). Both modes. */
 #include <errno.h>
 #include <fcntl.h>
@@ -23,6 +23,7 @@
 #include "audio.h"
 #include "demo.h"
 #include "evq.h"
+#include "gov.h"
 #include "link.h"
 #include "mailbox.h"
 #include "pidbg.h"
@@ -77,6 +78,12 @@ static void gov_performance(void)
     }
     fclose(f);
     g_gov_prev[strcspn(g_gov_prev, "\r\n")] = 0;
+    const char *target = gov_restore_target(g_gov_prev);
+    if (target != g_gov_prev) {
+        fprintf(stderr, "cpu: governor already %s (left by a sloopd that did not exit cleanly?); will restore %s\n",
+                g_gov_prev, target);
+        snprintf(g_gov_prev, sizeof g_gov_prev, "%s", target);
+    }
     if (gov_write("performance") != 0) {
         fprintf(stderr, "cpu: WARNING: cannot set governor performance (%s), continuing\n", strerror(errno));
         g_gov_prev[0] = 0; return;
@@ -175,7 +182,11 @@ static int run_demo(const opts_t *o)
     while (!g_stop && (!end || now_ns() < end)) {
         int r = play_period(au, buf, period, periods, &skip, demo_block, &d);
         if (r < 0) {
-            if (g_stop) break; fprintf(stderr, "sloopd: audio write failed: %d\n", r); rc = 1; break; }
+            if (g_stop) break;
+            fprintf(stderr, "sloopd: audio write failed: %d\n", r);
+            rc = 1;
+            break;
+        }
     }
     core_panic();
     audio_close(au);

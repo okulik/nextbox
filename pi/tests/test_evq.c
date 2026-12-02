@@ -12,12 +12,12 @@ static void fifo_order_and_full(void)
     static evq_t q; memset(&q, 0, sizeof q);
     evq_item_t it;
     CHECK(!evq_pop(&q, &it));
-    for (int i = 0; i < EVQ_SIZE - 1; i++) {
+    for (int i = 0; i < (int)EVQ_SIZE - 1; i++) {
         it.ev.data1 = (uint8_t)i; it.t_read_us = (uint64_t)i;
         CHECK(evq_push(&q, &it));
     }
     CHECK(!evq_push(&q, &it));                    /* full: one slot stays empty */
-    for (int i = 0; i < EVQ_SIZE - 1; i++) {
+    for (int i = 0; i < (int)EVQ_SIZE - 1; i++) {
         CHECK(evq_pop(&q, &it));
         CHECK(it.ev.data1 == (uint8_t)i && it.t_read_us == (uint64_t)i);
     }

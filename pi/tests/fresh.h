@@ -10,7 +10,7 @@
 #include <sys/wait.h>
 
 /* fn() in a child; returns its value (0 if the child failed) */
-static uint64_t in_fresh_process(uint64_t (*fn)(void))
+static inline uint64_t in_fresh_process(uint64_t (*fn)(void))
 {
     int fd[2]; uint64_t h = 0;
     fflush(stdout);
@@ -24,7 +24,7 @@ static uint64_t in_fresh_process(uint64_t (*fn)(void))
 }
 
 /* fn(out, n) fills n int16 samples in a child; they are copied into out. Returns 0 ok, -1 failed. */
-static int render_fresh(void (*fn)(int16_t *out, size_t n), int16_t *out, size_t n)
+static inline int render_fresh(void (*fn)(int16_t *out, size_t n), int16_t *out, size_t n)
 {
     int fd[2];
     fflush(stdout);
