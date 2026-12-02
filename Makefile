@@ -94,7 +94,7 @@ pi-gdbserver-install:
 
 pi-deploy-debug: pi
 	ssh nextpi 'mkdir -p /opt/sloopd; rc-service sloopd stop >/dev/null 2>&1; true'
-	rsync -a build/pi/sloopd.stripped nextpi:/opt/sloopd/sloopd
+	rsync -a --no-owner --no-group build/pi/sloopd.stripped nextpi:/opt/sloopd/sloopd
 
 debug-pi: pi-deploy-debug
 	$(GDB) $(GDBFLAGS)

@@ -111,7 +111,8 @@ def check(before, after):
         bad.append("events %+d, expected +%d" % (d, EXPECTED))
     for k in ("xruns", "ev_dropped"):
         if after.get(k, 0) != 0:
-            bad.append("%s=%d, expected 0" % (k, after[k]))
+            bad.append("%s=%d, expected 0 (counted since sloopd started: restart sloopd to zero the counters)"
+                       % (k, after[k]))
     if after.get("attached") != 1:
         bad.append("attached=%s after the events, expected 1" % after.get("attached"))
     return bad

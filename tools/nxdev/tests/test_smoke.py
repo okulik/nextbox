@@ -154,6 +154,7 @@ class SmokeTest(unittest.TestCase):
         rc = smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
         self.assertEqual(rc, 1)
         self.assertIn("xruns=2, expected 0", self.out.getvalue())
+        self.assertIn("restart sloopd to zero the counters", self.out.getvalue())
 
     def test_ev_dropped_fail(self):
         self.stub = StatsStub(ev_dropped=1)
