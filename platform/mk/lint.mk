@@ -8,9 +8,9 @@ LINT_DOCKER := $(NB_PLATFORM)/docker/lint.Dockerfile
 LINT_DIR    := $(NB_PLATFORM)/tools/lint
 LINT_RUN    := docker run --rm -v $(CURDIR):/src -w /src $(LINT_IMAGE)
 
-.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-c lint-test
+.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-test check-standalone
 
-lint: lint-py lint-sh lint-json lint-spdx lint-c
+lint: lint-py lint-sh lint-json lint-spdx lint-boundary lint-c
 
 lint-image:
 	@docker image inspect $(LINT_IMAGE) >/dev/null 2>&1 || \
@@ -34,6 +34,19 @@ SPDX_DEFAULT ?= MIT
 lint-spdx: lint-image
 	git ls-files | xargs $(LINT_RUN) python3 $(LINT_DIR)/spdx.py --default $(SPDX_DEFAULT) \
 	  $(addprefix --area ,$(SPDX_AREAS))
+
+# Boundary (tools/lint/boundary.py): the platform must not reach a module. A top-level Makefile sets
+# BOUNDARY_FORBID (--forbid STR words); standalone there is nothing to forbid and check-standalone covers it.
+lint-boundary: lint-image
+ifdef BOUNDARY_FORBID
+	$(LINT_RUN) python3 $(LINT_DIR)/boundary.py $(BOUNDARY_FORBID) $(NB_PLATFORM)
+else
+	@echo "lint-boundary: nothing to forbid standalone; check-standalone covers it"
+endif
+
+# The platform alone, copied to a temp dir (tools/lint/standalone.sh). Separate from lint; CI runs it.
+check-standalone:
+	$(LINT_DIR)/standalone.sh
 
 LINT_C_SRC := $(wildcard $(NB_PLATFORM)/pi/src/*.c $(NB_PLATFORM)/pi/tests/*.c $(NB_PLATFORM)/next/tests/*.c) \
   $(NB_PLATFORM)/next/common/evring.c
