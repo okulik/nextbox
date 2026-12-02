@@ -3,7 +3,9 @@
  * Default (attach mode, Task 12): idle until a Next app publishes an SLNX mailbox (spec 5.2), then take the
  * player lock, open ALSA and play the app's note events; on detach silence, release, go back to idle.
  * --demo (Task 11): the fixed heavy load on ALSA, for the soak.
- * --preset ENGINE:N (Task 13): attach mode plays track 0 with that preset (spike 1c: ANALOG:10, TRAP PLUCK). */
+ * --preset ENGINE:N (Task 13): attach mode plays track 0 with that preset (spike 1c used ANALOG:17, FAT LEAD).
+ * ALSA defaults: --period 64 --periods 4 (ruling S, spike 1c: 3 x 128 missed the 15 ms latency gate; 4 x 64 passed a
+ * 30-minute demo soak, where 3 x 64 crept up to 88 % of the period). Both modes. */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -394,7 +396,7 @@ static int run_attach(const opts_t *o)
 int main(int argc, char **argv)
 {
     int demo = 0;
-    opts_t o = { .dev = "hw:0", .sock = STATS_SOCK, .link = "spi", .period = 128, .periods = 3, .seconds = 0,
+    opts_t o = { .dev = "hw:0", .sock = STATS_SOCK, .link = "spi", .period = 64, .periods = 4, .seconds = 0,
                  .spi_hz = 2000000 };
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];

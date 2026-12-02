@@ -8,7 +8,8 @@ typedef struct {
     uint64_t blocks, xruns, events, ev_dropped;
     uint32_t render_ns_avg, render_ns_max;    /* per 32-frame core block */
     /* Render time of one full ALSA period (all its core blocks). Spike 1b gate (ruling J): xruns=0 over 30 min
-     * AND period_ns_max < period time (128 frames = 2,902,494 ns). render_ns_max x blocks-per-period is NOT
+     * AND period_ns_max < period time (then 128 frames = 2,902,494 ns; the default is 64 frames = 1,451,247 ns since
+     * ruling S). render_ns_max x blocks-per-period is NOT
      * the gate: the worst blocks do not come back to back. render_ns_max is informational. */
     uint32_t period_ns_avg, period_ns_max;
     uint32_t poll_us_max, spi_us_max;         /* filled by Task 12 */
