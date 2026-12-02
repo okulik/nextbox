@@ -7,11 +7,11 @@ NB_MOUNT ?= $(abspath ..)
 include ../mk/next.mk
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
-APPS := hello sloopdev bank5test uartprobe mbtest spike
+APPS := hello nbdev bank5test uartprobe mbtest spike
 .PHONY: all test $(APPS) clean
 all: $(APPS)
 hello: $(OUT)/hello.nex
-sloopdev: $(OUT)/sloopdev.nex
+nbdev: $(OUT)/nbdev.nex
 bank5test: $(OUT)/bank5test.nex
 uartprobe: $(OUT)/uartprobe.nex
 mbtest: $(OUT)/mbtest.nex
@@ -20,9 +20,9 @@ spike: $(OUT)/spike.nex
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
 
-# The resident dev launcher (task 8): see launcher/sloopdev.c and tools/nxdev/push.py.
-$(OUT)/sloopdev.nex: launcher/sloopdev.c $(COMMON)
-	$(call build,launcher/sloopdev.c,sloopdev)
+# The resident dev launcher (task 8): see launcher/nbdev.c and tools/nxdev/push.py.
+$(OUT)/nbdev.nex: launcher/nbdev.c $(COMMON)
+	$(call build,launcher/nbdev.c,nbdev)
 
 # Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8: banks 5 and 7 live in BRAM).
 $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
@@ -32,7 +32,7 @@ $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
 $(OUT)/uartprobe.nex: uartprobe/uartprobe.c $(COMMON)
 	$(call build,uartprobe/uartprobe.c,uartprobe)
 
-# sloopd attach/detach check (task 12): a fixed-page SLNX mailbox with a moving heartbeat, no events.
+# nextboxd attach/detach check (task 12): a fixed-page SLNX mailbox with a moving heartbeat, no events.
 $(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
 	$(call build,mbtest/mbtest.c,mbtest)
 

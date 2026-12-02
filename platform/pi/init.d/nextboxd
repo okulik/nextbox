@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: MIT
+# nextboxd service. Deliberately NOT added to any runlevel (no rc-update add).
+# shellcheck disable=SC2034  # the respawn_* and other variables are read by OpenRC supervise-daemon
+description="nextbox synth daemon"
+supervisor="supervise-daemon"
+command="/opt/nextbox/nextboxd"
+command_args="${NEXTBOXD_ARGS}"   # empty: attach mode (the default); NEXTBOXD_ARGS="--demo" for the soak load
+output_log="/var/log/nextboxd.log"
+error_log="/var/log/nextboxd.log"
+respawn_delay=2
+respawn_max=5
+respawn_period=60
+
+depend() {
+	need localmount
+	use alsa
+}

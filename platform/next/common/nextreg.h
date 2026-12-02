@@ -2,7 +2,7 @@
 #ifndef NEXTREG_H
 #define NEXTREG_H
 
-/* NextReg numbers and values used by the SLOOP Next apps. */
+/* NextReg numbers and values used by the nextbox Next apps. */
 
 #define NR_RESET        0x02  /* write 0x01: soft reset */
 #define NR_USER_7F      0x7F  /* mailbox page number (user register) */
@@ -16,7 +16,7 @@
  *   1 reserved, must be 1 (slave mode), 0 direct to EAR (0).
  * PI_I2S_ROUTE = stereo | Pi direction | slave = 0xC0 | 0x10 | 0x02.
  *
- * VERIFIED on hardware 2026-12-01 (KS3, core 3.03.03): with NR 0xA2 = 0xD2 the owner hears sloopd's output
+ * VERIFIED on hardware 2026-12-01 (KS3, core 3.03.03): with NR 0xA2 = 0xD2 the owner hears nextboxd's output
  * (ALSA hw:0) from the Next's audio output. AlpineNext 0.5.9's Pi-side tools never write NR 0xA2, so the value
  * comes from the wiki bit fields above; 0xC2 was not needed. Reading it with the link on before any app wrote it
  * gave 0x02 (I2S off).

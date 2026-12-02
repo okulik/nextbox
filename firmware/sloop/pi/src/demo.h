@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* sloopd --demo: the fixed heavy load of spike 1b (SLOOP regress's cpu/mix/3parts_heavy_now_drums). */
+/* nextboxd --demo: the fixed heavy load of spike 1b (SLOOP regress's cpu/mix/3parts_heavy_now_drums). */
 #ifndef DEMO_H
 #define DEMO_H
 #include <stdint.h>

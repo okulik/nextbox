@@ -53,7 +53,7 @@ If `ssh nextpi` times out:
 
 - `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral` and `dtoverlay=ramoops`, and (since
   2026-12-01, with the owner's OK) `[pi0] arm_freq=1000 [all]`: the Pi runs at up to 1 GHz under `ondemand`, and
-  sloopd holds the `performance` governor while it plays. `/boot` is mounted read-only, so remount it with
+  nextboxd holds the `performance` governor while it plays. `/boot` is mounted read-only, so remount it with
   `mount -o remount,rw /boot` before editing.
 - `/etc/local.d/` (run by the `local` service in the default runlevel): `pstore-save.start` (crash logs, below)
   and `usb0-keepalive.start`, which pings the Mac every 2 s so the USB link never idles (pid file
@@ -103,9 +103,9 @@ If `ssh nextpi` times out:
   - `nextspi read <addr> <len>` reads SRAM.
   Every call takes the `/run/nextspi.lock` lock per transaction, so our own tools must do the same.
 - **Debugging our programs:** see [devloop.md](devloop.md):
-  - `make run-pi` cross-builds, copies to the Pi and restarts `sloopd`;
+  - `make run-pi` cross-builds, copies to the Pi and restarts `nextboxd`;
   - `make debug-pi` source-level debugging, see below;
-  - `nxdev` (in `/opt/sloopd/nxdev` on the Pi) pushes Next builds, runs the DeZog bridge and reads sloopd's stats.
+  - `nxdev` (in `/opt/nextbox/nxdev` on the Pi) pushes Next builds, runs the DeZog bridge and reads nextboxd's stats.
 
 ## gdb (`make debug-pi`)
 
@@ -120,7 +120,7 @@ If `ssh nextpi` times out:
   - It builds `build/pi-sysroot` from the Pi's own libraries (not the image's, which are newer), so gdb's
     view of musl matches the target.
 - **Interactive:** `make debug-pi ARGS=--demo`. It builds, deploys the stripped binary, then runs on the Mac
-  `gdb build/pi/nextboxd-sloop` with `target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $ARGS`.
+  `gdb build/pi/nextboxd-sloop` with `target remote | ssh nextpi gdbserver - /opt/nextbox/nextboxd $ARGS`.
   The unstripped `build/pi/nextboxd-sloop` is built with `-g`, which provides symbols and source.
   `platform/tools/pi/gdbinit` holds the shared settings; the Makefile adds the sysroot and
   `set substitute-path /src <repo>`, since the build ran at `/src` in the container.

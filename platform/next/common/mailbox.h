@@ -10,7 +10,7 @@
 /* One 8 KB page from NextZXOS, mapped at MB; header written (magic last), Pi SPI slave and Pi I2S on, the page
  * in NR 0x7F. Returns the page, or 0xFF if NextZXOS has none to give. Call it before kbd_start. */
 uint8_t mb_open(void);
-/* Clears the magic and NR 0x7F (sloopd detaches: "magic"). The page stays allocated: callers reset next. */
+/* Clears the magic and NR 0x7F (nextboxd detaches: "magic"). The page stays allocated: callers reset next. */
 void    mb_close(void);
 
 #endif

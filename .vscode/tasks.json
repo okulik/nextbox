@@ -4,11 +4,11 @@
     {
       "label": "debug-pi",
       "type": "shell",
-      "command": "make debug-pi ARGS=\"${input:sloopdArgs}\"",
+      "command": "make debug-pi ARGS=\"${input:nextboxdArgs}\"",
       "problemMatcher": []
     }
   ],
   "inputs": [
-    { "id": "sloopdArgs", "type": "promptString", "description": "sloopd arguments", "default": "--version" }
+    { "id": "nextboxdArgs", "type": "promptString", "description": "nextboxd arguments", "default": "--version" }
   ]
 }

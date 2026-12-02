@@ -28,7 +28,7 @@ NB_VARIANT = $(if $(strip $(NB_ENGINES)),$(subst $(nb_space),-,$(strip $(NB_ENGI
 NB_HOST_DAEMON = $(BUILD)/host/nextboxd-$(NB_VARIANT)
 NB_PI_DAEMON   = $(BUILD)/pi/nextboxd-$(NB_VARIANT)
 
-NB_IMAGE := sloopnext/pi-build:3.23
+NB_IMAGE := nextbox/pi-build:3.23
 
 # The targets below are for the top-level makefiles (root, platform/Makefile: NB_TOP set); platform/pi/Makefile
 # only takes the variables above.
@@ -58,7 +58,7 @@ pi-image:
 # The cross build runs this makefile again inside the container (the top dir mounted at /src), as pi-cross.
 pi: pi-image $$(NB_ENGINE_DEPS)
 	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(NB_IMAGE) \
-	  make pi-cross NB_ARCH=pi SLOOPD_VERSION='$(VERSION)'
+	  make pi-cross NB_ARCH=pi NEXTBOXD_VERSION='$(VERSION)'
 
 pi-cross: $$(NB_ENGINE_OBJ)
 	$(NB_PI_MAKE) cross

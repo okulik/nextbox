@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-/* mbtest: Task 12 hardware check for sloopd attach/detach. Publishes an SLNX mailbox v1 header
+/* mbtest: Task 12 hardware check for nextboxd attach/detach. Publishes an SLNX mailbox v1 header
  * (proto/slnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
- * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by sloopd every 10 ms while attached).
+ * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by nextboxd every 10 ms while attached).
  *
  * SPIKE ONLY: the mailbox is FIXED at page MB_PAGE instead of being allocated from NextZXOS (that is Task 13 /
  * Plan 2). Page 120 (physical 0x130000) because it is: not reserved (32 is the AlpineNext doorbell, 40-43 its
@@ -9,8 +9,8 @@
  * not Layer 2 default banks 8-13 (pages 16-27); and far from the top of RAM, where NextZXOS
  * IDE_BANK hands out pages (the launcher dev page was 222). Nothing in NextZXOS runs while this app does.
  *
- * The page is mapped at MMU slot 3 (0x6000-0x7FFF), free in z88dk apps (see launcher/sloopdev.c).
- * BREAK (Caps Shift + Space) clears the magic and NR 0x7F, then soft-resets: sloopd detaches ("magic"). */
+ * The page is mapped at MMU slot 3 (0x6000-0x7FFF), free in z88dk apps (see launcher/nbdev.c).
+ * BREAK (Caps Shift + Space) clears the magic and NR 0x7F, then soft-resets: nextboxd detaches ("magic"). */
 #include <arch/zxn.h>
 #include <z80.h>
 #include <stdio.h>

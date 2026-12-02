@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* sloopdev: resident dev launcher for `make run-next` (milestone 0, task 8).
+/* nbdev: resident dev launcher for `make run-next` (milestone 0, task 8).
  *
  * Start it once from the Browser (or autoexec). It allocates one 8 KB "dev page"
  * from NextZXOS, publishes the page number in NR 0x7F and waits. The Pi's
@@ -72,7 +72,7 @@
 
 static unsigned char page;
 
-extern void sloopdev_spin(void);   /* the jr $ in park() */
+extern void nbdev_spin(void);   /* the jr $ in park() */
 
 /* IY = 0x5C3A is what BASIC leaves for the ROM's IM1 handler; set it before
  * NextZXOS calls in case one runs with interrupts on. The compiler keeps off IY
@@ -115,9 +115,9 @@ static void park(void) __naked
     __asm
     di
     ld iy, 0x5C3A
-    PUBLIC _sloopdev_spin
-_sloopdev_spin:
-    jr _sloopdev_spin
+    PUBLIC _nbdev_spin
+_nbdev_spin:
+    jr _nbdev_spin
     __endasm;
 }
 
@@ -157,7 +157,7 @@ int main(void)
 
     ZXN_WRITE_REG(NR_PI_PERIPH, ZXN_READ_REG(NR_PI_PERIPH) | PI_PERIPH_SPI_SLAVE);
 
-    printf("\x16\x01\x01SLOOP dev launcher\n");
+    printf("\x16\x01\x01nextbox dev launcher\n");
     page = alloc_dev_page();
     intrinsic_di();                   /* in case the NextZXOS call left them on */
     if (page == 0xFF) {
@@ -171,8 +171,8 @@ int main(void)
     DEV[OFF_STATE] = ST_READY;
     DEV[OFF_NRES] = 1;
     DEV[OFF_RES] = page;
-    DEV[OFF_SPIN] = (unsigned int)sloopdev_spin & 0xFF;
-    DEV[OFF_SPIN + 1] = (unsigned int)sloopdev_spin >> 8;
+    DEV[OFF_SPIN] = (unsigned int)nbdev_spin & 0xFF;
+    DEV[OFF_SPIN + 1] = (unsigned int)nbdev_spin >> 8;
     DEV[1] = 'L';
     DEV[2] = 'D';
     DEV[3] = 'V';

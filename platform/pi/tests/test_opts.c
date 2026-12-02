@@ -160,7 +160,7 @@ static void test_version(void)
 {
     const char *out;
     CHECK(parse_cap(STDOUT_FILENO, "--version", &out) == 1);
-    CHECK(!strcmp(out, "sloopd " SLOOPD_VERSION "\n"));
+    CHECK(!strcmp(out, "nextboxd " NEXTBOXD_VERSION "\n"));
 }
 
 static void test_help(void)

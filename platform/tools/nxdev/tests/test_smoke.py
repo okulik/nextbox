@@ -19,13 +19,13 @@ RING = 0x100
 
 
 class StatsStub:
-    """A Unix socket that answers each connection with one stats line built from `values`, like sloopd."""
+    """A Unix socket that answers each connection with one stats line built from `values`, like nextboxd."""
 
     def __init__(self, **values):
         self.values = dict(blocks=1000, xruns=0, events=0, ev_dropped=0, link_errors=0, attached=1, page=PAGE)
         self.values.update(values)
         self.dir = tempfile.mkdtemp()
-        self.path = os.path.join(self.dir, "sloopd.sock")
+        self.path = os.path.join(self.dir, "nextboxd.sock")
         self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.srv.bind(self.path)
         self.srv.listen(4)
@@ -66,7 +66,7 @@ class SmokeTest(unittest.TestCase):
         return smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
 
     def consume(self):
-        """Model sloopd's mailbox: each head write is read at once, tail follows and `events` counts."""
+        """Model nextboxd's mailbox: each head write is read at once, tail follows and `events` counts."""
         def hook(addr, data):
             if addr == self.phys + HEAD:
                 self.assertTrue(self.fake.paused, "head written while the CPU runs")
@@ -125,7 +125,7 @@ class SmokeTest(unittest.TestCase):
         self.assertIn("not attached", self.out.getvalue())
         self.assertEqual(self.fake.sram[self.phys + HEAD], 0)
 
-    def test_old_sloopd_without_attached_key_fails(self):
+    def test_old_nextboxd_without_attached_key_fails(self):
         self.stub = StatsStub()
         del self.stub.values["attached"]
         rc = smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
@@ -155,7 +155,7 @@ class SmokeTest(unittest.TestCase):
         rc = smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
         self.assertEqual(rc, 1)
         self.assertIn("xruns=2, expected 0", self.out.getvalue())
-        self.assertIn("restart sloopd to zero the counters", self.out.getvalue())
+        self.assertIn("restart nextboxd to zero the counters", self.out.getvalue())
 
     def test_ev_dropped_fail(self):
         self.stub = StatsStub(ev_dropped=1)

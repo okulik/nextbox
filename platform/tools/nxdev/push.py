@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""nxdev push: load a .nex into the Next through the resident dev launcher (sloopdev.nex).
+"""nxdev push: load a .nex into the Next through the resident dev launcher (nbdev.nex).
 
-The launcher (next/launcher/sloopdev.c) allocates one 8 KB "dev page" from
+The launcher (next/launcher/nbdev.c) allocates one 8 KB "dev page" from
 NextZXOS and publishes its page number in NR 0x7F. Dev page layout:
 
   +0x000  magic "SLDV"
@@ -84,7 +84,7 @@ def _find_launcher(dbg):
     reserved = list(hdr[OFF_RES:OFF_RES + hdr[OFF_NRES]])
     spin = int.from_bytes(hdr[OFF_SPIN:OFF_SPIN + 2], "little")
     if spin == 0:
-        raise PushError("launcher gives no spin address (old sloopdev.nex? reinstall it)")
+        raise PushError("launcher gives no spin address (old nbdev.nex? reinstall it)")
     return page, reserved, spin
 
 

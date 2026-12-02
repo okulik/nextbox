@@ -12,7 +12,7 @@ static char *parse_argv[32];
 static inline int parse_with(const engine_t *const *table, const char *args, nb_opts_t *o)
 {
     int argc = 0;
-    parse_argv[argc++] = "sloopd";
+    parse_argv[argc++] = "nextboxd";
     snprintf(parse_buf, sizeof parse_buf, "%s", args);
     for (char *p = strtok(parse_buf, " "); p && argc < 31; p = strtok(NULL, " ")) parse_argv[argc++] = p;
     parse_argv[argc] = NULL;

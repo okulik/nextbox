@@ -35,7 +35,7 @@ int demo_init(demo_t *d, stats_t *st)
     const char *eng[3] = { "FM6", "GRAIN", "TRIO" };
     for (uint32_t k = 0; k < 3; k++) {
         uint32_t id = core_engine_id(eng[k]);
-        if (id == UINT32_MAX) { fprintf(stderr, "sloopd: unknown engine %s\n", eng[k]); return -1; }
+        if (id == UINT32_MAX) { fprintf(stderr, "nextboxd: unknown engine %s\n", eng[k]); return -1; }
         core_track(k, id, DEMO_PRESET[k]);
         core_poly_sustain(k);
         core_level(k, SYNTH_LEVEL);

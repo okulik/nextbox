@@ -18,7 +18,7 @@ static void mb_iy_sysvars(void) __naked
 }
 
 /* Pages the mailbox must never use. 32 and 40-43 are AlpineNext (doorbell, .xspi staging); 10, 11 and 14 are
- * the ULA BRAM (banks 5 and 7: the Pi sees an SRAM copy the CPU does not use, so sloopd refuses them); dev is
+ * the ULA BRAM (banks 5 and 7: the Pi sees an SRAM copy the CPU does not use, so nextboxd refuses them); dev is
  * the launcher page still in NR 0x7F; 224 and up are past the end of the 2 MB SRAM. */
 static uint8_t mb_page_ok(uint8_t p, uint8_t dev)
 {
@@ -61,7 +61,7 @@ uint8_t mb_open(void)
     MB[0] = SLNX_MAGIC0;              /* magic last: the header is complete */
     nr_write(NR_PI_PERIPH, nr_read(NR_PI_PERIPH) | PI_PERIPH_SPI_SLAVE);
     nr_write(NR_PI_I2S, PI_I2S_ROUTE);
-    nr_write(NR_USER_7F, p);          /* last: sloopd can find the page */
+    nr_write(NR_USER_7F, p);          /* last: nextboxd can find the page */
     return p;
 }
 

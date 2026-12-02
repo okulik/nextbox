@@ -111,7 +111,7 @@ static void attaches_on_valid_magic(void)
     fx_free();
 }
 
-/* M3: sloopd starting while an old header is still valid (a soft reset left SRAM and NR 0x7F; the Next sits at
+/* M3: nextboxd starting while an old header is still valid (a soft reset left SRAM and NR 0x7F; the Next sits at
  * the NextZXOS welcome screen) must not attach until APP_HB moves. */
 static void fresh_start_ignores_stale_header(void)
 {
@@ -297,7 +297,7 @@ static void poll_skips_when_lock_busy(void)
     fx_free();
 }
 
-/* I1: persistent link errors while attached stop every check; they must not keep sloopd attached for ever. */
+/* I1: persistent link errors while attached stop every check; they must not keep nextboxd attached for ever. */
 static void link_errors_while_attached_detach(void)
 {
     fx_init();

@@ -88,7 +88,7 @@ endif
 host: $(HOSTDIR)/nextboxd-testeng $(NB_HOST_DAEMON)
 
 # The platform's tests, then a short host run of nextboxd-testeng; stderr goes to $(HOSTDIR)/*.log and is shown
-# if the run fails. --sock: the default, /run/sloopd.sock, cannot be created on the Mac; the run is in $(HOSTDIR)
+# if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the Mac; the run is in $(HOSTDIR)
 # so the socket's path stays short wherever the repo is (a socket path holds 104 bytes on macOS). The modules run
 # their own variant in their tests.
 test: $(addprefix $(HOSTDIR)/,$(HOST_TESTS)) host
@@ -97,8 +97,8 @@ test: $(addprefix $(HOSTDIR)/,$(HOST_TESTS)) host
 	  2> nextboxd-testeng.log || { cat nextboxd-testeng.log; exit 1; }
 
 # Cross build, run inside the pi-build container (see `make pi`, platform/mk/pi.mk).
-SLOOPD_VERSION ?= unknown
-CROSSFLAGS := $(NB_CROSSBASE) $(NB_WARN) -Isrc -DSLOOPD_VERSION='"$(SLOOPD_VERSION)"'
+NEXTBOXD_VERSION ?= unknown
+CROSSFLAGS := $(NB_CROSSBASE) $(NB_WARN) -Isrc -DNEXTBOXD_VERSION='"$(NEXTBOXD_VERSION)"'
 ifeq ($(NB_VARIANT),testeng)
 CROSS_ENGINE := tests/testeng.c
 else

@@ -63,7 +63,7 @@ static void period_tracks_max_and_avg(void)
 static void serve_survives_early_close(void)   /* a client closing before the reply must not kill us */
 {
     static stats_t s;
-    const char *path = "/tmp/sloopd_test_stats.sock";
+    const char *path = "/tmp/nextboxd_test_stats.sock";
     CHECK(stats_serve(path, &s) == 0);
     for (int i = 0; i < 50; i++) {
         struct sockaddr_un a; memset(&a, 0, sizeof a); a.sun_family = AF_UNIX; strcpy(a.sun_path, path);

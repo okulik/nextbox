@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* sloopd --demo (spike 1b): the drums must be there, be SLOOP regress's, and be heard over the synth parts. */
+/* nextboxd --demo (spike 1b): the drums must be there, be SLOOP regress's, and be heard over the synth parts. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

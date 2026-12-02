@@ -5,11 +5,11 @@
 #include <stdint.h>
 #include "engine.h"
 
-#define NB_DAEMON "sloopd"            /* Task 7 changes this one line to "nextboxd" */
+#define NB_DAEMON "nextboxd"
 #define NB_STATS_SOCK "/run/" NB_DAEMON ".sock"
 
-#ifndef SLOOPD_VERSION
-#define SLOOPD_VERSION "unknown"
+#ifndef NEXTBOXD_VERSION
+#define NEXTBOXD_VERSION "unknown"
 #endif
 
 typedef struct { const char *dev, *sock, *link; unsigned period, periods; long seconds; uint32_t spi_hz;

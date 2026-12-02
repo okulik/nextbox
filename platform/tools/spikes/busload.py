@@ -10,7 +10,7 @@ thread reads SRAM or BRAM over SPI as fast as it can (read only: SRAM page 100, 
 
   python3 busload.py 0xA90E [--seconds 10] [--windows 3] [--load none|sram|bram]
 
-Compare the rates with sloopd stopped and attached, with and without --load.
+Compare the rates with nextboxd stopped and attached, with and without --load.
 """
 import argparse
 import os
@@ -19,7 +19,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nxdev"))
-sys.path.insert(0, "/opt/sloopd/nxdev")
+sys.path.insert(0, "/opt/nextbox/nxdev")
 import pidbg  # noqa: E402
 
 

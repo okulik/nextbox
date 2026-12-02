@@ -50,7 +50,7 @@ int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         int more = i + 1 < argc;
-        if (!strcmp(a, "--version")) { printf(NB_DAEMON " %s\n", SLOOPD_VERSION); return 1; }
+        if (!strcmp(a, "--version")) { printf(NB_DAEMON " %s\n", NEXTBOXD_VERSION); return 1; }
         else if (!strcmp(a, "--help")) { print_help(engines, eng); return 1; }
         else if (!strcmp(a, "--demo")) o->demo = 1;
         else if (!strcmp(a, "--engine") && more) i++;          /* resolved above */

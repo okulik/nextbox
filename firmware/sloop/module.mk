@@ -84,7 +84,7 @@ $(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)
 SLOOP_TESTS := test_core test_demo test_sloop_opts
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
-# $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/sloopd.sock, cannot be created on the
+# $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
 # Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/pi/Makefile).
 # After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
 sloop-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test

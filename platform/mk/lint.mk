@@ -21,7 +21,7 @@ lint-py: lint-image
 
 lint-sh: lint-image
 	$(LINT_RUN) shellcheck $(NB_PLATFORM)/tools/pi/fetch-apks.sh $(LINT_DIR)/standalone.sh
-	$(LINT_RUN) shellcheck --shell=sh $(NB_PLATFORM)/pi/init.d/sloopd
+	$(LINT_RUN) shellcheck --shell=sh $(NB_PLATFORM)/pi/init.d/nextboxd
 
 lint-json: lint-image
 	git ls-files '*.json' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py

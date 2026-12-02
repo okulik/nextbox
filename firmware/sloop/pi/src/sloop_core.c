@@ -11,7 +11,7 @@ _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
 
 /* NOTE: preview_init() assumes process-fresh statics. Effects buffers (reverb/delay tails) and voices are not
  * reset, so a second core_init in the same process can render differently once presets with sends are loaded.
- * sloopd calls it once per process; tests that compare renders run each in a fresh forked process. */
+ * nextboxd calls it once per process; tests that compare renders run each in a fresh forked process. */
 void core_init(void) { preview_init(); }
 
 void core_render(int16_t out[CORE_FRAMES * 2])

@@ -3,7 +3,7 @@
 """Spike 1c: key-to-sound latency from a recording of the Next's audio output.
 
 The spike app (next/spike) toggles the beeper (port 0xFE bit 4) on every note-on it pushes, so a recording holds,
-for each note, a beeper click (the moment the key scan saw the key) and, some ms later, sloopd's note. Both reach
+for each note, a beeper click (the moment the key scan saw the key) and, some ms later, nextboxd's note. Both reach
 the recorder by the same path (line-in, or headphones held to a microphone), so their distance is the latency from
 the event push to the sound.
 

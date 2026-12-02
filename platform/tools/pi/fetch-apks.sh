@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 BUILD=${BUILD:-$PWD/build}
-IMAGE=${IMAGE:-sloopnext/pi-build:3.23}
+IMAGE=${IMAGE:-nextbox/pi-build:3.23}
 OUT=$BUILD/pi-apks
 mkdir -p "$OUT"
 GDB_VER=${GDB_VER:-16.3-r2}   # pinned: the version checked against the Pi's 3.23.3 libs

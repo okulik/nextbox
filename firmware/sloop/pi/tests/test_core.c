@@ -106,7 +106,7 @@ static uint64_t h_trio0(void) { return hash_engine_preset("TRIO", 0); }
 static uint64_t h_trio3(void) { return hash_engine_preset("TRIO", 3); }
 static uint64_t h_fm6_0(void) { return hash_engine_preset("FM6", 0); }
 static uint64_t h_fm6_5(void) { return hash_engine_preset("FM6", 5); }
-static void parse_preset(void)                    /* sloopd --preset ENGINE:N (Task 13: ANALOG:10 TRAP PLUCK) */
+static void parse_preset(void)                    /* nextboxd --preset ENGINE:N (Task 13: ANALOG:10 TRAP PLUCK) */
 {
     uint32_t e = 0, p = 0;
     CHECK(core_parse_preset("ANALOG:10", &e, &p) == 0);

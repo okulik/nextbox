@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v1: the page the Next app shares with sloopd (spec 5.3). Plain C99 macros, no apostrophes and
- * no includes, so both z88dk (the Next app) and gcc (sloopd) can include it.
+/* SLNX mailbox v1: the page the Next app shares with nextboxd (spec 5.3). Plain C99 macros, no apostrophes and
+ * no includes, so both z88dk (the Next app) and gcc (nextboxd) can include it.
  *
  * The app writes the header (magic last), then puts the page number in NR 0x7F. Offsets are from the start of
  * the 8 KB page; multi-byte fields are little-endian.
@@ -27,7 +27,7 @@
 #define SLNX_EV_OFF 0x80        /* | track */
 /* Plan 2 adds the command ring, reply and state block after 0x500 and pages 1-2 (bulk). */
 
-#define SLNX_HDR_LEN     8      /* magic, version, flags, APP_HB: what sloopd checks */
+#define SLNX_HDR_LEN     8      /* magic, version, flags, APP_HB: what nextboxd checks */
 #define SLNX_FLAG_DEV    0x01
 
 #endif

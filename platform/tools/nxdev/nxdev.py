@@ -171,11 +171,11 @@ def cmd_dzrp(dbg, args, out=None, err=None):
     return 0
 
 
-STATS_SOCK = "/run/sloopd.sock"
+STATS_SOCK = "/run/nextboxd.sock"
 
 
 def cmd_stats(path):
-    """Connect to sloopd's stats socket and print its one line."""
+    """Connect to nextboxd's stats socket and print its one line."""
     import socket
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
@@ -188,7 +188,7 @@ def cmd_stats(path):
                     break
                 data += chunk
     except OSError as e:
-        print("nxdev: cannot read stats from %s: %s (is sloopd running?)" % (path, e), file=sys.stderr)
+        print("nxdev: cannot read stats from %s: %s (is nextboxd running?)" % (path, e), file=sys.stderr)
         return 1
     sys.stdout.write(data.decode("ascii", "replace"))
     return 0
@@ -199,13 +199,13 @@ def main(argv=None, xfer=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status", help="show version, capabilities and CPU status")
     sub.add_parser("reset", help="send a SYSTEM soft reset")
-    p = sub.add_parser("stats", help="print sloopd's counters (blocks, xruns, render times)")
+    p = sub.add_parser("stats", help="print nextboxd's counters (blocks, xruns, render times)")
     p.add_argument("--sock", default=STATS_SOCK, help="stats socket (default %s)" % STATS_SOCK)
     p = sub.add_parser("welcome", help="press SPACE at the NextZXOS Welcome screen and wait for the dev launcher")
     p.add_argument("--reset", action="store_true",
                    help="soft-reset first (marks the old dev page stale, so only a fresh launcher counts)")
     p.add_argument("--wait", type=float, default=10.0, help="seconds to wait after each press (default 10)")
-    p = sub.add_parser("push", help="load and start a .nex through the sloopdev launcher")
+    p = sub.add_parser("push", help="load and start a .nex through the nbdev launcher")
     p.add_argument("file", help=".nex file")
     p = sub.add_parser("dzrp", help="DeZog remote (DZRP) server: debug the running Next app from DeZog")
     p.add_argument("--host", default="127.0.0.1",

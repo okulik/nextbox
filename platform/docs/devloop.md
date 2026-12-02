@@ -1,6 +1,6 @@
 # The development loop
 
-How to build, run and debug SLOOP on the KS3 from the Mac. The Z80 app runs on the Next. `sloopd` runs on the Pi
+How to build, run and debug nextbox (and the SLOOP module on it) on the KS3 from the Mac. The Z80 app runs on the Next. `nextboxd` runs on the Pi
 Zero inside it and talks to the Next over the SPI debug link. The Mac reaches the Pi over USB (`ssh nextpi`); see
 [pi-access.md](pi-access.md) for the link itself.
 
@@ -8,38 +8,38 @@ Zero inside it and talks to the Next over the SPI debug link. The Mac reaches th
 
 | Command | What it does |
 |---|---|
-| `make test` | All host tests on the Mac: the SLOOP core and sloopd units (C), the Next's event ring (C), the Python tools. No hardware. |
-| `make run-pi` | Cross-builds sloopd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies sloopd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. |
+| `make test` | All host tests on the Mac: the SLOOP core and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
+| `make run-pi` | Cross-builds nextboxd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. |
 | `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app. |
-| `make smoke` | End-to-end check. Needs the spike app running and sloopd attached. Writes 16 note events into the event ring from the Pi, then checks `events +16`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
+| `make smoke` | End-to-end check. Needs the spike app running and nextboxd attached. Writes 16 note events into the event ring from the Pi, then checks `events +16`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
 | `make debug-pi ARGS="--demo"` | gdb on the Mac, gdbserver on the Pi through an ssh pipe. `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` is the non-interactive version. Both stop the service first. |
 | `make dzrp` | Starts the DeZog bridge on the Pi and an ssh tunnel to 127.0.0.1:11000. Then, in VSCodium: Run and Debug → **"KS3 (DZRP)"** → F5. Ctrl-C stops the bridge, which restores breakpoint bytes and resumes the CPU. `make run-next` refuses while the bridge runs. Details: [../../docs/spikes/dzrp.md](../../docs/spikes/dzrp.md). |
-| `ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py stats` | sloopd's counters: `blocks xruns events ev_dropped render_ns_* period_ns_* poll_us_max spi_us_max key_to_dac_us_max link_errors attached page`. They count from sloopd's start, so restart the service to zero them. |
-| `nxdev status` / `nxdev reset` | The debug link's version and CPU state / a SYSTEM soft reset of the Next (then see "After a soft reset"). Run them as `ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py <cmd>`. |
+| `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py stats` | nextboxd's counters: `blocks xruns events ev_dropped render_ns_* period_ns_* poll_us_max spi_us_max key_to_dac_us_max link_errors attached page`. They count from nextboxd's start, so restart the service to zero them. |
+| `nxdev status` / `nxdev reset` | The debug link's version and CPU state / a SYSTEM soft reset of the Next (then see "After a soft reset"). Run them as `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py <cmd>`. |
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
-| `make install-launcher` | Puts `sloopdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
+| `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
 | `make dzrp-bench APP=spike`, `make bench-pi` | Measurements: the breakpoint method on the running app; SLOOP's CPU cost on the Pi (spike 1a). |
 
-**sloopd's mode** comes from `SLOOPD_ARGS` in `/etc/conf.d/sloopd` on the Pi:
+**nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
 - empty: attach mode, waiting for a Next app's mailbox. This is the normal setting;
 - `--demo`: plays the spike 1b load with no Next app;
 - `--preset ANALOG:17`: attach mode, with that sound on track 0.
 
-The audio defaults are 4 periods x 64 frames. sloopd is **not** in a runlevel: start and stop it by hand.
+The audio defaults are 4 periods x 64 frames. nextboxd is **not** in a runlevel: start and stop it by hand.
 
 ```sh
-ssh nextpi 'printf "SLOOPD_ARGS=\n" > /etc/conf.d/sloopd; rc-service sloopd start'
-ssh nextpi 'rc-service sloopd stop; tail /var/log/sloopd.log'
+ssh nextpi 'printf "NEXTBOXD_ARGS=\n" > /etc/conf.d/nextboxd; rc-service nextboxd start'
+ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
 ```
 
 ## A session
 
 1. Plug the USB cable into the Mac and the Next's "USB" port, **then** power on the Next. The autoexec counts down
-   3 s and starts the launcher ("SLOOP dev launcher", dev page 222).
-2. `make run-pi FOLLOW=0` (when sloopd changed), then `make run-next APP=spike`.
-3. Start sloopd (above). The log shows `attached page=221` and `nxdev stats` shows `attached=1`. Then `make smoke`.
-4. Edit, `make test`, and repeat steps 2–3. Use DeZog for the Z80 and gdb for sloopd.
-5. At the end: stop sloopd and leave `SLOOPD_ARGS` empty. Leave the app running, or press BREAK (Caps Shift + Space):
+   3 s and starts the launcher ("nextbox dev launcher", dev page 222).
+2. `make run-pi FOLLOW=0` (when nextboxd changed), then `make run-next APP=spike`.
+3. Start nextboxd (above). The log shows `attached page=221` and `nxdev stats` shows `attached=1`. Then `make smoke`.
+4. Edit, `make test`, and repeat steps 2–3. Use DeZog for the Z80 and gdb for nextboxd.
+5. At the end: stop nextboxd and leave `NEXTBOXD_ARGS` empty. Leave the app running, or press BREAK (Caps Shift + Space):
    the app soft-resets the Next, and `make welcome` brings the launcher back.
 
 ## Rules
@@ -60,7 +60,7 @@ ssh nextpi 'rc-service sloopd stop; tail /var/log/sloopd.log'
   "KS3 (DZRP)" entry in `.vscode/launch.json` uses `remoteType` `"cspect"`, because DeZog 3.7's `zxnext` remote is
   serial-only. It connects to 127.0.0.1:11000, the `make dzrp` tunnel. It loads `build/next/hello.*`: for another app
   change the three paths.
-- **`C:/NEXTZXOS/AUTOEXEC.BAS`** shows a 3 s countdown (any key skips it), then runs `.nexload /dev/sloopdev.nex`. It
+- **`C:/NEXTZXOS/AUTOEXEC.BAS`** shows a 3 s countdown (any key skips it), then runs `.nexload /dev/nbdev.nex`. (Until the card switch-over with the owner, the card still has the old `sloopdev.nex` line.) It
   must be saved with `SAVE "c:/nextzxos/autoexec.bas" LINE 10`. The path has no drive letter because `:` splits
   BASIC statements.
 - **ZEsarUX** (`/Applications/zesarux.app`) runs only after its macOS quarantine flag was cleared
@@ -88,8 +88,8 @@ before resetting. Without it, a launcher that was idle when the Next reset can l
 - If an app is running, press BREAK, then `make welcome`.
 - "CPU left paused" means a push failed half-way: `nxdev reset`, then `make welcome`.
 
-**sloopd does not attach:**
-- Read `/var/log/sloopd.log`.
+**nextboxd does not attach:**
+- Read `/var/log/nextboxd.log`.
 - "player lock busy": another program holds `/run/nextpi-player.lock`.
 - No `attached` line: the app is not publishing a mailbox. Check that NR 0x7F names a page with `SLNX`.
 - `link_errors` above 0: look at the SPI clock.

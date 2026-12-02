@@ -2,7 +2,7 @@
 /* spike: milestone 1 spikes 1c (latency) and 1d (rollover) on the Next (Task 13).
  *
  * Allocates the SLNX mailbox from NextZXOS (common/mailbox.c), scans the keyboard at 1 kHz on CTC channel 0
- * (common/kbd.asm) and pushes the piano keys into the event ring (common/evring.c) for sloopd, track 0, on every
+ * (common/kbd.asm) and pushes the piano keys into the event ring (common/evring.c) for nextboxd, track 0, on every
  * screen. Two screens, EDIT switches:
  *   PLAY:     the attach state (PI_HB moving), the ring, drops, the octave (1 down, 0 up), the notes held.
  *   ROLLOVER: the 40 matrix keys and the 16 extended keys, lit while held; how many are held, the largest set
@@ -171,7 +171,7 @@ static void draw_static(void)
 
     clear_screen();
     at(0, 0);
-    printf("SLOOP spike  mailbox page %u", page);
+    printf("nextbox spike  mailbox page %u", page);
     at(0, 1);
     printf("EDIT = screen      BREAK = quit");
     if (screen == SCR_ROLL) {
@@ -232,7 +232,7 @@ static void draw_play(uint16_t app_hb)
     int oct = (int)octave_ix - 3;
 
     at(0, 4);
-    printf("sloopd %s", pi_hb_age < 25 ? "ATTACHED  " : "waiting   ");
+    printf("nextboxd %s", pi_hb_age < 25 ? "ATTACHED  " : "waiting   ");
     at(0, 5);
     printf("pi hb %5u  app hb %5u", mb16(SLNX_OFF_PI_HB), app_hb);
     at(0, 6);

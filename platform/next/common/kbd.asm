@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: MIT
-; 1 kHz keyboard scan for the SLOOP Next apps: see kbd.h. No apostrophes in this file.
+; 1 kHz keyboard scan for the nextbox Next apps: see kbd.h. No apostrophes in this file.
 ;
 ; CTC channel 0 interrupts at 28 MHz / 256 / 109 = 1003.4 Hz (measured on the KS3: 1003.4 Hz) in IM 2, pulse mode
 ; (the vector byte is not defined, so the table is 257 bytes of 0xFD and every vector lands on the JP at 0xFDFD).

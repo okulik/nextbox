@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT
 """make smoke: an end-to-end check of the Next -> Pi event path, run on the Pi.
 
-Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and sloopd running in attach mode
-(SLOOPD_ARGS empty) and attached to it. Then smoke:
+Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and nextboxd running in attach mode
+(NEXTBOXD_ARGS empty) and attached to it. Then smoke:
 
-  1. reads sloopd's stats socket and checks attached=1;
+  1. reads nextboxd's stats socket and checks attached=1;
   2. finds the mailbox page in NR 0x7F, checks its SLNX magic, and writes 16 note-on/off events (8 pairs on
      track 0) straight into the event ring, as the Z80 does: the 4-byte entry at [head] first, then head + 1
      (proto/slnx.h, next/common/evring.c). Each write runs with the CPU paused, so the app never runs between
@@ -27,7 +27,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "nxdev"))
 import pidbg  # noqa: E402
 
-STATS_SOCK = "/run/sloopd.sock"
+STATS_SOCK = "/run/nextboxd.sock"
 NR_MAILBOX = 0x7F
 MAGIC = b"SLNX"
 OFF_HEAD, OFF_TAIL, OFF_RING = 0x10, 0x11, 0x100   # proto/slnx.h
@@ -39,7 +39,7 @@ EXPECTED = 2 * len(NOTES)
 NOTE_S = 0.15        # note-on to note-off
 GAP_S = 0.05         # note-off to the next note-on
 WAIT_S = 3.0         # after the last event, before the counters are read again
-FULL_TRIES = 50      # ring full: retries 10 ms apart (sloopd empties it every 1 ms while attached)
+FULL_TRIES = 50      # ring full: retries 10 ms apart (nextboxd empties it every 1 ms while attached)
 
 
 class SmokeError(Exception):
@@ -47,7 +47,7 @@ class SmokeError(Exception):
 
 
 def read_stats(path):
-    """sloopd's stats line as a dict of ints."""
+    """nextboxd's stats line as a dict of ints."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(3)
@@ -59,7 +59,7 @@ def read_stats(path):
                     break
                 data += chunk
     except OSError as e:
-        raise SmokeError("cannot read stats from %s: %s (is sloopd running?)" % (path, e)) from e
+        raise SmokeError("cannot read stats from %s: %s (is nextboxd running?)" % (path, e)) from e
     stats = {}
     for item in data.decode("ascii", "replace").split():
         k, sep, v = item.partition("=")
@@ -83,7 +83,7 @@ def find_mailbox(dbg, stats):
     if magic != MAGIC:
         raise SmokeError("no SLNX mailbox at NR 0x7F = page %d (found %r): is the app running?" % (page, magic))
     if "page" in stats and stats["page"] != page:
-        raise SmokeError("sloopd is attached to page %d, but NR 0x7F = page %d" % (stats["page"], page))
+        raise SmokeError("nextboxd is attached to page %d, but NR 0x7F = page %d" % (stats["page"], page))
     return page
 
 
@@ -101,7 +101,7 @@ def push_event(dbg, page, status, d1, d2, sleep):
         finally:
             dbg.cpu_resume()
         sleep(0.01)
-    raise SmokeError("event ring full (head %d, tail %d): sloopd is not reading it" % (head, tail))
+    raise SmokeError("event ring full (head %d, tail %d): nextboxd is not reading it" % (head, tail))
 
 
 def check(before, after):
@@ -112,7 +112,7 @@ def check(before, after):
         bad.append("events %+d, expected +%d" % (d, EXPECTED))
     for k in ("xruns", "ev_dropped"):
         if after.get(k, 0) != 0:
-            bad.append("%s=%d, expected 0 (counted since sloopd started: restart sloopd to zero the counters)"
+            bad.append("%s=%d, expected 0 (counted since nextboxd started: restart nextboxd to zero the counters)"
                        % (k, after[k]))
     if after.get("attached") != 1:
         bad.append("attached=%s after the events, expected 1" % after.get("attached"))
@@ -122,12 +122,12 @@ def check(before, after):
 def smoke(dbg, sock, out, sleep):
     before = read_stats(sock)
     if "attached" not in before:
-        raise SmokeError("sloopd's stats have no attached= key: deploy the current sloopd (make run-pi)")
+        raise SmokeError("nextboxd's stats have no attached= key: deploy the current nextboxd (make run-pi)")
     if before["attached"] != 1:
-        raise SmokeError("sloopd is not attached (attached=0): start the app (make run-next APP=spike) "
-                         "and sloopd in attach mode (SLOOPD_ARGS empty)")
+        raise SmokeError("nextboxd is not attached (attached=0): start the app (make run-next APP=spike) "
+                         "and nextboxd in attach mode (NEXTBOXD_ARGS empty)")
     page = find_mailbox(dbg, before)
-    print("smoke: sloopd attached to page %d, events=%d; writing %d events" % (page, before.get("events", 0),
+    print("smoke: nextboxd attached to page %d, events=%d; writing %d events" % (page, before.get("events", 0),
                                                                             EXPECTED), file=out, flush=True)
     for note in NOTES:
         push_event(dbg, page, EV_ON | TRACK, note, VELOCITY, sleep)
@@ -150,7 +150,7 @@ def smoke(dbg, sock, out, sleep):
 def main(argv=None, dbg=None, out=None, sleep=time.sleep):
     out = out or sys.stdout
     ap = argparse.ArgumentParser(prog="smoke", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--sock", default=STATS_SOCK, help="sloopd's stats socket (default %s)" % STATS_SOCK)
+    ap.add_argument("--sock", default=STATS_SOCK, help="nextboxd's stats socket (default %s)" % STATS_SOCK)
     args = ap.parse_args(argv)
     try:
         if dbg is None:

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* sloopd: SLOOP synth daemon for the Pi inside the Next.
+/* nextboxd: synth daemon for the Pi inside the Next.
  * Default (attach mode, Task 12): idle until a Next app publishes an SLNX mailbox (spec 5.2), then take the
  * player lock, open ALSA and play the app's note events; on detach silence, release, go back to idle.
  * --demo (Task 11): the engine's fixed heavy load on ALSA, for the soak.
@@ -167,7 +167,7 @@ static int run_demo(const nb_opts_t *o)
     uint64_t end = o->seconds ? now_ns() + (uint64_t)o->seconds * 1000000000ULL : 0;
     int rc = 0;
     unsigned skip = periods;   /* periods whose timing is not counted: start-up and xrun recovery */
-    fprintf(stderr, NB_DAEMON " %s: demo on %s, %u x %u frames\n", SLOOPD_VERSION, o->dev, periods, period);
+    fprintf(stderr, NB_DAEMON " %s: demo on %s, %u x %u frames\n", NEXTBOXD_VERSION, o->dev, periods, period);
     while (!g_stop && (!end || now_ns() < end)) {
         int r = play_period(au, buf, period, periods, &skip, demo_block, NULL);
         if (r < 0) {
@@ -357,7 +357,7 @@ static int run_attach(const nb_opts_t *o)
     static uint8_t lb_nr[256], lb_status;
     link_t *link;
     if (!strcmp(o->link, "spi")) link = link_spi_open(SPI_DEV, o->spi_hz);
-    else {                                 /* nothing writes this memory: sloopd stays idle (host smoke test) */
+    else {                                 /* nothing writes this memory: nextboxd stays idle (host smoke test) */
         static uint8_t *lb_sram;
         lb_sram = calloc(1, PIDBG_SRAM_SIZE);
         lb_nr[0x7F] = 0xFF;
@@ -380,7 +380,7 @@ static int run_attach(const nb_opts_t *o)
     if (pthread_create(&mt, NULL, mailbox_thread, &args) != 0) { fprintf(stderr, NB_DAEMON ": mailbox thread failed\n"); free(buf); return 1; }
     const char *what = eng->describe ? eng->describe() : NULL;   /* e.g. "track 0 default sound" */
     fprintf(stderr, NB_DAEMON " %s: attach mode, link %s (%u Hz), audio %s %u x %u frames%s%s; waiting for a Next app\n",
-            SLOOPD_VERSION, o->link, o->spi_hz, o->dev, o->periods, o->period, what ? ", " : "", what ? what : "");
+            NEXTBOXD_VERSION, o->link, o->spi_hz, o->dev, o->periods, o->period, what ? ", " : "", what ? what : "");
     uint64_t end = o->seconds ? now_ns() + (uint64_t)o->seconds * 1000000000ULL : 0, backoff_until = 0;
     while (!g_stop && (!end || now_ns() < end)) {
         if (!atomic_load(&g_attached)) { drain_queue(); usleep(5000); continue; }
