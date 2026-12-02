@@ -4,7 +4,7 @@
 #include "demo.h"
 #include "sloop_core.h"
 
-/* --demo: SLOOP regress's cpu/mix/3parts_heavy_now_drums (tests/regress.c job_cpu, ruling K), driven by the rendered
+/* --demo: SLOOP regress's cpu/mix/3parts_heavy_now_drums (tests/regress.c job_cpu), driven by the rendered
  * frame count, so it is deterministic:
  * - FM6 preset 0, GRAIN preset 0, TRIO preset 3; V_POLY, sustain 127, no arp; 8 held notes per part,
  *   NOTES[i] + 12 * part. Every 2 s the 8 notes move by a semitone offset (the chord change).

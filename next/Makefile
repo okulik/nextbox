@@ -31,7 +31,7 @@ $(OUT)/hello.nex: hello/hello.c $(COMMON)
 $(OUT)/sloopdev.nex: launcher/sloopdev.c $(COMMON)
 	$(call build,launcher/sloopdev.c,sloopdev)
 
-# Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8, ruling G).
+# Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8: banks 5 and 7 live in BRAM).
 $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
 	$(call build,bank5test/bank5test.c bank5test/screen.asm,bank5test,31)
 
