@@ -1,0 +1,102 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACKS on the Next</title>
+<style>body{background:#0b0b0e;color:#ddd;font-family:system-ui,sans-serif;margin:24px;max-width:1400px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:18px}.card{border:1px solid #333;border-radius:8px;overflow:hidden}
+.card-body{padding:8px 14px}.subtitle{color:#aaa}.split{display:flex;gap:16px}.mockup{border:1px solid #333;border-radius:8px}.mockup-header{padding:6px 10px;color:#aaa}
+</style></head><body>
+<p class="subtitle">Mockup from the SLOOP screen design round, 2026-12-02 (spec section 10). The owner chose B, the 80 x 32 tilemap.</p>
+<h2>TRACKS on the Next: how much screen?</h2>
+<p class="subtitle">Same SLOOP look (colours, tiles, dials, capitals). The question is the screen mode, which sets how much fits on every SLOOP screen we design after this. Both are drawn at the same physical size as a TV would show them.</p>
+
+<div class="split" style="align-items:flex-start">
+  <div class="mockup" style="flex:0 0 auto">
+    <div class="mockup-header">Reference: SLOOP on the FM-1 (240 x 240)</div>
+    <div class="mockup-body" style="background:#000;padding:12px"><img src="live-tracks.png" width="300" height="300" style="image-rendering:pixelated;display:block"></div>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card" data-choice="a">
+    <div class="card-image" style="background:#000;padding:10px"><canvas id="cvA" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body">
+      <h3>A. 40 x 32 tilemap (320 x 256): SLOOP as it is, a bit roomier</h3>
+      <p>Chunky 8 x 8 characters. Holds about what the FM-1 shows: 16 steps per track (the bank with the playhead), names up to about 16 characters, four dials. Closest to the original; the Next adds little.</p>
+    </div>
+  </div>
+  <div class="card" data-choice="b">
+    <div class="card-image" style="background:#000;padding:10px"><canvas id="cvB" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body">
+      <h3>B. 80 x 32 tilemap (640 x 256): SLOOP's font, 2.5x the room (my pick)</h3>
+      <p>In this mode a character cell has the same tall shape as SLOOP's Terminus 8 x 16 font, so text looks like the FM-1's. Room for all 64 steps of every track at once, full names, each track's level / pan / length without selecting it, the song sections, and a key-help line. Same layout grammar: header, four track rows, four coloured dials.</p>
+    </div>
+  </div>
+</div>
+
+<p class="subtitle" style="margin-top:1em">Not shown: drawing everything in Layer 2 (bitmap) instead. It looks about the same; it is a technical choice I'd make per screen (for example the visualiser), not a look to pick.</p>
+
+<script>
+(function(){
+const COL=[["#287cff","#1a52aa","#0e2856"],["#1ecc70","#14884c","#0a4226"],["#ffc618","#aa8410","#564208"],["#ff621a","#aa4212","#562008"]];
+const G1="#1a1a1e",G2="#36363c",G3="#76767e",G4="#c4c4cc",RED="#ff2c34",W="#fff";
+function mk(id,cols,rows){const c=document.getElementById(id),x=c.getContext("2d");const cw=c.width/cols,ch=c.height/rows;
+ x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);x.textBaseline="top";
+ const o={x,cw,ch,
+  r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "Terminus","DejaVu Sans Mono",Menlo,monospace`;
+    for(let i=0;i<s.length;i++){x.save();const px=(cx+i*sc)*cw,py=cy*ch;x.translate(px,py);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}},
+  dial(cx,cy,rad,k,v){const X=cx*cw,Y=cy*ch,R=rad;x.lineWidth=R*0.28;const a0=0.75*Math.PI,a1=a0+1.5*Math.PI*v;
+    x.strokeStyle=COL[k][2];x.beginPath();x.arc(X,Y,R,a0,2.25*Math.PI);x.stroke();
+    x.strokeStyle=COL[k][0];x.beginPath();x.arc(X,Y,R,a0,a1);x.stroke();
+    x.strokeStyle=W;x.lineWidth=2;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a1)*R,Y+Math.sin(a1)*R);x.stroke();
+    x.fillStyle=W;x.beginPath();x.arc(X,Y,3,0,7);x.fill();}};
+ return o;}
+const tracks=[["808 BOOM","ANALOG",[0,4,8,12,16,20,24,28,32,40,48,56,60]],["RHODES","DIGITAL",[0,6,10,14,22,30,38,46,54]],["LOFI FLUTE","SAMPLE",[]],["808","DRUMS",[...Array(64).keys()].filter(i=>i%2==0||i%7==3)]];
+const sel=1,play=3;
+// ---------- A: 40x32 ----------
+(function(){const s=mk("cvA",40,32);
+ s.t(0,0,"101",G4,2);s.t(6,1,"BPM",G3);
+ s.x.fillStyle=W;s.x.beginPath();s.x.moveTo(13*s.cw,0.3*s.ch);s.x.lineTo(14.6*s.cw,1*s.ch);s.x.lineTo(13*s.cw,1.7*s.ch);s.x.fill();
+ s.t(15.5,0.4,"1.1",W);for(let k=0;k<4;k++)s.r(13+k*1.2,2.3,0.9,0.9,k==0?RED:G2);
+ s.t(28,0.3,"REC",RED);s.x.fillStyle=RED;s.x.beginPath();s.x.arc(37.5*s.cw,1.3*s.ch,s.ch*0.9,0,7);s.x.fill();
+ s.r(0,3.6,40,0.12,G1);
+ tracks.forEach((t,i)=>{const y=4.3+i*5,k=i,on=i==sel;
+  s.r(0,y,3,4,on?COL[k][0]:COL[k][2]);s.t(1,y+1.5,String(i+1),on?"#000":COL[k][0]);
+  s.t(4,y,t[0],on?W:G4);s.t(5+t[0].length,y,t[1],on?COL[k][0]:G3);
+  for(let j=0;j<16;j++){const hit=t[2].includes(j);s.r(4+j*2,y+2,1.6,1.2,hit?(on?COL[k][0]:COL[k][1]):G1);}
+  s.r(4+play*2,y+3.5,1.6,0.3,W);
+  s.r(36.5,y+2.2,3.5,0.6,G1);s.r(36.5,y+2.2,i==2?3:2.6,0.6,on?COL[k][0]:G3);
+  if(i==1){s.r(35,y,5,1.2,RED);s.t(35.7,y+0.1,"REC",W);}
+ });
+ const d=[["SWING","50%",.5],["LEVEL","81",.81],["STEPS","16",.25],["PAN","0",.5]];
+ d.forEach((q,k)=>{const cx=5+k*10;s.dial(cx,26,s.cw*1.8,k,q[2]);s.t(cx-q[0].length/2,28.5,q[0],G3);s.t(cx-q[1].length/2,30,q[1],G4);});
+})();
+// ---------- B: 80x32 ----------
+(function(){const s=mk("cvB",80,32);
+ s.t(0,0,"101",G4,2);s.t(7,1,"BPM",G3);
+ s.x.fillStyle=W;s.x.beginPath();s.x.moveTo(12*s.cw,0.3*s.ch);s.x.lineTo(14.5*s.cw,1*s.ch);s.x.lineTo(12*s.cw,1.7*s.ch);s.x.fill();
+ s.t(16,0.4,"1.1",W);for(let k=0;k<4;k++)s.r(12+k*1.5,2.2,1.1,0.8,k==0?RED:G2);
+ s.t(24,0.4,"SONG",G3);["A","B","C","D"].forEach((L,i)=>{s.r(29+i*3,0.2,2,1.4,i==0?COL[i][0]:COL[i][2]);s.t(29.5+i*3,0.4,L,"#000");});
+ s.t(43,0.4,"A A B C",G3);s.t(43,1.6,"CHAIN",G3);
+ s.t(62,0.4,"TRACKS",G3);s.t(70,0.4,"REC",RED);s.x.fillStyle=RED;s.x.beginPath();s.x.arc(77.5*s.cw,1*s.ch,s.ch*0.7,0,7);s.x.fill();s.t(62,1.8,"CLICK",G3);
+ s.r(0,3.4,80,0.12,G1);
+ tracks.forEach((t,i)=>{const y=4,yy=y+i*5,k=i,on=i==sel;
+  s.r(0,yy,4,4,on?COL[k][0]:COL[k][2]);s.t(1.5,yy+1.5,String(i+1),on?"#000":COL[k][0]);
+  s.t(5,yy,t[0],on?W:G4);s.t(6+t[0].length,yy,t[1],on?COL[k][0]:G3);
+  s.t(40,yy,"LVL "+[70,81,64,90][i],G3);s.t(49,yy,"PAN "+["0","-12","8","0"][i],G3);s.t(58,yy,"LEN "+[64,64,16,64][i],G3);
+  if(i==1){s.r(72,yy,7,1.1,RED);s.t(73.5,yy+0.05,"REC",W);} if(i==3)s.t(73,yy,"MUTE",G3);
+  const len=[64,64,16,64][i];
+  for(let j=0;j<64;j++){const x0=5+j+Math.floor(j/16)*0.8;const hit=t[2].includes(j);
+   s.r(x0,yy+1.6,0.8,1.3,j>=len?"#000":hit?(on?COL[k][0]:(i==3?G3:COL[k][1])):G1);}
+  s.r(5+play,yy+3.2,0.8,0.25,W);
+  s.r(74,yy+1.9,5,0.5,G1);s.r(74,yy+1.9,5*[.7,.81,.64,.9][i],0.5,on?COL[k][0]:G3);
+ });
+ s.r(0,24.2,80,0.08,G1);
+ const d=[["SWING","50%",.5],["LEVEL","81",.81],["STEPS","64",1],["PAN","-12",.4]];
+ d.forEach((q,k)=>{const cx=10+k*20;s.dial(cx,26.3,s.ch*1.1,k,q[2]);s.t(cx-q[0].length/2,28.2,q[0],G3);s.t(cx-q[1].length/2,29.3,q[1],G4);});
+ s.r(0,30.7,80,1.3,G1);s.t(1,30.85,"KEY HELP LINE (THE KEY MAP IS DECIDED LATER)",G3);
+})();
+})();
+</script>
+
+</body></html>
