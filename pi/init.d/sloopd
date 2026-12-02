@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# sloopd service. Deliberately NOT added to any runlevel (no rc-update add).
+description="SLOOP synth daemon"
+supervisor="supervise-daemon"
+command="/opt/sloopd/sloopd"
+command_args="${SLOOPD_ARGS}"   # empty: attach mode (the default); SLOOPD_ARGS="--demo" for the soak load
+output_log="/var/log/sloopd.log"
+error_log="/var/log/sloopd.log"
+respawn_delay=2
+respawn_max=5
+respawn_period=60
+
+depend() {
+	need localmount
+	use alsa
+}

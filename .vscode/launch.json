@@ -1,0 +1,62 @@
+{
+    // DeZog on the real KS3 through `nxdev dzrp` on the Pi (docs/spikes/dzrp.md). VS Code or VSCodium.
+    // First: the app runs on the Next (make run-next APP=hello), then `make dzrp` in a terminal
+    // (it starts the bridge on the Pi and tunnels 127.0.0.1:11000 to it), then start a config below.
+    // For another app, change "hello" in the three paths.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // DeZog 3.7.x (the owner: 3.7.0 from the GitHub .vsix, in VSCodium). Its "zxnext" remote is
+            // serial-only, so this uses the "cspect" remote: DZRP over a socket, normal-mode breakpoints.
+            "type": "dezog",
+            "request": "launch",
+            "name": "KS3 (DZRP)",
+            "remoteType": "cspect",
+            "cspect": {
+                "hostname": "127.0.0.1",
+                "port": 11000
+            },
+            "z88dkv2": [
+                {
+                    "path": "build/next/hello.c.lis",
+                    "srcDirs": ["next"],
+                    "mapFile": "build/next/hello.map"
+                }
+            ],
+            "rootFolder": "${workspaceFolder}",
+            "topOfStack": "__register_sp",
+            "startAutomatically": false,
+            "history": {
+                "reverseDebugInstructionCount": 0,
+                "codeCoverageEnabled": false
+            }
+        },
+        {
+            // DeZog 3.8+ only (not released as of 2026-11-30; main branch): the "zxnext" remote over a
+            // socket. Same bridge, same tunnel. DeZog 3.7.x's "zxnext" is serial
+            // only and fails with a serial-port error here: use "KS3 (DZRP)" with 3.7.
+            "type": "dezog",
+            "request": "launch",
+            "name": "KS3 (DZRP, DeZog 3.8+ only, not for 3.7)",
+            "remoteType": "zxnext",
+            "zxnext": {
+                "hostname": "127.0.0.1",
+                "port": 11000
+            },
+            "z88dkv2": [
+                {
+                    "path": "build/next/hello.c.lis",
+                    "srcDirs": ["next"],
+                    "mapFile": "build/next/hello.map"
+                }
+            ],
+            "rootFolder": "${workspaceFolder}",
+            "topOfStack": "__register_sp",
+            "startAutomatically": false,
+            "history": {
+                "reverseDebugInstructionCount": 0,
+                "codeCoverageEnabled": false
+            }
+        }
+    ]
+}
