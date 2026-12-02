@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* What the daemon needs from a sound engine (spec 5.2). The daemon owns threads, timing, ALSA, the link and the
+/* What the daemon needs from a sound engine (spec 5.6). The daemon owns threads, timing, ALSA, the link and the
  * stats; the engine renders and plays notes. Each engine defines `const engine_t <name>_engine;`. */
 #ifndef ENGINE_H
 #define ENGINE_H
