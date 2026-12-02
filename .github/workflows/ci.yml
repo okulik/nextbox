@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: make test
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: make lint
+
+  standalone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: make check-standalone
+
+  next:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: make next
+
+  pi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - uses: docker/setup-buildx-action@v3
+      # Build the pi-build image through the GHA cache and load it under the tag `make pi` looks for.
+      - uses: docker/build-push-action@v6
+        with:
+          context: platform/docker
+          file: platform/docker/pi-build.Dockerfile
+          platforms: linux/arm/v6
+          tags: nextbox/pi-build:3.23
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: make pi

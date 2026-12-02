@@ -6,7 +6,9 @@
 LINT_IMAGE  := nextbox/lint:1
 LINT_DOCKER := $(NB_PLATFORM)/docker/lint.Dockerfile
 LINT_DIR    := $(NB_PLATFORM)/tools/lint
-LINT_RUN    := docker run --rm -v $(CURDIR):/src -w /src $(LINT_IMAGE)
+# Run as the caller, not root, and without ruff's cache, so the container leaves no root-owned files in the tree
+# (which an unprivileged rm -rf, e.g. standalone.sh's trap on a Linux runner, could not remove).
+LINT_RUN    := docker run --rm --user $(shell id -u):$(shell id -g) -e RUFF_NO_CACHE=true -v $(CURDIR):/src -w /src $(LINT_IMAGE)
 
 .PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-test check-standalone
 
