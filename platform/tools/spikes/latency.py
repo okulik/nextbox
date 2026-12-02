@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Spike 1c: key-to-sound latency from a recording of the Next's audio output.
 
 The spike app (next/spike) toggles the beeper (port 0xFE bit 4) on every note-on it pushes, so a recording holds,

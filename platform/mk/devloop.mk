@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The dev loop: deploy nextboxd and the dev tools to the Pi, load Next apps, debug, smoke. Included by the
 # top-level makefiles (root, platform/Makefile) after pi.mk and next.mk; paths are relative to the top dir.
 # Until the rename (plan Task 7) the Pi side keeps sloopd's paths: nextboxd-<variant> runs as /opt/sloopd/sloopd.

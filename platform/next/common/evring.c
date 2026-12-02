@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* SLNX event ring, Z80 side: see evring.h. Portable C (z88dk for the Next, cc for the host test).
  * Every store goes through EVR_WR so the host test can log the publish order; the Pi reads [tail, head), so the
  * entry must be complete before head moves. No apostrophes in this file (z88dk pragma pre-pass). */

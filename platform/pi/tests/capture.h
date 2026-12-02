@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Capture what a call writes to stdout or stderr: cap_begin(fd), the call, then cap_end() returns the text. */
 #ifndef CAPTURE_H
 #define CAPTURE_H

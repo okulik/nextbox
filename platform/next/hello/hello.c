@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* hello: opens the Pi SPI link, routes Pi I2S audio, shows a frame counter.
  * BREAK (Caps Shift + Space) soft-resets the Next. */
 #include <arch/zxn.h>

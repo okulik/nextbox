@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* ALSA back-end: blocking snd_pcm_writei, S16_LE stereo. */
 #include <alsa/asoundlib.h>
 #include <stdio.h>

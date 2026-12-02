@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pi debug control client for the ZX Spectrum Next FPGA (SPI slave, Pi is master).
 
 Protocol: cores/zxnext/src/device/pi_debug_control/readme.txt. One SPI transfer

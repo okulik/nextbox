@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Install gdbserver on the Pi, which has no internet.
 # Alpine ships gdbserver inside the `gdb` package, and `apk add gdb` would drag in python3, musl and zlib
 # upgrades from the (newer) Docker repos. The Pi already has gdbserver's three libraries (libstdc++,

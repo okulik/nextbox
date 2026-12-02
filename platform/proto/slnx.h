@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* SLNX mailbox v1: the page the Next app shares with sloopd (spec 5.3). Plain C99 macros, no apostrophes and
  * no includes, so both z88dk (the Next app) and gcc (sloopd) can include it.
  *

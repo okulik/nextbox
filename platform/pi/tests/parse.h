@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* nb_parse_args on "a b c" (split on spaces): the args are copied, so each call gets a fresh argv. */
 #ifndef PARSE_H
 #define PARSE_H

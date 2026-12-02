@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The platform's Next apps (z88dk in Docker, see platform/mk/next.mk) and the host test of their portable C.
 # Run by the root Makefile and platform/Makefile, which pass BUILD and NB_MOUNT; standalone, output goes to
 # platform/build/next.

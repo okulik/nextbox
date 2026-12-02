@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """bpbench: measure breakpoint method A (jr $ patch + PC polling) on the real Next, without DeZog.
 
 Task 9 phase 2. Runs on the Pi against the app that is running (hello: make run-next APP=hello):

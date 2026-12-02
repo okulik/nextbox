@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Pi debug control client (the Next FPGA's SPI slave), the C twin of tools/nxdev/pidbg.py: same frames, same
  * chunking. One xfer is one SPI transaction (CS low for the whole frame). Only what sloopd needs: STATUS,
  * NextReg read and SRAM read/write. Pages 10, 11 and 14 live in BRAM, not SRAM: callers must not use them. */

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Mailbox thread -> audio thread: a lock-free single-producer, single-consumer queue of events, each with
  * the time it was read from the Next (for key_to_dac). The producer only writes head, the consumer only
  * writes tail; release/acquire on those indexes publishes the item. One slot stays empty (full = 255 items).

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The breakpoint for `make dzrp-bench`: the address of an app's `frames++` and the IX offset of its counter.
 
     python3 tools/nxdev/benchaddr.py build/next/spike      ->  0x9DE9 -5

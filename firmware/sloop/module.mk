@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP module, included by the root Makefile after the platform's fragments (platform/mk/*.mk): registers
 # the sloop engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (sloop-test,
 # and the Python tests in tools/tests), and bench-pi (SLOOP's regress on the Pi). Paths are relative to the root,
@@ -39,6 +40,7 @@ NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC))
 NB_ENGINE_DEPS   += gen
 MODULE_TESTS     += sloop-test
 MODULE_PY_TESTS  += $(SLOOP_MOD)/tools/tests
+SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.

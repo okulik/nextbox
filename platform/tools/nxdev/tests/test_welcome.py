@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 import io
 import unittest
 from contextlib import redirect_stdout

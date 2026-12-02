@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Does SPI traffic from the Pi slow the Z80? (spec section 10: "SPI traffic slows the Z80 (bus arbitration)").
 
 Run on the Pi while the spike app runs on the Next. The app counts the spins of its idle loop in `idle_spins`

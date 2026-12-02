@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Host test of next/common/evring.c, the Z80 side of the SLNX event ring. Every store the ring makes goes
  * through EVR_WR, which this test logs, so the publish order (entry first, head last) is checked. */
 #include <stdint.h>

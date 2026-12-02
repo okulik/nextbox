@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """nxdev: dev tools for the ZX Spectrum Next over the Pi debug control link."""
 import argparse
 import os

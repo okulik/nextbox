@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """make smoke: an end-to-end check of the Next -> Pi event path, run on the Pi.
 
 Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and sloopd running in attach mode

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* SLNX mailbox v1 (proto/slnx.h), the Pi side: find the Next app's page, attach, read the event ring,
  * detect when the app has gone. Not thread-safe: one polling thread calls everything. Time comes from the
  * caller (now_us, monotonic), so the tests can run a fake clock.

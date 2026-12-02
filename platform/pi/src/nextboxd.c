@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* sloopd: SLOOP synth daemon for the Pi inside the Next.
  * Default (attach mode, Task 12): idle until a Next app publishes an SLNX mailbox (spec 5.2), then take the
  * player lock, open ALSA and play the app's note events; on detach silence, release, go back to idle.

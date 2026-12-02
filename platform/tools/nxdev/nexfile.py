@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Parser for ZX Spectrum Next .nex files (format V1.1 to V1.3, 512-byte header).
 
 Header layout (offsets), per z88dk's `struct nex_hdr` in src/appmake/zx-util.c

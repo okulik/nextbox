@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """DZRP bridge tests: a socket client speaks DZRP to dzrp.Server(PiDbg(FakeNext()))."""
 import socket
 import struct

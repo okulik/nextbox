@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* bank5test: checks that nxdev push puts NEX bank 5 where the CPU and ULA see it
  * (the ULA BRAM). Bank 5 holds a screen image (screen.asm); this program only
  * turns the Pi SPI link on and spins, so the stripes and colour bands on screen

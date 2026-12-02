@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Linux spidev, mode 0, 8 bits: one full-duplex transfer per call (CS held for the whole frame). Other
  * systems (the Mac's host build) get stubs that fail. The guard is not SPIDEV_H: linux/spi/spidev.h uses it. */
 #ifndef SLOOPD_SPIDEV_H

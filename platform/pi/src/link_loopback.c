@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Loopback link for tests: the Next is three arrays the test owns (2 MB SRAM, 256 NextRegs, STATUS). */
 #include <stdlib.h>
 #include <string.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* mbtest: Task 12 hardware check for sloopd attach/detach. Publishes an SLNX mailbox v1 header
  * (proto/slnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
  * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by sloopd every 10 ms while attached).

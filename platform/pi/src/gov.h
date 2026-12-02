@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* sloopd's cpufreq governor rule (see gov_performance in nextboxd.c). */
 #ifndef GOV_H
 #define GOV_H

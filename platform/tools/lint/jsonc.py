@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Check JSON-with-comments files (VS Code style): strip comments and trailing commas, then parse.
 
 Usage: python3 tools/lint/jsonc.py FILE...

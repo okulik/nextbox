@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* The C debug client must send the same frames as tools/nxdev/pidbg.py (Task 6). The expected bytes are
  * copied from tools/nxdev/tests/test_pidbg.py (test_frames_exact) and pidbg.py's chunking (SRAM_CHUNK). */
 #include <string.h>

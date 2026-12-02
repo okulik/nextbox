@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """nxdev dzrp: a DeZog Remote Protocol (DZRP) server for the real ZX Next, over the Pi debug SPI link.
 
 DeZog connects over TCP and speaks DZRP (DeZog design/DeZogProtocol.md). Each request is done with

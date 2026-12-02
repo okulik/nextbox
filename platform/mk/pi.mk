@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The nextboxd build, shared by the root Makefile, platform/Makefile, platform/pi/Makefile and module.mk files.
 # The includer sets BUILD (absolute: all output goes under it) and NB_PLATFORM (the platform dir, relative to the
 # includer's directory).

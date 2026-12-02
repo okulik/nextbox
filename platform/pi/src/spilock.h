@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* /run/nextspi.lock: the SPI bus lock shared with AlpineNext (doorbell, nextspi, control panel) and our own
  * tools (pidbg.py, dzrp.py). flock(LOCK_EX | LOCK_NB) around each transaction, never longer: sloopd never
  * waits for it, it skips the poll instead. The file stays open between transactions (open() is not free). */

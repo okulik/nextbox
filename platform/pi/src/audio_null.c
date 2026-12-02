@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Null audio back-end for the Mac and tests: paces writes in real time. */
 #include <stdlib.h>
 #include <time.h>

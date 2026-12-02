@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* A link to the Next's memory and registers: the SPI debug port (link_spi.c) or, for tests, plain arrays
  * (link_loopback.c). Callers use the link_* functions: each is one transaction under /run/nextspi.lock
  * (spilock.h), taken without waiting, and returns 0 ok, 1 busy (the lock is held by someone else, nothing

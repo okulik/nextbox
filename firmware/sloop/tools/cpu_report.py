@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """Turn the `cpuns` lines of the bench build of regress into CPU % of one core.
 
 regress's "ns per sample" is wall time of cpu_counted() divided by (nb * CTL) = 44100 stereo

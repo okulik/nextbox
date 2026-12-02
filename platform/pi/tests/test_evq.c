@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* The mailbox thread -> audio thread event queue (single producer, single consumer), the event -> core
  * mapping and the key_to_dac stamp. */
 #include <pthread.h>

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Minimal C test harness: CHECK(cond), RUN(fn), T_DONE() as the last line of main. */
 #ifndef T_H
 #define T_H

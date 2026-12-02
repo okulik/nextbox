@@ -1,4 +1,5 @@
 #!/sbin/openrc-run
+# SPDX-License-Identifier: MIT
 # sloopd service. Deliberately NOT added to any runlevel (no rc-update add).
 # shellcheck disable=SC2034  # the respawn_* and other variables are read by OpenRC supervise-daemon
 description="SLOOP synth daemon"

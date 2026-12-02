@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* The daemon's command line: its own options, --engine NAME, and everything else handed to the engine. */
 #ifndef NBOPTS_H
 #define NBOPTS_H

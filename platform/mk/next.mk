@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Next apps, built with z88dk in Docker (image pinned in platform/next/Z88DK_IMAGE). Included by a Next app's
 # Makefile (platform/next/Makefile; later a module's Next app) for the zcc build macro, and by the top-level
 # makefiles (NB_TOP set) for the targets at the end.

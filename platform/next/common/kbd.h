@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* 1 kHz keyboard scan on CTC channel 0 (kbd.asm). No apostrophes in this file (z88dk pragma pre-pass).
  *
  * Rows 0..7 are the port 0xFE half-rows in the order 0xFEFE, 0xFDFE, .. 0x7FFE (bits 0..4, 1 = held); row 8 is

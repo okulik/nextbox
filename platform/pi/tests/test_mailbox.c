@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* The mailbox state machine on link_loopback, with a fake clock (now_us). The test plays the Z80: it writes
  * the header, the event ring and STATUS straight into the loopback's memory. */
 #include <fcntl.h>

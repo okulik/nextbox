@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Shared gdb settings for debugging sloopd on the Pi. Used by `make debug-pi` and the batch check.
 # The Makefile (platform/mk/devloop.mk) passes -ex 'set sysroot $(BUILD)/pi-sysroot', and
 # -ex 'set substitute-path /src <top dir>' because the build ran at /src in the container.

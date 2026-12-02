@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The platform on its own: `make -C platform test lint` needs no module present. Output goes to
 # platform/build. nextboxd is built with the platform's test engine only (nextboxd-testeng). The root Makefile
 # includes the same fragments, then the modules.

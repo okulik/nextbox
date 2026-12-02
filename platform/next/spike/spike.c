@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* spike: milestone 1 spikes 1c (latency) and 1d (rollover) on the Next (Task 13).
  *
  * Allocates the SLNX mailbox from NextZXOS (common/mailbox.c), scans the keyboard at 1 kHz on CTC channel 0

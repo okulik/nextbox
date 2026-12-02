@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # nextboxd and the platform's C tests. Run by the root Makefile and platform/Makefile (see platform/mk/pi.mk),
 # which pass BUILD and the engines the firmware modules register (NB_ENGINES, NB_ENGINE_SRC, NB_ENGINE_OBJ,
 # NB_ENGINE_CFLAGS). With no engines it builds only the platform: nextboxd-testeng.

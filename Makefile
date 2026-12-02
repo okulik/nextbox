@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # The repo root: the platform (platform/mk/*.mk) and the firmware modules (firmware/*/module.mk), with the same
 # target names as always. All output goes to build/. `make -C platform ...` builds the platform alone.
 BUILD       := $(CURDIR)/build
@@ -6,6 +7,10 @@ NB_TOP      := 1
 
 .PHONY: all test module-py-test clean
 all: gen
+
+# Licences: the root's files are GPL-3.0-only, the platform's are MIT (modules add their areas, see lint-spdx).
+SPDX_DEFAULT := GPL-3.0-only
+SPDX_AREAS   := $(NB_PLATFORM)=MIT
 
 include $(NB_PLATFORM)/mk/pi.mk $(NB_PLATFORM)/mk/next.mk $(NB_PLATFORM)/mk/devloop.mk $(NB_PLATFORM)/mk/lint.mk
 include $(wildcard firmware/*/module.mk)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Software model of the Next's Pi debug control SPI slave, for tests.
 
 FakeNext(tx) -> rx implements the FPGA byte state machine for one SPI transfer

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Probe ZEsarUX's ZRCP (remote command protocol) for what Plan 2's zrcp back-end needs.
 
 Start ZEsarUX first, e.g.

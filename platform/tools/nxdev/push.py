@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """nxdev push: load a .nex into the Next through the resident dev launcher (sloopdev.nex).
 
 The launcher (next/launcher/sloopdev.c) allocates one 8 KB "dev page" from

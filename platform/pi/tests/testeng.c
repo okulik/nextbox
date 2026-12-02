@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* testeng: a tiny engine with no sound, so the daemon can be built and tested without SLOOP.
  * One option, --level N (0..127), which only the tests read. note and panic are counted for the tests. */
 #include <stdio.h>

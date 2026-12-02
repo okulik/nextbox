@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Lint targets. All tools run in the nextbox/lint image so results do not depend on the host. Included by the
 # top-level makefiles (root, platform/Makefile); the top dir is mounted at /src, so paths are relative to it.
 # Python and JSON: the files git tracks under the top dir. C: the platform's sources plus what modules add to
@@ -7,9 +8,9 @@ LINT_DOCKER := $(NB_PLATFORM)/docker/lint.Dockerfile
 LINT_DIR    := $(NB_PLATFORM)/tools/lint
 LINT_RUN    := docker run --rm -v $(CURDIR):/src -w /src $(LINT_IMAGE)
 
-.PHONY: lint lint-image lint-py lint-sh lint-json lint-c lint-test
+.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-c lint-test
 
-lint: lint-py lint-sh lint-json lint-c
+lint: lint-py lint-sh lint-json lint-spdx lint-c
 
 lint-image:
 	@docker image inspect $(LINT_IMAGE) >/dev/null 2>&1 || \
@@ -24,6 +25,15 @@ lint-sh: lint-image
 
 lint-json: lint-image
 	git ls-files '*.json' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py
+
+# SPDX (tools/lint/spdx.py): each tracked source file carries the licence of its area. Standalone, everything is
+# MIT. A top-level Makefile sets SPDX_DEFAULT and SPDX_AREAS (DIR=ID words) before including this file, and
+# modules add their own areas to SPDX_AREAS.
+SPDX_DEFAULT ?= MIT
+
+lint-spdx: lint-image
+	git ls-files | xargs $(LINT_RUN) python3 $(LINT_DIR)/spdx.py --default $(SPDX_DEFAULT) \
+	  $(addprefix --area ,$(SPDX_AREAS))
 
 LINT_C_SRC := $(wildcard $(NB_PLATFORM)/pi/src/*.c $(NB_PLATFORM)/pi/tests/*.c $(NB_PLATFORM)/next/tests/*.c) \
   $(NB_PLATFORM)/next/common/evring.c

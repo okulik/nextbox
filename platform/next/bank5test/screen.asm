@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MIT
 ; bank5test screen: the ULA screen image stored in NEX bank 5 (offset 0 = 0x4000).
 ; Bitmap: vertical stripes (0xAA). Attributes: row r has paper r%8, ink (r+4)%8,
 ; BRIGHT on odd rows. If nxdev push routes bank 5 to the ULA BRAM, this is what

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* SLNX mailbox v1, Next side (proto/slnx.h). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef MAILBOX_H
 #define MAILBOX_H

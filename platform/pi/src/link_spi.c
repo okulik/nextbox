@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* The real link: the Next's Pi debug control port through spidev (pidbg frames). */
 #include <stdlib.h>
 #include "link.h"

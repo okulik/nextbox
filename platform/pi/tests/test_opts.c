@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* nb_parse_args: the daemon's own options, --engine, an engine's options and the checks, with testeng. */
 #include <stdio.h>
 #include <string.h>

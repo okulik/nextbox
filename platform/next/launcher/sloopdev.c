@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* sloopdev: resident dev launcher for `make run-next` (milestone 0, task 8).
  *
  * Start it once from the Browser (or autoexec). It allocates one 8 KB "dev page"

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef NEXTREG_H
 #define NEXTREG_H
 

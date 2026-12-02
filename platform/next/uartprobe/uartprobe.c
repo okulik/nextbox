@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* uartprobe: spike for the single-file installer (Plan 2): can the Next start a program on the Pi by
  * typing a command on the Pi's serial console (ttyAMA0, autologin root shell, 115200 8N1)?
  *
