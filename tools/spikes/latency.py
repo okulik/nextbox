@@ -236,6 +236,7 @@ def analyse(path, db=9.0, window_ms=50.0, click_ms=20):
         for b in _bursts(hf, HF_K * hfl, r0 + int((window_ms + 20) / 1000.0 * rate), r1, rate):
             rejected.append((b / rate, "transient during a note"))
     signs = [1.0 if _ncc(seg(c), tmpl) >= 0 else -1.0 for c in clicks]
+    # strict=False on purpose: neighbour pairs, signs[1:] is one shorter than signs
     flips = sum(1 for a, b in zip(signs, signs[1:], strict=False) if a != b)
     alternating = len(signs) >= 3 and flips >= ALTERNATING * (len(signs) - 1)
     # subtracting is safe when both polarities are common: a note (not locked to the toggle) then averages out
