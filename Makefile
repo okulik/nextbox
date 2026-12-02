@@ -7,7 +7,7 @@ ABS_GEN   := $(abspath $(GEN))
 HEADERS   := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 
 .PHONY: all gen test clean pi pi-image run-pi bench-pi bench-pi-fetch pi-gdbserver-install debug-pi debug-pi-batch pi-deploy-debug \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke welcome
 
 all: gen
 
@@ -166,6 +166,24 @@ dzrp:
 dzrp-bench:
 	$(NXDEV_RSYNC)
 	ssh -tt nextpi python3 /opt/sloopd/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
+
+# smoke (task 14): end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
+# APP=spike) and sloopd attached in attach mode (SLOOPD_ARGS empty). tools/smoke.py, run on the Pi, checks
+# attached=1 in sloopd's stats, writes 16 note-on/off events into the SLNX event ring as the Z80 would, waits 3 s
+# and checks events +16, xruns=0, ev_dropped=0. Prints "smoke OK" or the failing counter (exit 1).
+# Nobody may play keys on the Next while it runs: only the Z80 writes the ring head normally.
+# welcome: after a soft reset the Next stops at the NextZXOS Welcome screen; this presses SPACE from the Pi and waits
+# for the dev launcher. RESET=1 soft-resets first.
+RESET ?= 0
+
+smoke:
+	$(NXDEV_RSYNC)
+	scp -q tools/smoke.py nextpi:/opt/sloopd/smoke.py
+	ssh nextpi python3 /opt/sloopd/smoke.py
+
+welcome:
+	$(NXDEV_RSYNC)
+	ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py welcome $(if $(filter 1,$(RESET)),--reset)
 
 clean:
 	rm -rf build

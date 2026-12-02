@@ -1,5 +1,5 @@
 import io, os, socket, tempfile, threading, unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import nxdev
 
 
@@ -21,7 +21,10 @@ class StatsCmd(unittest.TestCase):
         self.assertEqual(out.getvalue(), "blocks=5 xruns=0\n")
 
     def test_missing_socket_fails(self):
-        self.assertEqual(nxdev.main(["stats", "--sock", "/nonexistent/x.sock"]), 1)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(nxdev.main(["stats", "--sock", "/nonexistent/x.sock"]), 1)
+        self.assertIn("cannot read stats", err.getvalue())
 
 
 if __name__ == "__main__":
