@@ -1,7 +1,7 @@
 # Reaching and debugging the Next's Pi Zero from the Mac
 
 This is how the development Mac talks to the Pi Zero on the KS3 (AlpineNext). It was set up and checked on
-2026-11-30.
+2026-11-30. For the day-to-day build, run and debug commands, see [devloop.md](devloop.md).
 
 ## The link
 
@@ -26,7 +26,8 @@ ssh nextpi                 # alias in ~/.ssh/config → root@10.55.0.2, key ~/.s
 ssh nextpi 'uptime'        # one-off command
 ```
 
-The root password is still the AlpineNext default (`nextpi`). Only the key is needed from the Mac.
+The root password is still the AlpineNext default (`nextpi`). Only the key is needed from the Mac. Changing it
+(`ssh nextpi passwd`) is the last open milestone 0a item, left to the owner.
 
 If `ssh nextpi` times out:
 
@@ -43,13 +44,20 @@ If `ssh nextpi` times out:
    owner's OK on 2026-11-30) pings the Mac every 2 s, so the link never idles (pid in `/run/usb0-keepalive.pid`;
    delete the file to undo). **Fix if it still wedges: type `reboot` in `.term` on the Next.** The Pi is back in about 2 minutes and the link comes up
    clean. Never replug the cable.
-5. If the Mac's packet counters stop moving (`netstat -I en11 -b`), the Mac's adapter has hung. Power-cycle the
+5. If the Mac slept (on battery with the lid closed, which `caffeinate` cannot prevent), the link drops too. Keep the
+   Mac on power with the lid open during hardware sessions and soaks.
+6. If the Mac's packet counters stop moving (`netstat -I en11 -b`), the Mac's adapter has hung. Power-cycle the
    Next with the cable plugged in. Don't replug the cable while the Next runs.
 
 ## Pi-side setup that makes this work
 
-- `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral` and `dtoverlay=ramoops`. `/boot` is mounted
-  read-only, so remount it with `mount -o remount,rw /boot` before editing.
+- `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral` and `dtoverlay=ramoops`, and (since
+  2026-12-01, with the owner's OK) `[pi0] arm_freq=1000 [all]`: the Pi runs at up to 1 GHz under `ondemand`, and
+  sloopd holds the `performance` governor while it plays. `/boot` is mounted read-only, so remount it with
+  `mount -o remount,rw /boot` before editing.
+- `/etc/local.d/` (run by the `local` service in the default runlevel): `pstore-save.start` (crash logs, below)
+  and `usb0-keepalive.start`, which pings the Mac every 2 s so the USB link never idles (pid file
+  `/run/usb0-keepalive.pid`; installed with the owner's OK on 2026-11-30; delete the file to undo).
 - `/etc/modules` loads `dwc2`, `g_ether` and `ramoops`.
 - `/etc/modprobe.d/g_ether.conf` sets the fixed MAC addresses above.
 - `/etc/network/interfaces` has a static `auto usb0` stanza. The `networking` and `sshd` services run in the
@@ -94,10 +102,10 @@ If `ssh nextpi` times out:
   - `nextspi nr 0x7f` reads a NextReg;
   - `nextspi read <addr> <len>` reads SRAM.
   Every call takes the `/run/nextspi.lock` lock per transaction, so our own tools must do the same.
-- **Debugging our programs** (once the project tooling exists; see the plan):
+- **Debugging our programs:** see [devloop.md](devloop.md):
   - `make run-pi` cross-builds, copies to the Pi and restarts `sloopd`;
   - `make debug-pi` source-level debugging, see below;
-  - `nxdev` is the Mac-side helper for pushing Next builds and the DeZog bridge.
+  - `nxdev` (in `/opt/sloopd/nxdev` on the Pi) pushes Next builds, runs the DeZog bridge and reads sloopd's stats.
 
 ## gdb (`make debug-pi`)
 
@@ -115,9 +123,10 @@ If `ssh nextpi` times out:
   `gdb build/pi/sloopd` with `target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $ARGS`.
   The unstripped `build/pi/sloopd` is built with `-g`, which provides symbols and source. `tools/pi/gdbinit` holds the
   shared settings (sysroot, `set substitute-path /src <repo>`, since the build ran at `/src` in the container).
-  The program stops at the first instruction; type `break core_render` (once Task 11 lands) and `continue`.
-- **Non-interactive:** `make debug-pi-batch BREAK=sloopd.c:12` prints the stop, a backtrace and the source, then
-  kills the program. Today `core_render` is not reachable, so this checks the `--version` path.
+  The program stops at the first instruction; type `break core_render` and `continue`.
+- **Non-interactive:** `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the
+  stop, a backtrace and the source, then kills the program (checked on 2026-12-02: it stops in
+  `core_render` called from `play_period`).
 - **Transport:** gdb talks to gdbserver through an ssh pipe, not TCP port 2345. The Homebrew gdb fails with
   "No route to host" to `10.55.0.2` (plain `nc` works, probably macOS local-network privacy for that binary),
   and an ssh port forward gave "connection reset" (the cause, found in Task 9: `AllowTcpForwarding no` in
