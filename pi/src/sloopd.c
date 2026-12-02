@@ -387,7 +387,7 @@ static int run_attach(const opts_t *o)
     static mbt_args_t args;
     args.mb = mb; args.link = link; args.need_rt = !null_dev;
     pthread_t mt;
-    if (pthread_create(&mt, NULL, mailbox_thread, &args) != 0) { fprintf(stderr, "sloopd: mailbox thread failed\n"); return 1; }
+    if (pthread_create(&mt, NULL, mailbox_thread, &args) != 0) { fprintf(stderr, "sloopd: mailbox thread failed\n"); free(buf); return 1; }
     fprintf(stderr, "sloopd %s: attach mode, link %s (%u Hz), audio %s %u x %u frames, track 0 %s; waiting for a Next app\n",
             SLOOPD_VERSION, o->link, o->spi_hz, o->dev, o->periods, o->period, o->preset ? o->preset : "default sound");
     uint64_t end = o->seconds ? now_ns() + (uint64_t)o->seconds * 1000000000ULL : 0, backoff_until = 0;
