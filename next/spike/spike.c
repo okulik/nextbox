@@ -180,8 +180,8 @@ static void draw_static(void)
             at((i % 10) * 3 + 1, 4 + i / 10);
             printf("%s", KEYS[i].l);
         }
-        for (i = 0; i < 16; i++) {
-            at((i % 8) * 4, 9 + i / 8);
+        for (i = 0; i < 16; i++) {   /* (i & 7) and (i > 7), not % and /: sdcc warning 110 on the latter */
+            at((i & 7) * 4, 9 + (i > 7));
             printf("%s", EXT[i]);
         }
     } else {
@@ -208,7 +208,7 @@ static void draw_roll(uint8_t text)
     for (i = 0; i < 40; i++)
         lit((i % 10) * 3 + 1, 4 + i / 10, 2, is_held(held, i));
     for (i = 0; i < 16; i++)
-        lit((i % 8) * 4, 9 + i / 8, 3, is_held(held, 40 + i));
+        lit((i & 7) * 4, 9 + (i > 7), 3, is_held(held, 40 + i));
     if (!text)
         return;
     at(0, 12);
