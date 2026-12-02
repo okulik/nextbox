@@ -1,0 +1,122 @@
+# The SLOOP module, included by the root Makefile after the platform's fragments (platform/mk/*.mk): registers
+# the sloop engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (sloop-test,
+# and the Python tests in tools/tests), and bench-pi (SLOOP's regress on the Pi). Paths are relative to the root,
+# except what goes to platform/pi/Makefile (NB_ENGINE_*), which runs in its own dir.
+SLOOP_MOD := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+SLOOP     := $(SLOOP_MOD)/third_party/sloop-fm1
+SLOOP_SRC := $(SLOOP_MOD)/pi/src
+SLOOP_T   := $(SLOOP_MOD)/pi/tests
+GEN       := $(BUILD)/gen
+SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src
+
+.PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross
+
+# gen: SLOOP's generated tables, in $(BUILD)/gen.
+SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
+gen: $(SLOOP_HEADERS)
+
+$(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
+$(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
+$(GEN)/felucca_drumkits.h:  $(SLOOP)/tools/gen_drumkits.py
+$(GEN)/felucca_fm6.h:       $(SLOOP)/tools/gen_fm6_patches.py
+
+$(GEN)/felucca_tables.h:   SCRIPT := gen_tables.py
+$(GEN)/felucca_samples.h:  SCRIPT := gen_samples.py
+$(GEN)/felucca_drumkits.h: SCRIPT := gen_drumkits.py
+$(GEN)/felucca_fm6.h:      SCRIPT := gen_fm6_patches.py
+
+$(SLOOP_HEADERS):
+	@mkdir -p $(GEN)
+	cd $(SLOOP) && python3 tools/$(SCRIPT) $(GEN)/$(notdir $@)
+
+# The engine. SLOOP's own sources (pulled in by sloop_core.c, which includes SLOOP's firmware/host/preview.c) are
+# built with -w, as a separate object: they are upstream code we don't change. Our C (the adapter, demo) builds
+# with the daemon, with -Werror.
+NB_ENGINES       += sloop
+NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/demo.c)
+NB_ENGINE_OBJ    += $(BUILD)/$(NB_ARCH)/sloop_core.o
+NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC))
+NB_ENGINE_DEPS   += gen
+MODULE_TESTS     += sloop-test
+MODULE_PY_TESTS  += $(SLOOP_MOD)/tools/tests
+
+$(BUILD)/host/sloop_core.o: $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS)
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
+
+# Built in the pi-build container (`make pi`).
+$(BUILD)/pi/sloop_core.o: $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS)
+	@mkdir -p $(@D)
+	$(CC) $(NB_CROSSBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
+
+# The module's C tests. They use the platform's test helpers (t.h, capture.h, parse.h) and option parser.
+HOSTDIR     := $(BUILD)/host
+HOSTCORE    := $(HOSTDIR)/sloop_core.o
+NB_PSRC     := $(NB_PLATFORM)/pi/src
+NB_PT       := $(NB_PLATFORM)/pi/tests
+SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT)
+
+$(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_core.c $(HOSTCORE) -lm
+
+$(HOSTDIR)/test_demo: $(SLOOP_T)/test_demo.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_SRC)/demo.c $(SLOOP_SRC)/demo.h \
+  $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(NB_PSRC)/stats.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE) -lm
+
+SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/demo.c
+SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
+$(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
+  $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
+  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
+	  -lm -lpthread
+
+SLOOP_TESTS := test_core test_demo test_sloop_opts
+
+# The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
+# $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/sloopd.sock, cannot be created on the
+# Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/pi/Makefile).
+sloop-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) nextboxd-host
+	@for t in $(SLOOP_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine sloop --demo --device null --seconds 1 --sock nextboxd-demo.sock \
+	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
+
+# Spike 1a. bench-pi: cross-build in the container, copy to /tmp/bench on the Pi, run test_core, and start
+# regress DETACHED (it takes a long time on a Pi Zero). bench-pi-fetch: pull regress.out back once it has
+# printed EXIT=; run it again until it succeeds.
+BENCHDIR := $(BUILD)/bench
+
+bench-pi: gen pi-image
+	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(NB_IMAGE) make sloop-bench-cross
+	ssh nextpi 'mkdir -p /tmp/bench && rm -f /tmp/bench/regress.out'
+	scp $(BENCHDIR)/regress $(BENCHDIR)/test_core $(SLOOP)/tests/golden.txt $(SLOOP)/tests/cpu_baseline.txt nextpi:/tmp/bench/
+	ssh nextpi '/tmp/bench/test_core' | tee $(BENCHDIR)/test_core.out
+	ssh nextpi 'cd /tmp/bench && nohup sh -c "CPU_NS=1 VERBOSE=1 JOBS=1 ./regress golden.txt cpu_baseline.txt > regress.out 2>&1; echo EXIT=\$$? >> regress.out" >/dev/null 2>&1 &'
+
+bench-pi-fetch:
+	ssh nextpi 'grep -q ^EXIT= /tmp/bench/regress.out'
+	scp nextpi:/tmp/bench/regress.out $(BENCHDIR)/regress.out
+	python3 $(SLOOP_MOD)/tools/cpu_report.py $(BENCHDIR)/regress.out
+
+# SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in $(BUILD)/bench, since stock VERBOSE prints
+# ns for only a few CPU scenarios) and test_core, for the Pi. Run in the container (bench-pi).
+BENCHFLAGS := -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
+  -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests
+
+sloop-bench-cross:
+	@mkdir -p $(BENCHDIR)
+	sed 's|j->r\.rel = rel;|j->r.rel = rel; if (getenv("CPU_NS")) printf("regress: cpuns %s %.1f\\n", j->name, j->r.ns);|' \
+	  $(SLOOP)/tests/regress.c > $(BENCHDIR)/regress_ns.c
+	@grep -q 'regress: cpuns' $(BENCHDIR)/regress_ns.c || \
+	  { echo "bench-cross: the cpuns sed matched nothing in $(SLOOP)/tests/regress.c (did regress.c change?)"; exit 1; }
+	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(BENCHDIR)/regress $(BENCHDIR)/regress_ns.c -lm -lpthread
+	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -c -o $(BENCHDIR)/sloop_core.o $(SLOOP_SRC)/sloop_core.c
+	$(CC) $(filter-out -w,$(BENCHFLAGS)) $(NB_WARN) -I$(NB_PT) $(BENCHEXTRA) -o $(BENCHDIR)/test_core \
+	  $(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o -lm
+
+# cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources.
+LINT_C_SRC += $(filter-out %/sloop_core.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
+LINT_C_INC += -I $(SLOOP_SRC) -I $(NB_PT) -I $(patsubst $(CURDIR)/%,%,$(GEN)) -I $(SLOOP)/firmware/src

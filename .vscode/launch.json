@@ -19,7 +19,7 @@
             "z88dkv2": [
                 {
                     "path": "build/next/hello.c.lis",
-                    "srcDirs": ["next"],
+                    "srcDirs": ["platform/next"],
                     "mapFile": "build/next/hello.map"
                 }
             ],
@@ -46,7 +46,7 @@
             "z88dkv2": [
                 {
                     "path": "build/next/hello.c.lis",
-                    "srcDirs": ["next"],
+                    "srcDirs": ["platform/next"],
                     "mapFile": "build/next/hello.map"
                 }
             ],

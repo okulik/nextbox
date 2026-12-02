@@ -1,3 +1,3 @@
 [submodule "third_party/sloop-fm1"]
-	path = third_party/sloop-fm1
+	path = firmware/sloop/third_party/sloop-fm1
 	url = https://github.com/isod89/sloop-fm1

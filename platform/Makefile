@@ -1,0 +1,16 @@
+# The platform on its own: `make -C platform test lint` works with firmware/ absent. Output goes to
+# platform/build. nextboxd is built with the platform's test engine only (nextboxd-testeng). The root Makefile
+# includes the same fragments, then the firmware modules.
+BUILD       ?= $(CURDIR)/build
+NB_PLATFORM := .
+NB_TOP      := 1
+
+.PHONY: all test clean
+all: nextboxd-host
+
+include mk/pi.mk mk/next.mk mk/devloop.mk mk/lint.mk
+
+test: pi-test next-test nxdev-test lint-test
+
+clean:
+	rm -rf $(BUILD)

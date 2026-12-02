@@ -1,0 +1,130 @@
+# The dev loop: deploy nextboxd and the dev tools to the Pi, load Next apps, debug, smoke. Included by the
+# top-level makefiles (root, platform/Makefile) after pi.mk and next.mk; paths are relative to the top dir.
+# Until the rename (plan Task 7) the Pi side keeps sloopd's paths: nextboxd-<variant> runs as /opt/sloopd/sloopd.
+NB_TOOLS := $(NB_PLATFORM)/tools
+FOLLOW ?= 1
+
+.PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke welcome
+
+# The Python tests of the dev tools (nxdev, smoke, the spike scripts).
+nxdev-test:
+	python3 -m unittest discover -s $(NB_TOOLS)/nxdev/tests -t $(NB_TOOLS)/nxdev
+
+run-pi: pi
+	ssh nextpi 'date -s @$(shell date +%s) >/dev/null && mkdir -p /opt/sloopd'
+	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/sloopd/sloopd
+	rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/sloopd/nxdev/
+	rsync -a --no-owner --no-group $(NB_PLATFORM)/pi/init.d/sloopd nextpi:/etc/init.d/sloopd
+	ssh nextpi chmod 755 /etc/init.d/sloopd /opt/sloopd/sloopd
+	ssh nextpi 'test -e /etc/conf.d/sloopd || printf "# SLOOPD_ARGS=\"--demo\"\n" > /etc/conf.d/sloopd; touch /var/log/sloopd.log'
+	-ssh nextpi rc-service sloopd restart
+	@if [ "$(FOLLOW)" != 0 ]; then ssh nextpi tail -n 20 -f /var/log/sloopd.log; fi
+
+# gdb. pi-gdbserver-install: one-time install of gdbserver on the Pi (no internet there) and the sysroot in
+# $(BUILD)/pi-sysroot. debug-pi: deploy, then gdb on the Mac runs gdbserver on the Pi through ssh
+# (`target remote | ssh ...`). ARGS are the daemon's arguments. No TCP port is used (the Homebrew gdb gets
+# "No route to host" to 10.55.0.2 directly, likely macOS local-network privacy), so no gdbserver is left running
+# when gdb exits. debug-pi-batch: the same, non-interactive: BREAK=nextboxd.c:12 prints the stop, a backtrace
+# and source. The build ran at /src in the container, with the top dir mounted there.
+ARGS ?= --version
+BREAK ?= main
+GDB ?= gdb
+GDBFLAGS = -x $(NB_TOOLS)/pi/gdbinit -ex 'set sysroot $(BUILD)/pi-sysroot' -ex 'set substitute-path /src $(CURDIR)' \
+  -ex 'file $(NB_PI_DAEMON)' -ex 'target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $(ARGS)'
+
+pi-gdbserver-install:
+	BUILD=$(BUILD) IMAGE=$(NB_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
+
+pi-deploy-debug: pi
+	ssh nextpi 'mkdir -p /opt/sloopd; rc-service sloopd stop >/dev/null 2>&1; true'
+	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/sloopd/sloopd
+
+debug-pi: pi-deploy-debug
+	$(GDB) $(GDBFLAGS)
+
+debug-pi-batch: pi-deploy-debug
+	$(GDB) -batch $(GDBFLAGS) -ex 'break $(BREAK)' -ex continue -ex bt -ex list -ex kill
+
+# Next dev loop (task 8). nxdev-deploy: copy tools/nxdev to the Pi.
+# run-next APP=hello: build the app, copy it to the Pi and load it through the resident launcher
+# (sloopdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time.
+# install-launcher: put sloopdev.nex and hello.nex on the Next's card in $(DEVDIR) through AlpineNext's
+# spiserve, each read back and compared, then stop spiserve (QUIT=0 to leave it running). spiserve must
+# already run on the Next: `ssh nextpi $(NEXTSPI) fs push`, then the owner runs .spiserve on the Next.
+APP     ?= hello
+DEVDIR  ?= C:/DEV
+QUIT    ?= 1
+NEXTSPI := /opt/nextpi/bin/nextspi
+
+# Keep $(MAKE) on lines of its own: `make -n` runs any line containing $(MAKE), and must never push.
+NXDEV_RSYNC := rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/sloopd/nxdev/
+RUN_T0      := $(BUILD)/run-next.t0
+ELAPSED      = python3 -c 'import sys, time; print("run-next $(APP): %.1f s, %s" % (time.time() - float(open(sys.argv[1]).read()), sys.argv[2]))' $(RUN_T0)
+
+nxdev-deploy:
+	ssh nextpi 'mkdir -p /opt/sloopd'
+	$(NXDEV_RSYNC)
+
+run-next:
+	@mkdir -p $(BUILD) && python3 -c 'import time; print(time.time())' > $(RUN_T0)
+	$(NB_NEXT_MAKE) $(APP)
+	$(NXDEV_RSYNC)
+	scp -q $(BUILD)/next/$(APP).nex nextpi:/tmp/$(APP).nex
+	@ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py push /tmp/$(APP).nex || { $(ELAPSED) FAILED; exit 1; }
+	@$(ELAPSED) ok
+
+install-launcher:
+	$(NB_NEXT_MAKE) sloopdev hello
+	scp -q $(BUILD)/next/sloopdev.nex $(BUILD)/next/hello.nex nextpi:/tmp/
+	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
+	-ssh nextpi '$(NEXTSPI) fs mkdir $(DEVDIR)'
+	ssh nextpi 'set -e; for f in sloopdev hello; do \
+	  $(NEXTSPI) fs put /tmp/$$f.nex $(DEVDIR)/$$f.nex; rm -f /tmp/$$f.chk; \
+	  $(NEXTSPI) fs get $(DEVDIR)/$$f.nex /tmp/$$f.chk; cmp /tmp/$$f.nex /tmp/$$f.chk; rm -f /tmp/$$f.chk; \
+	  echo "$$f.nex installed and verified in $(DEVDIR)"; done'
+	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
+	@echo "start $(DEVDIR)/sloopdev.nex on the Next (Browser), then: make run-next APP=hello"
+
+# DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
+# with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code
+# launch config "KS3 (DZRP)"). The app must be running (make run-next). Ctrl-C, closing the terminal or
+# killing ssh stops the server, which first restores breakpoint bytes and resumes the CPU: -tt always
+# gives the remote side a pty (SIGHUP when ssh goes), and the bridge also stops at EOF on its stdin.
+# Without a terminal, keep stdin open: `tail -f /dev/null | make dzrp` (kill the pipeline to stop).
+# dzrp-bench: measure breakpoint method A on the running app without DeZog: `make dzrp-bench APP=spike` breaks on
+# that app's frames++, found in $(BUILD)/next/$(APP).c.lis and .map by tools/nxdev/benchaddr.py (hello: 0x96F6,
+# IX-4; spike: IX-5). Without a build of APP it falls back to hello's values. BENCH_ADDR/BENCH_ARGS override.
+DZRP_PORT ?= 11000
+DZRP_ARGS ?= -v
+BENCH_SPEC  = $(shell python3 $(NB_TOOLS)/nxdev/benchaddr.py $(BUILD)/next/$(APP) 2>/dev/null)
+BENCH_ADDR ?= $(or $(word 1,$(BENCH_SPEC)),0x96F6)
+BENCH_HITS ?= 1000
+BENCH_ARGS ?= --counter-ix $(or $(word 2,$(BENCH_SPEC)),-4)
+
+dzrp:
+	$(NXDEV_RSYNC)
+	ssh -tt -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
+	  python3 /opt/sloopd/nxdev/nxdev.py dzrp --host 127.0.0.1 --port $(DZRP_PORT) $(DZRP_ARGS)
+
+dzrp-bench:
+	$(NXDEV_RSYNC)
+	ssh -tt nextpi python3 /opt/sloopd/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
+
+# smoke (task 14): end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
+# APP=spike) and the daemon attached in attach mode (SLOOPD_ARGS empty). tools/smoke.py, run on the Pi, checks
+# attached=1 in the daemon's stats, writes 16 note-on/off events into the SLNX event ring as the Z80 would, waits
+# 3 s and checks events +16, xruns=0, ev_dropped=0. Prints "smoke OK" or the failing counter (exit 1).
+# Nobody may play keys on the Next while it runs: only the Z80 writes the ring head normally.
+# welcome: after a soft reset the Next stops at the NextZXOS Welcome screen; this presses SPACE from the Pi and waits
+# for the dev launcher. RESET=1 soft-resets first.
+RESET ?= 0
+
+smoke:
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/smoke.py nextpi:/opt/sloopd/smoke.py
+	ssh nextpi python3 /opt/sloopd/smoke.py
+
+welcome:
+	$(NXDEV_RSYNC)
+	ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py welcome $(if $(filter 1,$(RESET)),--reset)

@@ -7,7 +7,8 @@ import unittest
 
 from jsonc import main, strip as strip_jsonc
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+# The repo root (platform/tools/lint/tests/ -> ../../../..), which holds .vscode/.
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 
 
 class JsoncTests(unittest.TestCase):
@@ -38,6 +39,8 @@ class JsoncTests(unittest.TestCase):
             self.assertIn(path + ":3:", err.getvalue())
 
     def test_repo_vscode_files_pass(self):
+        if not os.path.isdir(os.path.join(ROOT, ".vscode")):
+            self.skipTest("no .vscode/ above the platform (the platform on its own)")
         old = os.getcwd()
         os.chdir(ROOT)
         try:

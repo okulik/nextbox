@@ -1,0 +1,53 @@
+# The platform's Next apps (z88dk in Docker, see platform/mk/next.mk) and the host test of their portable C.
+# Run by the root Makefile and platform/Makefile, which pass BUILD and NB_MOUNT; standalone, output goes to
+# platform/build/next.
+BUILD    ?= $(abspath ../build)
+NB_MOUNT ?= $(abspath ..)
+include ../mk/next.mk
+COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
+
+APPS := hello sloopdev bank5test uartprobe mbtest spike
+.PHONY: all test $(APPS) clean
+all: $(APPS)
+hello: $(OUT)/hello.nex
+sloopdev: $(OUT)/sloopdev.nex
+bank5test: $(OUT)/bank5test.nex
+uartprobe: $(OUT)/uartprobe.nex
+mbtest: $(OUT)/mbtest.nex
+spike: $(OUT)/spike.nex
+
+$(OUT)/hello.nex: hello/hello.c $(COMMON)
+	$(call build,hello/hello.c,hello)
+
+# The resident dev launcher (task 8): see launcher/sloopdev.c and tools/nxdev/push.py.
+$(OUT)/sloopdev.nex: launcher/sloopdev.c $(COMMON)
+	$(call build,launcher/sloopdev.c,sloopdev)
+
+# Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8: banks 5 and 7 live in BRAM).
+$(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
+	$(call build,bank5test/bank5test.c bank5test/screen.asm,bank5test,31)
+
+# UART launch spike (task 10): types a command on the Pi's serial console. See docs/spikes/uart-launch.md.
+$(OUT)/uartprobe.nex: uartprobe/uartprobe.c $(COMMON)
+	$(call build,uartprobe/uartprobe.c,uartprobe)
+
+# sloopd attach/detach check (task 12): a fixed-page SLNX mailbox with a moving heartbeat, no events.
+$(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
+	$(call build,mbtest/mbtest.c,mbtest)
+
+# Spikes 1c/1d (task 13): NextZXOS mailbox, 1 kHz keyboard scan on CTC 0, event ring.
+SPIKE_SRC := spike/spike.c common/mailbox.c common/evring.c common/kbd.asm
+$(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/evring.h ../proto/slnx.h $(COMMON)
+	$(call build,$(SPIKE_SRC),spike)
+	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
+
+# next/tests: the Next app's portable C (evring.c), built with the host cc.
+$(BUILD)/host/test_evring: tests/test_evring.c common/evring.c common/evring.h ../proto/slnx.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_evring.c
+
+test: $(BUILD)/host/test_evring
+	$(BUILD)/host/test_evring
+
+clean:
+	rm -rf $(OUT)

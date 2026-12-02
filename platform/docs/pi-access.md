@@ -109,7 +109,7 @@ If `ssh nextpi` times out:
 
 ## gdb (`make debug-pi`)
 
-- **One-time setup:** `make pi-gdbserver-install` (`tools/pi/fetch-apks.sh`).
+- **One-time setup:** `make pi-gdbserver-install` (`platform/tools/pi/fetch-apks.sh`).
   - It copies `gdbserver` to `/usr/local/bin` on the Pi (GNU gdbserver 16.3).
   - It does **not** use `apk add gdb`. Alpine ships gdbserver inside the `gdb` package. The Docker image's repos
     are newer than the Pi's 3.23.3, so `apk add` would upgrade musl, zlib, xz-libs, zstd-libs, libexpat and
@@ -120,9 +120,10 @@ If `ssh nextpi` times out:
   - It builds `build/pi-sysroot` from the Pi's own libraries (not the image's, which are newer), so gdb's
     view of musl matches the target.
 - **Interactive:** `make debug-pi ARGS=--demo`. It builds, deploys the stripped binary, then runs on the Mac
-  `gdb build/pi/sloopd` with `target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $ARGS`.
-  The unstripped `build/pi/sloopd` is built with `-g`, which provides symbols and source. `tools/pi/gdbinit` holds the
-  shared settings (sysroot, `set substitute-path /src <repo>`, since the build ran at `/src` in the container).
+  `gdb build/pi/nextboxd-sloop` with `target remote | ssh nextpi gdbserver - /opt/sloopd/sloopd $ARGS`.
+  The unstripped `build/pi/nextboxd-sloop` is built with `-g`, which provides symbols and source.
+  `platform/tools/pi/gdbinit` holds the shared settings; the Makefile adds the sysroot and
+  `set substitute-path /src <repo>`, since the build ran at `/src` in the container.
   The program stops at the first instruction; type `break core_render` and `continue`.
 - **Non-interactive:** `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the
   stop, a backtrace and the source, then kills the program (checked on 2026-12-02: it stops in

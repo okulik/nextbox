@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* sloopd's cpufreq governor rule (see gov_performance in sloopd.c). */
+/* sloopd's cpufreq governor rule (see gov_performance in nextboxd.c). */
 #ifndef GOV_H
 #define GOV_H
 #include <string.h>

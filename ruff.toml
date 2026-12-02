@@ -1,7 +1,2 @@
-target-version = "py312"
-line-length = 120
-extend-exclude = ["third_party"]
-
-[lint]
-select = ["E", "F", "W", "B", "UP"]
-ignore = ["UP031"]  # the codebase uses % formatting on purpose
+# The platform's settings apply to the whole repo (firmware modules included).
+extend = "platform/ruff.toml"

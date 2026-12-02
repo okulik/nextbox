@@ -9,11 +9,11 @@ Zero inside it and talks to the Next over the SPI debug link. The Mac reaches th
 | Command | What it does |
 |---|---|
 | `make test` | All host tests on the Mac: the SLOOP core and sloopd units (C), the Next's event ring (C), the Python tools. No hardware. |
-| `make run-pi` | Cross-builds sloopd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies sloopd and `tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. |
+| `make run-pi` | Cross-builds sloopd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies sloopd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. |
 | `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app. |
 | `make smoke` | End-to-end check. Needs the spike app running and sloopd attached. Writes 16 note events into the event ring from the Pi, then checks `events +16`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
 | `make debug-pi ARGS="--demo"` | gdb on the Mac, gdbserver on the Pi through an ssh pipe. `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` is the non-interactive version. Both stop the service first. |
-| `make dzrp` | Starts the DeZog bridge on the Pi and an ssh tunnel to 127.0.0.1:11000. Then, in VSCodium: Run and Debug → **"KS3 (DZRP)"** → F5. Ctrl-C stops the bridge, which restores breakpoint bytes and resumes the CPU. `make run-next` refuses while the bridge runs. Details: [../spikes/dzrp.md](../spikes/dzrp.md). |
+| `make dzrp` | Starts the DeZog bridge on the Pi and an ssh tunnel to 127.0.0.1:11000. Then, in VSCodium: Run and Debug → **"KS3 (DZRP)"** → F5. Ctrl-C stops the bridge, which restores breakpoint bytes and resumes the CPU. `make run-next` refuses while the bridge runs. Details: [../../docs/spikes/dzrp.md](../../docs/spikes/dzrp.md). |
 | `ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py stats` | sloopd's counters: `blocks xruns events ev_dropped render_ns_* period_ns_* poll_us_max spi_us_max key_to_dac_us_max link_errors attached page`. They count from sloopd's start, so restart the service to zero them. |
 | `nxdev status` / `nxdev reset` | The debug link's version and CPU state / a SYSTEM soft reset of the Next (then see "After a soft reset"). Run them as `ssh nextpi python3 /opt/sloopd/nxdev/nxdev.py <cmd>`. |
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
@@ -64,7 +64,7 @@ ssh nextpi 'rc-service sloopd stop; tail /var/log/sloopd.log'
   must be saved with `SAVE "c:/nextzxos/autoexec.bas" LINE 10`. The path has no drive letter because `:` splits
   BASIC statements.
 - **ZEsarUX** (`/Applications/zesarux.app`) runs only after its macOS quarantine flag was cleared
-  (`xattr -dr com.apple.quarantine /Applications/zesarux.app`). See [../spikes/zrcp.md](../spikes/zrcp.md).
+  (`xattr -dr com.apple.quarantine /Applications/zesarux.app`). See [../../docs/spikes/zrcp.md](../../docs/spikes/zrcp.md).
 
 ## Recovery
 
