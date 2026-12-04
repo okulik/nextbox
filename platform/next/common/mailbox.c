@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v1, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
+/* SLNX mailbox v2, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
 #include <arch/zxn.h>
 #include <arch/zxn/esxdos.h>
 #include "mailbox.h"
+#include "pages.h"
+#include "cmdring.h"
+#include "stread.h"
+#include "evring.h"
 #include "kbd.h"
 #include "nextreg.h"
 #include "../../proto/slnx.h"
@@ -17,30 +21,20 @@ static void mb_iy_sysvars(void) __naked
     __endasm;
 }
 
-/* Pages the mailbox must never use. 32 and 40-43 are AlpineNext (doorbell, .xspi staging); 10, 11 and 14 are
- * the ULA BRAM (banks 5 and 7: the Pi sees an SRAM copy the CPU does not use, so nextboxd refuses them); dev is
- * the launcher page still in NR 0x7F; 224 and up are past the end of the 2 MB SRAM. */
-static uint8_t mb_page_ok(uint8_t p, uint8_t dev)
-{
-    if (p == 32 || (p >= 40 && p <= 43))
-        return 0;
-    if (p == 10 || p == 11 || p == 14)
-        return 0;
-    return p != dev && p < 224;
-}
-
-uint8_t mb_open(void)
+uint8_t mb_open(const char *fwid)
 {
     uint8_t rej[8];
     uint8_t n = 0, p = 0xFF, i, dev;
     unsigned int k;
+    const uint8_t *banks;
 
     dev = nr_read(NR_USER_7F);
+    banks = pg_dev_banks(dev);
     mb_iy_sysvars();
     /* a refused page stays allocated while we ask again, so NextZXOS cannot hand it back; then it is freed */
     while (n < sizeof(rej)) {
         p = esx_ide_bank_alloc(ESX_BANKTYPE_RAM);
-        if (p == 0xFF || mb_page_ok(p, dev))
+        if (p == 0xFF || pg_ok(p, dev, banks))
             break;
         rej[n++] = p;
         p = 0xFF;
@@ -55,6 +49,12 @@ uint8_t mb_open(void)
         MB[k] = 0;
     MB[SLNX_OFF_VERSION] = SLNX_VERSION;
     MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;
+    if (fwid != 0)
+        for (i = 0; i < SLNX_FWID_LEN && fwid[i] != 0; i++)
+            MB[SLNX_OFF_FWID + i] = (uint8_t)fwid[i];   /* the rest stays NUL from the clear above */
+    evr_init((uint8_t *)MB);
+    cr_init((uint8_t *)MB);
+    st_init((uint8_t *)MB);
     MB[1] = SLNX_MAGIC1;
     MB[2] = SLNX_MAGIC2;
     MB[3] = SLNX_MAGIC3;

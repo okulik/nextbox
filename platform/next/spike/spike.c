@@ -270,7 +270,7 @@ int main(void)
     uint8_t i, k, b1_down, n;
     uint16_t hb;
 
-    page = mb_open();
+    page = mb_open(0);
     if (page == 0xFF) {
         printf("\x16\x01\x01no free 8K page from NextZXOS\n");
         for (;;)

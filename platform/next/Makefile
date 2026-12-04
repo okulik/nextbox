@@ -21,8 +21,8 @@ $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
 
 # The resident dev launcher (task 8): see launcher/nbdev.c and tools/nxdev/push.py.
-$(OUT)/nbdev.nex: launcher/nbdev.c $(COMMON)
-	$(call build,launcher/nbdev.c,nbdev)
+$(OUT)/nbdev.nex: launcher/nbdev.c common/pages.c common/pages.h $(COMMON)
+	$(call build,launcher/nbdev.c common/pages.c,nbdev)
 
 # Hardware check that nxdev push puts bank 5 into the ULA BRAM (task 8: banks 5 and 7 live in BRAM).
 $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
@@ -37,8 +37,8 @@ $(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
 	$(call build,mbtest/mbtest.c,mbtest)
 
 # Spikes 1c/1d (task 13): NextZXOS mailbox, 1 kHz keyboard scan on CTC 0, event ring.
-SPIKE_SRC := spike/spike.c common/mailbox.c common/evring.c common/kbd.asm
-$(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/evring.h ../proto/slnx.h $(COMMON)
+SPIKE_SRC := spike/spike.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm
+$(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
 	$(call build,$(SPIKE_SRC),spike)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
 
@@ -55,10 +55,15 @@ $(BUILD)/host/test_stread: tests/test_stread.c common/stread.c common/stread.h .
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_stread.c
 
-test: $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread
+$(BUILD)/host/test_pages: tests/test_pages.c common/pages.c common/pages.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_pages.c
+
+test: $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages
 	$(BUILD)/host/test_evring
 	$(BUILD)/host/test_cmdring
 	$(BUILD)/host/test_stread
+	$(BUILD)/host/test_pages
 
 clean:
 	rm -rf $(OUT)

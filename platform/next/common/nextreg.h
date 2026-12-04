@@ -5,6 +5,7 @@
 /* NextReg numbers and values used by the nextbox Next apps. */
 
 #define NR_RESET        0x02  /* write 0x01: soft reset */
+#define NR_MMU3         0x53  /* MMU slot 3 (0x6000-0x7FFF) page */
 #define NR_USER_7F      0x7F  /* mailbox page number (user register) */
 #define NR_PI_PERIPH    0xA0  /* Pi peripheral enable */
 #define NR_PI_I2S       0xA2  /* Pi I2S audio control */

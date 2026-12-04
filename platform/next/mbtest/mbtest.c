@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* mbtest: Task 12 hardware check for nextboxd attach/detach. Publishes an SLNX mailbox v1 header
+/* mbtest: Task 12 hardware check for nextboxd attach/detach. Publishes an SLNX mailbox v2 header
  * (proto/slnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
  * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by nextboxd every 10 ms while attached).
  *
@@ -34,7 +34,7 @@ int main(void)
     for (i = 0; i < SLNX_OFF_EVRING; i++)
         MB[i] = 0;
     MB[SLNX_OFF_VERSION] = SLNX_VERSION;
-    MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;
+    MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* the FWID bytes stay zero from the clear above: a generic app */
     MB[1] = SLNX_MAGIC1;
     MB[2] = SLNX_MAGIC2;
     MB[3] = SLNX_MAGIC3;

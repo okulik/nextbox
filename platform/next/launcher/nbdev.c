@@ -45,6 +45,7 @@
 #include <stdio.h>
 #include "../common/nextreg.h"
 #include "../common/frame.h"
+#include "../common/pages.h"
 
 #pragma output REGISTER_SP = 0xBFE0
 
@@ -85,7 +86,7 @@ static void iy_sysvars(void) __naked
     __endasm;
 }
 
-/* An 8 KB page from NextZXOS, never 32 or 40-43 (AlpineNext's): rejected pages
+/* An 8 KB page from NextZXOS, never one pg_ok refuses (AlpineNext pages, ULA BRAM): rejected pages
  * stay allocated while retrying so the allocator can't hand them back, then are
  * freed. Returns 0xFF on failure. */
 static unsigned char alloc_dev_page(void)
@@ -98,7 +99,7 @@ static unsigned char alloc_dev_page(void)
         p = esx_ide_bank_alloc(ESX_BANKTYPE_RAM);
         if (p == 0xFF)
             break;
-        if (p != 32 && (p < 40 || p > 43) && p < 224)
+        if (pg_ok(p, 0xFF, NULL))
             break;
         rej[n++] = p;
         p = 0xFF;
