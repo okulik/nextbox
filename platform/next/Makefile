@@ -42,13 +42,23 @@ $(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/evring.h ../
 	$(call build,$(SPIKE_SRC),spike)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
 
-# next/tests: the Next app's portable C (evring.c), built with the host cc.
+# next/tests: the Next app's portable C (evring.c, cmdring.c, stread.c), built with the host cc.
 $(BUILD)/host/test_evring: tests/test_evring.c common/evring.c common/evring.h ../proto/slnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_evring.c
 
-test: $(BUILD)/host/test_evring
+$(BUILD)/host/test_cmdring: tests/test_cmdring.c common/cmdring.c common/cmdring.h ../proto/slnx.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_cmdring.c
+
+$(BUILD)/host/test_stread: tests/test_stread.c common/stread.c common/stread.h ../proto/slnx.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_stread.c
+
+test: $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread
 	$(BUILD)/host/test_evring
+	$(BUILD)/host/test_cmdring
+	$(BUILD)/host/test_stread
 
 clean:
 	rm -rf $(OUT)
