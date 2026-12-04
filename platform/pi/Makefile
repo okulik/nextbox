@@ -49,7 +49,7 @@ $(HOSTDIR)/test_pidbg: tests/test_pidbg.c tests/t.h src/pidbg.c src/pidbg.h
 MAILBOX_SRC := src/mailbox.c src/link_loopback.c src/spilock.c
 $(HOSTDIR)/test_mailbox: tests/test_mailbox.c tests/t.h $(MAILBOX_SRC) src/mailbox.h src/link.h src/spilock.h src/pidbg.h ../proto/slnx.h
 	@mkdir -p $(HOSTDIR)
-	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_mailbox.c $(MAILBOX_SRC)
+	$(HOSTCC) $(HOSTFLAGS) -DLINK_LOOPBACK_HOOK -o $@ tests/test_mailbox.c $(MAILBOX_SRC)
 
 $(HOSTDIR)/test_evq: tests/test_evq.c tests/t.h src/evq.h src/mailbox.h ../proto/slnx.h
 	@mkdir -p $(HOSTDIR)

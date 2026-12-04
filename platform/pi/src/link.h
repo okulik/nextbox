@@ -22,6 +22,12 @@ struct link {
 link_t *link_spi_open(const char *dev, uint32_t hz);                               /* NULL on error */
 link_t *link_loopback_open(uint8_t *sram /* 2 MB */, uint8_t *nr /* 256 */, uint8_t *status);
 void    link_loopback_fail(link_t *l, int err);   /* tests: every raw op returns err (<0) until set back to 0 */
+#ifdef LINK_LOOPBACK_HOOK
+/* Tests only (link_loopback.c built with -DLINK_LOOPBACK_HOOK): fn runs at the start of every raw read and
+ * write, before the bytes move. NULL removes it. */
+typedef void (*link_loopback_hook_fn)(void *ctx, int write, uint32_t phys, uint16_t n);
+void    link_loopback_hook(link_t *l, link_loopback_hook_fn fn, void *ctx);
+#endif
 
 static inline uint64_t link_now_us(void)
 {

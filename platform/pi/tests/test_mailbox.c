@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* The mailbox state machine on link_loopback, with a fake clock (now_us). The test plays the Z80: it writes
- * the header, the event ring and STATUS straight into the loopback's memory. */
+ * the header, the event and command rings and STATUS straight into the loopback's memory. The loopback's test
+ * hook (LINK_LOOPBACK_HOOK) sees every raw read and write before the bytes move. */
 #include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -19,6 +20,7 @@
 #define ST_RESET   0x80
 
 static uint8_t *sram, nr[256], status;
+static mb_cmd_t cmds[64];
 static link_t *lk;
 static mailbox_t *mb;
 static uint64_t now;
@@ -44,6 +46,26 @@ static void bump_hb(int page)            /* only APP_HB: the rest of the header 
     p[0] = (uint8_t)hb; p[1] = (uint8_t)(hb >> 8);
 }
 
+static void set_fwid(int page, const char *fw)    /* NULL: generic (all zero) */
+{
+    uint8_t *f = pg(page) + SLNX_OFF_FWID;
+    size_t n = fw ? strlen(fw) : 0;
+    memset(f, 0, SLNX_FWID_LEN);
+    if (n) memcpy(f, fw, n < SLNX_FWID_LEN ? n : SLNX_FWID_LEN);
+}
+
+/* The Z80's side of the command ring: write entry `head` (sum right, or off by one), then advance head. */
+static void push_cmd(int page, uint8_t seq, uint8_t op, uint8_t a0, int good)
+{
+    uint8_t *p = pg(page), h = p[SLNX_OFF_CMD_HEAD];
+    uint8_t *e = p + SLNX_OFF_CMDRING + h * SLNX_CMD_LEN;
+    e[0] = seq; e[1] = op; e[2] = a0; e[3] = 0; e[4] = 0; e[5] = 0; e[6] = 0;
+    uint8_t sum = SLNX_CMD_SUM_SEED;
+    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum = (uint8_t)(sum + e[i]);
+    e[7] = (uint8_t)(good ? sum : sum + 1);
+    p[SLNX_OFF_CMD_HEAD] = (uint8_t)((h + 1) & (SLNX_CMD_N - 1));
+}
+
 /* The Z80's side of the ring: write entry `head`, then advance head. */
 static void push_ev(int page, uint8_t st, uint8_t d1, uint8_t d2, uint8_t tick)
 {
@@ -51,6 +73,34 @@ static void push_ev(int page, uint8_t st, uint8_t d1, uint8_t d2, uint8_t tick)
     uint8_t *e = p + SLNX_OFF_EVRING + h * 4;
     e[0] = st; e[1] = d1; e[2] = d2; e[3] = tick;
     p[SLNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
+}
+
+/* The loopback hook: one mode at a time. */
+enum { HK_NONE, HK_HEAD_RACE, HK_STATE, HK_STEAL };
+static int hk_mode, hk_reads10, hk_ops, hk_steal_at, hk_fd2 = -1;
+static int hk_data_writes, hk_data_n, hk_data_odd;    /* HK_STATE: writes into the state data, bytes of the last */
+static void hk(void *ctx, int write, uint32_t phys, uint16_t n)
+{
+    (void)ctx;
+    if (hk_mode == HK_HEAD_RACE && !write && phys == ph(120) + SLNX_OFF_EV_HEAD && ++hk_reads10 == 2) {
+        push_ev(120, SLNX_EV_ON, 99, 100, 0);          /* the Z80 moves EV_HEAD between the poll and the re-read */
+        hk_mode = HK_NONE;
+    }
+    if (hk_mode == HK_STATE && write && phys >= ph(120) + SLNX_OFF_STATE) {
+        hk_data_writes++; hk_data_n = n;
+        if (!(pg(120)[SLNX_OFF_STATE_SEQ] & 1)) hk_data_odd = 0;
+    }
+    if (hk_mode == HK_STEAL && ++hk_ops == hk_steal_at) {
+        /* Another nextspi user takes the lock right after this op: the next op finds it busy. */
+        spilock_release();
+        hk_fd2 = open(lock_path, O_RDWR);
+        CHECK(hk_fd2 >= 0 && flock(hk_fd2, LOCK_EX | LOCK_NB) == 0);
+    }
+}
+static void hk_unsteal(void)
+{
+    if (hk_fd2 >= 0) { flock(hk_fd2, LOCK_UN); close(hk_fd2); hk_fd2 = -1; }
+    hk_mode = HK_NONE;
 }
 
 static void fx_init(void)
@@ -64,11 +114,14 @@ static void fx_init(void)
     nr[0x7F] = 0xFF;
     status = ST_RUNNING;
     lk = link_loopback_open(sram, nr, &status);
-    mb = mb_open(lk);
+    hk_mode = HK_NONE; hk_reads10 = 0; hk_ops = 0; hk_data_writes = 0; hk_data_n = 0; hk_data_odd = 1;
+    link_loopback_hook(lk, hk, NULL);
+    mb = mb_open(lk, NULL);
     now = 1000000;
 }
 static void fx_free(void)
 {
+    hk_unsteal();
     mb_close(mb); lk->close(lk); free(sram);
     spilock_release();
     unlink(lock_path);
@@ -499,6 +552,281 @@ static void forced_detach_returns_to_idle(void)
     fx_free();
 }
 
+/* ---- v2 ---- */
+
+static void test_v1_refused(void)
+{
+    fx_init();
+    header(120, 1);
+    pg(120)[SLNX_OFF_VERSION] = 1;
+    nr[0x7F] = 120;
+    run(1000, 120);
+    CHECK(mb_state(mb) == MB_IDLE);
+    CHECK(strcmp(mb_reason(mb), "version") == 0);
+    fx_free();
+}
+
+static void test_foreign_fwid_refused(void)
+{
+    fx_init();
+    mb_close(mb); mb = mb_open(lk, "testeng");
+    header(120, 1);
+    set_fwid(120, "other");
+    nr[0x7F] = 120;
+    static uint8_t snap[0x2000];
+    memcpy(snap, pg(120), sizeof snap);
+    run(1000, 120);
+    CHECK(mb_state(mb) == MB_IDLE);
+    CHECK(strcmp(mb_reason(mb), "firmware") == 0);
+    CHECK(strcmp(mb_foreign(mb), "other") == 0);
+    CHECK(mb_foreign_new(mb) == 1);
+    CHECK(mb_foreign_new(mb) == 0);
+    run(1000, 120);
+    CHECK(mb_foreign_new(mb) == 0);
+    CHECK(mb_state(mb) == MB_IDLE);
+    memcpy(snap + SLNX_OFF_APP_HB, pg(120) + SLNX_OFF_APP_HB, 2);   /* the app bumped APP_HB; nothing else moved */
+    CHECK(memcmp(snap, pg(120), sizeof snap) == 0);
+    fx_free();
+}
+
+static void test_generic_fwid_accepted(void)
+{
+    fx_init();
+    mb_close(mb); mb = mb_open(lk, "testeng");
+    CHECK(attach(120) >= 0);                   /* the header helper leaves FWID all zero */
+    CHECK(strcmp(mb_foreign(mb), "") == 0);
+    mb_detach(mb, "test");
+    set_fwid(120, "testeng");                  /* our own id, NUL-padded */
+    CHECK(attach(120) >= 0);
+    fx_free();
+}
+
+static void test_commands_in_order(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    push_cmd(120, 1, 0x10, 11, 1);
+    push_cmd(120, 2, 0x11, 22, 1);
+    push_cmd(120, 3, 0x12, 33, 1);
+    CHECK(tick() == 0);
+    CHECK(mb_commands(mb, cmds, 64) == 3);
+    CHECK(cmds[0].b[0] == 1 && cmds[0].b[1] == 0x10 && cmds[0].b[2] == 11);
+    CHECK(cmds[1].b[0] == 2 && cmds[1].b[1] == 0x11 && cmds[1].b[2] == 22);
+    CHECK(cmds[2].b[0] == 3 && cmds[2].b[1] == 0x12 && cmds[2].b[2] == 33);
+    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == pg(120)[SLNX_OFF_CMD_HEAD]);
+    CHECK(mb_cmds(mb) == 3 && mb_bad(mb) == 0);
+    CHECK(mb_commands(mb, cmds, 64) == 0);     /* popped */
+    fx_free();
+}
+
+static void test_commands_wrap_and_max(void)
+{
+    fx_init();
+    pg(120)[SLNX_OFF_CMD_HEAD] = 60;           /* the attach syncs the tail to the head: tail 60 */
+    pg(120)[SLNX_OFF_CMD_TAIL] = 60;
+    CHECK(attach(120) >= 0);
+    for (int i = 0; i < 8; i++) push_cmd(120, (uint8_t)(i + 1), 0x10, (uint8_t)i, 1);
+    CHECK(pg(120)[SLNX_OFF_CMD_HEAD] == 4);
+    tick();
+    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 4);
+    CHECK(mb_commands(mb, cmds, 5) == 5);
+    CHECK(cmds[0].b[0] == 1 && cmds[4].b[0] == 5);
+    CHECK(mb_commands(mb, cmds, 64) == 3);
+    CHECK(cmds[0].b[0] == 6 && cmds[2].b[0] == 8);
+    fx_free();
+}
+
+static void test_torn_command_counted_not_applied(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    push_cmd(120, 5, 0x10, 1, 0);
+    tick();
+    CHECK(mb_commands(mb, cmds, 64) == 0);
+    CHECK(mb_bad(mb) == 1 && mb_cmds(mb) == 0);
+    tick();
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_BADSUM);
+    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 5);
+    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == pg(120)[SLNX_OFF_CMD_HEAD]);   /* skipped, not retried */
+    fx_free();
+}
+
+static void test_head_reread_mismatch_skips_tick(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    push_ev(120, SLNX_EV_ON, 60, 100, 0);
+    push_ev(120, SLNX_EV_ON, 64, 100, 0);
+    push_ev(120, SLNX_EV_ON, 67, 100, 0);
+    hk_mode = HK_HEAD_RACE;
+    CHECK(tick() == 0);
+    CHECK(hk_reads10 == 2);                    /* the head moved since the attach: read again */
+    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 0);
+    int n = tick();
+    CHECK(n == 4);
+    CHECK(ev[0].data1 == 60 && ev[2].data1 == 67 && ev[3].data1 == 99);
+    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 4);
+    fx_free();
+}
+
+static void test_bad_event_skipped(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    push_ev(120, SLNX_EV_ON | 2, 60, 100, 1);
+    push_ev(120, 0xA0, 60, 100, 2);            /* not a note status */
+    push_ev(120, SLNX_EV_ON, 0x80, 100, 3);    /* data byte with bit 7 */
+    push_ev(120, SLNX_EV_ON, 60, 0x80, 4);
+    push_ev(120, SLNX_EV_OFF | 3, 60, 0, 5);
+    int n = tick();
+    CHECK(n == 2);
+    CHECK(ev[0].status == (SLNX_EV_ON | 2) && ev[0].tick == 1);
+    CHECK(ev[1].status == (SLNX_EV_OFF | 3) && ev[1].tick == 5);
+    CHECK(mb_bad(mb) == 3);
+    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 5);
+    fx_free();
+}
+
+static void test_attach_drops_old_commands(void)
+{
+    fx_init();
+    header(120, 1);
+    push_cmd(120, 1, 0x10, 0, 1);
+    push_cmd(120, 2, 0x10, 0, 1);
+    CHECK(attach(120) >= 0);
+    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 2);
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_DROPPED);
+    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 2);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(mb_commands(mb, cmds, 64) == 0);
+    CHECK(mb_cmds(mb) == 0);
+    fx_free();
+}
+
+static void test_reply_written(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    pg(120)[SLNX_OFF_REPLY_ST] = 0xEE; pg(120)[SLNX_OFF_REPLY_SEQ] = 0xEE;
+    mb_reply(mb, 7, 0);
+    tick();
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == 0);
+    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 7);
+    mb_reply(mb, 8, 1);
+    mb_reply(mb, 9, 2);                        /* only the latest is kept */
+    tick();
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == 2);
+    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 9);
+    fx_free();
+}
+
+static void test_state_seqlock(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    hk_mode = HK_STATE;
+    mb_put_state(mb, (const uint8_t *)"ABCD", 4, 1);
+    run(20, 120);
+    uint8_t *p = pg(120);
+    CHECK(p[SLNX_OFF_STATE_SEQ] != 0 && !(p[SLNX_OFF_STATE_SEQ] & 1));
+    CHECK(u16(p + SLNX_OFF_STATE_LEN) == 4);
+    CHECK(p[SLNX_OFF_STATE_VER] == 1);
+    CHECK(memcmp(p + SLNX_OFF_STATE, "ABCD", 4) == 0);
+    CHECK(hk_data_writes == 1 && hk_data_odd);
+    CHECK(mb_state_writes(mb) == 1);
+    fx_free();
+}
+
+static void test_state_rate_and_diff(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    hk_mode = HK_STATE;
+    mb_put_state(mb, (const uint8_t *)"ABCD", 4, 1);
+    tick();                                    /* written at once: none since the attach */
+    CHECK(mb_state_writes(mb) == 1 && hk_data_n == 4);
+    uint8_t seq1 = pg(120)[SLNX_OFF_STATE_SEQ];
+    for (int i = 0; i < 5; i++) tick();        /* 5 ms later */
+    mb_put_state(mb, (const uint8_t *)"ABXD", 4, 1);
+    for (int i = 0; i < 14; i++) tick();       /* 19 ms after the first write */
+    CHECK(mb_state_writes(mb) == 1);
+    CHECK(memcmp(pg(120) + SLNX_OFF_STATE, "ABCD", 4) == 0);
+    tick();                                    /* 20 ms */
+    CHECK(mb_state_writes(mb) == 2);
+    CHECK(memcmp(pg(120) + SLNX_OFF_STATE, "ABXD", 4) == 0);
+    CHECK(hk_data_writes == 2 && hk_data_n == 1 && hk_data_odd);
+    CHECK(pg(120)[SLNX_OFF_STATE_SEQ] == (uint8_t)(seq1 + 2));
+    mb_put_state(mb, (const uint8_t *)"ABXD", 4, 1);   /* the same again: nothing to write */
+    run(100, 120);
+    CHECK(mb_state_writes(mb) == 2 && hk_data_writes == 2);
+    mb_put_state(mb, (const uint8_t *)"ABX", 3, 2);    /* shorter, new version: LEN and VER only */
+    run(100, 120);
+    CHECK(mb_state_writes(mb) == 3 && hk_data_writes == 2);
+    CHECK(u16(pg(120) + SLNX_OFF_STATE_LEN) == 3 && pg(120)[SLNX_OFF_STATE_VER] == 2);
+    fx_free();
+}
+
+static void test_state_rewritten_after_reattach(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    hk_mode = HK_STATE;
+    mb_put_state(mb, (const uint8_t *)"ABCD", 4, 1);
+    tick();
+    CHECK(hk_data_writes == 1);
+    uint8_t seq1 = pg(120)[SLNX_OFF_STATE_SEQ];
+    mb_detach(mb, "test");
+    pg(120)[SLNX_OFF_STATE] = 'Z';             /* the page no longer holds what we wrote */
+    CHECK(attach(120) >= 0);
+    tick();
+    CHECK(hk_data_writes == 2 && hk_data_n == 4 && hk_data_odd);   /* in full, though the state did not change */
+    CHECK(memcmp(pg(120) + SLNX_OFF_STATE, "ABCD", 4) == 0);
+    CHECK(pg(120)[SLNX_OFF_STATE_SEQ] == (uint8_t)(seq1 + 2));     /* the seq goes on from the page's */
+    fx_free();
+}
+
+/* The lock is taken by someone else right after op k of a tick with events and commands waiting, for every k:
+ * whichever op finds it busy, nothing is lost and nothing comes out twice. The tick's ops: 1 poll read,
+ * 2 head re-read, 3 event read, 4 command read, 5 EV_TAIL write, 6 CMD_TAIL write, 7 reply write; 8 is the
+ * next tick's poll read. */
+static void test_busy_link_keeps_everything(void)
+{
+    for (int k = 1; k <= 8; k++) {
+        int fails = t_fail;
+        fx_init();
+        CHECK(attach(120) >= 0);
+        push_ev(120, SLNX_EV_ON, 60, 100, 0);
+        push_ev(120, SLNX_EV_OFF, 60, 0, 1);
+        push_cmd(120, 1, 0x10, 0, 1);
+        push_cmd(120, 2, 0x10, 0, 1);
+        push_cmd(120, 3, 0x10, 0, 0);          /* bad: counted once, answered once */
+        push_cmd(120, 4, 0x10, 0, 1);
+        hk_mode = HK_STEAL; hk_ops = 0; hk_steal_at = k;
+        uint8_t evs[16], seqs[16];
+        int nev = 0, ncmd = 0;
+        for (int t = 0; t < 10; t++) {
+            if (t == 3) hk_unsteal();
+            int n = tick();
+            for (int i = 0; i < n && nev < 16; i++) evs[nev++] = ev[i].tick;
+            int c = mb_commands(mb, cmds, 64);
+            for (int i = 0; i < c && ncmd < 16; i++) seqs[ncmd++] = cmds[i].b[0];
+            if (t == 0) {                      /* what got through before the busy op */
+                CHECK(nev == (k <= 4 ? 0 : 2));
+                CHECK(ncmd == (k <= 5 ? 0 : 3));
+                CHECK((pg(120)[SLNX_OFF_REPLY_SEQ] == 3) == (k >= 7));
+            }
+        }
+        CHECK(nev == 2 && evs[0] == 0 && evs[1] == 1);
+        CHECK(ncmd == 3 && seqs[0] == 1 && seqs[1] == 2 && seqs[2] == 4);
+        CHECK(mb_cmds(mb) == 3 && mb_bad(mb) == 1);
+        CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_BADSUM && pg(120)[SLNX_OFF_REPLY_SEQ] == 3);
+        CHECK(mb_state(mb) == MB_ATTACHED);
+        CHECK(mb_link_errors(mb, NULL, NULL) == 0);
+        if (t_fail != fails) printf("  (lock taken after op %d)\n", k);
+        fx_free();
+    }
+}
+
 int main(void)
 {
     RUN(attaches_on_valid_magic);
@@ -526,5 +854,19 @@ int main(void)
     RUN(app_died_under_busy_detaches_at_first_check);
     RUN(transient_error_then_busy_stays_attached);
     RUN(idle_link_errors_are_counted);
+    RUN(test_v1_refused);
+    RUN(test_foreign_fwid_refused);
+    RUN(test_generic_fwid_accepted);
+    RUN(test_commands_in_order);
+    RUN(test_commands_wrap_and_max);
+    RUN(test_torn_command_counted_not_applied);
+    RUN(test_head_reread_mismatch_skips_tick);
+    RUN(test_bad_event_skipped);
+    RUN(test_attach_drops_old_commands);
+    RUN(test_reply_written);
+    RUN(test_state_seqlock);
+    RUN(test_state_rate_and_diff);
+    RUN(test_state_rewritten_after_reattach);
+    RUN(test_busy_link_keeps_everything);
     T_DONE();
 }

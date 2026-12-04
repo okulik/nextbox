@@ -194,7 +194,7 @@ static int run_demo(const nb_opts_t *o)
  * (player lock busy, or audio failing: then for AUDIO_BACKOFF_NS). The mailbox re-attaches once APP_HB moves,
  * and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
  * xruns, events, render/period, key_to_dac_us_max, attached, page), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
- * link_errors). */
+ * link_errors, bad, cmds, state_writes). */
 #define AUDIO_BACKOFF_NS 5000000000ULL
 static evq_t g_q;
 static atomic_int g_attached, g_refuse, g_page;
@@ -246,6 +246,7 @@ static void *mailbox_thread(void *arg)
                 log_ts("link error %d (%s); later ones are only counted (stats link_errors)", first_err, strerror(-first_err));
             g_st.link_errors = errs;
         }
+        g_st.bad = mb_bad(a->mb); g_st.cmds = mb_cmds(a->mb); g_st.state_writes = mb_state_writes(a->mb);
         if (n < 0) {
             atomic_store(&g_attached, 0);
             if (!strcmp(mb_reason(a->mb), "link")) log_ts("detached (link: last error %d, %s)", last_err, strerror(-last_err));
@@ -364,7 +365,7 @@ static int run_attach(const nb_opts_t *o)
         link = lb_sram ? link_loopback_open(lb_sram, lb_nr, &lb_status) : NULL;
     }
     if (!link) return 1;
-    mailbox_t *mb = mb_open(link);
+    mailbox_t *mb = mb_open(link, NULL);   /* generic apps only until the engines name their firmware id */
     if (!mb) return 1;
     if (stats_serve(o->sock, &g_st) < 0) { fprintf(stderr, NB_DAEMON ": stats socket %s: %s\n", o->sock, strerror(errno)); return 1; }
     signal(SIGINT, on_signal); signal(SIGTERM, on_signal);

@@ -17,6 +17,9 @@ typedef struct {
     uint32_t link_errors;                     /* Task 12: SPI link errors (not busy) seen by the mailbox */
     uint32_t attached;                        /* attach mode: 1 while playing for a Next app (main thread) */
     int32_t page;                             /* the mailbox page while attached; printed as -1 otherwise */
+    uint32_t bad;                             /* mailbox thread: bad events and commands since the attach */
+    uint32_t cmds;                            /* mailbox thread: valid commands since the attach */
+    uint32_t state_writes;                    /* mailbox thread: state block writes since the attach */
 } stats_t;
 
 void stats_block(stats_t *s, uint32_t render_ns);          /* counts a block; EWMA avg (1/64), running max */

@@ -41,11 +41,11 @@ int stats_format(const stats_t *s, char *buf, size_t n)
     int r = snprintf(buf, n,
         "blocks=%llu xruns=%llu events=%llu ev_dropped=%llu render_ns_avg=%u render_ns_max=%u "
         "period_ns_avg=%u period_ns_max=%u poll_us_max=%u spi_us_max=%u key_to_dac_us_max=%u link_errors=%u "
-        "attached=%u page=%d\n",
+        "attached=%u page=%d bad=%u cmds=%u state_writes=%u\n",
         (unsigned long long)s->blocks, (unsigned long long)s->xruns,
         (unsigned long long)s->events, (unsigned long long)s->ev_dropped,
         s->render_ns_avg, s->render_ns_max, s->period_ns_avg, s->period_ns_max, s->poll_us_max, s->spi_us_max, s->key_to_dac_us_max, s->link_errors,
-        s->attached, s->attached ? (int)s->page : -1);
+        s->attached, s->attached ? (int)s->page : -1, s->bad, s->cmds, s->state_writes);
     if (r >= 0 && (size_t)r >= n) r = n ? (int)n - 1 : 0;
     return r;
 }

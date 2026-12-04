@@ -21,8 +21,26 @@ struct mailbox {
     uint64_t next_idle_us;
     int have_idle, idle_page;
     uint16_t idle_hb;
+    char fwid[SLNX_FWID_LEN];   /* ours, NUL-padded (all zero: generic apps only) */
+    char foreign[SLNX_FWID_LEN + 1];   /* the last refused FWID as text */
+    uint8_t foreign_raw[SLNX_FWID_LEN];
+    int foreign_page, foreign_new;     /* foreign_page -1: no refusal remembered */
     /* attached */
     uint8_t tail, drop_prev;
+    uint8_t ctail;              /* command ring tail (ours) */
+    uint8_t evh_seen, cmdh_seen;   /* the heads as last seen (re-read when they move) */
+    mb_cmd_t cmd[MB_CMD_BUF];   /* read, not yet popped: ring buffer */
+    unsigned cmd_r, cmd_n;
+    uint32_t bad, cmds, state_writes;
+    int reply_due;
+    uint8_t reply_seq, reply_st;
+    /* state block: cur is what the caller wants shown, sh what the page holds (sh_ok: known) */
+    uint8_t cur[SLNX_STATE_MAX], sh[SLNX_STATE_MAX];
+    uint16_t cur_len, sh_len;
+    uint8_t cur_ver, sh_ver;
+    int have_cur, dirty, sh_ok;
+    uint8_t sseq;               /* STATE_SEQ: the last even value written (or found at the attach) */
+    uint64_t state_due_us;
     uint16_t pi_hb, app_hb;
     unsigned hb_polls;          /* completed polls since the last PI_HB write */
     int reset_prev;
@@ -43,18 +61,24 @@ int mb_page_ok(int page)
     return 1;
 }
 
-static int header_ok(const uint8_t *h)
+static int magic_ok(const uint8_t *h)
 {
-    return h[0] == SLNX_MAGIC0 && h[1] == SLNX_MAGIC1 && h[2] == SLNX_MAGIC2 && h[3] == SLNX_MAGIC3
-        && h[SLNX_OFF_VERSION] == SLNX_VERSION;
+    return h[0] == SLNX_MAGIC0 && h[1] == SLNX_MAGIC1 && h[2] == SLNX_MAGIC2 && h[3] == SLNX_MAGIC3;
+}
+static int header_ok(const uint8_t *h) { return magic_ok(h) && h[SLNX_OFF_VERSION] == SLNX_VERSION; }
+static int fwid_ok(const mailbox_t *m, const uint8_t *h)
+{
+    static const uint8_t zero[SLNX_FWID_LEN];
+    return !memcmp(h + SLNX_OFF_FWID, zero, SLNX_FWID_LEN) || !memcmp(h + SLNX_OFF_FWID, m->fwid, SLNX_FWID_LEN);
 }
 static uint16_t hdr_hb(const uint8_t *h) { return (uint16_t)(h[SLNX_OFF_APP_HB] | h[SLNX_OFF_APP_HB + 1] << 8); }
 
-mailbox_t *mb_open(link_t *l)
+mailbox_t *mb_open(link_t *l, const char *fwid)
 {
     mailbox_t *m = calloc(1, sizeof *m);
     if (!m) return NULL;
-    m->l = l; m->st = MB_IDLE; m->page = -1;
+    m->l = l; m->st = MB_IDLE; m->page = -1; m->foreign_page = -1;
+    for (int i = 0; fwid && i < SLNX_FWID_LEN && fwid[i]; i++) m->fwid[i] = fwid[i];
     return m;
 }
 void mb_close(mailbox_t *m) { free(m); }
@@ -63,11 +87,39 @@ mb_state_t  mb_state(const mailbox_t *m) { return m->st; }
 int         mb_page(const mailbox_t *m) { return m->st == MB_ATTACHED ? m->page : -1; }
 const char *mb_reason(const mailbox_t *m) { return m->reason; }
 uint32_t    mb_z80_dropped(const mailbox_t *m) { return m->dropped; }
+uint32_t    mb_bad(const mailbox_t *m) { return m->bad; }
+uint32_t    mb_cmds(const mailbox_t *m) { return m->cmds; }
+uint32_t    mb_state_writes(const mailbox_t *m) { return m->state_writes; }
+const char *mb_foreign(const mailbox_t *m) { return m->foreign; }
+int         mb_foreign_new(mailbox_t *m) { int r = m->foreign_new; m->foreign_new = 0; return r; }
 uint32_t    mb_link_errors(const mailbox_t *m, int *first, int *last)
 {
     if (first) *first = m->first_err;
     if (last) *last = m->last_err;
     return m->errors;
+}
+
+int mb_commands(mailbox_t *m, mb_cmd_t *out, int max)
+{
+    int n = 0;
+    while (n < max && m->cmd_n) {
+        out[n++] = m->cmd[m->cmd_r];
+        m->cmd_r = (m->cmd_r + 1) % MB_CMD_BUF; m->cmd_n--;
+    }
+    return n;
+}
+
+void mb_reply(mailbox_t *m, uint8_t seq, uint8_t status)
+{
+    m->reply_seq = seq; m->reply_st = status; m->reply_due = 1;
+}
+
+void mb_put_state(mailbox_t *m, const uint8_t *buf, uint16_t len, uint8_t ver)
+{
+    if (len > SLNX_STATE_MAX) len = SLNX_STATE_MAX;
+    memcpy(m->cur, buf, len);
+    m->cur_len = len; m->cur_ver = ver;
+    m->have_cur = 1; m->dirty = 1;
 }
 
 void mb_detach(mailbox_t *m, const char *reason)
@@ -90,6 +142,21 @@ static int bad(mailbox_t *m, int r)
     return r != 0;
 }
 
+/* A page with the magic but the wrong version or a foreign firmware id: never attached, never written. */
+static void refuse(mailbox_t *m, int page, const uint8_t *h)
+{
+    if (h[SLNX_OFF_VERSION] != SLNX_VERSION) { snprintf(m->reason, sizeof m->reason, "version"); return; }
+    snprintf(m->reason, sizeof m->reason, "firmware");
+    const uint8_t *f = h + SLNX_OFF_FWID;
+    int i;
+    for (i = 0; i < SLNX_FWID_LEN && f[i]; i++) m->foreign[i] = f[i] >= 0x20 && f[i] < 0x7F ? (char)f[i] : '?';
+    m->foreign[i] = 0;
+    if (m->foreign_page != page || memcmp(m->foreign_raw, f, SLNX_FWID_LEN)) {
+        m->foreign_page = page; memcpy(m->foreign_raw, f, SLNX_FWID_LEN);
+        m->foreign_new = 1;
+    }
+}
+
 static int idle_tick(mailbox_t *m, uint64_t now)
 {
     if (now < m->next_idle_us) return 0;
@@ -100,7 +167,10 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     uint32_t phys = PIDBG_PAGE_PHYS(page);
     r = link_read(m->l, phys, h, sizeof h);
     if (bad(m, r)) { if (r < 0) m->next_idle_us = now + MB_IDLE_US; return 0; }
-    if (!header_ok(h)) { m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0; }
+    if (!header_ok(h) || !fwid_ok(m, h)) {
+        if (magic_ok(h)) refuse(m, page, h);
+        m->have_idle = 0; m->next_idle_us = now + MB_IDLE_US; return 0;
+    }
     uint16_t hb = hdr_hb(h);
     /* Every attach needs a live app: APP_HB must move between two looks MB_LIVE_US apart, because a header left
      * over from before (soft reset, NextZXOS welcome screen, an earlier attach) stays valid in SRAM. */
@@ -110,21 +180,35 @@ static int idle_tick(mailbox_t *m, uint64_t now)
         m->next_idle_us = now + MB_LIVE_US;          /* look again soon: a live app moves APP_HB every 20 ms */
         return 0;
     }
-    /* attach: STATUS for the had_reset baseline, then tail = head */
-    uint8_t st, ring[3];
-    if (bad(m, r = link_status(m->l, &st)) || bad(m, r = link_read(m->l, phys + SLNX_OFF_EV_HEAD, ring, 3)) ||
-        bad(m, r = link_write(m->l, phys + SLNX_OFF_EV_TAIL, &ring[0], 1))) {
-        if (r < 0) m->next_idle_us = now + MB_IDLE_US;
-        return 0;                                    /* busy: the next tick tries again (the idle record stays) */
-    }
+    /* attach: STATUS for the had_reset baseline, the ring indexes and STATE_SEQ, the newest dropped command's
+     * seq if any, then EV_TAIL = EV_HEAD and last CMD_TAIL = CMD_HEAD (with the DROPPED reply): when that write
+     * has gone through, the attach is done. Busy or an error on the way: the next tick does it all again. */
+    uint8_t st, ring[5], sseq, cw[3];          /* ring: EV_HEAD, EV_TAIL, EV_DROP, CMD_HEAD, CMD_TAIL */
+    if (bad(m, r = link_status(m->l, &st)) || bad(m, r = link_read(m->l, phys + SLNX_OFF_EV_HEAD, ring, 5)) ||
+        bad(m, r = link_read(m->l, phys + SLNX_OFF_STATE_SEQ, &sseq, 1))) goto retry;
+    uint8_t ch = ring[3] & (SLNX_CMD_N - 1);
+    int dropped = ch != (ring[4] & (SLNX_CMD_N - 1));
+    cw[0] = ch; cw[1] = SLNX_RS_DROPPED;
+    if (dropped && bad(m, r = link_read(m->l, phys + SLNX_OFF_CMDRING + ((ch - 1u) & (SLNX_CMD_N - 1)) * SLNX_CMD_LEN,
+                                        &cw[2], 1))) goto retry;
+    if (bad(m, r = link_write(m->l, phys + SLNX_OFF_EV_TAIL, &ring[0], 1)) ||
+        ((dropped || ring[4] != ch) && bad(m, r = link_write(m->l, phys + SLNX_OFF_CMD_TAIL, cw, dropped ? 3 : 1))))
+        goto retry;
     m->st = MB_ATTACHED; m->page = page; m->phys = phys;
     m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0; m->hb_polls = 0;
+    m->ctail = ch; m->evh_seen = ring[0]; m->cmdh_seen = ring[3];
+    m->cmd_r = m->cmd_n = 0; m->bad = m->cmds = m->state_writes = 0; m->reply_due = 0;
+    m->sseq = sseq & 0xFE; m->sh_ok = 0; m->dirty = m->have_cur; m->state_due_us = now;
+    m->foreign_page = -1;
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
     m->app_hb = hb; m->hb_seen_us = now; m->last_check_us = now;
     m->next_check_us = now + MB_CHECK_US;
     m->err_since_ok = 0;
     m->have_idle = 0; m->reason[0] = 0;
     return 0;
+retry:
+    if (r < 0) m->next_idle_us = now + MB_IDLE_US;
+    return 0;                                    /* busy: the next tick tries again (the idle record stays) */
 }
 
 /* Every MB_CHECK_US: 1 still attached (or busy/error: retried next tick), -1 detached. */
@@ -154,37 +238,113 @@ static int check(mailbox_t *m, uint64_t now)
     return 1;
 }
 
+static int ev_ok(const uint8_t *e)
+{
+    uint8_t k = e[0] & 0xF0, t = e[0] & 0x0F;
+    return (k == SLNX_EV_ON || k == SLNX_EV_OFF) && t < 4 && e[1] < 0x80 && e[2] < 0x80;
+}
+static int cmd_ok(const uint8_t *e)
+{
+    uint8_t sum = SLNX_CMD_SUM_SEED;
+    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum = (uint8_t)(sum + e[i]);
+    return sum == e[SLNX_CMD_LEN - 1];
+}
+
+/* Read n entries of size sz from a ring of cap entries at off, starting at index from (two reads if it wraps). */
+static int ring_read(mailbox_t *m, uint32_t off, unsigned sz, unsigned cap, unsigned from, unsigned n, uint8_t *buf)
+{
+    unsigned first = cap - from < n ? cap - from : n;   /* entries before the wrap */
+    if (bad(m, link_read(m->l, m->phys + off + from * sz, buf, (uint16_t)(first * sz)))) return 1;
+    if (n > first && bad(m, link_read(m->l, m->phys + off, buf + first * sz, (uint16_t)((n - first) * sz)))) return 1;
+    return 0;
+}
+
+/* The state block, when due: 0 done or nothing to do, 1 busy or error (retried on the next tick). */
+static int state_write(mailbox_t *m, uint64_t now)
+{
+    if (!m->dirty || now < m->state_due_us) return 0;
+    unsigned len = m->cur_len, first = 0, last = len;   /* the data span to write: [first, last) */
+    if (m->sh_ok) {
+        first = len; last = 0;
+        for (unsigned i = 0; i < len; i++)
+            if (i >= m->sh_len || m->cur[i] != m->sh[i]) { if (first == len) first = i; last = i + 1; }
+        if (first == len) first = last = 0;
+        if (last == 0 && len == m->sh_len && m->cur_ver == m->sh_ver) { m->dirty = 0; return 0; }   /* the same */
+    }
+    uint8_t hdr[4] = { (uint8_t)(m->sseq + 1), (uint8_t)len, (uint8_t)(len >> 8), m->cur_ver };   /* SEQ odd first */
+    uint8_t even = (uint8_t)(m->sseq + 2);
+    if (bad(m, link_write(m->l, m->phys + SLNX_OFF_STATE_SEQ, hdr, 4))) return 1;
+    m->sh_ok = 0;                                /* the page is part-written until SEQ is even again */
+    if (last > first &&
+        bad(m, link_write(m->l, m->phys + SLNX_OFF_STATE + first, m->cur + first, (uint16_t)(last - first)))) return 1;
+    if (bad(m, link_write(m->l, m->phys + SLNX_OFF_STATE_SEQ, &even, 1))) return 1;
+    m->sseq = even;
+    memcpy(m->sh, m->cur, len);
+    m->sh_len = (uint16_t)len; m->sh_ver = m->cur_ver; m->sh_ok = 1;
+    m->dirty = 0; m->state_writes++;
+    m->state_due_us = now + MB_STATE_US;
+    return 0;
+}
+
 static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
 {
-    uint8_t ring[3];                                 /* head, tail (ours), drop */
-    if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, ring, 3))) return 0;
+    uint8_t ring[5];                             /* EV_HEAD, EV_TAIL (ours), EV_DROP, CMD_HEAD, CMD_TAIL (ours) */
+    if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, ring, 5))) return 0;
     m->dropped += (uint8_t)(ring[2] - m->drop_prev);
     m->drop_prev = ring[2];
+    if (ring[0] != m->evh_seen || ring[3] != m->cmdh_seen) {
+        /* A head moved: read it again, so a byte caught mid-write is never trusted. */
+        uint8_t again[4];
+        if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, again, 4))) return 0;
+        if (again[0] != ring[0] || again[3] != ring[3]) return 0;
+        m->evh_seen = ring[0]; m->cmdh_seen = ring[3];
+    }
     int n = (uint8_t)(ring[0] - m->tail);
     if (n > max) n = max;
+    unsigned free_ = MB_CMD_BUF - m->cmd_n;
+    unsigned nc = ((unsigned)ring[3] - m->ctail) & (SLNX_CMD_N - 1);
+    if (nc > free_) nc = free_;
+    uint8_t buf[256 * 4], cbuf[SLNX_CMD_N * SLNX_CMD_LEN];
+    if (n > 0 && ring_read(m, SLNX_OFF_EVRING, 4, 256, m->tail, (unsigned)n, buf)) return 0;
+    if (nc > 0 && ring_read(m, SLNX_OFF_CMDRING, SLNX_CMD_LEN, SLNX_CMD_N, m->ctail, nc, cbuf)) return 0;
+    /* Hand out (and count) only what a tail write has gone through for: busy then loses and repeats nothing. */
+    int nev = 0;
     if (n > 0) {
-        uint8_t buf[256 * 4];
-        int first = 256 - m->tail < n ? 256 - m->tail : n;     /* entries before the wrap */
-        if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EVRING + m->tail * 4u, buf, (uint16_t)(first * 4)))) return 0;
-        if (n > first &&
-            bad(m, link_read(m->l, m->phys + SLNX_OFF_EVRING, buf + first * 4, (uint16_t)((n - first) * 4))))
-            return 0;
         uint8_t tail = (uint8_t)(m->tail + n);
         if (bad(m, link_write(m->l, m->phys + SLNX_OFF_EV_TAIL, &tail, 1))) return 0;
         m->tail = tail;
         for (int i = 0; i < n; i++) {
-            out[i].status = buf[i * 4]; out[i].data1 = buf[i * 4 + 1];
-            out[i].data2 = buf[i * 4 + 2]; out[i].tick = buf[i * 4 + 3];
+            const uint8_t *e = buf + i * 4;
+            if (!ev_ok(e)) { m->bad++; continue; }
+            out[nev].status = e[0]; out[nev].data1 = e[1]; out[nev].data2 = e[2]; out[nev].tick = e[3];
+            nev++;
         }
     }
+    if (nc > 0) {
+        uint8_t ctail = (uint8_t)((m->ctail + nc) & (SLNX_CMD_N - 1));
+        if (bad(m, link_write(m->l, m->phys + SLNX_OFF_CMD_TAIL, &ctail, 1))) return nev;
+        m->ctail = ctail;
+        for (unsigned i = 0; i < nc; i++) {
+            const uint8_t *e = cbuf + i * SLNX_CMD_LEN;
+            if (!cmd_ok(e)) { m->bad++; mb_reply(m, e[0], SLNX_RS_BADSUM); continue; }
+            memcpy(m->cmd[(m->cmd_r + m->cmd_n) % MB_CMD_BUF].b, e, SLNX_CMD_LEN);
+            m->cmd_n++; m->cmds++;
+        }
+    }
+    if (m->reply_due) {
+        uint8_t rp[2] = { m->reply_st, m->reply_seq };   /* REPLY_ST, then REPLY_SEQ */
+        if (bad(m, link_write(m->l, m->phys + SLNX_OFF_REPLY_ST, rp, 2))) return nev;
+        m->reply_due = 0;
+    }
+    if (state_write(m, now)) return nev;
     if (++m->hb_polls >= MB_PI_HB_POLLS) {
         uint16_t hb = (uint16_t)(m->pi_hb + 1);
         uint8_t hbb[2] = { (uint8_t)hb, (uint8_t)(hb >> 8) };
-        if (bad(m, link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2))) return n;   /* due again next poll */
+        if (bad(m, link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2))) return nev;   /* due again next poll */
         m->pi_hb = hb; m->hb_polls = 0;
     }
     if (now >= m->next_check_us && check(m, now) < 0) return -1;
-    return n;
+    return nev;
 }
 
 static int attached_tick(mailbox_t *m, uint64_t now, mb_event_t *out, int max)

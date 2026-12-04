@@ -39,7 +39,14 @@ static void format_shows_attach(void)
     stats_t s; memset(&s, 0, sizeof s);
     s.attached = 1; s.page = 221;
     char buf[512]; stats_format(&s, buf, sizeof buf);
-    CHECK(strstr(buf, " attached=1 page=221\n") != NULL);
+    CHECK(strstr(buf, " attached=1 page=221 ") != NULL);
+}
+static void format_ends_with_mailbox_v2_counters(void)   /* appended: older readers keep their fields */
+{
+    stats_t s; memset(&s, 0, sizeof s);
+    s.link_errors = 9; s.bad = 1; s.cmds = 22; s.state_writes = 333;
+    char buf[512]; stats_format(&s, buf, sizeof buf);
+    CHECK(strstr(buf, " link_errors=9 attached=0 page=-1 bad=1 cmds=22 state_writes=333\n") != NULL);
 }
 static void format_truncates_safely(void)
 {
@@ -84,6 +91,6 @@ static void serve_survives_early_close(void)   /* a client closing before the re
 }
 int main(void)
 {
-    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_shows_attach); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
+    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_shows_attach); RUN(format_ends_with_mailbox_v2_counters); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
     T_DONE();
 }
