@@ -13,7 +13,10 @@ void    cr_init(uint8_t *page);
 uint8_t cr_send(uint8_t op, const uint8_t *a5);
 
 /* Returns 1 once REPLY_SEQ has reached seq (8-bit modular order) and sets *status; 0 if not yet, or if
- * REPLY_SEQ changed while it was read. */
+ * REPLY_SEQ changed while it was read. The reply area holds only the latest reply, so *status is reliable
+ * only when at most one command is outstanding: with several in flight it may belong to a later command
+ * (the Pi writes REPLY_ST for n+1 before REPLY_SEQ, and a read in between pairs the old seq with the new
+ * status). Apps must not block on replies. */
 uint8_t cr_done(uint8_t seq, uint8_t *status);
 
 /* The number of free entries. */

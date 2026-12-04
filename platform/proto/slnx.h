@@ -41,7 +41,7 @@
 #define SLNX_CMD_N         64
 #define SLNX_CMD_LEN       8
 #define SLNX_CMD_SUM_SEED  0x5A  /* sum = (seed + every other byte of the entry) & 0xFF */
-#define SLNX_OP_PING       0x00  /* the platform own op; modules use 0x10 and up */
+#define SLNX_OP_PING       0x00  /* the op owned by the platform; modules use 0x10 and up */
 
 #define SLNX_RS_OK         0
 #define SLNX_RS_BADOP      1
