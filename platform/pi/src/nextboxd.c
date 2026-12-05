@@ -6,7 +6,9 @@
  * The sound comes from an engine (engine.h), --engine NAME, default nb_engines[0]; the arguments the daemon does
  * not know go to the engine (nbopts.c), e.g. the SLOOP engine's --preset ENGINE:N.
  * ALSA defaults: --period 64 --periods 4 (spike 1c: 3 x 128 missed the 15 ms latency gate; 4 x 64 passed a
- * 30-minute demo soak, where 3 x 64 crept up to 88 % of the period). Both modes. */
+ * 30-minute demo soak, where 3 x 64 crept up to 88 % of the period). Both modes.
+ * Built with -DNB_NO_MAIN (tests/test_attach.c) there is no main, no --demo and no link creation: the test calls
+ * nb_run_attach with its own link, nb_stop and nb_stats. */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -138,6 +140,7 @@ static int play_period(audio_t *au, int16_t *buf, unsigned period, unsigned peri
     return r < 0 ? r : 0;
 }
 
+#ifndef NB_NO_MAIN
 static void demo_block(void *ctx, unsigned f, uint64_t p0_ns) { (void)ctx; (void)f; (void)p0_ns; g_eng->demo_tick(); }
 
 /* --demo: the engine's demo load (SLOOP's: the spike 1b load, Task 11), unchanged. */
@@ -184,6 +187,7 @@ static int run_demo(const nb_opts_t *o)
     free(buf);
     return rc;
 }
+#endif
 
 /* ---- attach mode ----
  * Threads: the main thread (SCHED_FIFO 80) owns the engine, ALSA, the player lock and the governor; the mailbox
@@ -247,6 +251,9 @@ static void *mailbox_thread(void *arg)
             g_st.link_errors = errs;
         }
         g_st.bad = mb_bad(a->mb); g_st.cmds = mb_cmds(a->mb); g_st.state_writes = mb_state_writes(a->mb);
+        if (mb_foreign_new(a->mb))         /* "runs": the engine's name until Task 5 gives engines a firmware id */
+            log_ts("refused page=%d: firmware \"%s\", this " NB_DAEMON " runs \"%s\"",
+                   mb_foreign_page(a->mb), mb_foreign(a->mb), g_eng->name);
         if (n < 0) {
             atomic_store(&g_attached, 0);
             if (!strcmp(mb_reason(a->mb), "link")) log_ts("detached (link: last error %d, %s)", last_err, strerror(-last_err));
@@ -351,20 +358,23 @@ static void refuse_attach(void)
     drain_queue();
 }
 
-static int run_attach(const nb_opts_t *o)
+#ifdef NB_NO_MAIN
+#define NB_TESTED                          /* called by tests/test_attach.c */
+#else
+#define NB_TESTED static
+#endif
+
+/* Attach mode over `link` (the caller opens and closes it) until stopped or --seconds pass. The globals are
+ * reset first, so a test can run it more than once in one process. */
+NB_TESTED int nb_run_attach(const nb_opts_t *o, link_t *link)
 {
     const engine_t *eng = o->eng;
     int null_dev = !strcmp(o->dev, "null");
-    static uint8_t lb_nr[256], lb_status;
-    link_t *link;
-    if (!strcmp(o->link, "spi")) link = link_spi_open(SPI_DEV, o->spi_hz);
-    else {                                 /* nothing writes this memory: nextboxd stays idle (host smoke test) */
-        static uint8_t *lb_sram;
-        lb_sram = calloc(1, PIDBG_SRAM_SIZE);
-        lb_nr[0x7F] = 0xFF;
-        link = lb_sram ? link_loopback_open(lb_sram, lb_nr, &lb_status) : NULL;
-    }
-    if (!link) return 1;
+    g_stop = 0;
+    g_eng = eng;
+    memset(&g_st, 0, sizeof g_st);
+    drain_queue();
+    atomic_store(&g_attached, 0); atomic_store(&g_refuse, 0); atomic_store(&g_page, 0);
     mailbox_t *mb = mb_open(link, NULL);   /* generic apps only until the engines name their firmware id */
     if (!mb) return 1;
     if (stats_serve(o->sock, &g_st) < 0) { fprintf(stderr, NB_DAEMON ": stats socket %s: %s\n", o->sock, strerror(errno)); return 1; }
@@ -393,10 +403,30 @@ static int run_attach(const nb_opts_t *o)
     g_stop = 1;
     pthread_join(mt, NULL);
     mb_close(mb);
-    link->close(link);
     unlink(o->sock);
     free(buf);
     return 0;
+}
+
+#ifdef NB_NO_MAIN
+void nb_stop(void) { g_stop = 1; }
+const stats_t *nb_stats(void) { return &g_st; }
+#else
+static int run_attach(const nb_opts_t *o)
+{
+    static uint8_t lb_nr[256], lb_status;
+    link_t *link;
+    if (!strcmp(o->link, "spi")) link = link_spi_open(SPI_DEV, o->spi_hz);
+    else {                                 /* nothing writes this memory: nextboxd stays idle (host smoke test) */
+        static uint8_t *lb_sram;
+        lb_sram = calloc(1, PIDBG_SRAM_SIZE);
+        lb_nr[0x7F] = 0xFF;
+        link = lb_sram ? link_loopback_open(lb_sram, lb_nr, &lb_status) : NULL;
+    }
+    if (!link) return 1;
+    int rc = nb_run_attach(o, link);
+    link->close(link);
+    return rc;
 }
 
 int main(int argc, char **argv)
@@ -407,3 +437,4 @@ int main(int argc, char **argv)
     g_eng = o.eng;
     return o.demo ? run_demo(&o) : run_attach(&o);
 }
+#endif

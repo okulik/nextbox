@@ -92,6 +92,7 @@ uint32_t    mb_cmds(const mailbox_t *m) { return m->cmds; }
 uint32_t    mb_state_writes(const mailbox_t *m) { return m->state_writes; }
 const char *mb_foreign(const mailbox_t *m) { return m->foreign; }
 int         mb_foreign_new(mailbox_t *m) { int r = m->foreign_new; m->foreign_new = 0; return r; }
+int         mb_foreign_page(const mailbox_t *m) { return m->foreign_page; }
 uint32_t    mb_link_errors(const mailbox_t *m, int *first, int *last)
 {
     if (first) *first = m->first_err;

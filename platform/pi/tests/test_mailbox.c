@@ -579,6 +579,7 @@ static void test_foreign_fwid_refused(void)
     CHECK(mb_state(mb) == MB_IDLE);
     CHECK(strcmp(mb_reason(mb), "firmware") == 0);
     CHECK(strcmp(mb_foreign(mb), "other") == 0);
+    CHECK(mb_foreign_page(mb) == 120);
     CHECK(mb_foreign_new(mb) == 1);
     CHECK(mb_foreign_new(mb) == 0);
     run(1000, 120);

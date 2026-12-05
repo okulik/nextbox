@@ -86,5 +86,6 @@ uint32_t    mb_cmds(const mailbox_t *m);           /* valid commands since the a
 uint32_t    mb_state_writes(const mailbox_t *m);   /* complete state block writes since the attach */
 const char *mb_foreign(const mailbox_t *m);        /* the last refused FWID as text ("" if none) */
 int         mb_foreign_new(mailbox_t *m);          /* 1 once per new (page, FWID) refusal: log it */
+int         mb_foreign_page(const mailbox_t *m);   /* the page of that refusal, -1 if none (cleared by an attach) */
 
 #endif
