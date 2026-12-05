@@ -49,6 +49,10 @@ void cards_draw(const sl_view_t *v, uint8_t full);
  * TRACKS (app_screen SCREEN_TRACKS). Returns 1 when it used the key, 0 for main to handle it. */
 uint8_t cards_key(act_t a, cards_send_t send);
 
+/* The mouse (T18): frames value i of the card open, as UP / DOWN would; returns 1 if it did, 0 when the card has
+ * no value i (PRESETS, a list, has none). The next cards_draw moves the frame. */
+uint8_t cards_frame(uint8_t i);
+
 /* A message over the status bar for 1.5 s (NOT YET), and one that stays until cards_status(0) (NO PI); as
  * tracks_help and tracks_status, drawn only while this screen shows (inventory W1: a message replaces the bar). */
 void cards_help(const char *msg);

@@ -135,6 +135,36 @@ NR values the spike leaves set, read back from the Pi:
     `SLB_NO_ENGINE`; the Pi engine includes it whole.
   - Savings not taken yet: `ring_pos` (255 bytes) could be temporary, `ptr_off` (320) recomputed from the fill,
     the uint32 divide in `dial_art` avoided, and data moved to bank 7.
+- After T18 (the Kempston mouse, `mouse.c`): `__BSS_END_tail` = 0xE8A1, so 26,785 bytes, and **0xE8A1-0xFDFC =
+  5,467 bytes free**. No saving above was needed.
+  - `mouse.c` is about 1,065 bytes of code, 16 bytes of rodata (the arrow) and 17 bytes of BSS (a static copy of
+    `mouse_t`: sdcc reaches a static struct in far fewer bytes than one through a pointer, which halved
+    `mouse_move` from about 700 bytes); `main.c` grew by about 400 bytes (`app_mouse`, the hover, click, drag and
+    wheel rules) and `cards.c` by `cards_frame`.
+
+## The mouse pointer: a hardware sprite (T18)
+
+- **The pointer is hardware sprite 0, not a tile.** Sprite patterns live in the FPGA sprite RAM, uploaded through
+  port 0x5B, so the pointer costs no bank 5 space and no Z80 memory beyond the upload code and a 16-byte arrow
+  (8 x 8, white with a black edge so it shows on the white frames too, in the top-left of the 16 x 16 pattern 0,
+  8 bits per pixel, the rest transparent). Moving it is 5 port writes a frame, with no tilemap cell to save and
+  restore. Bank 5 tiles 252..255 stay free.
+- `mouse_init` (after `scr_init`) writes:
+  - pattern 0, then the attributes of all 128 sprites with the visible bit clear (NextZXOS leaves NR 0x15 = 0x01,
+    sprites on, so any stale attribute would otherwise show);
+  - sprite palette 0 entries 0x00 black and 0xFF white (NR 0x43 = 0x20, then back to 0x30 as `scr.c` leaves it);
+  - NR 0x4B = 0xE3, the sprite transparent index;
+  - the sprite clip window (NR 0x1C bit 1, then NR 0x19 four times) to 0, 255, 0, 255;
+  - **NR 0x15 = 0x03**: sprites visible, sprites over the border, layer order S L U, so sprites are over the
+    tilemap (the tilemap is drawn with the ULA layer). Bit 5 is clear: no sprite clipping in over-border mode. The
+    tilemap set-up of `scr.c` is not touched.
+  - Read back from the Pi on the KS3 after the push: NR 0x15 0x03, NR 0x4B 0xE3, NR 0x6B 0xC0, NR 0x68 0x90.
+- Sprite coordinates are the 320 x 256 of the tilemap, the border included, so the pointer x, y (`mouse_t`) is the
+  sprite position and a cell is 4 x 8 sprite pixels.
+- **When the pointer shows.** The brief rule, "the ports read 0xFF and do not change for 2 s: not plugged in", is
+  kept, but the KS3 does not read 0xFF without a mouse: after a soft reset its ports read X 0x00, Y 0x00, buttons
+  0x0F, and they do not change (checked 2026-12-05, NR 0x06 = 0xAC, NR 0x0A = 0x31). So the pointer is hidden
+  from the start and shows from the first read that differs from the one before; 2 s of 0xFF hide it again.
 - **The NEX holds banks 2 and 0 since T16** (the app passes 0xC000). It must stay below 0xFDFD (the IM2 jump).
   `mb_open` takes no data pointer above 0xC000: `FWID` is at 0xB86D, and `pg_banks` (BSS above 0xC000) is only
   touched between the NextZXOS calls, not while +3DOS has RAM 7 paged in at 0xC000. Checked on the KS3: `nxdev push`

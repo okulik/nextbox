@@ -176,6 +176,24 @@ static void test_walk_and_change(void)
     CHECK(sent(SLC_GLOBAL, SL_G_BPM, SLC_MODE_ADD, 0xFF, 0xFF, 0));
 }
 
+/* The mouse (T18): a click frames value i on GLOBAL; on PRESETS (a list) it frames nothing */
+static void test_mouse_frame(void)
+{
+    sl_view_t v = fresh();
+
+    show(LET_G, &v);
+    CHECK(cards_frame(3) == 1);
+    cards_draw(&v, 0);
+    CHECK(framed(3) && !framed(0));
+    CHECK(big(LC_VAL_X(3), LC_VAL_Y(3) + 1, "0", PAL_WHITE));
+    CHECK(cards_frame(4) == 0);
+    CHECK(key(ACT_DIAL_CHANGE, 2) == 1 && sent(SLC_GLOBAL, SL_G_TUNE, SLC_MODE_ADD, 2, 0, 0));
+    show(LET_P, &v);
+    CHECK(cards_frame(1) == 0);
+    cards_draw(&v, 0);
+    CHECK(host_pal[LC_LIST_Y][LC_COL_X(0)] == PAL_INV_WHITE);   /* the frame stays on the sound of track 1 */
+}
+
 /* A partial redraw: what did not change is left alone */
 static void test_partial_redraw(void)
 {
@@ -315,6 +333,7 @@ int main(void)
 {
     RUN(test_global_values);
     RUN(test_walk_and_change);
+    RUN(test_mouse_frame);
     RUN(test_partial_redraw);
     RUN(test_presets_list);
     RUN(test_presets_drums);

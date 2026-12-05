@@ -413,6 +413,14 @@ void cards_draw(const sl_view_t *v, uint8_t full)
     }
 }
 
+uint8_t cards_frame(uint8_t i)
+{
+    if (i >= card->n)
+        return 0;
+    frame = i;
+    return 1;
+}
+
 uint8_t cards_key(act_t a, cards_send_t send)
 {
     uint8_t b[5], n = card->n ? card->n : c_n;

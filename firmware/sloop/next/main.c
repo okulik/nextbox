@@ -12,6 +12,10 @@
  * of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes. Each switch draws the new screen in full;
  * while the card screen shows, it takes the keys it uses first (cards_key), and NOT YET and NO PI go over its
  * status bar instead of the key-help line.
+ * The Kempston mouse (mouse.h), after the keys: on TRACKS a move onto a dial frames it (only a move: a still pointer
+ * never takes back a dial the keys framed), a click on a track row selects that track; a click on a dial or a
+ * GLOBAL value frames it, and dragging it up or down with the left button held, or the wheel over it, changes it
+ * (dials_step, or the card as LEFT / RIGHT do). The pointer is sprite 0, hidden while no mouse answers.
  * SLC_NEW is sent once PI_HB moves, that is once nextboxd has attached: a command written before the attach
  * would be dropped by it, so no command goes out before SLC_NEW. SLC_NEW keeps the selected track (T11), so
  * SLC_SELECT track 0 follows it, and the keyboard goes to track 0 too.
@@ -39,6 +43,7 @@
 #include "dials.h"
 #include "tracks.h"
 #include "cards.h"
+#include "mouse.h"
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -69,11 +74,13 @@ uint8_t app_draw_ms;              /* kbd_ticks (1 ms) the last tracks_draw of a 
 uint8_t app_draw_max;             /* the most one took since the last full draw, */
 uint8_t app_full_ms;              /* and the last full draw */
 uint8_t app_shown;                /* the screen drawn (app_screen, cards.h, is the one to show) */
+mouse_t app_mouse;                /* the Kempston mouse: raw reads, the pointer, live */
 
 static uint8_t st_buf[SLS_LEN];
 static sl_view_t next_view;
 static uint8_t new_pending, quiet, nostate, sel_wait;
 static uint16_t pi_hb;
+static uint8_t grab = HIT_NONE;   /* the dial or value the left button went down on, while it is held */
 
 /* ---- keys and commands ---- */
 
@@ -172,6 +179,60 @@ static void keys(void)
     /* the ring is empty: the shifts as held now (heals a shift code the full ring dropped) */
     keys_cs = kbd_held(0) & 0x01;
     keys_ss = (kbd_held(7) >> 1) & 0x01;
+}
+
+/* ---- the mouse ---- */
+
+/* Frames dial or value hit on the screen shown and turns it by n steps (n may be 0): dials_step, or the card as
+ * LEFT / RIGHT do. 1 if hit is a dial or a value there (PRESETS, a list, has none) */
+static uint8_t point(uint8_t hit, int8_t n)
+{
+    act_t a;
+
+    if (hit >= DIAL_N)
+        return 0;
+    if (app_screen == SCREEN_CARDS) {
+        if (!cards_frame(hit))
+            return 0;
+        if (n) {
+            a.k = ACT_DIAL_CHANGE;
+            a.arg = n;
+            cards_key(a, send);
+        }
+    } else {
+        app_dials.sel = hit;
+        if (n)
+            dials_step(&app_dials, n);
+    }
+    return 1;
+}
+
+static void mouse(void)
+{
+    mouse_t *m = &app_mouse;
+    uint8_t hit;
+    int8_t wheel, drag;
+
+    mouse_poll(m);
+    hit = layout_hit(app_screen, m->cx, m->cy);
+    wheel = mouse_wheel(m);
+    drag = mouse_drag(m);
+    if (!m->live || !(m->btn & MB_LEFT) || app_screen != app_shown)
+        grab = HIT_NONE;               /* a key changed the screen: the drag does not follow onto the new one */
+    if (m->live) {
+        if (m->click) {
+            grab = point(hit, 0) ? hit : HIT_NONE;
+            if (HIT_IS_TRACK(hit) && app_screen == SCREEN_TRACKS)
+                select_track(hit & 3);
+        } else if (m->moved && !m->btn && app_screen == SCREEN_TRACKS) {
+            point(hit, 0);             /* hover: only a move, so a still pointer keeps a dial the keys framed */
+        }
+        if (grab != HIT_NONE && drag)
+            point(grab, drag);
+        if (wheel)
+            point(hit, wheel);
+    }
+    m->click = m->moved = 0;
 }
 
 /* ---- the link ---- */
@@ -290,6 +351,7 @@ int main(void)
     kbd_start();
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
+    mouse_init();                /* the pointer hidden until the mouse moves (mouse.h) */
     draw(0, 1);
 
     for (;;) {
@@ -302,6 +364,7 @@ int main(void)
         diff = read_state(&full);
         follow_sel();
         keys();
+        mouse();
         nopi = quiet >= NOPI_FRAMES || (!app_have && nostate >= NOPI_FRAMES);
         if (nopi != app_nopi) {
             app_nopi = nopi;

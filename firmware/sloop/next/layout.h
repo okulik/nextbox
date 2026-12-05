@@ -115,6 +115,10 @@
 #define LC_VFRAME_X1(i) (LC_VAL_X(i) + 13)
 #define LC_VFRAME_Y0(i) (LC_VAL_Y(i) - 1)
 #define LC_VFRAME_Y1(i) (LC_VAL_Y(i) + 3)
+#define LC_HIT_VAL_X(i) LC_VFRAME_X0(i)           /* mouse hit box of value i (T18): its white frame */
+#define LC_HIT_VAL_Y(i) LC_VFRAME_Y0(i)
+#define LC_HIT_VAL_W    16
+#define LC_HIT_VAL_H    5
 
 /* ---- the PRESETS card: the list in two columns of LC_LIST_ROWS rows, rows 2..28 ---- */
 #define LC_LIST_Y       2
