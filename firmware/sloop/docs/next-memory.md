@@ -92,7 +92,12 @@ NR values the spike leaves set, read back from the Pi:
 - **Fallback:** if a NextZXOS version does touch that area, go back to `REGISTER_SP = 0xBFE0`, as the platform
   apps use. The app's code, data and BSS must then end below about 0xBE00, leaving room for the stack below
   0xBFE0, so the app gets 16 KB instead of 32 KB.
-- A stack overflow would write into the last rows of the tilemap. It would show on screen, not crash the app.
+- **The stack and the tilemap touch, and neither is guarded by hardware.**
+  - A stack overflow runs down into the last rows of the tilemap (0x53FF and below). It is not harmless: the next
+    redraw of those rows overwrites live stack frames, return addresses included, and the app crashes. Keep the
+    stack shallow (measured: under 256 bytes).
+  - The other way round, a cell written past row 31 would land in the stack. `scr_tile`, which every drawing call
+    goes through, ignores any cell outside 80 x 32 (T14; `tests/test_scr.c` checks the same clip in `scr_host.c`).
 - This leaves 0x8000-0xFDFC (32 KB less 515 bytes) to the app. A stack at the old 0xBFE0 would split that area in
   two.
 
@@ -104,6 +109,8 @@ NR values the spike leaves set, read back from the Pi:
   - Rodata: 0x9A4C-0xAD78. It holds four 768-byte fonts (the default one and the three spike methods), 3,072
     bytes, which the app itself will not need.
 - **Free for the app: 0xAEA1-0xFDFC = 20,316 bytes**, plus 255 bytes at 0xFF01-0xFFFF.
+- The app itself (`nextbox-sloop.map`, T14 skeleton): `__BSS_END_tail` = 0xA6BD, so 9,917 bytes, and **0xA6BD-0xFDFC =
+  22,336 bytes free**.
   - The NEX holds only bank 2 today. Bank 0 joins it once the app passes 0xC000. It must stay below 0xFDFD (the IM2
     jump), and `mb_open` must not take data pointers above 0xC000 (none today).
 - **Bank 5**:

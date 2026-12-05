@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The SLOOP Next app (z88dk in Docker, through platform/mk/next.mk). Run by the root Makefile (firmware/sloop/
-# module.mk: `make sloop-next`, `make run-next APP=tilespike`), which passes BUILD, NB_MOUNT (the repo root) and GEN
-# (the generated headers: the fonts). Output goes to $(BUILD)/next like the platform apps.
-# Only the tilemap spike for now (T13); T14 adds the app.
+# The SLOOP Next apps (z88dk in Docker, through platform/mk/next.mk) and the host tests of their portable C. Run by
+# the root Makefile (firmware/sloop/module.mk: `make sloop-next`, `make sloop-next-test`, `make run-next
+# APP=nextbox-sloop`), which passes BUILD, NB_MOUNT (the repo root) and GEN (the generated headers). Output goes to
+# $(BUILD)/next like the platform apps, the host tests to $(BUILD)/host.
+#   nextbox-sloop  the SLOOP app (main.c)
+#   tilespike      the tilemap spike of T13 (tilespike.c)
 BUILD    ?= $(abspath ../../../build)
 NB_MOUNT ?= $(abspath ../../..)
 GEN      ?= $(BUILD)/gen
@@ -10,6 +12,7 @@ include ../../../platform/mk/next.mk
 
 PNC   := ../../../platform/next/common
 PPROTO := ../../../platform/proto
+PT    := ../../../platform/pi/tests
 ZGEN  := /src/$(patsubst $(NB_MOUNT)/%,%,$(GEN))
 # The mailbox in MMU slot 1, so all of bank 5 is the screen (docs/next-memory.md): every file that includes
 # mailbox.h is built with it.
@@ -20,16 +23,41 @@ COMMON_DEP := $(COMMON_SRC) $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/
   $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/slnx.h ../../../platform/next/Z88DK_IMAGE
 FONTS := $(addprefix $(GEN)/,sloop_font8.h sloop_font8_or.h sloop_font8_even.h sloop_font8_odd.h)
 
-APPS := tilespike
-.PHONY: all $(APPS) clean
+APPS := nextbox-sloop tilespike
+.PHONY: all test $(APPS) clean
 all: $(APPS)
+nextbox-sloop: $(OUT)/nextbox-sloop.nex
 tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
+SLOOP_SRC := main.c model.c scr.c $(COMMON_SRC)
+SLOOP_DEP := model.h scr.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h \
+  $(GEN)/sloop_font8.h
+$(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
+	$(call build,$(SLOOP_SRC) $(APP_FLAGS),nextbox-sloop,31)
+	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
+
 TILESPIKE_SRC := tilespike.c scr.c $(COMMON_SRC)
 $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 	$(call build,$(TILESPIKE_SRC) $(APP_FLAGS),tilespike,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
+# tests/: the portable C (model.c) and what the app draws, through the host screen (tests/scr_host.c), built with
+# the host cc.
+HOST  := $(BUILD)/host
+HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
+HOST_TESTS := test_model test_scr
+
+$(HOST)/test_model: tests/test_model.c model.c model.h ../proto/sloop_state.h $(PT)/t.h
+	@mkdir -p $(HOST)
+	$(HOSTCC) -o $@ tests/test_model.c model.c
+
+$(HOST)/test_scr: tests/test_scr.c tests/scr_host.c tests/scr_host.h scr.h $(PT)/t.h
+	@mkdir -p $(HOST)
+	$(HOSTCC) -o $@ tests/test_scr.c tests/scr_host.c
+
+test: $(addprefix $(HOST)/,$(HOST_TESTS))
+	@for t in $(HOST_TESTS); do echo $(HOST)/$$t; $(HOST)/$$t || exit 1; done
+
 clean:
-	rm -f $(OUT)/tilespike.*
+	rm -f $(OUT)/nextbox-sloop.* $(OUT)/tilespike.* $(addprefix $(HOST)/,$(HOST_TESTS))

@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* scr.h on the host, for the tests (see scr_host.h): the same cells and clipping as scr.c on the Next, written
+ * into host_ch and host_pal. The font and the art tiles are not drawn: a test checks which tile went where. */
+#include <string.h>
+#include "scr_host.h"
+
+uint8_t host_ch[SCR_H][SCR_W];
+uint8_t host_pal[SCR_H][SCR_W];
+const scr_style_t *host_styles;
+
+const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
+
+void scr_init(void)
+{
+    scr_styles(scr_styles_m2);
+    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
+}
+
+void scr_styles(const scr_style_t *t)
+{
+    host_styles = t;
+}
+
+void scr_font(void)
+{
+}
+
+void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n)
+{
+    (void)first_tile;
+    (void)glyphs;
+    (void)n;
+}
+
+void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal)
+{
+    if (x >= SCR_W || y >= SCR_H)
+        return;
+    host_ch[y][x] = tile;
+    host_pal[y][x] = pal;
+}
+
+void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal)
+{
+    scr_tile(x, y, (ch < 32 || ch > 127) ? 0 : (uint8_t)(ch - 32), pal);
+}
+
+void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+{
+    while (*s)
+        scr_put(x++, y, (uint8_t)*s++, pal);
+}
+
+void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal)
+{
+    uint8_t i, j;
+
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            scr_put(x + i, y + j, ch, pal);
+}
+
+const char *host_row(uint8_t y)
+{
+    static char row[SCR_W + 1];
+    uint8_t x, t;
+
+    memset(row, 0, sizeof row);
+    if (y >= SCR_H)
+        return row;
+    for (x = 0; x < SCR_W; x++) {
+        t = host_ch[y][x];
+        row[x] = (char)(t < TL_FIRST ? t + 32 : HOST_ART);
+    }
+    return row;
+}

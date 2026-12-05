@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* scr: the SLOOP app screen, an 80 x 32 tilemap with attributes and 4-bit tiles (docs/next-memory.md).
- * Portable interface: the Z80 implementation is scr.c, the host one (for tests) comes with T14.
+ * Portable interface: the Z80 implementation is scr.c, the host one (for tests) is tests/scr_host.c.
  * No apostrophes in this file (z88dk pragma pre-pass).
  *
  * A cell holds a tile and a text style. Tiles 0..95 are the glyphs of ASCII 32..127 (the 8 x 8 Terminus font,
@@ -154,7 +154,7 @@ void scr_font(void);
  * scr_init does it for the font; the spike uses it to show other fonts. */
 void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n);
 
-/* Drawing. x 0..79, y 0..31; nothing is clipped. Characters outside 32..127 draw as a space. */
+/* Drawing. x 0..79, y 0..31; a cell outside that is ignored (clipped). Characters outside 32..127 draw as a space. */
 void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal);
 void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal);
 void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal);

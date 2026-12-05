@@ -173,12 +173,22 @@ $(GEN)/sloop_font8_%.h: $(GEN_FONT) $(SLOOP_BDF)
 
 sloop-font-force:
 
-# The Next app (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
-# target of its own, which `make run-next APP=<app>` uses through NB_NEXT_MAKE.<app> (platform/mk/devloop.mk).
-SLOOP_NEXT_APPS := tilespike
+# The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
+# target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
+# sloop-next-test: the host tests of the app's portable C (no Docker).
+SLOOP_NEXT_APPS := nextbox-sloop tilespike
 SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
-.PHONY: $(SLOOP_NEXT_APPS)
+.PHONY: $(SLOOP_NEXT_APPS) sloop-next-test
 sloop-next: $(SLOOP_NEXT_APPS)
-$(SLOOP_NEXT_APPS): $(SLOOP_FONTS)
+$(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h
 	$(SLOOP_NEXT_MAKE) $@
-$(foreach a,$(SLOOP_NEXT_APPS),$(eval NB_NEXT_MAKE.$(a) = $$(MAKE) --no-print-directory))
+NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
+NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
+
+sloop-next-test:
+	$(SLOOP_NEXT_MAKE) test
+MODULE_TESTS += sloop-next-test
+
+# cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers).
+LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(wildcard $(SLOOP_MOD)/next/tests/*.c)
+LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests

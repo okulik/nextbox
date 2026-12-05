@@ -181,10 +181,14 @@ void scr_init(void)
     ZXN_NEXTREG(NR_TM_CTRL, TM_ON_80X32);
 }
 
+/* Every cell goes through here: a cell outside 80 x 32 is ignored (row 32 and on would be the stack at 0x5400) */
 void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal)
 {
-    uint8_t *p = TMAP + ((uint16_t)y * SCR_W + x) * 2;
+    uint8_t *p;
 
+    if (x >= SCR_W || y >= SCR_H)
+        return;
+    p = TMAP + ((uint16_t)y * SCR_W + x) * 2;
     p[0] = tile;
     p[1] = (uint8_t)(pal << 4);
 }
