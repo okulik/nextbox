@@ -117,8 +117,8 @@ NR values the spike leaves set, read back from the Pi:
   - `sloop_ids.h` has static tables, and z88dk keeps a copy in every file that includes it, even unused. A file
     defines `SL_IDS_NO_NAMES` (the engine and kit names) or `SL_IDS_NO_LANES` (`sl_lane_note`) before the include
     to leave out what it does not use.
-- After T16 (the TRACKS screen, `tracks.c`): `__BSS_END_tail` = 0xD2A7, so 21,159 bytes, and **0xD2A7-0xFDFC =
-  11,093 bytes free**.
+- After T16 (the TRACKS screen, `tracks.c`): `__BSS_END_tail` = 0xD2DA, so 21,210 bytes, and **0xD2DA-0xFDFC =
+  11,042 bytes free** (with the T16 fix round: the SOLO badge and the `scr_glyphs` bound).
   - `tracks.c` is about 6.9 KB of code, 2.7 KB of rodata and 1.3 KB of BSS. The rodata is mostly the name tables of
     `sloop_bank.h` and `sloop_ids.h`, which moved there from `main.c` (about 2.4 KB). The BSS is the dial ring
     layout (ring pixels sorted by angle, 765 bytes), the pointer bytes of each dial (320) and the screen copies.
@@ -135,7 +135,11 @@ NR values the spike leaves set, read back from the Pi:
     screen own (`tracks.c`): the track numbers on their DIM boxes (4), the section letters B..D (3), the transport
     (6), the BPM digits (12) and the four dials (16 each). **Tiles 252..255 are free.** Another screen may define
     163..255 its own way (`scr_tiledef`); it then defines them again when TRACKS comes back.
-  - The spike puts its EVEN and ODD fonts from tile 139 on, over the newer art tiles; it does not draw those.
+  - The spike puts its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`, fixed at 139), over the newer art tiles;
+    its screens draw only tiles up to 138. Two `#error` checks in `tilespike.c` keep the fonts after that art and
+    below tile 256.
+  - `scr_glyphs` never defines a tile past 255 (`SCR_GLYPHS_FIT` cuts n): tile 256 would be 0x8000, slot 2, the
+    code of the app. (In T16 the spike fonts followed `TL_COUNT` and 23 tiles went to 0x8000-0x82DF.)
   - The stack has about 2.8 KB to spare.
 - More memory: 8 KB pages from NextZXOS through `mb_open`'s allocator (`pages.h` rules), before `kbd_start`. Bank
   7 is free.

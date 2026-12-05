@@ -63,10 +63,23 @@ static void test_out_of_range_ignored(void)
     CHECK(host_ch[31][0] == 0 && host_ch[31][9] == 0 && host_ch[0][0] == 0);
 }
 
+/* scr_glyphs defines no tile past 255: tile 256 would be 0x8000, outside bank 5 (scr.c uses SCR_GLYPHS_FIT) */
+static void test_glyphs_fit(void)
+{
+    CHECK(SCR_GLYPHS_FIT(0, 96) == 96);
+    CHECK(SCR_GLYPHS_FIT(139, 58) == 58);
+    CHECK(SCR_GLYPHS_FIT(197, 58) == 58);      /* the spike ODD font: 197..254 */
+    CHECK(SCR_GLYPHS_FIT(198, 58) == 58);      /* ends at 255 exactly */
+    CHECK(SCR_GLYPHS_FIT(199, 58) == 57);
+    CHECK(SCR_GLYPHS_FIT(221, 58) == 35);      /* the T16 bug: ALT_ODD at TL_COUNT + 58 */
+    CHECK(SCR_GLYPHS_FIT(255, 255) == 1);
+}
+
 int main(void)
 {
     RUN(test_init_clears);
     RUN(test_text_and_tiles);
     RUN(test_out_of_range_ignored);
+    RUN(test_glyphs_fit);
     T_DONE();
 }

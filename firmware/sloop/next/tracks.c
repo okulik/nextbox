@@ -463,9 +463,10 @@ static void draw_track(const sl_view_t *v, uint8_t k)
     labelled(LY_LVL_X, y, "LVL", pct(t->level));
     labelled(LY_PAN_X, y, "PAN", t->pan);
     labelled(LY_LEN_X, y, "LEN", t->slen);
-    if ((v->solo >> k) & 1)
-        scr_text(LY_BADGE_X + 1, y, "SOLO", PAL_G3);
-    else if (mute)
+    if ((v->solo >> k) & 1) {
+        scr_fill(LY_BADGE_X, y, LY_BADGE_W, 1, CH_SPACE, PAL_INV_WHITE);   /* black on white (inventory 2.1) */
+        scr_text(LY_BADGE_X + 1, y, "SOLO", PAL_INV_WHITE);
+    } else if (mute)
         scr_text(LY_BADGE_X + 1, y, "MUTE", PAL_G3);
     /* the level bar: 40 pixels, filled to the level in the track colour (selected) or G3; empty when silent */
     px = mute ? 0 : (int16_t)((uint16_t)clamp(t->level, 0, 127) * 40 / 127);

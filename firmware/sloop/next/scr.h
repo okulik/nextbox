@@ -163,8 +163,11 @@ void scr_styles(const scr_style_t *t);
 /* Define tiles 0..95 again from the default font (sloop_font8.h), after a screen put other glyphs there. */
 void scr_font(void);
 /* Define n tiles from first_tile on from 1-bit 8 x 8 glyphs (8 bytes each, MSB left): ink index 1 on index 0.
- * scr_init does it for the font; the spike uses it to show other fonts. */
+ * scr_init does it for the font; the spike uses it to show other fonts. Only tiles up to 255 are defined
+ * (SCR_GLYPHS_FIT): tile 256 would be 0x8000, outside bank 5. */
 void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n);
+#define SCR_GLYPHS_FIT(first, n) \
+    ((uint16_t)(first) + (uint16_t)(n) > 256 ? (uint8_t)(256 - (uint16_t)(first)) : (uint8_t)(n))
 
 /* The 32 bytes of the definition of a tile: 8 rows of 4 bytes, two pixels a byte (4-bit colour indices), the left
  * pixel in the high nibble. Tiles are contiguous: tile + 1 starts 32 bytes later. For the tiles a screen defines

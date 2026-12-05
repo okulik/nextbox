@@ -120,6 +120,15 @@ static void test_steps(void)
     tracks_draw(&v, &dl, SLD_TRK(1), 0);
     CHECK(host_ch[10][5] == TL_STEP_G3);
     CHECK(has(9, LY_BADGE_X + 1, "MUTE") && host_pal[9][LY_BADGE_X + 1] == PAL_G3);
+    /* track 3 soloed: its SOLO badge black on white over the whole badge (inventory 2.1), SOLO in the header */
+    v.trk[1].flags = 0;
+    v.solo = 1 << 2;
+    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    CHECK(has(14, LY_BADGE_X + 1, "SOLO"));
+    CHECK(host_pal[14][LY_BADGE_X] == PAL_INV_WHITE && host_pal[14][LY_BADGE_X + LY_BADGE_W - 1] == PAL_INV_WHITE);
+    CHECK(host_pal[14][LY_BADGE_X + 1] == PAL_INV_WHITE);
+    CHECK(has(LY_SOLO_Y, LY_SOLO_X, "SOLO"));
+    CHECK(!has(9, LY_BADGE_X + 1, "SOLO") && host_pal[9][LY_BADGE_X] != PAL_INV_WHITE);
 }
 
 static void test_len_blank(void)

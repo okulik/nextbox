@@ -90,7 +90,7 @@ void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n)
 {
     uint8_t *d = TDEF + (uint16_t)first_tile * 32;
     uint8_t r, b;
-    uint16_t k = (uint16_t)n * 8;
+    uint16_t k = (uint16_t)SCR_GLYPHS_FIT(first_tile, n) * 8;   /* never past tile 255 (0x7FFF) */
 
     while (k--) {
         b = *glyphs++;

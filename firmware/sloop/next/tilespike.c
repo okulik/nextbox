@@ -10,8 +10,9 @@
  * BREAK runs mb_close and soft-resets. APP_HB moves every frame, so nextboxd attaches.
  *
  * Screen 1 needs three fonts at once: the OR font is the glyph tiles 0..95, the EVEN and ODD fonts (codes 33..90,
- * what SLOOP shows: it prints capitals only) go in the free tiles from TL_COUNT on. Screens 2 and 3 put the
- * default font (sloop_font8.h, FONT_METHOD) back in 0..95 (scr_font).
+ * what SLOOP shows: it prints capitals only) go in tiles 139..254, over art of scr.c the spike never draws (its
+ * screens use the tiles up to TL_SOLID + 14 = 138). Screens 2 and 3 put the default font (sloop_font8.h,
+ * FONT_METHOD) back in 0..95 (scr_font).
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #include <arch/zxn.h>
 #include <z80.h>
@@ -42,8 +43,15 @@
 
 #define ALT_FIRST 33              /* the alternative fonts: codes 33..90 */
 #define ALT_N     58
-#define ALT_EVEN  ((uint8_t)TL_COUNT)
-#define ALT_ODD   ((uint8_t)(TL_COUNT + ALT_N))
+#define ALT_BASE  139             /* the EVEN font from this tile, then the ODD font: 139..254, all in bank 5 */
+#define ALT_EVEN  ((uint8_t)ALT_BASE)
+#define ALT_ODD   ((uint8_t)(ALT_BASE + ALT_N))
+#if ALT_BASE + 2 * ALT_N > 256
+#error the EVEN and ODD fonts must end at tile 255: beyond it is 0x8000, the code of the spike
+#endif
+#if ALT_BASE < TL_SOLID + 15
+#error the EVEN and ODD fonts must start after the art tiles the spike draws
+#endif
 #define FONT_OR   0xFF            /* text in the glyph tiles */
 
 #define STACK_LOW     0x5400      /* the stack area: 0x5400-0x5FFF, from the end of the tilemap to REGISTER_SP */
