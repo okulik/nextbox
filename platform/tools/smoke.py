@@ -11,12 +11,16 @@ Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and 
      (proto/slnx.h, next/common/evring.c). Each write runs with the CPU paused, so the app never runs between
      the entry and the head store;
   3. waits 3 s;
-  4. checks that `events` rose by 16 and that xruns=0 and ev_dropped=0.
+  4. checks that `events` rose by 16 and that xruns=0 and ev_dropped=0;
+  5. writes a PING into the command ring (entry first, then CMD_HEAD + 1, CPU paused for each write), waits up
+     to 500 ms for REPLY_SEQ = its seq and REPLY_ST = 0 (RS_OK), and checks that `cmds` rose by 1;
+  6. if `state_writes` > 0, checks that STATE_SEQ is even and STATE_LEN is 1..2048.
 It prints "smoke OK" or the failing counter, and exits non-zero on failure.
 
 SAFETY: only the Z80 writes head in normal use. Run smoke only while nobody plays keys on the Next: a key event
 that the app's keyboard interrupt is half-way through when the CPU pauses can overwrite one of smoke's events
-(smoke then fails; the Next is not harmed).
+(smoke then fails; the Next is not harmed). Smoke is a second producer on the command ring too (step 5), so
+the same goes for the app's commands: nobody touches the app while smoke runs (no keys, no mouse).
 """
 import argparse
 import os
@@ -31,6 +35,12 @@ STATS_SOCK = "/run/nextboxd.sock"
 NR_MAILBOX = 0x7F
 MAGIC = b"SLNX"
 OFF_HEAD, OFF_TAIL, OFF_RING = 0x10, 0x11, 0x100   # proto/slnx.h
+OFF_CMD_HEAD, OFF_CMD_TAIL, OFF_REPLY_ST, OFF_REPLY_SEQ = 0x13, 0x14, 0x15, 0x16
+OFF_CMDRING, CMD_N, CMD_LEN, CMD_SUM_SEED = 0x500, 64, 8, 0x5A
+OP_PING, RS_OK = 0x00, 0
+OFF_STATE_SEQ, OFF_STATE_LEN, STATE_MAX = 0x700, 0x701, 2048
+PING_POLLS = 50      # 10 ms apart: the 500 ms reply wait
+STATE_POLLS = 100    # 10 ms apart: the 1 s the state seq may stay odd
 EV_ON, EV_OFF = 0x90, 0x80
 TRACK = 0
 NOTES = (60, 62, 64, 65, 67, 69, 71, 72)          # C major, 8 note-on/off pairs = 16 events
@@ -104,6 +114,50 @@ def push_event(dbg, page, status, d1, d2, sleep):
     raise SmokeError("event ring full (head %d, tail %d): nextboxd is not reading it" % (head, tail))
 
 
+def send_ping(dbg, page, sleep):
+    """Write a PING as the Z80 does (entry, then CMD_HEAD), CPU paused. Returns its seq."""
+    for _ in range(FULL_TRIES):
+        dbg.cpu_pause()
+        try:
+            dbg.wait_paused()
+            head, tail = dbg.mem_read(page, OFF_CMD_HEAD, 2)
+            if (head + 1) & (CMD_N - 1) != tail:
+                prev = dbg.mem_read(page, OFF_CMDRING + CMD_LEN * ((head - 1) & (CMD_N - 1)), 1)[0]
+                seq = (prev + 1) & 0xFF or 1
+                body = bytes((seq, OP_PING, 0, 0, 0, 0, 0))
+                entry = body + bytes(((CMD_SUM_SEED + sum(body)) & 0xFF,))
+                dbg.mem_write(page, OFF_CMDRING + CMD_LEN * head, entry)
+                dbg.mem_write(page, OFF_CMD_HEAD, bytes(((head + 1) & (CMD_N - 1),)))    # last: publishes
+                return seq
+        finally:
+            dbg.cpu_resume()
+        sleep(0.01)
+    raise SmokeError("command ring full (head %d, tail %d): nextboxd is not reading it" % (head, tail))
+
+
+def wait_reply(dbg, page, seq, sleep):
+    for _ in range(PING_POLLS):
+        rseq, rst = dbg.mem_read(page, OFF_REPLY_ST, 2)[::-1]
+        if rseq == seq and rst == RS_OK:
+            return True
+        sleep(0.01)
+    return False
+
+
+def check_state(dbg, page, sleep):
+    for _ in range(STATE_POLLS):
+        seq = dbg.mem_read(page, OFF_STATE_SEQ, 1)[0]
+        if not seq & 1:
+            break
+        sleep(0.01)
+    else:
+        raise SmokeError("state block torn (seq odd for 1 s)")
+    n = int.from_bytes(dbg.mem_read(page, OFF_STATE_LEN, 2), "little")
+    if not 1 <= n <= STATE_MAX:
+        raise SmokeError("state block: STATE_LEN=%d, expected 1..%d" % (n, STATE_MAX))
+    return n
+
+
 def check(before, after):
     """The failures, as 'counter value, expected ...' strings."""
     bad = []
@@ -143,6 +197,15 @@ def smoke(dbg, sock, out, sleep):
     if bad:
         print("smoke FAILED: %s (%s)" % ("; ".join(bad), summary), file=out)
         return 1
+    cmds0 = after.get("cmds", 0)
+    seq = send_ping(dbg, page, sleep)
+    if not wait_reply(dbg, page, seq, sleep):
+        raise SmokeError("no reply to PING (seq %d)" % seq)
+    final = read_stats(sock)
+    if final.get("cmds", 0) - cmds0 != 1:
+        raise SmokeError("cmds %+d after the PING, expected +1" % (final.get("cmds", 0) - cmds0))
+    if final.get("state_writes", 0) > 0:
+        summary += ", state_len=%d" % check_state(dbg, page, sleep)
     print("smoke OK (%s)" % summary, file=out)
     return 0
 

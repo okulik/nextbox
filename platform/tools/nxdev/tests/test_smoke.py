@@ -16,6 +16,9 @@ PAGE = 221
 HEAD = 0x10
 TAIL = 0x11
 RING = 0x100
+CMD_HEAD, CMD_TAIL, REPLY_ST, REPLY_SEQ = 0x13, 0x14, 0x15, 0x16
+CMDRING = 0x500
+STATE_SEQ, STATE_LEN = 0x700, 0x701
 
 
 class StatsStub:
@@ -65,9 +68,20 @@ class SmokeTest(unittest.TestCase):
         self.stub = StatsStub(**stats)
         return smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
 
-    def consume(self):
-        """Model nextboxd's mailbox: each head write is read at once, tail follows and `events` counts."""
+    def consume(self, reply=True):
+        """Model nextboxd's mailbox: each head write is read at once, tail follows and `events` counts.
+        A command head write is answered with RS_OK (when `reply`) and counted in `cmds`."""
         def hook(addr, data):
+            if addr == self.phys + CMD_HEAD:
+                self.assertTrue(self.fake.paused, "cmd head written while the CPU runs")
+                head = data[0]
+                tail = self.fake.sram[self.phys + CMD_TAIL]
+                if reply:
+                    entry = self.phys + CMDRING + 8 * ((head - 1) & 63)
+                    self.fake.sram[self.phys + REPLY_ST] = 0
+                    self.fake.sram[self.phys + REPLY_SEQ] = self.fake.sram[entry]
+                    self.stub.values["cmds"] = self.stub.values.get("cmds", 0) + ((head - tail) & 63)
+                    self.fake.sram[self.phys + CMD_TAIL] = head
             if addr == self.phys + HEAD:
                 self.assertTrue(self.fake.paused, "head written while the CPU runs")
                 head = data[0]
@@ -93,6 +107,91 @@ class SmokeTest(unittest.TestCase):
         self.assertIn("smoke OK", self.out.getvalue())
         self.assertEqual(self.stub.values["events"], 56)
         self.assertFalse(self.fake.paused)
+
+    def ping(self, **stats):
+        self.stub = StatsStub(events=0, cmds=3, **stats)
+        self.consume()
+
+    def go(self):
+        rc = smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
+        return rc
+
+    def test_ping_is_answered(self):
+        self.ping()
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        p = self.phys
+        e = self.fake.sram[p + CMDRING:p + CMDRING + 8]
+        self.assertEqual(e[1], 0)
+        self.assertEqual(e[7], (0x5A + sum(e[:7])) & 0xFF)
+        self.assertEqual(self.fake.sram[p + CMD_HEAD], 1)
+        self.assertEqual(self.fake.sram[p + REPLY_SEQ], e[0])
+
+    def test_ping_seq_follows_the_previous_entry_and_skips_zero(self):
+        p = self.phys
+        self.fake.sram[p + CMD_HEAD] = 5
+        self.fake.sram[p + CMD_TAIL] = 5
+        self.fake.sram[p + CMDRING + 8 * 4] = 255
+        self.ping()
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        self.assertEqual(self.fake.sram[p + CMDRING + 8 * 5], 1)
+        self.assertEqual(self.fake.sram[p + CMD_HEAD], 6)
+
+    def test_ping_entry_is_written_before_head(self):
+        self.ping()
+        writes = []
+        inner = self.fake.on_sram_write
+
+        def log(addr, data):
+            writes.append(addr - self.phys)
+            inner(addr, data)
+        self.fake.on_sram_write = log
+        self.go()
+        cmd = [w for w in writes if w >= CMDRING or w == CMD_HEAD]
+        self.assertEqual(cmd[-1], CMD_HEAD)
+        self.assertTrue(all(w >= CMDRING for w in cmd[:-1]) and len(cmd) > 1)
+
+    def test_no_reply_to_ping_fails(self):
+        self.stub = StatsStub(events=0, cmds=3)
+        self.consume(reply=False)
+        self.assertEqual(self.go(), 1)
+        self.assertIn("no reply to PING (seq 1)", self.out.getvalue())
+        self.assertFalse(self.fake.paused)
+
+    def test_cmds_that_do_not_rise_fail(self):
+        self.ping()
+        inner = self.fake.on_sram_write
+
+        def hook(addr, data):
+            inner(addr, data)
+            self.stub.values["cmds"] = 3
+        self.fake.on_sram_write = hook
+        self.assertEqual(self.go(), 1)
+        self.assertIn("cmds", self.out.getvalue())
+
+    def test_odd_state_seq_that_stays_odd_fails(self):
+        self.ping(state_writes=5)
+        self.fake.sram[self.phys + STATE_SEQ] = 7
+        self.fake.sram[self.phys + STATE_LEN:self.phys + STATE_LEN + 2] = (100).to_bytes(2, "little")
+        self.assertEqual(self.go(), 1)
+        self.assertIn("state block torn (seq odd for 1 s)", self.out.getvalue())
+
+    def test_bad_state_len_fails(self):
+        self.ping(state_writes=5)
+        self.fake.sram[self.phys + STATE_SEQ] = 8
+        self.fake.sram[self.phys + STATE_LEN:self.phys + STATE_LEN + 2] = (4000).to_bytes(2, "little")
+        self.assertEqual(self.go(), 1)
+        self.assertIn("STATE_LEN", self.out.getvalue())
+
+    def test_good_state_block_passes(self):
+        self.ping(state_writes=5)
+        self.fake.sram[self.phys + STATE_SEQ] = 8
+        self.fake.sram[self.phys + STATE_LEN:self.phys + STATE_LEN + 2] = (100).to_bytes(2, "little")
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+
+    def test_engine_without_state_skips_the_state_check(self):
+        self.ping(state_writes=0)
+        self.fake.sram[self.phys + STATE_SEQ] = 7      # would fail if checked
+        self.assertEqual(self.go(), 0, self.out.getvalue())
 
     def test_entry_is_written_before_head(self):
         writes = []
