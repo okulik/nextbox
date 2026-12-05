@@ -7,7 +7,7 @@ NB_MOUNT ?= $(abspath ..)
 include ../mk/next.mk
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
-APPS := hello nbdev bank5test uartprobe mbtest spike
+APPS := hello nbdev bank5test uartprobe mbtest spike kbdtest
 .PHONY: all test $(APPS) clean
 all: $(APPS)
 hello: $(OUT)/hello.nex
@@ -16,6 +16,7 @@ bank5test: $(OUT)/bank5test.nex
 uartprobe: $(OUT)/uartprobe.nex
 mbtest: $(OUT)/mbtest.nex
 spike: $(OUT)/spike.nex
+kbdtest: $(OUT)/kbdtest.nex
 
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
@@ -40,6 +41,12 @@ $(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
 SPIKE_SRC := spike/spike.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm
 $(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
 	$(call build,$(SPIKE_SRC),spike)
+	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
+
+# The keyboard library under test (Plan 2 task 6): synthetic rows through kbd_decode, result for tools/kbdcheck.py.
+KBDTEST_SRC := kbdtest/kbdtest.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm
+$(OUT)/kbdtest.nex: $(KBDTEST_SRC) common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
+	$(call build,$(KBDTEST_SRC),kbdtest)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
 
 # next/tests: the Next app's portable C (evring.c, cmdring.c, stread.c), built with the host cc.

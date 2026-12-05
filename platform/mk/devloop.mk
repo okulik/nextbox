@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke welcome
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke kbdcheck welcome
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -131,6 +131,13 @@ smoke:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py nextpi:/opt/nextbox/smoke.py
 	ssh nextpi python3 /opt/nextbox/smoke.py
+
+# kbdcheck (Plan 2 task 6): the result of the kbdtest app (make run-next APP=kbdtest), read from the Pi by
+# tools/kbdcheck.py. Prints "kbdtest OK n/n" or the first failing case (exit 1).
+kbdcheck:
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/kbdcheck.py nextpi:/opt/nextbox/kbdcheck.py
+	ssh nextpi python3 /opt/nextbox/kbdcheck.py
 
 welcome:
 	$(NXDEV_RSYNC)

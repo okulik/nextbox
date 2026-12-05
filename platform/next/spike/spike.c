@@ -279,6 +279,9 @@ int main(void)
     evr_init((uint8_t *)MB);
     nr_write(0x07, 0x03);            /* 28 MHz: the ISR is then about 5 % of the CPU (37 % at 3.5 MHz) */
     kbd_fe = 0;                      /* border black */
+    kbd_track = 0;                   /* the piano on track 0, each note on clicks */
+    kbd_keymap = kbd_map;
+    kbd_flags = KBD_F_NOTES | KBD_F_CLICK;
     kbd_start();
     screen = SCR_PLAY;
     draw_static();

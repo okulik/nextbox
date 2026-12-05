@@ -21,9 +21,34 @@ extern volatile uint8_t kbd_st[2 * KBD_ROWS];
 #define kbd_held(r) (kbd_st[2 * (r) + 1])
 
 extern volatile uint16_t kbd_ticks;   /* +1 per interrupt (about 1003 Hz) */
-extern uint8_t kbd_base;              /* note number of Z, the lowest piano key (48) */
 extern uint8_t kbd_fe;                /* port 0xFE as the ISR writes it: border in bits 0-2, beeper bit 4 */
-extern const uint8_t kbd_map[8 * 5];  /* rows 0..7, bits 0..4: semitones above kbd_base, 0xFF = not a piano key */
+
+/* Notes. A key going down sends a note on (status 0x90 | kbd_track, note, KBD_VEL) only when KBD_F_NOTES is set,
+ * its kbd_keymap entry is not 0xFF, and neither Caps Shift (row 0 bit 0) nor Symbol Shift (row 7 bit 1) is held.
+ * The note is kbd_base + the entry, or the entry itself with KBD_F_FIXED. Each of the 40 keys remembers the status
+ * and note it sent; its release sends that note off (0x80 | the same part, the same note, KBD_VEL), whatever
+ * kbd_track, kbd_base, kbd_keymap or kbd_flags became since. Main code may change these between interrupts. */
+#define KBD_VEL     100               /* the velocity of every event (kbd.asm has the same value) */
+#define KBD_F_NOTES 0x01              /* notes on (off while a layer is open) */
+#define KBD_F_CLICK 0x02              /* each note on toggles the beeper (the reference click of spike 1c) */
+#define KBD_F_FIXED 0x04              /* kbd_keymap entries are absolute notes, kbd_base is ignored (drum pads) */
+extern uint8_t kbd_track;             /* the part for notes, 0..3 (0) */
+extern uint8_t kbd_base;              /* note number of keymap entry 0: Z, the lowest piano key (48) */
+extern uint8_t kbd_flags;             /* KBD_F_* (KBD_F_NOTES | KBD_F_CLICK) */
+extern const uint8_t *kbd_keymap;     /* 40 bytes like kbd_map (kbd_map) */
+extern const uint8_t kbd_map[8 * 5];  /* the piano: rows 0..7, bits 0..4: semitones above kbd_base, 0xFF = none */
+
+/* The UI key ring: every debounced change of any key, rows 0..9, as the code row << 3 | bit, with 0x80 set on
+ * release. 32 entries; when it is full the newest change is dropped and kbd_ui_drop incremented (it wraps).
+ * kbd_ui_pop returns the oldest code, or 0xFF when the ring is empty. One consumer: main code. */
+extern uint8_t kbd_ui_drop;
+uint8_t kbd_ui_pop(void);
+
+/* The decode: compares the debounced rows in kbd_st with the rows it saw last time and, for each key that changed,
+ * pushes its UI code, then its note on or note off (rows 0..7). The ISR calls it after a scan that changed a row.
+ * With the CTC stopped (before kbd_start or after kbd_stop), main code may write rows into kbd_st and call it
+ * itself (kbdtest does). */
+void kbd_decode(void);
 
 /* IM2 table at 0xFE00 (vector 0xFDFD), pulse mode, ULA and line interrupts off, CTC 0 at
  * 28 MHz / 256 / 109 = 1003.4 Hz, NR 0x68 bit 4 (extended keys only in NR 0xB0/0xB1). Ends with interrupts on.
