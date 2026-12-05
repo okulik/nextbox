@@ -54,9 +54,9 @@ $(HOST)/test_model: tests/test_model.c model.c model.h ../proto/sloop_state.h $(
 	@mkdir -p $(HOST)
 	$(HOSTCC) -o $@ tests/test_model.c model.c
 
-$(HOST)/test_scr: tests/test_scr.c tests/scr_host.c tests/scr_host.h scr.h $(PT)/t.h
+$(HOST)/test_scr: tests/test_scr.c tests/scr_host.c tests/scr_host.h scr.h $(GEN)/sloop_font8.h $(PT)/t.h
 	@mkdir -p $(HOST)
-	$(HOSTCC) -o $@ tests/test_scr.c tests/scr_host.c
+	$(HOSTCC) -I$(GEN) -o $@ tests/test_scr.c tests/scr_host.c
 
 $(HOST)/test_keys: tests/test_keys.c keys.c keys.h $(PNC)/kbd.h ../proto/sloop_cmd.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)
@@ -67,6 +67,7 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 	$(HOSTCC_APP) -o $@ tests/test_dials.c dials.c
 
 SCREEN_DEP := tracks.c tracks.h names.c names.h layout.h model.h dials.h scr.h tests/scr_host.c tests/scr_host.h \
+  $(GEN)/sloop_font8.h \
   ../proto/sloop_state.h ../proto/sloop_cmd.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(PT)/t.h
 $(HOST)/test_tracks: tests/test_tracks.c $(SCREEN_DEP)
 	@mkdir -p $(HOST)

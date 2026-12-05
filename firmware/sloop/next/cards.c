@@ -5,11 +5,11 @@
  * changed: a value, the white frame, two rows of the list, the footer playhead.
  *
  * Colours (spec 10.2 and 10.4, inventory W1, W3 big values, W4, W14): the card box in G3 (the selected card), its
- * title in white, the rules in G1 (C_LINE); each label in its knob colour, the value large in G4, white in the
- * white frame, the unit in G3. The PRESETS row in the frame is black on white; the sound the track has is marked
- * > and its name is white, the other names G4 and the kind tags G3. The footer steps are in the colour of the
- * selected track, the step playing white; the engine white, the sound G4 (C_AMB of the default MONO screen
- * palette), the button and card G3. */
+ * title in white, the rules in G1 (C_LINE); each label at 2 x in its knob colour, the value at 4 x in G4, white in
+ * the white frame, the unit at 2 x in G3, centred in the quarter (owner O2, layout.h). The PRESETS row in the
+ * frame is black on white; the sound the track has is marked > and its name is white, the other names G4 and the
+ * kind tags G3. The footer steps are in the colour of the selected track, the step playing white; the engine white,
+ * the sound G4 (C_AMB of the default MONO screen palette), the button and card G3. */
 #include <stdint.h>
 #include <string.h>
 #include "scr.h"
@@ -28,8 +28,9 @@
 #define TC_BOX     ((uint8_t)163) /* + 0..7: the card box, TL_FRAME_TL .. TL_FRAME_R in ART_G3 */
 #define TC_VRULE   ((uint8_t)171) /* a rule down the cell, ART_G1 */
 #define TC_PLAY    ((uint8_t)172) /* 2: the transport */
-#define TC_BIG(i)  ((uint8_t)(174 + 16 * (i)))   /* value i in large characters, 4 tiles each, up to 4 characters: */
-                                                 /* to 237 */
+#define TC_QUAD    ((uint8_t)174) /* + p, p = 0..15: the 4 x characters (owner O2), each cell 2 x 2 glyph pixels: */
+                                  /* top left 8, top right 4, bottom left 2, bottom right 1; ink 1 on 0 */
+#define TC_BIG2    ((uint8_t)190) /* + 4 i: the 2 x character BIG2[i], 2 x 2 tiles (scr_glyph_big), to 249 */
 
 #define NONE   0xFF
 #define NOVAL  (-32767 - 1)        /* no value on the screen */
@@ -47,6 +48,7 @@ static const card_val_t GLOBAL_VALS[4] = {
 static const card_t GLOBAL = { "GLOBAL", 4, GLOBAL_VALS };
 static const card_t PRESETS = { "PRESETS", 0, 0 };
 static const char *const CLICK_NAME[3] = { "OFF", "REC", "ON" };
+static const char BIG2[] = "BPMSWINGCLKTUE%";   /* the characters of the labels and the units, at 2 x */
 
 static const card_t *card = &GLOBAL;   /* the card open */
 uint8_t cards_btn;                /* its button, the letter (cards.h) */
@@ -236,20 +238,64 @@ static int16_t gval(const sl_view_t *v, uint8_t id)
     }
 }
 
-/* Value i large under its label, white in the frame, then its unit */
+/* s at 2 x from the BIG2 tiles, 2 x 2 cells a character (each character of a label or a unit is in BIG2) */
+static void big2(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+{
+    uint8_t t, k;
+
+    for (; *s; s++, x += 2) {
+        for (t = 0; BIG2[t] && BIG2[t] != *s; t++)
+            ;
+        t = (uint8_t)(TC_BIG2 + 4 * t);
+        for (k = 0; k < 4; k++)
+            scr_tile(x + (k & 1), y + (k >> 1), t + k, pal);
+    }
+}
+
+/* The first n characters of s at 4 x, 4 x 4 cells each: a cell is 2 x 2 pixels of the glyph, so one of the 16
+ * quadrant tiles, which take the colour of the text style like any glyph */
+static void big4(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t pal)
+{
+    const uint8_t *g;
+    uint8_t r, c, a, b;
+
+    for (; n; n--, s++, x += 4) {
+        g = scr_font8((uint8_t)*s);
+        for (r = 0; r < 4; r++) {
+            a = *g++;
+            b = *g++;
+            for (c = 0; c < 4; c++) {
+                scr_tile(x + c, y + r, (uint8_t)(TC_QUAD + ((a >> 4) & 0x0C) + (b >> 6)), pal);
+                a <<= 2;
+                b <<= 2;
+            }
+        }
+    }
+}
+
+/* Value i at 4 x, white in the frame, then its unit at 2 x on the lower half, centred inside the frame. Only the
+ * cells beside the value are blanked, not the whole line first, so a value that changes does not flicker. */
 static void draw_val(uint8_t i, int16_t val)
 {
-    uint8_t x = LC_VAL_X(i), y = LC_VAL_Y(i) + 1, f = card->vals[i].fmt;
+    uint8_t x0 = LC_VFRAME_X0(i) + 1, y = LC_VALUE_Y(i), f = card->vals[i].fmt, n, u, x;
+    const char *s, *us = f == FMT_PCT ? "%" : "CT";
     char b[7];
-    const char *s;
 
     if (f == FMT_CLICK)
         s = CLICK_NAME[val < 0 ? 0 : val > 2 ? 2 : val];
     else
         s = tracks_int(b, val);
-    tracks_big(x, y, s, LC_VAL_W, TC_BIG(i), i == c_frame ? PAL_WHITE : PAL_G4);
-    if (f == FMT_PCT || f == FMT_CT)
-        scr_text((uint8_t)(x + 2 * strlen(s) + 1), y + 1, f == FMT_PCT ? "%" : "CT", PAL_G3);
+    n = (uint8_t)strlen(s);
+    u = (f == FMT_PCT || f == FMT_CT) ? (uint8_t)(1 + 2 * strlen(us)) : 0;
+    while (4 * n + u > LC_VAL_W)          /* never past the frame (no value of milestone 2 comes near) */
+        n--;
+    x = x0 + (LC_VAL_W - 4 * n - u) / 2;
+    scr_fill(x0, y, x - x0, 4, CH_SPACE, PAL_WHITE);
+    big4(x, y, s, n, i == c_frame ? PAL_WHITE : PAL_G4);
+    x += 4 * n;
+    scr_fill(x, y, x0 + LC_VAL_W - x, 4, CH_SPACE, PAL_WHITE);
+    if (u)
+        big2(x + 1, y + 2, us, PAL_G3);
 }
 
 /* ---- the PRESETS card ---- */
@@ -310,7 +356,8 @@ static void draw_list(const sl_view_t *v, uint8_t chg)
 
 /* ---- the whole screen ---- */
 
-/* The tiles of this screen: the box from the white frame tiles, in G3; the rule down the cell */
+/* The tiles of this screen: the box from the white frame tiles, in G3; the rule down the cell; the 16 quadrant
+ * tiles of the 4 x characters and the 2 x characters of BIG2 */
 static void def_tiles(void)
 {
     const uint8_t *s = scr_tiledef(TL_FRAME_TL);
@@ -327,6 +374,19 @@ static void def_tiles(void)
         d[i * 4 + 1] = ART_G1;            /* pixels 3 and 4 */
         d[i * 4 + 2] = ART_G1 << 4;
     }
+    d = scr_tiledef(TC_QUAD);
+    for (i = 0; i < 16; i++)
+        for (j = 0; j < 8; j++) {
+            b = j < 4 ? i >> 2 : i;           /* bit 1: the left half, bit 0: the right half */
+            *d++ = (b & 2) ? (uint8_t)(ART_INK << 4 | ART_INK) : 0;
+            d[0] = d[-1];
+            d++;
+            *d++ = (b & 1) ? (uint8_t)(ART_INK << 4 | ART_INK) : 0;
+            d[0] = d[-1];
+            d++;
+        }
+    for (i = 0; BIG2[i]; i++)
+        scr_glyph_big((uint8_t)(TC_BIG2 + 4 * i), (uint8_t)BIG2[i], ART_INK, ART_BG);
 }
 
 static void draw_static(void)
@@ -349,7 +409,8 @@ static void draw_static(void)
         for (x = LC_HRULE_X0; x <= LC_HRULE_X1; x++)
             scr_tile(x, LC_HRULE_Y, TL_RULE, PAL_WHITE);
         for (i = 0; i < card->n; i++) {
-            scr_text(LC_VAL_X(i), LC_VAL_Y(i), card->vals[i].label, PAL_T(i));
+            x = (uint8_t)(LC_VFRAME_X0(i) + 1 + (LC_VAL_W - 2 * strlen(card->vals[i].label)) / 2);
+            big2(x, LC_LABEL_Y(i), card->vals[i].label, PAL_T(i));
             c_val[i] = NOVAL;
         }
     }

@@ -141,6 +141,12 @@ NR values the spike leaves set, read back from the Pi:
     `mouse_t`: sdcc reaches a static struct in far fewer bytes than one through a pointer, which halved
     `mouse_move` from about 700 bytes); `main.c` grew by about 400 bytes (`app_mouse`, the hover, click, drag and
     wheel rules) and `cards.c` by `cards_frame`.
+- After the O2 fixes (T19): `__BSS_END_tail` = 0xED6B, so 28,011 bytes, and **0xED6B-0xFDFC = 4,241 bytes free**.
+  No saving above was needed.
+  - The key auto-repeat (`keys_hold`, `keys_repeat` in `keys.c`, the repeat in `main.c` `keys`): 431 bytes, so
+    0xEA50 and 5,036 bytes free after it.
+  - The GLOBAL card at 4 x and 2 x (`big4`, `big2`, the quadrant and 2 x tiles in `def_tiles`, the centred
+    `draw_val`): 795 bytes. sdcc makes `draw_val` alone about 490 bytes.
 
 ## The mouse pointer: a hardware sprite (T18)
 
@@ -176,8 +182,11 @@ NR values the spike leaves set, read back from the Pi:
     (6), the BPM digits (12) and the four dials (16 each). **Tiles 252..255 are free.** Another screen may define
     163..255 its own way (`scr_tiledef`); TRACKS defines all of its own again on each full draw (T17).
   - The page-card screen (`cards.c`, T17) defines, on each full draw, 163..170 (the card box: the white frame
-    tiles in G3), 171 (the vertical rule, G1), 172..173 (the status bar transport) and 174..237 (four values in
-    large characters, 16 tiles each). 238..255 are free while it shows.
+    tiles in G3), 171 (the vertical rule, G1) and 172..173 (the status bar transport). Since the O2 fix it also
+    defines 174..189, the 16 quadrant tiles of the 4 x values: at 4 x each 8 x 8 cell covers 2 x 2 pixels of the
+    8 x 8 glyph, so one tile per 2 x 2 pattern draws any 4 x text, in ink 1 on 0, coloured by the text style. And
+    190..249: the 15 characters of the labels and the units at 2 x (`BIG2`, 4 tiles each, `scr_glyph_big`). The
+    tile cost no longer depends on the values. 250..255 are free while it shows.
   - The spike puts its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`, fixed at 139), over the newer art tiles;
     its screens draw only tiles up to 138. Two `#error` checks in `tilespike.c` keep the fonts after that art and
     below tile 256.

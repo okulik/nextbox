@@ -97,28 +97,33 @@
 #define LC_BUTTON_X     71      /* the button name (GLO, SAVE) */
 #define LC_RULE_Y       1
 
-/* ---- the card, rows 2..28: a box, its title, and four values 2 x 2 as the knobs sit ---- */
+/* ---- the card, rows 2..28: a box, its title, and four values 2 x 2 as the knobs sit, one per quarter ---- */
 #define LC_CARD_Y0      2
 #define LC_CARD_Y1      28
 #define LC_TITLE_X      2
 #define LC_TITLE_Y      3
-#define LC_VRULE_X      40      /* the rules between the four values */
+#define LC_VRULE_X      40      /* the rules between the four quarters */
 #define LC_VRULE_Y0     4
 #define LC_VRULE_Y1     27
 #define LC_HRULE_Y      15
 #define LC_HRULE_X0     2
 #define LC_HRULE_X1     77
-#define LC_VAL_X(i)     (4 + 40 * ((i) & 1))      /* value i = 0..3: its label at (x, y), the value at double */
-#define LC_VAL_Y(i)     (6 + 13 * ((i) >> 1))     /* size on rows y + 1..y + 2, the unit after it on row y + 2 */
-#define LC_VAL_W        12      /* the cells the value and its unit may take */
-#define LC_VFRAME_X0(i) (LC_VAL_X(i) - 2)         /* the white frame of the selected value */
-#define LC_VFRAME_X1(i) (LC_VAL_X(i) + 13)
-#define LC_VFRAME_Y0(i) (LC_VAL_Y(i) - 1)
-#define LC_VFRAME_Y1(i) (LC_VAL_Y(i) + 3)
+/* Value i = 0..3 (owner O2): the label at 2 x (2 x 2 cells a character) on rows LC_LABEL_Y..+1, the value at 4 x
+ * (4 x 4 cells a character) on rows LC_VALUE_Y..+3 and its unit at 2 x beside it on the lower two, each line
+ * centred in the white frame, the frame centred in the quarter (columns 1..39 or 41..78, rows 4..14 or 16..27).
+ * The widest, -50 CT, takes 17 of the LC_VAL_W columns inside the frame. */
+#define LC_QCX(i)       (20 + 39 * ((i) & 1))     /* the middle column of the quarter */
+#define LC_LABEL_Y(i)   (6 + 13 * ((i) >> 1))
+#define LC_VALUE_Y(i)   (LC_LABEL_Y(i) + 3)
+#define LC_VAL_W        23      /* the columns inside the frame */
+#define LC_VFRAME_X0(i) (LC_QCX(i) - 12)          /* the white frame of the selected value */
+#define LC_VFRAME_X1(i) (LC_QCX(i) + 12)
+#define LC_VFRAME_Y0(i) (LC_LABEL_Y(i) - 1)
+#define LC_VFRAME_Y1(i) (LC_VALUE_Y(i) + 4)
 #define LC_HIT_VAL_X(i) LC_VFRAME_X0(i)           /* mouse hit box of value i (T18): its white frame */
 #define LC_HIT_VAL_Y(i) LC_VFRAME_Y0(i)
-#define LC_HIT_VAL_W    16
-#define LC_HIT_VAL_H    5
+#define LC_HIT_VAL_W    25
+#define LC_HIT_VAL_H    9
 
 /* ---- the PRESETS card: the list in two columns of LC_LIST_ROWS rows, rows 2..28 ---- */
 #define LC_LIST_Y       2

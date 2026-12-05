@@ -9,6 +9,7 @@
 #include "../../proto/sloop_cmd.h"
 #define SL_IDS_NO_LANES
 #include "sloop_ids.h"
+#include "sloop_font8.h"
 #include "../cards.h"
 #include "../layout.h"
 
@@ -86,8 +87,8 @@ static int has(uint8_t y, uint8_t x, const char *s)
     return strncmp(host_row(y) + x, s, strlen(s)) == 0;
 }
 
-/* The large characters at (x, y): 2 x 2 tiles each, recorded by scr_glyph_big; then a blank cell */
-static int big(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+/* The 2 x characters at (x, y): 2 x 2 tiles each, recorded by scr_glyph_big; then a blank cell */
+static int big2(uint8_t x, uint8_t y, const char *s, uint8_t pal)
 {
     uint8_t i, t;
 
@@ -99,6 +100,67 @@ static int big(uint8_t x, uint8_t y, const char *s, uint8_t pal)
             return 0;
     }
     return host_ch[y][x] == 0;
+}
+
+/* Pixel (px, py) of the tile definition a screen wrote for tile t */
+static uint8_t tpix(uint8_t t, uint8_t px, uint8_t py)
+{
+    uint8_t b = host_tdef[t][py * 4 + px / 2];
+
+    return (px & 1) ? b & 15 : b >> 4;
+}
+
+/* The 4 x characters at (x, y): 4 x 4 cells each in style pal, every pixel of their tiles the glyph pixel it
+ * scales (2 x 2 glyph pixels a cell, ink 1 on 0); then a blank cell */
+static int big4(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+{
+    const uint8_t *g;
+    uint8_t i, cx, cy, px, py, t, gx, gy;
+
+    for (i = 0; s[i]; i++, x += 4) {
+        g = sl_font8[(uint8_t)s[i] - 32];
+        for (cy = 0; cy < 4; cy++)
+            for (cx = 0; cx < 4; cx++) {
+                t = host_ch[y + cy][x + cx];
+                if (t < TL_COUNT || host_pal[y + cy][x + cx] != pal)
+                    return 0;
+                for (py = 0; py < 8; py++)
+                    for (px = 0; px < 8; px++) {
+                        gx = (uint8_t)(2 * cx + px / 4);
+                        gy = (uint8_t)(2 * cy + py / 4);
+                        if (tpix(t, px, py) != (((g[gy] >> (7 - gx)) & 1) ? ART_INK : ART_BG))
+                            return 0;
+                    }
+            }
+    }
+    return host_ch[y][x] == 0;
+}
+
+/* Column of the first cell of a line w cells wide, centred inside the frame of value i */
+static uint8_t cx(uint8_t i, uint8_t w)
+{
+    return (uint8_t)(LC_VFRAME_X0(i) + 1 + (LC_VAL_W - w) / 2);
+}
+
+/* The value rows of value i: the cells drawn (not blank) are inside the frame, and as many blank columns are left
+ * of them as right, give or take one */
+static int centred(uint8_t i)
+{
+    int x, y, lo = SCR_W, hi = -1;
+
+    for (y = LC_VALUE_Y(i); y < LC_VALUE_Y(i) + 4; y++)
+        for (x = LC_VFRAME_X0(i) - 1; x <= LC_VFRAME_X1(i) + 1; x++)
+            if (x <= LC_VFRAME_X0(i) || x >= LC_VFRAME_X1(i)) {
+                if (host_ch[y][x] != 0 && host_ch[y][x] != TL_FRAME_L && host_ch[y][x] != TL_FRAME_R &&
+                    host_ch[y][x] != (uint8_t)(163 + 6) && host_ch[y][x] != (uint8_t)(163 + 7) &&
+                    x != LC_VRULE_X)
+                    return 0;           /* only the frame (or the card box, or the rule) out there */
+            } else if (host_ch[y][x] != 0) {
+                lo = x < lo ? x : lo;
+                hi = x > hi ? x : hi;
+            }
+    x = (lo - (LC_VFRAME_X0(i) + 1)) - ((LC_VFRAME_X1(i) - 1) - hi);
+    return hi >= 0 && x >= -1 && x <= 1;
 }
 
 /* The white frame round value i (corners) */
@@ -119,17 +181,23 @@ static void test_global_values(void)
     CHECK(app_screen == SCREEN_CARDS);
     CHECK(has(LC_TITLE_Y, LC_TITLE_X, "GLOBAL"));
     CHECK(host_pal[LC_TITLE_Y][LC_TITLE_X] == PAL_WHITE);
-    /* the labels in the knob colours, the values large: G4, white when framed (BPM, the first) */
-    CHECK(has(LC_VAL_Y(0), LC_VAL_X(0), "BPM") && host_pal[LC_VAL_Y(0)][LC_VAL_X(0)] == PAL_T1);
-    CHECK(big(LC_VAL_X(0), LC_VAL_Y(0) + 1, "90", PAL_WHITE));
-    CHECK(has(LC_VAL_Y(1), LC_VAL_X(1), "SWING") && host_pal[LC_VAL_Y(1)][LC_VAL_X(1)] == PAL_T2);
-    CHECK(big(LC_VAL_X(1), LC_VAL_Y(1) + 1, "50", PAL_G4));
-    CHECK(has(LC_VAL_Y(1) + 2, LC_VAL_X(1) + 5, "%") && host_pal[LC_VAL_Y(1) + 2][LC_VAL_X(1) + 5] == PAL_G3);
-    CHECK(has(LC_VAL_Y(2), LC_VAL_X(2), "CLICK") && host_pal[LC_VAL_Y(2)][LC_VAL_X(2)] == PAL_T3);
-    CHECK(SL_G_CLOCK_DEF == 0 && big(LC_VAL_X(2), LC_VAL_Y(2) + 1, "OFF", PAL_G4));   /* G_CLOCK 0: OFF */
-    CHECK(has(LC_VAL_Y(3), LC_VAL_X(3), "TUNE") && host_pal[LC_VAL_Y(3)][LC_VAL_X(3)] == PAL_T4);
-    CHECK(big(LC_VAL_X(3), LC_VAL_Y(3) + 1, "0", PAL_G4));
-    CHECK(has(LC_VAL_Y(3) + 2, LC_VAL_X(3) + 3, "CT") && host_pal[LC_VAL_Y(3) + 2][LC_VAL_X(3) + 3] == PAL_G3);
+    /* the labels at 2 x in the knob colours, the values at 4 x: G4, white when framed (BPM, the first), the units
+     * at 2 x in G3 on the lower half, each line centred in the frame of its quarter (owner O2) */
+    CHECK(LC_LABEL_Y(0) == 6 && LC_VALUE_Y(0) == 9 && LC_LABEL_Y(2) == 19 && LC_VALUE_Y(2) == 22);
+    CHECK(big2(17, LC_LABEL_Y(0), "BPM", PAL_T1) && cx(0, 6) == 17);
+    CHECK(big4(16, LC_VALUE_Y(0), "90", PAL_WHITE) && cx(0, 8) == 16);
+    CHECK(big2(54, LC_LABEL_Y(1), "SWING", PAL_T2) && cx(1, 10) == 54);
+    CHECK(big4(54, LC_VALUE_Y(1), "50", PAL_G4) && cx(1, 11) == 54);
+    CHECK(host_ch[LC_VALUE_Y(1) + 2][62] == 0 && big2(63, LC_VALUE_Y(1) + 2, "%", PAL_G3));
+    CHECK(host_ch[LC_VALUE_Y(1)][63] == 0 && host_ch[LC_VALUE_Y(1) + 1][64] == 0);   /* nothing over the unit */
+    CHECK(big2(15, LC_LABEL_Y(2), "CLICK", PAL_T3));
+    CHECK(SL_G_CLOCK_DEF == 0 && big4(14, LC_VALUE_Y(2), "OFF", PAL_G4));             /* G_CLOCK 0: OFF */
+    CHECK(big2(55, LC_LABEL_Y(3), "TUNE", PAL_T4));
+    CHECK(big4(55, LC_VALUE_Y(3), "0", PAL_G4) && big2(60, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
+    CHECK(centred(0) && centred(1) && centred(2) && centred(3));
+    /* the frame round the label and the value, centred in the quarter (columns 1..39, rows 4..14) */
+    CHECK(LC_VFRAME_X0(0) - 1 == 39 - LC_VFRAME_X1(0) && LC_VFRAME_Y0(0) - 4 == 14 - LC_VFRAME_Y1(0));
+    CHECK(LC_VFRAME_X0(1) - 41 + 1 >= 78 - LC_VFRAME_X1(1) && LC_VFRAME_X0(1) - 41 <= 78 - LC_VFRAME_X1(1));
     CHECK(framed(0) && !framed(1) && !framed(2) && !framed(3));
     /* the status bar and the footer */
     CHECK(has(LC_BAR_Y, LC_BPM_X, "BPM 90"));
@@ -147,8 +215,46 @@ static void test_global_values(void)
     /* swing 0, a new project: 0 % */
     v.swing = 0;
     cards_draw(&v, 0);
-    CHECK(big(LC_VAL_X(1), LC_VAL_Y(1) + 1, "0", PAL_G4) && has(LC_VAL_Y(1) + 2, LC_VAL_X(1) + 3, "%"));
-    CHECK(host_ch[LC_VAL_Y(1) + 2][LC_VAL_X(1) + 5] == 0);
+    CHECK(big4(56, LC_VALUE_Y(1), "0", PAL_G4) && big2(61, LC_VALUE_Y(1) + 2, "%", PAL_G3) && centred(1));
+    CHECK(host_ch[LC_VALUE_Y(1)][54] == 0 && host_ch[LC_VALUE_Y(1) + 3][55] == 0);   /* 50 % is gone */
+    CHECK(host_ch[LC_VALUE_Y(1) + 2][63] == 0 && host_ch[LC_VALUE_Y(1) + 3][64] == 0);
+    CHECK(big2(54, LC_LABEL_Y(1), "SWING", PAL_T2));
+}
+
+/* The widest values of milestone 2 fit inside their frames, centred: BPM 40..240, SWING 0..100 %, CLICK OFF, REC,
+ * ON, TUNE -50..50 CT */
+static void test_global_widest(void)
+{
+    sl_view_t v = fresh();
+
+    v.bpm = 240;
+    v.swing = 100;
+    v.click = 1;
+    v.tune = -50;
+    show(LET_G, &v);
+    CHECK(big4(cx(0, 12), LC_VALUE_Y(0), "240", PAL_WHITE));
+    CHECK(big4(cx(1, 15), LC_VALUE_Y(1), "100", PAL_G4) && big2(cx(1, 15) + 13, LC_VALUE_Y(1) + 2, "%", PAL_G3));
+    CHECK(big4(cx(2, 12), LC_VALUE_Y(2), "REC", PAL_G4));
+    CHECK(big4(cx(3, 17), LC_VALUE_Y(3), "-50", PAL_G4) && big2(cx(3, 17) + 13, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
+    CHECK(cx(3, 17) + 17 <= LC_VFRAME_X1(3));
+    CHECK(centred(0) && centred(1) && centred(2) && centred(3));
+    CHECK(framed(0) && host_ch[LC_VALUE_Y(0)][LC_VFRAME_X0(0)] == TL_FRAME_L);
+    CHECK(host_ch[LC_VALUE_Y(0)][LC_VFRAME_X1(0)] == TL_FRAME_R);
+    /* the frame on TUNE: the value turns white, BPM grey, nothing outside the frames */
+    CHECK(cards_frame(3) == 1);
+    cards_draw(&v, 0);
+    CHECK(framed(3) && !framed(0));
+    CHECK(big4(cx(3, 17), LC_VALUE_Y(3), "-50", PAL_WHITE) && big2(cx(3, 17) + 13, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
+    CHECK(big4(cx(0, 12), LC_VALUE_Y(0), "240", PAL_G4));
+    CHECK(centred(0) && centred(3));
+    v.bpm = 40;
+    v.swing = 0;
+    v.click = 2;
+    v.tune = 50;
+    cards_draw(&v, 0);
+    CHECK(big4(cx(0, 8), LC_VALUE_Y(0), "40", PAL_G4) && big4(cx(2, 8), LC_VALUE_Y(2), "ON", PAL_G4));
+    CHECK(big4(cx(3, 13), LC_VALUE_Y(3), "50", PAL_WHITE));
+    CHECK(centred(0) && centred(1) && centred(2) && centred(3));
 }
 
 static void test_walk_and_change(void)
@@ -161,14 +267,14 @@ static void test_walk_and_change(void)
     cards_draw(&v, 0);
     CHECK(framed(2) && !framed(0) && !framed(1));
     CHECK(host_ch[LC_VFRAME_Y0(0)][LC_VFRAME_X0(0)] == 0);
-    CHECK(big(LC_VAL_X(2), LC_VAL_Y(2) + 1, "OFF", PAL_WHITE));
-    CHECK(big(LC_VAL_X(0), LC_VAL_Y(0) + 1, "90", PAL_G4));
+    CHECK(big4(14, LC_VALUE_Y(2), "OFF", PAL_WHITE));
+    CHECK(big4(16, LC_VALUE_Y(0), "90", PAL_G4));
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_GLOBAL, SL_G_CLOCK, SLC_MODE_ADD, 1, 0, 0));
     CHECK(key(ACT_DIAL_CHANGE, -10) == 1 && sent(SLC_GLOBAL, SL_G_CLOCK, SLC_MODE_ADD, 0xF6, 0xFF, 0));
     /* the state answers: CLICK 2 shows ON */
     v.click = 2;
     cards_draw(&v, 0);
-    CHECK(big(LC_VAL_X(2), LC_VAL_Y(2) + 1, "ON", PAL_WHITE));
+    CHECK(big4(16, LC_VALUE_Y(2), "ON", PAL_WHITE) && centred(2));
     /* up from BPM wraps to TUNE; the BPM goes as SLC_GLOBAL add */
     CHECK(key(ACT_DIAL_PREV, 0) == 1 && key(ACT_DIAL_PREV, 0) == 1 && key(ACT_DIAL_PREV, 0) == 1);
     CHECK(key(ACT_DIAL_CHANGE, 10) == 1 && sent(SLC_GLOBAL, SL_G_TUNE, SLC_MODE_ADD, 10, 0, 0));
@@ -185,7 +291,7 @@ static void test_mouse_frame(void)
     CHECK(cards_frame(3) == 1);
     cards_draw(&v, 0);
     CHECK(framed(3) && !framed(0));
-    CHECK(big(LC_VAL_X(3), LC_VAL_Y(3) + 1, "0", PAL_WHITE));
+    CHECK(big4(55, LC_VALUE_Y(3), "0", PAL_WHITE) && big2(60, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
     CHECK(cards_frame(4) == 0);
     CHECK(key(ACT_DIAL_CHANGE, 2) == 1 && sent(SLC_GLOBAL, SL_G_TUNE, SLC_MODE_ADD, 2, 0, 0));
     show(LET_P, &v);
@@ -201,16 +307,16 @@ static void test_partial_redraw(void)
 
     show(LET_G, &v);
     host_ch[LC_TITLE_Y][LC_TITLE_X] = 0x55;
-    host_ch[LC_VAL_Y(1) + 1][LC_VAL_X(1)] = 0x55;
+    host_ch[LC_VALUE_Y(1)][LC_QCX(1)] = 0x55;
     host_ch[LC_FTEXT_Y][LC_FENGINE_X] = 0x55;
     host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] = 0x55;
     cards_draw(&v, 0);                               /* nothing changed */
-    CHECK(host_ch[LC_TITLE_Y][LC_TITLE_X] == 0x55 && host_ch[LC_VAL_Y(1) + 1][LC_VAL_X(1)] == 0x55);
+    CHECK(host_ch[LC_TITLE_Y][LC_TITLE_X] == 0x55 && host_ch[LC_VALUE_Y(1)][LC_QCX(1)] == 0x55);
     CHECK(host_ch[LC_FTEXT_Y][LC_FENGINE_X] == 0x55 && host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == 0x55);
     v.bpm = 120;
     cards_draw(&v, 0);
-    CHECK(big(LC_VAL_X(0), LC_VAL_Y(0) + 1, "120", PAL_WHITE) && has(LC_BAR_Y, LC_BPM_X, "BPM 120"));
-    CHECK(host_ch[LC_VAL_Y(1) + 1][LC_VAL_X(1)] == 0x55 && host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == 0x55);
+    CHECK(big4(14, LC_VALUE_Y(0), "120", PAL_WHITE) && has(LC_BAR_Y, LC_BPM_X, "BPM 120") && centred(0));
+    CHECK(host_ch[LC_VALUE_Y(1)][LC_QCX(1)] == 0x55 && host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == 0x55);
     /* a step and the playhead: the footer steps only */
     v.trk[0].occ[0] = 0x02;
     v.trk[0].pos = 3;
@@ -218,7 +324,7 @@ static void test_partial_redraw(void)
     cards_draw(&v, 0);
     CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(1)] == TL_STEP_ON && host_pal[LC_FSTEP_Y][LC_FSTEP_X(1)] == PAL_T1);
     CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(3)] == TL_STEP_ON && host_pal[LC_FSTEP_Y][LC_FSTEP_X(3)] == PAL_WHITE);
-    CHECK(host_ch[LC_TITLE_Y][LC_TITLE_X] == 0x55 && host_ch[LC_VAL_Y(1) + 1][LC_VAL_X(1)] == 0x55);
+    CHECK(host_ch[LC_TITLE_Y][LC_TITLE_X] == 0x55 && host_ch[LC_VALUE_Y(1)][LC_QCX(1)] == 0x55);
     v.trk[0].pos = 4;
     cards_draw(&v, 0);
     CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(3)] == TL_STEP_OFF && host_pal[LC_FSTEP_Y][LC_FSTEP_X(3)] == PAL_T1);
@@ -332,6 +438,7 @@ static void test_messages(void)
 int main(void)
 {
     RUN(test_global_values);
+    RUN(test_global_widest);
     RUN(test_walk_and_change);
     RUN(test_mouse_frame);
     RUN(test_partial_redraw);

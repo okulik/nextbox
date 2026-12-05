@@ -111,14 +111,14 @@ uint8_t *scr_tiledef(uint8_t tile)
     return TDEF + (uint16_t)tile * 32;
 }
 
-static const uint8_t *glyph(uint8_t ch)
+const uint8_t *scr_font8(uint8_t ch)
 {
     return sl_font8[(ch < 32 || ch > 127) ? 0 : ch - 32];
 }
 
 void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
 {
-    const uint8_t *g = glyph(ch);
+    const uint8_t *g = scr_font8(ch);
     uint8_t *d = scr_tiledef(tile);
     uint8_t r, i, b;
 
@@ -135,7 +135,7 @@ void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
  * tiles take glyph columns 0..3, the right ones 4..7. */
 void scr_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
 {
-    const uint8_t *g = glyph(ch);
+    const uint8_t *g = scr_font8(ch);
     uint8_t *d = scr_tiledef(tile), *p;
     uint8_t r, i, b, ii = (uint8_t)(ink << 4 | ink), bb = (uint8_t)(bg << 4 | bg);
 

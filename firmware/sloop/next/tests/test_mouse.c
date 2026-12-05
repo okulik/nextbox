@@ -118,7 +118,7 @@ static void test_hits(void)
         CHECK(layout_hit(SCREEN_TRACKS, 0, LY_TRK_Y(k)) == HIT_TRACK(k));
         CHECK(layout_hit(SCREEN_TRACKS, 79, LY_TRK_Y(k) + LY_TRK_H - 1) == HIT_TRACK(k));
         CHECK(layout_hit(SCREEN_TRACKS, 40, LY_TRK_Y(k) + LY_TRK_H) == HIT_NONE);   /* the gap below the row */
-        CHECK(layout_hit(SCREEN_CARDS, LC_VAL_X(k), LC_VAL_Y(k) + 1) == k);       /* a card value */
+        CHECK(layout_hit(SCREEN_CARDS, LC_QCX(k), LC_VALUE_Y(k)) == k);          /* a card value */
         CHECK(layout_hit(SCREEN_CARDS, LC_VFRAME_X0(k), LC_VFRAME_Y0(k)) == k);
         CHECK(layout_hit(SCREEN_CARDS, LC_VFRAME_X1(k), LC_VFRAME_Y1(k)) == k);
         CHECK(layout_hit(SCREEN_CARDS, LC_VFRAME_X1(k) + 1, LC_VFRAME_Y1(k)) == HIT_NONE);
@@ -126,7 +126,7 @@ static void test_hits(void)
     CHECK(layout_hit(SCREEN_TRACKS, 20, 0) == HIT_NONE);                    /* the header */
     CHECK(layout_hit(SCREEN_TRACKS, 20, LY_DRULE_Y) == HIT_NONE);
     CHECK(layout_hit(SCREEN_TRACKS, 20, LY_HELP_Y) == HIT_NONE);
-    CHECK(layout_hit(SCREEN_CARDS, 20, 9) == HIT_NONE);                     /* no track rows on a card */
+    CHECK(layout_hit(SCREEN_CARDS, 2, 9) == HIT_NONE);                      /* no track rows on a card */
     CHECK(layout_hit(SCREEN_CARDS, 40, 0) == HIT_NONE);
 }
 

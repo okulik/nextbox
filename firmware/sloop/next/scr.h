@@ -173,6 +173,8 @@ void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n);
  * pixel in the high nibble. Tiles are contiguous: tile + 1 starts 32 bytes later. For the tiles a screen defines
  * itself (TL_COUNT and up). */
 uint8_t *scr_tiledef(uint8_t tile);
+/* The 8 rows of the glyph of ch (32..127, else a space) in the default font: 1 bit a pixel, MSB left. */
+const uint8_t *scr_font8(uint8_t ch);
 /* Define a tile as the glyph of ch (32..127) with its ink in colour index ink and the rest in bg. */
 void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg);
 /* Define the four tiles tile .. tile + 3 as the glyph of ch scaled x2 (top left, top right, bottom left, bottom
