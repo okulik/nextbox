@@ -47,8 +47,32 @@ The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck
 in is a worked example. The module's licence is its own; the platform never refers to a module (the boundary rule in
 LICENSING.md).
 
+## Mailbox v2 and engine hooks
+
+The Next app publishes an SLNX v2 mailbox page (`proto/slnx.h`); nextboxd attaches when its magic, version and
+firmware id fit (FWID all zero for a generic app, or equal to the engine's `fwid`) and APP_HB moves. The
+transports, all in that page:
+
+- **Event ring** (Z80 to Pi): MIDI-shaped note events, played through the engine's `note`.
+- **Command ring** (Z80 to Pi): 8-byte entries (seq, op, five argument bytes, sum). The Pi answers each in
+  REPLY_ST and REPLY_SEQ (status first); only the latest answer is kept. Commands still in the ring at an attach
+  are answered `SLNX_RS_DROPPED`, a bad sum `SLNX_RS_BADSUM`.
+- **State block** (Pi to Z80): up to `SLNX_STATE_MAX` bytes with a length and a layout version, written under
+  STATE_SEQ (odd while the Pi writes), at most every 20 ms and only the bytes that changed.
+
+The hook contract (`pi/src/engine.h`, each hook optional):
+
+- `fwid`: the firmware id the engine's app writes. NULL: nextboxd serves generic apps only.
+- `command(cmd)`: one sum-checked entry, called on the audio thread between blocks, in ring order, with only the
+  current attach's commands. Returns an `SLNX_RS_*` code. NULL: every op but PING is answered `SLNX_RS_BADOP`.
+- `state(buf, max, ver)`: called on the audio thread once per period, after that period's commands; fills the
+  state block and its version, returns the length (0: no state).
+
+**PING (`SLNX_OP_PING`, op 0x00) is the platform's**: nextboxd answers it `SLNX_RS_OK` itself and never passes it
+to the engine. Modules use ops 0x10 and up.
+
 ## Rule for the command channel (Plan 2)
 
-The platform defines **transports**: the event ring, the coming command ring, bulk pages. A module defines **what
-its commands mean**. A module-defined command set rides a platform ring and reaches the engine through a hook added
-to `engine.h` when that work lands. The platform never learns a module's parameter ids.
+The platform defines **transports**: the event ring, the command ring, the state block, bulk pages. A module defines
+**what its commands mean**. A module-defined command set rides the command ring and reaches the engine through its
+`command` hook (above). The platform never learns a module's parameter ids.

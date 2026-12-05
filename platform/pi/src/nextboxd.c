@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* nextboxd: synth daemon for the Pi inside the Next.
  * Default (attach mode, Task 12): idle until a Next app publishes an SLNX mailbox (spec 5.2), then take the
- * player lock, open ALSA and play the app's note events; on detach silence, release, go back to idle.
+ * player lock, open ALSA and play the app's note events and commands; on detach silence, release, go back to idle.
  * --demo (Task 11): the engine's fixed heavy load on ALSA, for the soak.
  * The sound comes from an engine (engine.h), --engine NAME, default nb_engines[0]; the arguments the daemon does
  * not know go to the engine (nbopts.c), e.g. the SLOOP engine's --preset ENGINE:N.
@@ -24,6 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "audio.h"
+#include "cmdq.h"
 #include "engine.h"
 #include "evq.h"
 #include "gov.h"
@@ -32,6 +33,7 @@
 #include "nbopts.h"
 #include "pidbg.h"
 #include "stats.h"
+#include "stlock.h"
 
 #define PLAYER_LOCK "/run/nextpi-player.lock"
 #define SPI_DEV     "/dev/spidev0.0"
@@ -191,18 +193,24 @@ static int run_demo(const nb_opts_t *o)
 
 /* ---- attach mode ----
  * Threads: the main thread (SCHED_FIFO 80) owns the engine, ALSA, the player lock and the governor; the mailbox
- * thread (SCHED_FIFO 70) owns the link and the mailbox, and hands events over in g_q, each tagged with the
- * attach number g_gen, so events read before the main thread has the audio open are kept but none from an
- * earlier attach is played. g_attached (written by the mailbox thread) tells the main thread to start or stop
- * playing; g_refuse (written by the main thread) asks the mailbox thread to drop an attach it cannot serve
- * (player lock busy, or audio failing: then for AUDIO_BACKOFF_NS). The mailbox re-attaches once APP_HB moves,
- * and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
+ * thread (SCHED_FIFO 70) owns the link and the mailbox, and hands events over in g_q and commands in g_cq, each
+ * tagged with the attach number g_gen, so those read before the main thread has the audio open are kept but none
+ * from an earlier attach is applied. The main thread applies the commands at the start of each period (PING is
+ * answered here, the rest by the engine's command hook), leaves the latest answer in g_reply (seq << 8 | status |
+ * 1 << 16, taken and cleared by the mailbox thread, which passes it to mb_reply) and then publishes the engine's
+ * state in the seqlock g_stl (read by the mailbox thread into mb_put_state). g_attached (written by the mailbox
+ * thread) tells the main thread to start or stop playing; g_refuse (written by the main thread) asks the mailbox
+ * thread to drop an attach it cannot serve (player lock busy, or audio failing: then for AUDIO_BACKOFF_NS). The
+ * mailbox re-attaches once APP_HB moves, and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
  * xruns, events, render/period, key_to_dac_us_max, attached, page), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
  * link_errors, bad, cmds, state_writes). */
 #define AUDIO_BACKOFF_NS 5000000000ULL
 static evq_t g_q;
+static cmdq_t g_cq;
+static stlock_t g_stl;
 static atomic_int g_attached, g_refuse, g_page;
-static atomic_uint g_gen;
+static atomic_uint g_gen, g_reply;
+#define REPLY_SET (1u << 16)                   /* g_reply holds an answer (0 = none) */
 
 static uint64_t now_us(void) { return now_ns() / 1000u; }
 
@@ -225,7 +233,9 @@ static void *mailbox_thread(void *arg)
     if (e) fprintf(stderr, "rt: mailbox thread SCHED_FIFO 70 failed: %s%s\n", strerror(e), a->need_rt ? "" : " (ignored)");
     else fprintf(stderr, "rt: mailbox thread SCHED_FIFO 70 ok\n");
     mb_event_t ev[64];
-    uint32_t z80_dropped = 0, gen = 0;
+    static uint8_t sbuf[STLOCK_MAX];
+    uint16_t slen; uint8_t sver;
+    uint32_t z80_dropped = 0, gen = 0, sseq = 0;
     struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     while (!g_stop) {
         mb_state_t before = mb_state(a->mb);
@@ -251,9 +261,9 @@ static void *mailbox_thread(void *arg)
             g_st.link_errors = errs;
         }
         g_st.bad = mb_bad(a->mb); g_st.cmds = mb_cmds(a->mb); g_st.state_writes = mb_state_writes(a->mb);
-        if (mb_foreign_new(a->mb))         /* "runs": the engine's name until Task 5 gives engines a firmware id */
+        if (mb_foreign_new(a->mb))         /* "runs": the engine's firmware id, or its name if it has none */
             log_ts("refused page=%d: firmware \"%s\", this " NB_DAEMON " runs \"%s\"",
-                   mb_foreign_page(a->mb), mb_foreign(a->mb), g_eng->name);
+                   mb_foreign_page(a->mb), mb_foreign(a->mb), g_eng->fwid ? g_eng->fwid : g_eng->name);
         if (n < 0) {
             atomic_store(&g_attached, 0);
             if (!strcmp(mb_reason(a->mb), "link")) log_ts("detached (link: last error %d, %s)", last_err, strerror(-last_err));
@@ -261,9 +271,24 @@ static void *mailbox_thread(void *arg)
         } else if (before == MB_IDLE && mb_state(a->mb) == MB_ATTACHED) {
             z80_dropped = 0;
             gen = atomic_fetch_add(&g_gen, 1) + 1;
+            atomic_store(&g_reply, 0);          /* an answer from the earlier attach is not this app's */
             atomic_store(&g_page, mb_page(a->mb));
             atomic_store(&g_attached, 1);       /* the main thread logs "attached" once it has the audio */
         }
+        /* Commands go to the audio thread while g_cq has room; the rest wait in the mailbox and then in the app's
+         * ring, which the app sees as full: nothing is lost. */
+        mb_cmd_t cmd;
+        while (!cmdq_full(&g_cq) && mb_commands(a->mb, &cmd, 1) == 1) {
+            cmdq_item_t it = { cmd, gen };
+            cmdq_push(&g_cq, &it);
+        }
+        /* The latest answer, written by the next tick. Not held back when its seq is older than a BADSUM answer
+         * mb_tick wrote meanwhile: that seq comes from an entry whose sum failed, so it may be anything, and
+         * ordering against it could hold back up to 128 good answers; an app keeping one command outstanding (the
+         * only way cr_done is reliable) never has a later entry in the ring before the earlier one is answered. */
+        unsigned rep = atomic_exchange(&g_reply, 0);
+        if (rep) mb_reply(a->mb, (uint8_t)(rep >> 8), (uint8_t)rep);
+        if (stl_read(&g_stl, sbuf, &slen, &sver, &sseq)) mb_put_state(a->mb, sbuf, slen, sver);
         if (mb_state(a->mb) == MB_ATTACHED && mb_z80_dropped(a->mb) != z80_dropped) {
             g_st.ev_dropped += mb_z80_dropped(a->mb) - z80_dropped;
             z80_dropped = mb_z80_dropped(a->mb);
@@ -288,11 +313,31 @@ static void note_cb(void *ctx, uint32_t k, uint32_t note, uint32_t on) { (void)c
 
 typedef struct { audio_t *au; uint32_t gen; long delay; } attach_ctx_t;
 
-/* Before each block: apply the events that arrived (this attach's only), stamping key_to_dac. */
+/* Once per period, before its first block: this attach's commands in ring order (PING is the platform's), the
+ * latest answer into g_reply; then the engine's state into g_stl. */
+static void apply_commands(uint32_t gen)
+{
+    static uint8_t buf[STLOCK_MAX];
+    cmdq_item_t it;
+    while (cmdq_pop(&g_cq, &it)) {
+        if (it.gen != gen) continue;           /* read in an earlier attach: dropped, unanswered */
+        const uint8_t *b = it.c.b;
+        uint8_t st = b[1] == SLNX_OP_PING ? SLNX_RS_OK : g_eng->command ? g_eng->command(b) : SLNX_RS_BADOP;
+        atomic_store(&g_reply, (unsigned)b[0] << 8 | st | REPLY_SET);
+    }
+    if (g_eng->state) {
+        uint8_t ver = 0;
+        uint16_t n = g_eng->state(buf, STLOCK_MAX, &ver);
+        stl_write(&g_stl, buf, n, ver);
+    }
+}
+
+/* Before each block: at the period start the commands and state (apply_commands); then the events that
+ * arrived (this attach's only), stamping key_to_dac. */
 static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
 {
     attach_ctx_t *c = ctx;
-    if (f == 0) c->delay = audio_delay_frames(c->au);
+    if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(c->gen); }
     evq_item_t it;
     while (evq_pop(&g_q, &it)) {
         if (it.gen != c->gen || !evq_apply(&it.ev, note_cb, NULL)) continue;
@@ -302,7 +347,11 @@ static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
     }
 }
 
-static void drain_queue(void) { evq_item_t it; while (evq_pop(&g_q, &it)) ; }
+static void drain_queue(void)
+{
+    evq_item_t it; while (evq_pop(&g_q, &it)) ;
+    cmdq_item_t ci; while (cmdq_pop(&g_cq, &ci)) ;
+}
 
 enum { PLAY_DONE, PLAY_REFUSED, PLAY_FAILED };
 
@@ -332,7 +381,9 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     if (!null_dev) gov_performance();
     unsigned skip = o->periods;
     int rc = PLAY_DONE;
-    while (!g_stop && atomic_load(&g_attached) && (!end || now_ns() < end)) {
+    /* ... and while it is the same attach: one that ended and was followed by another during a stalled period
+     * must not go on under the old attach number */
+    while (!g_stop && atomic_load(&g_attached) && atomic_load(&g_gen) == c.gen && (!end || now_ns() < end)) {
         int r = play_period(c.au, buf, o->period, o->periods, &skip, attach_block, &c);
         if (r < 0) {
             if (g_stop) break;
@@ -374,8 +425,9 @@ NB_TESTED int nb_run_attach(const nb_opts_t *o, link_t *link)
     g_eng = eng;
     memset(&g_st, 0, sizeof g_st);
     drain_queue();
-    atomic_store(&g_attached, 0); atomic_store(&g_refuse, 0); atomic_store(&g_page, 0);
-    mailbox_t *mb = mb_open(link, NULL);   /* generic apps only until the engines name their firmware id */
+    memset(&g_stl, 0, sizeof g_stl);
+    atomic_store(&g_attached, 0); atomic_store(&g_refuse, 0); atomic_store(&g_page, 0); atomic_store(&g_reply, 0);
+    mailbox_t *mb = mb_open(link, eng->fwid);   /* NULL: generic apps only */
     if (!mb) return 1;
     if (stats_serve(o->sock, &g_st) < 0) { fprintf(stderr, NB_DAEMON ": stats socket %s: %s\n", o->sock, strerror(errno)); return 1; }
     signal(SIGINT, on_signal); signal(SIGTERM, on_signal);

@@ -55,6 +55,10 @@ $(HOSTDIR)/test_evq: tests/test_evq.c tests/t.h src/evq.h src/mailbox.h ../proto
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_evq.c -lpthread
 
+$(HOSTDIR)/test_cmdq: tests/test_cmdq.c tests/t.h src/cmdq.h src/stlock.h src/mailbox.h ../proto/slnx.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_cmdq.c -lpthread
+
 $(HOSTDIR)/test_gov: tests/test_gov.c tests/t.h src/gov.h
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_gov.c
@@ -74,7 +78,7 @@ $(HOSTDIR)/test_attach: tests/test_attach.c tests/t.h tests/capture.h tests/pars
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -DNB_NO_MAIN -o $@ tests/test_attach.c $(DAEMON_SRC) src/audio_null.c tests/testeng.c -lpthread
 
-HOST_TESTS := test_stats test_pidbg test_mailbox test_evq test_gov test_opts test_attach
+HOST_TESTS := test_stats test_pidbg test_mailbox test_evq test_cmdq test_gov test_opts test_attach
 
 # nextboxd-testeng: only the test engine, no module code. What the platform alone can build and run.
 $(HOSTDIR)/nextboxd-testeng: $(DAEMON_DEP) src/audio_null.c tests/testeng.c $(GEN)/nb_engines_testeng.c

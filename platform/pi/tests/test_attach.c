@@ -2,7 +2,9 @@
 /* nextboxd's attach mode end to end, in real time: nextboxd.c built with -DNB_NO_MAIN runs nb_run_attach on a
  * thread over a loopback link, with testeng and the null audio device. A fake app thread plays the Next: it
  * publishes a v2 header in page 50, sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
- * nb_run_attach; the daemon's stderr is captured and shown when a test fails. The time bounds are generous. */
+ * nb_run_attach; the daemon's stderr is captured and shown when a test fails. The time bounds are generous.
+ * Commands go through the app's command ring (seq from 1 in each test) and come back in REPLY_ST/REPLY_SEQ; the
+ * engine's state comes back in the state block. */
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -25,6 +27,8 @@ const stats_t *nb_stats(void);
 
 extern const engine_t testeng_engine;
 extern unsigned testeng_notes;                  /* testeng.c */
+extern _Atomic unsigned testeng_counter;
+extern atomic_int testeng_hold, testeng_held;
 static const engine_t *const engines[] = { &testeng_engine, NULL };
 
 #define PAGE       50
@@ -38,6 +42,7 @@ static pthread_t runner, app;
 static atomic_int app_bump, app_quit;
 static const char *app_fwid;
 static int fail_at_start;
+static uint8_t app_seq;                         /* the app's last command seq */
 
 static uint8_t *pg(void) { return sram + PIDBG_PAGE_PHYS(PAGE); }
 
@@ -76,6 +81,69 @@ static void push_ev(uint8_t st, uint8_t d1, uint8_t d2)
     p[SLNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
 }
 
+/* The Z80's side of the command ring: entry at CMD_HEAD (seq, op, a0..a4, sum), then advance head. */
+static uint8_t cmd_sum(const uint8_t *e)
+{
+    unsigned s = SLNX_CMD_SUM_SEED;
+    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) s += e[i];
+    return (uint8_t)s;
+}
+static uint8_t send_cmd(uint8_t op, uint8_t a0)
+{
+    uint8_t *p = pg(), h = p[SLNX_OFF_CMD_HEAD];
+    uint8_t *e = p + SLNX_OFF_CMDRING + (h & (SLNX_CMD_N - 1)) * SLNX_CMD_LEN;
+    uint8_t seq = ++app_seq;
+    e[0] = seq; e[1] = op; e[2] = a0; e[3] = e[4] = e[5] = e[6] = 0;
+    e[7] = cmd_sum(e);
+    atomic_thread_fence(memory_order_release);
+    p[SLNX_OFF_CMD_HEAD] = (uint8_t)((h + 1) & (SLNX_CMD_N - 1));
+    return seq;
+}
+
+/* Poll until REPLY_SEQ == seq, at most `ms`; returns REPLY_ST, or -1. */
+static int wait_reply(uint8_t seq, long ms)
+{
+    uint64_t t0 = now_ms();
+    for (;;) {
+        volatile uint8_t *p = pg();
+        if (p[SLNX_OFF_REPLY_SEQ] == seq) { atomic_thread_fence(memory_order_acquire); return p[SLNX_OFF_REPLY_ST]; }
+        if ((long)(now_ms() - t0) > ms) return -1;
+        usleep(1000);
+    }
+}
+
+/* Poll until the state block is complete (STATE_SEQ even) with LEN 4, VER 1 and counter byte c; at most `ms`.
+ * Returns the ms it took, or -1. */
+static long wait_state(uint8_t c, long ms)
+{
+    uint64_t t0 = now_ms();
+    for (;;) {
+        volatile uint8_t *p = pg();
+        uint8_t s1 = p[SLNX_OFF_STATE_SEQ];
+        atomic_thread_fence(memory_order_acquire);
+        int ok = !(s1 & 1) && s1 != 0 && p[SLNX_OFF_STATE_LEN] == 4 && p[SLNX_OFF_STATE_LEN + 1] == 0 &&
+                 p[SLNX_OFF_STATE_VER] == 1 && p[SLNX_OFF_STATE] == c && p[SLNX_OFF_STATE + 1] == 0xA5 &&
+                 p[SLNX_OFF_STATE + 2] == 0x5A;
+        atomic_thread_fence(memory_order_acquire);
+        long dt = (long)(now_ms() - t0);
+        if (ok && p[SLNX_OFF_STATE_SEQ] == s1) return dt;
+        if (dt > ms) return -1;
+        usleep(1000);
+    }
+}
+
+/* Poll until nb_stats()->cmds == want, at most `ms`; returns the ms it took, or -1. */
+static long wait_cmds(uint32_t want, long ms)
+{
+    uint64_t t0 = now_ms();
+    for (;;) {
+        long dt = (long)(now_ms() - t0);
+        if (nb_stats()->cmds == want) return dt;
+        if (dt > ms) return -1;
+        usleep(1000);
+    }
+}
+
 static void *app_main(void *arg)
 {
     (void)arg;
@@ -105,6 +173,8 @@ static void start(const char *fwid)
     snprintf(args, sizeof args, "--device null --link loopback --seconds 4 --sock %s", sock_path);
     CHECK(parse_with(engines, args, &opts) == 0);
     app_fwid = fwid;
+    app_seq = 0;
+    atomic_store(&testeng_hold, 0);
     atomic_store(&app_bump, 1);
     atomic_store(&app_quit, 0);
     cap_begin(STDERR_FILENO);
@@ -226,6 +296,89 @@ static void test_reattach(void)
     CHECK(count(log, "detached (heartbeat)") == 1);
 }
 
+static void test_ping_reply(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    uint64_t t0 = now_ms();
+    uint8_t seq = send_cmd(SLNX_OP_PING, 0);
+    CHECK(seq == 1);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(now_ms() - t0 <= 50);
+    CHECK(wait_cmds(1, 50) >= 0);
+    finish();
+}
+
+static void test_engine_command(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    uint64_t t0 = now_ms();
+    uint8_t seq = send_cmd(0x10, 9);
+    CHECK(wait_state(9, 100) >= 0);
+    CHECK(now_ms() - t0 <= 100);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(nb_stats()->state_writes >= 1);
+    finish();
+}
+
+static void test_badop_badarg(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    uint8_t seq = send_cmd(0x33, 1);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_BADOP);
+    seq = send_cmd(0x10, 0xFF);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_BADARG);
+    CHECK(wait_cmds(2, 50) >= 0);
+    finish();
+}
+
+static void test_fwid_matches_engine(void)
+{
+    start("testeng");
+    CHECK(wait_attached(1, 1000) >= 0);
+    uint8_t seq = send_cmd(SLNX_OP_PING, 0);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    const char *log = finish();
+    CHECK(count(log, "attached page=50") == 1);
+    CHECK(count(log, "refused page=") == 0);
+}
+
+/* A command the mailbox thread has queued for attach N, still unapplied when attach N+1 starts, is dropped:
+ * testeng parks the audio thread in render, the command goes into the queue, the app stops and starts again
+ * (the mailbox detaches and attaches anew), then the audio thread goes on. */
+static void test_old_attach_commands_dropped(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    uint8_t seq = send_cmd(0x10, 3);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(atomic_load(&testeng_counter) == 3);
+    atomic_store(&testeng_hold, 1);
+    uint64_t t0 = now_ms();
+    while (!atomic_load(&testeng_held) && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_held));
+    send_cmd(0x10, 7);
+    CHECK(wait_cmds(2, 50) >= 0);               /* read by the mailbox thread, so queued for this attach */
+    usleep(20000);
+    atomic_store(&app_bump, 0);                 /* the app stops: heartbeat detach */
+    usleep(700000);
+    header(NULL, 1000);                         /* the app starts again: a new attach clears the counters */
+    atomic_store(&app_bump, 1);
+    CHECK(wait_cmds(0, 1000) >= 0);
+    atomic_store(&testeng_hold, 0);             /* the audio thread goes on */
+    usleep(100000);
+    CHECK(wait_attached(1, 500) >= 0);
+    CHECK(atomic_load(&testeng_counter) == 3);  /* the queued a0 = 7 was not applied */
+    seq = send_cmd(0x10, 11);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_state(11, 100) >= 0);
+    const char *log = finish();
+    CHECK(count(log, "detached (heartbeat)") == 1);
+    CHECK(count(log, "attached page=50") == 2);
+}
+
 int main(void)
 {
     snprintf(sock_path, sizeof sock_path, "/tmp/nb-attach-%d.sock", (int)getpid());
@@ -240,6 +393,11 @@ int main(void)
     RUN(test_heartbeat_detach);
     RUN(test_foreign_logged_once);
     RUN(test_reattach);
+    RUN(test_ping_reply);
+    RUN(test_engine_command);
+    RUN(test_badop_badarg);
+    RUN(test_fwid_matches_engine);
+    RUN(test_old_attach_commands_dropped);
     printf("test_attach: %llu ms\n", (unsigned long long)(now_ms() - t0));
     free(sram);
     unlink(lock_path);

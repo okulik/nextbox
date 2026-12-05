@@ -5,6 +5,7 @@
 #define ENGINE_H
 #include <stdint.h>
 #include "stats.h"
+#include "../../proto/slnx.h"
 
 typedef struct engine {
     const char *name;            /* --engine NAME */
@@ -25,6 +26,15 @@ typedef struct engine {
     /* The demo load comes as a pair: both set, or the engine has no demo load and --demo is refused. */
     int  (*demo_init)(stats_t *st);       /* --demo, after init; 0 ok */
     void (*demo_tick)(void);              /* --demo: once per block, before render */
+    /* Attach mode, the command ring and the state block (proto/slnx.h). All three may be NULL. */
+    const char *fwid;                     /* the firmware id its app writes (FWID); NULL: generic apps only */
+    /* One command entry (seq, op, a0..a4, sum; the sum already checked), on the audio thread between blocks, in
+     * ring order. Never called for SLNX_OP_PING, which the daemon answers itself. Returns an SLNX_RS_* code.
+     * NULL: every op but PING is answered SLNX_RS_BADOP. */
+    uint8_t (*command)(const uint8_t cmd[SLNX_CMD_LEN]);
+    /* The state block: on the audio thread once per period, after that period's commands; writes at most max
+     * bytes into buf and the layout version into *ver, returns the length (0: no state). */
+    uint16_t (*state)(uint8_t *buf, uint16_t max, uint8_t *ver);
 } engine_t;
 
 /* The engine table. The build generates its definition from the engines it links (pi/Makefile). */
