@@ -30,6 +30,8 @@ typedef struct { const char *title; uint8_t n; const card_val_t *vals; } card_t;
 /* The screen the app shows (main.c draws it; cards_open and cards_key change it) */
 typedef enum { SCREEN_TRACKS, SCREEN_CARDS } app_screen_t;
 extern uint8_t app_screen;
+/* The button of the page screen open or last open (LET_G, LET_P): main code repeats no load on PRESETS */
+extern uint8_t cards_btn;
 
 /* cr_send, or a test double: nonzero when the command went out */
 typedef uint8_t (*cards_send_t)(uint8_t op, const uint8_t *a5);

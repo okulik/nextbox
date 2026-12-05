@@ -49,7 +49,7 @@ static const card_t PRESETS = { "PRESETS", 0, 0 };
 static const char *const CLICK_NAME[3] = { "OFF", "REC", "ON" };
 
 static const card_t *card = &GLOBAL;   /* the card open */
-static uint8_t btn;               /* its button, the letter */
+uint8_t cards_btn;                /* its button, the letter (cards.h) */
 static uint8_t frame;             /* the value in the white frame (GLOBAL), the row in the frame (PRESETS) */
 static uint8_t redo;              /* opened: the next cards_draw draws in full */
 static const sl_view_t *cv;       /* the state of the last cards_draw */
@@ -138,7 +138,7 @@ static void bar(void)
     }
     scr_text(LC_BPM_X, LC_BAR_Y, "BPM", PAL_G4);
     scr_text(LC_TRACK_X, LC_BAR_Y, "TRACK", PAL_G3);
-    scr_text(LC_BUTTON_X, LC_BAR_Y, btn == LET_P ? "SAVE" : "GLO", PAL_WHITE);
+    scr_text(LC_BUTTON_X, LC_BAR_Y, cards_btn == LET_P ? "SAVE" : "GLO", PAL_WHITE);
     if (cv)
         draw_bar(cv);
 }
@@ -339,7 +339,8 @@ static void draw_static(void)
         scr_tile(x, LC_RULE_Y, TL_RULE, PAL_WHITE);
         scr_tile(x, LC_FRULE_Y, TL_RULE, PAL_WHITE);
     }
-    scr_text(LC_FPAGE_X, LC_FTEXT_Y, btn == LET_P ? "SAVE  1 PAGE  PRESETS" : "GLO  1 PAGE  GLOBAL", PAL_G3);
+    scr_text(LC_FPAGE_X, LC_FTEXT_Y, cards_btn == LET_P ? "SAVE  1 PAGE  PRESETS" : "GLO  1 PAGE  GLOBAL",
+             PAL_G3);
     if (card->n) {
         box(0, LC_CARD_Y0, SCR_W - 1, LC_CARD_Y1, TC_BOX);
         scr_text(LC_TITLE_X, LC_TITLE_Y, card->title, PAL_WHITE);
@@ -358,9 +359,9 @@ static void draw_static(void)
 
 void cards_open(uint8_t button)
 {
-    if (app_screen == SCREEN_CARDS && button == btn)
+    if (app_screen == SCREEN_CARDS && button == cards_btn)
         return;
-    btn = button;
+    cards_btn = button;
     card = button == LET_P ? &PRESETS : &GLOBAL;
     frame = 0;
     help_t = 0;

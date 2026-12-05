@@ -12,6 +12,7 @@
  * of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes. Each switch draws the new screen in full;
  * while the card screen shows, it takes the keys it uses first (cards_key), and NOT YET and NO PI go over its
  * status bar instead of the key-help line.
+ * The arrows and the tempo keys repeat while held (keys_hold, keys_repeat: 400 ms, then every 80 ms).
  * The Kempston mouse (mouse.h), after the keys: on TRACKS a move onto a dial frames it (only a move: a still pointer
  * never takes back a dial the keys framed), a click on a track row selects that track; a click on a dial or a
  * GLOBAL value frames it, and dragging it up or down with the left button held, or the wheel over it, changes it
@@ -142,15 +143,32 @@ static void help(const char *msg)
         tracks_help(msg);
 }
 
-static void key(uint8_t code)
+/* kbd_ticks whole: the ISR may move it between the two bytes of one read */
+static uint16_t ticks(void)
+{
+    uint16_t t;
+
+    do
+        t = kbd_ticks;
+    while (t != kbd_ticks);
+    return t;
+}
+
+/* An action of a key, or of its auto-repeat (rep 1, keys.h): a repeat goes the same way as the press, so the dial
+ * steps still coalesce (dials.h). On PRESETS LEFT and RIGHT load the framed sound, so they do not repeat there:
+ * a sound load is heavy (the reason comma and full stop never repeat). */
+static void act(act_t a, uint8_t rep)
 {
     static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
-    act_t a = keys_feed(code);
 
     if (a.k == ACT_NONE)
         return;
-    if (app_screen == SCREEN_CARDS && cards_key(a, send))
-        return;
+    if (app_screen == SCREEN_CARDS) {
+        if (rep && a.k == ACT_DIAL_CHANGE && cards_btn == LET_P)
+            return;
+        if (cards_key(a, send))
+            return;
+    }
     if (!keys_ready(a)) {
         help(NOTYET);
         return;
@@ -172,13 +190,22 @@ static void key(uint8_t code)
 
 static void keys(void)
 {
+    uint16_t now = ticks();
     uint8_t k;
+    act_t a;
 
-    while ((k = kbd_ui_pop()) != 0xFF)
-        key(k);
+    while ((k = kbd_ui_pop()) != 0xFF) {
+        a = keys_feed(k);
+        keys_hold(k, now);
+        act(a, 0);
+    }
     /* the ring is empty: the shifts as held now (heals a shift code the full ring dropped) */
     keys_cs = kbd_held(0) & 0x01;
     keys_ss = (kbd_held(7) >> 1) & 0x01;
+    /* the auto-repeat; a key no longer held stops it (heals a release code the ring dropped) */
+    k = keys_rep;
+    if (k != KEYS_REP_NONE)
+        act(keys_repeat(now, (uint8_t)((kbd_held(k >> 3) >> (k & 7)) & 1)), 1);
 }
 
 /* ---- the mouse ---- */

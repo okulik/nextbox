@@ -118,6 +118,21 @@ extern uint8_t keys_cs, keys_ss;
  * released before main code pops the key still counts), and returns keys_action of a key-down. */
 act_t keys_feed(uint8_t code);
 
+/* Auto-repeat (owner O2): a held arrow key (UP, DOWN, LEFT, RIGHT) or tempo key (semicolon, double quote) acts
+ * again KEYS_REP_FIRST kbd_ticks (1 ms) after its key-down, then every KEYS_REP_EVERY, with the Caps Shift of the
+ * press (so C+RIGHT repeats +10), until its release code or the next key-down of any key (which starts its own
+ * repeat if it is one of those six). No other key repeats: not comma and full stop (a sound load is heavy), the S+
+ * and C+ letters, SPACE, ENTER, BREAK, the piano or the drum pads. Main code, not the ISR, runs it:
+ *   keys_hold(code, now) after keys_feed(code), for every UI code, with keys_cs as keys_feed left it;
+ *   keys_repeat(now, held) once the ring is empty, held 1 while kbd_held still shows keys_rep (a release the ring
+ *   dropped stops the repeat), giving the action to take again (ACT_NONE: none due). */
+#define KEYS_REP_FIRST 400
+#define KEYS_REP_EVERY 80
+#define KEYS_REP_NONE  0xFF
+extern uint8_t keys_rep;          /* the key repeating (its UI code), or KEYS_REP_NONE */
+void keys_hold(uint8_t code, uint16_t now);
+act_t keys_repeat(uint16_t now, uint8_t held);
+
 /* 1 if milestone 2 builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER, ACT_REC, ACT_UNDO, ACT_REDO,
  * ACT_CLEAR, ACT_VIS, ACT_MENU, and ACT_PAGES but for the letters G (GLO) and P (PRESETS), which T17 builds.
  * (A screen may take a key before this: ENTER loads a sound on PRESETS, cards.h.) */

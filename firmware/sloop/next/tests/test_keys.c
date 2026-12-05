@@ -268,6 +268,118 @@ static void test_feed_shifts(void)
     CHECK(is(keys_feed(KC_RIGHT), ACT_DIAL_CHANGE, 1));
 }
 
+/* A press and its UI code through keys_feed and keys_hold, as main code does */
+static act_t press(uint8_t code, uint16_t now)
+{
+    act_t a = keys_feed(code);
+
+    keys_hold(code, now);
+    return a;
+}
+
+/* Auto-repeat (owner O2): 400 ms, then every 80 ms, until the release or another key-down */
+static void test_repeat(void)
+{
+    uint16_t t;
+    int n;
+
+    keys_cs = keys_ss = 0;
+    keys_rep = KEYS_REP_NONE;
+    CHECK(is(keys_repeat(0, 1), ACT_NONE, 0));               /* nothing held */
+    /* RIGHT: the press acts once, nothing before 400 ms, a repeat at 400, then every 80 */
+    CHECK(is(press(KC_RIGHT, 1000), ACT_DIAL_CHANGE, 1));
+    CHECK(keys_rep == KC_RIGHT);
+    for (t = 1000; t < 1400; t += 20)
+        CHECK(is(keys_repeat(t, 1), ACT_NONE, 0));
+    CHECK(is(keys_repeat(1399, 1), ACT_NONE, 0));
+    CHECK(is(keys_repeat(1400, 1), ACT_DIAL_CHANGE, 1));
+    CHECK(is(keys_repeat(1400, 1), ACT_NONE, 0));            /* once per due time */
+    CHECK(is(keys_repeat(1479, 1), ACT_NONE, 0));
+    CHECK(is(keys_repeat(1480, 1), ACT_DIAL_CHANGE, 1));
+    CHECK(is(keys_repeat(1560, 1), ACT_DIAL_CHANGE, 1));
+    /* a frame every 20 ms for one more second: one repeat every 4 frames */
+    for (n = 0, t = 1580; t < 2580; t += 20)
+        n += keys_repeat(t, 1).k == ACT_DIAL_CHANGE;
+    CHECK(n == 12);
+    /* the release stops it */
+    CHECK(is(press(KC_RIGHT | KC_REL, 2580), ACT_NONE, 0));
+    CHECK(keys_rep == KEYS_REP_NONE);
+    CHECK(is(keys_repeat(2640, 1), ACT_NONE, 0) && is(keys_repeat(5000, 1), ACT_NONE, 0));
+
+    /* C+LEFT repeats -10, even after Caps Shift goes up */
+    press(KC_CS, 0);
+    CHECK(is(press(KC_LEFT, 10), ACT_DIAL_CHANGE, -10));
+    press(KC_CS | KC_REL, 100);
+    CHECK(keys_rep == KC_LEFT);                               /* a release of another key: still repeating */
+    CHECK(is(keys_repeat(410, 1), ACT_DIAL_CHANGE, -10));
+    CHECK(is(keys_repeat(490, 1), ACT_DIAL_CHANGE, -10));
+    press(KC_LEFT | KC_REL, 500);
+
+    /* another key-down replaces it: DOWN then double quote, each from its own press */
+    CHECK(is(press(KC_DOWN, 0), ACT_DIAL_NEXT, 0));
+    CHECK(is(keys_repeat(400, 1), ACT_DIAL_NEXT, 0));
+    CHECK(is(press(KC_QUOTE, 450), ACT_TEMPO, 1));
+    CHECK(keys_rep == KC_QUOTE);
+    CHECK(is(keys_repeat(480, 1), ACT_NONE, 0));             /* the DOWN timing is gone */
+    CHECK(is(keys_repeat(849, 1), ACT_NONE, 0));
+    CHECK(is(keys_repeat(850, 1), ACT_TEMPO, 1));
+    press(KC_DOWN | KC_REL, 860);                             /* the release of the replaced key: no matter */
+    CHECK(is(keys_repeat(930, 1), ACT_TEMPO, 1));
+    /* a key-down that does not repeat (a piano key) stops it too */
+    press(KC_Z, 940);
+    CHECK(keys_rep == KEYS_REP_NONE && is(keys_repeat(1010, 1), ACT_NONE, 0));
+    press(KC_Z | KC_REL, 1000);
+    press(KC_QUOTE | KC_REL, 1000);
+
+    /* UP and semicolon repeat too, across the wrap of kbd_ticks */
+    CHECK(is(press(KC_UP, 65500), ACT_DIAL_PREV, 0));
+    CHECK(is(keys_repeat(65535, 1), ACT_NONE, 0));
+    CHECK(is(keys_repeat((uint16_t)(65500 + 400), 1), ACT_DIAL_PREV, 0));
+    press(KC_UP | KC_REL, 0);
+    press(KC_CS, 0);
+    CHECK(is(press(KC_SEMI, 0), ACT_TEMPO, -10));
+    CHECK(is(keys_repeat(400, 1), ACT_TEMPO, -10));
+    press(KC_SEMI | KC_REL, 420);
+    press(KC_CS | KC_REL, 420);
+
+    /* a dropped release: kbd_held no longer shows the key, so it stops */
+    press(KC_RIGHT, 0);
+    CHECK(is(keys_repeat(400, 1), ACT_DIAL_CHANGE, 1));
+    CHECK(is(keys_repeat(480, 0), ACT_NONE, 0) && keys_rep == KEYS_REP_NONE);
+    CHECK(is(keys_repeat(560, 1), ACT_NONE, 0));
+
+    /* main code late (a long frame): one repeat, then 80 ms on from it, no burst */
+    press(KC_RIGHT, 0);
+    CHECK(is(keys_repeat(700, 1), ACT_DIAL_CHANGE, 1));
+    CHECK(is(keys_repeat(720, 1), ACT_NONE, 0));
+    CHECK(is(keys_repeat(780, 1), ACT_DIAL_CHANGE, 1));
+    press(KC_RIGHT | KC_REL, 800);
+
+    /* no repeat for the keys that do not repeat */
+    {
+        static const uint8_t no[] = { KC_COMMA, KC_DOT, KC_SPACE, KC_ENTER, KC_BREAK, KC_EDIT, KC_DELETE,
+                                      KC_GRAPH, KC_1, KC_0, KC_Z, KC_Q, KC_CS, KC_SS };
+        unsigned i;
+
+        for (i = 0; i < sizeof no; i++) {
+            press(no[i], 0);
+            CHECK(keys_rep == KEYS_REP_NONE);
+            CHECK(is(keys_repeat(400, 1), ACT_NONE, 0) && is(keys_repeat(2000, 1), ACT_NONE, 0));
+            press(no[i] | KC_REL, 2000);
+        }
+        /* nor C+G (the GLO pages), S+1 (a track) */
+        press(KC_CS, 0);
+        CHECK(is(press(KC_G, 0), ACT_PAGES, LET_G) && keys_rep == KEYS_REP_NONE);
+        press(KC_G | KC_REL, 10);
+        press(KC_CS | KC_REL, 10);
+        press(KC_SS, 0);
+        CHECK(is(press(KC_1, 0), ACT_TRACK, 0) && keys_rep == KEYS_REP_NONE);
+        CHECK(is(keys_repeat(400, 1), ACT_NONE, 0));
+        press(KC_1 | KC_REL, 10);
+        press(KC_SS | KC_REL, 10);
+    }
+}
+
 int main(void)
 {
     RUN(test_table);
@@ -277,5 +389,6 @@ int main(void)
     RUN(test_drum_map);
     RUN(test_octave);
     RUN(test_feed_shifts);
+    RUN(test_repeat);
     T_DONE();
 }

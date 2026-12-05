@@ -98,6 +98,46 @@ act_t keys_feed(uint8_t code)
     return a;
 }
 
+uint8_t keys_rep = KEYS_REP_NONE;
+static uint8_t rep_cs;            /* Caps Shift at the press */
+static uint16_t rep_due;          /* kbd_ticks of the next repeat */
+
+/* The four arrows (NR 0xB0 bits 0..3) and the two tempo keys (bits 6 and 7) */
+#define REPEATS(code) ((code) >= KC_ROW8 && ((code) <= KC_UP || (code) >= KC_QUOTE) && (code) <= KC_SEMI)
+
+void keys_hold(uint8_t code, uint16_t now)
+{
+    if (code & KC_REL) {
+        if ((uint8_t)(code & (uint8_t)~KC_REL) == keys_rep)
+            keys_rep = KEYS_REP_NONE;
+        return;
+    }
+    keys_rep = REPEATS(code) ? code : KEYS_REP_NONE;   /* any key-down replaces the key repeating */
+    rep_cs = keys_cs;
+    rep_due = now + KEYS_REP_FIRST;
+}
+
+act_t keys_repeat(uint16_t now, uint8_t held)
+{
+    act_t a;
+
+    a.k = ACT_NONE;
+    a.arg = 0;
+    if (keys_rep == KEYS_REP_NONE)
+        return a;
+    if (!held) {                      /* its release code was dropped */
+        keys_rep = KEYS_REP_NONE;
+        return a;
+    }
+    if ((int16_t)(now - rep_due) < 0)
+        return a;
+    rep_due += KEYS_REP_EVERY;
+    if ((int16_t)(now - rep_due) >= 0)
+        rep_due = now + KEYS_REP_EVERY;   /* main code was late: no burst to catch up */
+    a = keys_action(keys_rep, rep_cs, 0);
+    return a;
+}
+
 uint8_t keys_ready(act_t a)
 {
     switch (a.k) {
