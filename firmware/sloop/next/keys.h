@@ -54,10 +54,9 @@
 
 /* Rows 8 and 9: NR 0xB0 and NR 0xB1, the extended keys of the Next keyboard (kbd_start sets NR 0x68 bit 4, so
  * they come only through these registers, never as Caps Shift or Symbol Shift plus a matrix key).
- * FROM DOCUMENTATION, NOT YET CHECKED ON THE KS3: the bit of each key below is taken from the NextReg
- * documentation (wiki.specnext.dev, Extended Keys 0 Register and Extended Keys 1 Register, read on 2026-12-05),
- * which the spike (platform/next/spike/spike.c, its EXT table) also follows. Each one is to be checked on the
- * machine in plan 2 task 16 Step 4. */
+ * The bit of each key below is taken from the NextReg documentation (wiki.specnext.dev, Extended Keys 0
+ * Register and Extended Keys 1 Register, read on 2026-12-05), which the spike (platform/next/spike/spike.c, its
+ * EXT table) also follows. The owner confirmed them on the KS3 at checkpoint O2 on 2026-12-05. */
 #define KC_ROW8  0x40   /* the first extended key code */
 #define KC_RIGHT 0x40   /* NR 0xB0 bit 0: RIGHT arrow */
 #define KC_LEFT  0x41   /* NR 0xB0 bit 1: LEFT arrow */
