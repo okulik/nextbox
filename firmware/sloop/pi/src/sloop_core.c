@@ -24,7 +24,9 @@ void core_render(int16_t out[CORE_FRAMES * 2])
 /* Select engine and LOAD the preset's sound, as the device UI does (ui.c apply_preset_to, which is UI code and not
  * reachable headless; mirrored here and in SLOOP's tests/hostsim.c host_preset_req): the rest of the sound to its
  * defaults, then the preset's engine params, envelope, filter env, trim, voice mode, sends, arp and extras.
- * No pattern or mix parameters (param_kept), and no arpeggiator carry-over (a fresh load). */
+ * No pattern or mix parameters (param_kept), and no arpeggiator carry-over (a fresh load). The synth parts only:
+ * the drum track (k 3) is left as it is, its kit is core_drum_kit. apply_preset_to releases the track on every load
+ * (panic_req, "MONO/POLY may change"); here only when the voice mode did change. */
 static int core_param_kept(uint32_t i)
 {
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_SLEN && i <= P_SGATE) ||
@@ -33,13 +35,14 @@ static int core_param_kept(uint32_t i)
 void core_track(uint32_t k, uint32_t engine, uint32_t preset)
 {
     static const uint8_t FX_DEF[4] = {0, 24, 28, 36};
-    if (k >= NPART || engine >= NENGINES) return;
+    if (k >= NPART || engine >= NENGINES) return;   /* (TRK_DRUM == NPART: the drum track too) */
     const engine_t *e = ENGINES[engine];
     uint32_t pi = e->npresets ? preset % e->npresets : 0, i;
     preview_track(k, engine, pi);                  /* eng_req, preset, and the fade of the old sound */
     if (!e->npresets) return;
     track_t *t = &trk[k];
     const preset_t *pr = &e->presets[pi];
+    int16_t voice = t->p[P_VOICE];
     t->user = 0;
     for (i = 0; i < P_E0; i++)
         if (!core_param_kept(i)) t->p[i] = TP[i].def;
@@ -52,7 +55,8 @@ void core_track(uint32_t k, uint32_t engine, uint32_t preset)
         t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
         t->p[P_AMODE + i] = (int16_t)(pr->arp[i] ? pr->arp[i] - 1 : TP[P_AMODE + i].def);
     }
-    preset_extras(t->p, pr);
+    preset_extras(t->p, pr);                       /* (may set the voice mode too) */
+    if (t->p[P_VOICE] != voice) panic_req |= (uint8_t)(1u << k);
     fm6_track_loaded(t);
 }
 /* test hook: 1 if track k's engine params, envelope and filter env equal the engine's preset table entry */
@@ -112,3 +116,111 @@ int core_parse_preset(const char *spec, uint32_t *engine, uint32_t *preset)
     *engine = e; *preset = p;
     return 0;
 }
+
+/* SLOOP's ui.c:581 TRK_DEF, the parts' power-on sounds (engine, preset): ANALOG 808 BOOM, DIGITAL RHODES,
+ * SAMPLE LOFI FLUTE. ui.c is UI code, not built headless: copied. */
+static const uint8_t TRK_DEF[NPART][2] = {{0, 0}, {1, 0}, {4, 5}};
+
+/* the globals SLOOP's new project leaves alone (ui_input.c:462 project_new): the FM-1's own settings */
+static int core_global_kept(uint32_t i)
+{
+    return i == G_SLOT || i == G_DRCH || i == G_SYNC || i == G_MIDI || i == G_ROUTE || (i >= G_CH1 && i <= G_CHOTH) ||
+           i == G_BEND || i == G_FXCH || i == G_DRMAP || i == G_RMCH || i == G_CLKOUT || i == G_FXFADE;
+}
+
+/* ui_input.c:462 project_new, without its UI (undo, sync_reload, ui.force). Two differences: the steps are cleared
+ * before the params (steps_clear's locks_restore writes a lock's base back into p, which would undo the defaults),
+ * and every param goes to TP[].def, P_E0.. included (project_new leaves the drum track's P_E1.. as they were). */
+void core_new_project(void)
+{
+    uint32_t i, k;
+    transport_req = 2;
+    panic_req = (1u << NTRK) - 1u;
+    for (k = 0; k < NTRK; k++) {
+        track_t *t = &trk[k];
+        if (k < NPART) sound_change(t);            /* what sounds fades out with its own sound */
+        steps_clear(t);
+        for (i = 0; i < P_COUNT; i++) t->p[i] = TP[i].def;
+    }
+    for (k = 0; k < NPART; k++) core_track(k, TRK_DEF[k][0], TRK_DEF[k][1]);
+    TDRUM->p[P_E0] = DRUM_DEFAULT_KIT;
+    memset(drum_tune, 0, sizeof drum_tune);
+    memset(drum_dec, 0, sizeof drum_dec);
+    drum_mute = 0;
+    for (i = 0; i < G_COUNT; i++)
+        if (!core_global_kept(i)) song.g[i] = GP[i].def;
+    song.solo = 0;
+    song.octave = 0;
+}
+
+int32_t core_global(uint32_t id) { return id < G_COUNT ? song.g[id] : 0; }
+int32_t core_param(uint32_t k, uint32_t id) { return k < NTRK && id < P_COUNT ? trk[k].p[id] : 0; }
+void core_set_global(uint32_t id, int32_t v) { preview_global(id, v); }
+void core_set_param(uint32_t k, uint32_t id, int32_t v) { preview_param(k, id, v); }
+static void core_desc(const param_desc_t *d, int32_t *min, int32_t *max, int32_t *def)
+{
+    *min = d ? d->min : 0;
+    *max = d ? d->max : 0;
+    *def = d ? d->def : 0;
+}
+void core_global_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def)
+{
+    core_desc(id < G_COUNT ? &GP[id] : 0, min, max, def);
+}
+void core_param_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def)
+{
+    core_desc(id < P_COUNT ? &TP[id] : 0, min, max, def);
+}
+
+uint32_t core_track_engine(uint32_t k) { return k < NTRK ? trk[k].eng_req : 0; }
+uint32_t core_track_preset(uint32_t k) { return k < NTRK ? trk[k].preset : 0; }
+const char *core_preset_name(uint32_t engine, uint32_t preset)
+{
+    return engine < NENGINES && preset < ENGINES[engine]->npresets ? ENGINES[engine]->presets[preset].name : "";
+}
+uint32_t core_presets(uint32_t engine) { return engine < NENGINES ? ENGINES[engine]->npresets : 0; }
+const char *core_engine_name(uint32_t e) { return e < NENGINES ? ENGINES[e]->name : ""; }
+uint32_t core_engines(void) { return NENGINES; }
+uint32_t core_kits(void) { return DRUM_KITS; }
+const char *core_kit_name(uint32_t kit) { return kit < DRUM_KITS ? DRUM_KIT_NAMES[kit] : ""; }
+uint32_t core_drum_kit_get(void) { return drum_kit(); }
+uint32_t core_lane_note(uint32_t lane) { return lane < DRUM_LANES ? LANE_NOTE[lane] : 0; }
+
+int32_t core_pos(uint32_t k) { return preview_position(k); }
+int core_playing(void) { return song.playing != 0; }
+uint32_t core_selected(void) { return song.sel; }
+uint32_t core_solo(void) { return song.solo; }
+void core_select(uint32_t k, uint32_t solo) { preview_select(k, solo); }
+/* a synth step holds a note as ui.c step_on has it (a NOTE step with notes); a drum step, any lane on */
+void core_steps(uint32_t k, uint8_t occ[8])
+{
+    memset(occ, 0, 8);
+    if (k >= NTRK) return;
+    for (uint32_t j = 0; j < NSTEP; j++) {
+        int on = k == TRK_DRUM ? dstep_mask(&trk[k].dstep[j]) != 0
+                               : trk[k].step[j].time == ST_NOTE && trk[k].step[j].n;
+        if (on) occ[j / 8] |= (uint8_t)(1u << (j % 8));
+    }
+}
+
+static uint32_t fnv1a(uint32_t h, const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    while (n--) { h ^= *b++; h *= 16777619u; }
+    return h;
+}
+uint32_t core_state_digest(void)
+{
+    uint32_t h = 2166136261u, kit = drum_kit();
+    uint16_t mute = drum_mute;
+    h = fnv1a(h, song.g, sizeof song.g);
+    for (uint32_t k = 0; k < NTRK; k++) h = fnv1a(h, trk[k].p, sizeof trk[k].p);
+    for (uint32_t k = 0; k < NTRK; k++) h = fnv1a(h, trk[k].step, sizeof trk[k].step);
+    h = fnv1a(h, &kit, sizeof kit);
+    h = fnv1a(h, drum_tune, sizeof drum_tune);
+    h = fnv1a(h, drum_dec, sizeof drum_dec);
+    return fnv1a(h, &mute, sizeof mute);
+}
+
+uint32_t core_panic_req(void) { return panic_req; }
+uint32_t core_midi_drum_lane(uint32_t note) { return midi_drum_lane(note); }

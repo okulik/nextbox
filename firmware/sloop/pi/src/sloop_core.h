@@ -9,6 +9,7 @@
 
 void     core_init(void);
 void     core_render(int16_t out[CORE_FRAMES * 2]);           /* interleaved L,R */
+/* k 0..2 only (the drum track: core_drum_kit); a preset of another voice mode releases the track (panic_req) */
 void     core_track(uint32_t k, uint32_t engine, uint32_t preset);
 void     core_note(uint32_t k, uint32_t note, uint32_t on);   /* k 0..2 synth, 3 drums */
 void     core_hit(uint32_t kit, uint32_t lane, uint32_t velocity);  /* preview audition: SYN1..SYN4 only */
@@ -23,5 +24,45 @@ void     core_panic(void);
 uint32_t core_engine_id(const char *name);  /* UINT32_MAX if unknown */
 /* "ENGINE:N" (e.g. ANALOG:10): 0 and the engine id and preset index, or -1 (unknown engine, N not a preset) */
 int      core_parse_preset(const char *spec, uint32_t *engine, uint32_t *preset);
+
+/* SLOOP's TOOLS > NEW (ui_input.c project_new) headless: stop, release every track, empty patterns, the power-on
+ * sounds and kit, 90 BPM; the FM-1's own settings (MIDI, SYNC, slot) stay. core_init stays once per process. */
+void     core_new_project(void);
+
+/* The song's and the tracks' values by SLOOP id (G_*, P_*). Sets go through preview_global / preview_param, which
+ * clamp to the descriptor (P_E0.. to the track's engine or kit); an id out of range reads 0 and sets nothing. */
+int32_t  core_global(uint32_t id);
+int32_t  core_param(uint32_t k, uint32_t id);
+void     core_set_global(uint32_t id, int32_t v);
+void     core_set_param(uint32_t k, uint32_t id, int32_t v);
+/* GP[id] and TP[id]; TP has no range for P_E0.. (the engine's), and an unknown id gives 0, 0, 0 */
+void     core_global_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def);
+void     core_param_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def);
+
+/* Sounds. Names are "" out of range. */
+uint32_t    core_track_engine(uint32_t k);     /* the engine asked for (eng_req) */
+uint32_t    core_track_preset(uint32_t k);
+const char *core_preset_name(uint32_t engine, uint32_t preset);
+uint32_t    core_presets(uint32_t engine);
+const char *core_engine_name(uint32_t e);
+uint32_t    core_engines(void);
+uint32_t    core_kits(void);
+const char *core_kit_name(uint32_t kit);
+uint32_t    core_drum_kit_get(void);
+uint32_t    core_lane_note(uint32_t lane);     /* LANE_NOTE[lane], 0 out of range */
+
+/* Transport, selection and patterns */
+int32_t  core_pos(uint32_t k);                 /* preview_position: the step playing, -1 stopped */
+int      core_playing(void);
+uint32_t core_selected(void);
+uint32_t core_solo(void);
+void     core_select(uint32_t k, uint32_t solo);              /* preview_select */
+void     core_steps(uint32_t k, uint8_t occ[8]);              /* bit j (occ[j / 8] bit j % 8): step j holds a note / hit */
+/* FNV-1a over song.g, every trk[k].p, the steps, the drum kit, drum_tune, drum_dec and drum_mute */
+uint32_t core_state_digest(void);
+
+/* test hooks */
+uint32_t core_panic_req(void);
+uint32_t core_midi_drum_lane(uint32_t note);
 
 #endif
