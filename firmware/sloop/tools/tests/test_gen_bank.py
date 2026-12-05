@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -50,11 +51,14 @@ class GenBankTest(unittest.TestCase):
     def test_real_ui_c(self):
         core_h = os.path.join(os.path.dirname(REAL_UI), "core.h")
         with open(REAL_UI) as f, open(core_h) as g:
-            kinds, rows = gen_bank.parse(f.read(), g.read())
+            core_text = g.read()
+            kinds, rows = gen_bank.parse(f.read(), core_text)
+        # NENGINES is (12 + FELUCCA_SLICE) in core.h; the SLICE rows are off in our build
+        nengines = int(re.search(r"#define NENGINES \((\d+) \+ FELUCCA_SLICE\)", core_text).group(1))
         self.assertEqual(len(kinds), 8)
         self.assertEqual(len(rows), 153)
         self.assertEqual((kinds[rows[0][0]], rows[0][1], rows[0][2]), ("BASS", 0, "808 BOOM"))
-        self.assertTrue(all(r[1] < 12 for r in rows))  # NENGINES: PHYS and NOISE are 10 and 11
+        self.assertTrue(all(r[1] < nengines for r in rows))
 
 
 if __name__ == "__main__":

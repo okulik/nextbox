@@ -33,9 +33,10 @@ static void ids(FILE *f, const char *name, uint32_t id, int global)
     int32_t mn = 0, mx = 0, df = 0;
     if (global) core_global_desc(id, &mn, &mx, &df);
     else core_param_desc(id, &mn, &mx, &df);
-    fprintf(f, "#define SL_%s_%s %u\n", global ? "G" : "P", name, (unsigned)id);
-    fprintf(f, "#define SL_%s_MIN %d\n#define SL_%s_MAX %d\n#define SL_%s_DEF %d\n", name, (int)mn, name, (int)mx, name,
-        (int)df);
+    const char *g = global ? "G" : "P";
+    fprintf(f, "#define SL_%s_%s %u\n", g, name, (unsigned)id);
+    fprintf(f, "#define SL_%s_%s_MIN %d\n#define SL_%s_%s_MAX %d\n#define SL_%s_%s_DEF %d\n", g, name, (int)mn, g, name,
+        (int)mx, g, name, (int)df);
 }
 
 int main(int argc, char **argv)
