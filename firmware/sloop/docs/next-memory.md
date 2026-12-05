@@ -111,6 +111,12 @@ NR values the spike leaves set, read back from the Pi:
 - **Free for the app: 0xAEA1-0xFDFC = 20,316 bytes**, plus 255 bytes at 0xFF01-0xFFFF.
 - The app itself (`nextbox-sloop.map`, T14 skeleton): `__BSS_END_tail` = 0xA6BD, so 9,917 bytes, and **0xA6BD-0xFDFC =
   22,336 bytes free**.
+- After T15 (the key map, the dials, `keys.c` and `dials.c`): `__BSS_END_tail` = 0xAE5F, so 11,871 bytes, and
+  **0xAE5F-0xFDFC = 20,382 bytes free**. `keys.c` is about 900 bytes (code, its tables and the 40-byte drum
+  keymap), `dials.c` about 430.
+  - `sloop_ids.h` has static tables, and z88dk keeps a copy in every file that includes it, even unused. A file
+    defines `SL_IDS_NO_NAMES` (the engine and kit names) or `SL_IDS_NO_LANES` (`sl_lane_note`) before the include
+    to leave out what it does not use.
   - The NEX holds only bank 2 today. Bank 0 joins it once the app passes 0xC000. It must stay below 0xFDFD (the IM2
     jump), and `mb_open` must not take data pointers above 0xC000 (none today).
 - **Bank 5**:

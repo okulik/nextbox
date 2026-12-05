@@ -7,9 +7,16 @@
  * mb_open, then kbd_start, then scr_init; no ROM call after that.
  *
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
- * and diffed with the last copy, the UI keys are handled (T15), and what changed is drawn again (T16; for now the
- * BPM and the four track names). SLC_NEW is sent once PI_HB moves, that is once nextboxd has attached: a command
- * written before the attach would be dropped by it. If PI_HB stands still for 3 s, or no state came within 3 s,
+ * and diffed with the last copy, the UI keys become actions (keys.h, spec 10.3) and commands, the dials send what
+ * is pending (dials.h), and what changed is drawn again (T16; for now the BPM and the four track names).
+ * SLC_NEW is sent once PI_HB moves, that is once nextboxd has attached: a command written before the attach
+ * would be dropped by it, so no command goes out before SLC_NEW. SLC_NEW keeps the selected track (T11), so
+ * SLC_SELECT track 0 follows it, and the keyboard goes to track 0 too.
+ *
+ * The selected track: kbd_track (keys_apply_track) is the one the keys play and the dials change. S+1..4 change
+ * it at once and send SLC_SELECT (again each frame until the ring takes it). The state block says which track the
+ * engine has selected; once no SELECT has been in flight for SEL_WAIT frames, the app takes that track if it
+ * differs, so the two cannot disagree for long. If PI_HB stands still for 3 s, or no state came within 3 s,
  * the key-help line says NO PI and the app keeps running; when PI_HB moves again (nextboxd attached once more),
  * the app forgets its copy of the state, sends SLC_NEW again and draws everything from the next state.
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
@@ -25,7 +32,10 @@
 #include "../proto/sloop_cmd.h"
 #include "scr.h"
 #include "model.h"
+#include "keys.h"
+#include "dials.h"
 #include "sloop_bank.h"
+#define SL_IDS_NO_LANES           /* the names only */
 #include "sloop_ids.h"
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
@@ -40,9 +50,11 @@
 #define ROW_HELP    31
 #define CH_MINUS    45
 #define CH_0        48
+#define SEL_WAIT    25            /* frames (500 ms) the state may lag behind a SLC_SELECT */
+#define SEL_NONE    0xFF
 
 static const char FWID[] = "sloop";
-static const char HELP[] = "SLOOP   THE PIANO KEYS PLAY TRACK 1";
+static const char HELP[] = "SLOOP   S+1 TO S+4 SELECT A TRACK, THE PIANO KEYS PLAY IT";
 static const char NOPI[] = "NO PI: NEXTBOXD NOT RUNNING";
 static const uint8_t NO_ARGS[5] = { 0, 0, 0, 0, 0 };
 
@@ -54,10 +66,12 @@ uint8_t app_pi_ok;                /* PI_HB moved in the last 3 s */
 uint8_t app_nopi;                 /* the NO PI message is on the key-help line */
 uint8_t app_news;                 /* SLC_NEW commands sent */
 sl_view_t app_view;               /* the last state */
+dials_t app_dials;                /* the TRACKS dials, the sound and the tempo: what is pending */
+uint8_t app_sel_pend = SEL_NONE;  /* a SLC_SELECT still to go out (the track), or SEL_NONE */
 
 static uint8_t st_buf[SLS_LEN];
 static sl_view_t next_view;
-static uint8_t new_pending, quiet, nostate;
+static uint8_t new_pending, quiet, nostate, sel_wait;
 static uint16_t pi_hb;
 
 /* ---- drawing (a placeholder until the TRACKS screen, T16) ---- */
@@ -131,11 +145,87 @@ static void draw(uint16_t diff)
             draw_track(k);
 }
 
-/* ---- keys (T15) ---- */
+/* ---- keys and commands ---- */
+
+/* Every command goes through here: none before nextboxd has attached and SLC_NEW has gone (see the top) */
+static uint8_t send(uint8_t op, const uint8_t *a5)
+{
+    if (!app_pi_ok || new_pending)
+        return 0;
+    return cr_send(op, a5) != 0;
+}
+
+/* The keyboard and the dials move to track k */
+static void use_track(uint8_t k)
+{
+    if (k != kbd_track)
+        dials_track_change(&app_dials, kbd_track, send);
+    keys_apply_track(k);
+}
+
+static void select_track(uint8_t k)
+{
+    use_track(k);
+    app_sel_pend = k;
+    sel_wait = SEL_WAIT;
+}
+
+static void send_select(void)
+{
+    uint8_t a[5];
+
+    if (app_sel_pend == SEL_NONE)
+        return;
+    a[0] = app_sel_pend;
+    a[1] = 0;                     /* solo 0: clears every solo (T11) */
+    a[2] = a[3] = a[4] = 0;
+    if (send(SLC_SELECT, a)) {
+        app_sel_pend = SEL_NONE;
+        sel_wait = SEL_WAIT;
+    }
+}
+
+/* Takes the track of the state once no SLC_SELECT is in flight */
+static void follow_sel(void)
+{
+    if (sel_wait) {
+        sel_wait--;
+        return;
+    }
+    if (app_have && app_sel_pend == SEL_NONE && app_view.sel < SL_NTRACKS && app_view.sel != kbd_track)
+        use_track(app_view.sel);
+}
 
 static void key(uint8_t code)
 {
-    (void)code;
+    static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
+    act_t a = keys_feed(code);
+
+    if (a.k == ACT_NONE || !keys_ready(a.k))
+        return;                   /* not yet: the NOT YET message comes with T16 */
+    switch (a.k) {
+    case ACT_PLAY:        send(SLC_TRANSPORT, TOGGLE); break;
+    case ACT_OCT_DN:      keys_octave(-1); break;
+    case ACT_OCT_UP:      keys_octave(1); break;
+    case ACT_TRACK:       select_track((uint8_t)a.arg); break;
+    case ACT_SOUND:       app_dials.snd_pend += a.arg; break;
+    case ACT_TEMPO:       app_dials.bpm_pend += a.arg; break;
+    case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
+    case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
+    case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
+    default: break;               /* ACT_HOME: TRACKS is the only screen yet */
+    }
+}
+
+static void keys(void)
+{
+    uint8_t k;
+
+    while ((k = kbd_ui_pop()) != 0xFF)
+        key(k);
+    /* the ring is empty: the shifts as held now (heals a shift code the full ring dropped) */
+    keys_cs = kbd_held(0) & 0x01;
+    keys_ss = (kbd_held(7) >> 1) & 0x01;
 }
 
 /* ---- the link ---- */
@@ -175,11 +265,16 @@ static void read_state(void)
     draw(diff);
 }
 
+/* SLC_NEW, then SLC_SELECT track 0 (SLC_NEW keeps the selected track): room for both, so they go together */
 static void send_new(void)
 {
-    if (new_pending && app_pi_ok && cr_free() > 0 && cr_send(SLC_NEW, NO_ARGS)) {
+    if (new_pending && app_pi_ok && cr_free() >= 2 && cr_send(SLC_NEW, NO_ARGS)) {
         new_pending = 0;
         app_news++;
+        memset(app_dials.pend, 0, sizeof app_dials.pend);   /* steps made before a new project mean nothing in it */
+        app_dials.snd_pend = app_dials.bpm_pend = 0;
+        select_track(0);
+        send_select();
     }
 }
 
@@ -194,7 +289,7 @@ static void frame_wait(void)
 
 int main(void)
 {
-    uint8_t k, nopi;
+    uint8_t nopi;
 
     app_page = mb_open(FWID);
     if (app_page == 0xFF) {
@@ -213,6 +308,7 @@ int main(void)
     kbd_keymap = kbd_map;
     kbd_flags = KBD_F_NOTES;
     kbd_start();
+    keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
     draw_help();
 
@@ -223,13 +319,15 @@ int main(void)
         MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
         watch_pi();
         read_state();
-        while ((k = kbd_ui_pop()) != 0xFF)
-            key(k);
+        follow_sel();
+        keys();
         nopi = quiet >= NOPI_FRAMES || (!app_have && nostate >= NOPI_FRAMES);
         if (nopi != app_nopi) {
             app_nopi = nopi;
             draw_help();
         }
         send_new();
+        send_select();
+        dials_flush(&app_dials, kbd_track, send);
     }
 }
