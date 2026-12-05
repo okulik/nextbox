@@ -101,12 +101,56 @@ void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n)
     }
 }
 
-/* Colour index c in the pixels x0..x1, y0..y1 (inclusive) of a tile */
 void scr_font(void)
 {
     scr_glyphs(0, sl_font8[0], 96);
 }
 
+uint8_t *scr_tiledef(uint8_t tile)
+{
+    return TDEF + (uint16_t)tile * 32;
+}
+
+static const uint8_t *glyph(uint8_t ch)
+{
+    return sl_font8[(ch < 32 || ch > 127) ? 0 : ch - 32];
+}
+
+void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
+{
+    const uint8_t *g = glyph(ch);
+    uint8_t *d = scr_tiledef(tile);
+    uint8_t r, i, b;
+
+    for (r = 0; r < 8; r++) {
+        b = *g++;
+        for (i = 0; i < 4; i++) {
+            *d++ = (uint8_t)(((b & 0x80) ? ink : bg) << 4 | ((b & 0x40) ? ink : bg));
+            b <<= 2;
+        }
+    }
+}
+
+/* Row r (0..15) of the large glyph is glyph row r / 2; each glyph pixel is two pixels across, one byte. The left
+ * tiles take glyph columns 0..3, the right ones 4..7. */
+void scr_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
+{
+    const uint8_t *g = glyph(ch);
+    uint8_t *d = scr_tiledef(tile), *p;
+    uint8_t r, i, b, ii = (uint8_t)(ink << 4 | ink), bb = (uint8_t)(bg << 4 | bg);
+
+    for (r = 0; r < 16; r++) {
+        b = g[r >> 1];
+        p = d + ((r & 8) ? 64 : 0) + (r & 7) * 4;
+        for (i = 0; i < 4; i++) {
+            p[i] = (b & 0x80) ? ii : bb;
+            p[32 + i] = (b & 0x08) ? ii : bb;
+            b <<= 1;
+        }
+    }
+}
+
+/* Colour index c in the pixels x0..x1, y0..y1 (inclusive) of a tile */
 static void rect(uint8_t tile, uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1, uint8_t c)
 {
     uint8_t *t = TDEF + (uint16_t)tile * 32;
@@ -126,9 +170,15 @@ static void def_art(void)
     memset(TDEF + TL_FIRST * 32, 0, (256 - TL_FIRST) * 32);
     rect(TL_BLOCK, 0, 0, 7, 7, ART_INK);
     rect(TL_HALF_LOW, 0, 4, 7, 7, ART_INK);
-    rect(TL_STEP_ON, 0, 1, 5, 6, ART_FULL);
-    rect(TL_STEP_MID, 0, 1, 5, 6, ART_MID);
-    rect(TL_STEP_OFF, 0, 1, 5, 6, ART_G1);
+    /* a step cell is 6 x 11 pixels over two rows: rows 3..7 of the upper tile, 0..5 of the lower */
+    rect(TL_STEP_ON, 0, 3, 5, 7, ART_FULL);
+    rect(TL_STEP_MID, 0, 3, 5, 7, ART_MID);
+    rect(TL_STEP_OFF, 0, 3, 5, 7, ART_G1);
+    rect(TL_STEP_G3, 0, 3, 5, 7, ART_G3);
+    rect(TL_STEP_ON_LO, 0, 0, 5, 5, ART_FULL);
+    rect(TL_STEP_MID_LO, 0, 0, 5, 5, ART_MID);
+    rect(TL_STEP_OFF_LO, 0, 0, 5, 5, ART_G1);
+    rect(TL_STEP_G3_LO, 0, 0, 5, 5, ART_G3);
     rect(TL_PLAYHEAD, 0, 0, 5, 1, ART_WHITE);
     for (k = 0; k < 9; k++)                      /* TL_RING_0..TL_RING_7, then TL_RING_OFF */
         for (i = 0; i < 64; i++)
@@ -148,12 +198,25 @@ static void def_art(void)
     rect(TL_FRAME_B, 0, 7, 7, 7, ART_WHITE);
     rect(TL_FRAME_L, 0, 0, 1, 7, ART_WHITE);
     rect(TL_FRAME_R, 6, 0, 7, 7, ART_WHITE);
-    rect(TL_BAR_ON, 0, 3, 7, 5, ART_FULL);
-    rect(TL_BAR_OFF, 0, 3, 7, 5, ART_G1);
+    rect(TL_BAR_ON, 0, 0, 7, 2, ART_FULL);
+    rect(TL_BAR_OFF, 0, 0, 7, 2, ART_G1);
+    rect(TL_BAR_G3, 0, 0, 7, 2, ART_G3);
+    for (k = 1; k < 8; k++) {
+        rect(TL_BAR_P(k), 0, 0, 7, 2, ART_G1);
+        rect(TL_BAR_P(k), 0, 0, k - 1, 2, ART_FULL);
+        rect(TL_BAR_G3_P(k), 0, 0, 7, 2, ART_G1);
+        rect(TL_BAR_G3_P(k), 0, 0, k - 1, 2, ART_G3);
+    }
     rect(TL_RULE, 0, 3, 7, 3, ART_G1);
+    rect(TL_FRAME_RTL, 0, 3, 7, 3, ART_WHITE);
+    rect(TL_FRAME_RTL, 0, 3, 1, 7, ART_WHITE);
+    rect(TL_FRAME_RT, 0, 3, 7, 3, ART_WHITE);
+    rect(TL_FRAME_RTR, 0, 3, 7, 3, ART_WHITE);
+    rect(TL_FRAME_RTR, 6, 3, 7, 7, ART_WHITE);
     rect(TL_LIGHT_RED, 0, 2, 5, 6, ART_RED);
     rect(TL_LIGHT_OFF, 0, 2, 5, 6, ART_G2);
-    for (i = 0; i < TL_COUNT - TL_SOLID; i++)
+    rect(TL_LIGHT_WHITE, 0, 2, 5, 6, ART_WHITE);
+    for (i = 0; i < 15; i++)
         rect(TL_SOLID + i, 0, 0, 7, 7, i);
 }
 
@@ -198,17 +261,37 @@ void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal)
     scr_tile(x, y, (ch < 32 || ch > 127) ? 0 : (uint8_t)(ch - 32), pal);
 }
 
+/* scr_text and scr_fill write the tilemap directly (a call per cell was most of the time of a full screen), with
+ * the same clipping as scr_tile */
 void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal)
 {
-    while (*s)
-        scr_put(x++, y, (uint8_t)*s++, pal);
+    uint8_t *p, c, a = (uint8_t)(pal << 4);
+
+    if (y >= SCR_H)
+        return;
+    p = TMAP + ((uint16_t)y * SCR_W + x) * 2;
+    while ((c = (uint8_t)*s++) != 0 && x < SCR_W) {
+        *p++ = (c < 32 || c > 127) ? 0 : (uint8_t)(c - 32);
+        *p++ = a;
+        x++;
+    }
 }
 
 void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal)
 {
-    uint8_t i, j;
+    uint8_t *p, i, t = (ch < 32 || ch > 127) ? 0 : (uint8_t)(ch - 32), a = (uint8_t)(pal << 4);
 
-    for (j = 0; j < h; j++)
-        for (i = 0; i < w; i++)
-            scr_put(x + i, y + j, ch, pal);
+    if (x >= SCR_W || y >= SCR_H)
+        return;
+    if (w > SCR_W - x)
+        w = SCR_W - x;
+    if (h > SCR_H - y)
+        h = SCR_H - y;
+    for (; h; h--, y++) {
+        p = TMAP + ((uint16_t)y * SCR_W + x) * 2;
+        for (i = w; i; i--) {
+            *p++ = t;
+            *p++ = a;
+        }
+    }
 }

@@ -66,9 +66,9 @@
 #define TL_FIRST      96
 #define TL_BLOCK      96      /* the whole cell in ink */
 #define TL_HALF_LOW   97      /* the lower half in ink */
-#define TL_STEP_ON    98      /* a step cell with a note: ART_FULL */
-#define TL_STEP_MID   99      /* the same in ART_MID (a track that is not selected) */
-#define TL_STEP_OFF   100     /* an empty step cell: ART_G1 */
+#define TL_STEP_ON    98      /* a step cell with a note, ART_FULL: the upper part (rows 3..7), the lower part */
+#define TL_STEP_MID   99      /* (rows 0..5) is TL_STEP_ON_LO one row down. MID: the same in ART_MID (a track */
+#define TL_STEP_OFF   100     /* that is not selected); OFF: an empty step cell, ART_G1 */
 #define TL_PLAYHEAD   101     /* a white bar at the top of the cell, under a step cell */
 #define TL_RING_0     102     /* TL_RING_0 + k, k = 0..7: the top-left quarter of a dial ring, lit (ART_FULL) */
 #define TL_RING_7     109     /* through its (k + 1)-th eighth, the rest ART_DIM */
@@ -81,13 +81,25 @@
 #define TL_FRAME_B    116
 #define TL_FRAME_L    117
 #define TL_FRAME_R    118
-#define TL_BAR_ON     119     /* a level bar: the filled part, ART_FULL */
+#define TL_BAR_ON     119     /* a level bar (rows 0..2): the filled part, ART_FULL */
 #define TL_BAR_OFF    120     /* the empty part, ART_G1 */
-#define TL_RULE       121     /* a thin ART_G1 line across the middle */
+#define TL_RULE       121     /* a thin ART_G1 line across row 3 */
 #define TL_LIGHT_RED  122     /* beat lights: ART_RED */
 #define TL_LIGHT_OFF  123     /* ART_G2 */
 #define TL_SOLID      124     /* TL_SOLID + i, i = 0..14: the whole cell in colour index i (swatches, boxes) */
-#define TL_COUNT      139     /* tiles 139..255 are free (the spike puts its other fonts there) */
+#define TL_STEP_G3    139     /* a step cell with a note in ART_G3 (the drum track, a silent track): upper part */
+#define TL_STEP_ON_LO  140    /* the lower parts of the step cells, under TL_STEP_ON, MID, OFF and G3 */
+#define TL_STEP_MID_LO 141
+#define TL_STEP_OFF_LO 142
+#define TL_STEP_G3_LO  143
+#define TL_BAR_G3     144     /* a level bar filled in ART_G3 (a track that is not selected) */
+#define TL_BAR_P(n)   (144 + (n))   /* n = 1..7: a level bar cell filled n pixels from the left in ART_FULL, */
+#define TL_BAR_G3_P(n) (151 + (n))  /* or in ART_G3; the rest ART_G1 */
+#define TL_FRAME_RTL  159     /* the top of the white frame on a rule row: the rule (row 3) in white, with the */
+#define TL_FRAME_RT   160     /* left or right edge going down from it */
+#define TL_FRAME_RTR  161
+#define TL_LIGHT_WHITE 162    /* a beat light, ART_WHITE */
+#define TL_COUNT      163     /* tiles 163..255 are free: a screen defines its own there (scr_tiledef) */
 
 /* 9-bit colours, RRRGGGBBB, from the 8-bit values of ui-inventory.md 1.3 as round(c * 7 / 255) */
 #define SCR_RGB(r, g, b) ((uint16_t)((r) << 6 | (g) << 3 | (b)))
@@ -153,6 +165,16 @@ void scr_font(void);
 /* Define n tiles from first_tile on from 1-bit 8 x 8 glyphs (8 bytes each, MSB left): ink index 1 on index 0.
  * scr_init does it for the font; the spike uses it to show other fonts. */
 void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n);
+
+/* The 32 bytes of the definition of a tile: 8 rows of 4 bytes, two pixels a byte (4-bit colour indices), the left
+ * pixel in the high nibble. Tiles are contiguous: tile + 1 starts 32 bytes later. For the tiles a screen defines
+ * itself (TL_COUNT and up). */
+uint8_t *scr_tiledef(uint8_t tile);
+/* Define a tile as the glyph of ch (32..127) with its ink in colour index ink and the rest in bg. */
+void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg);
+/* Define the four tiles tile .. tile + 3 as the glyph of ch scaled x2 (top left, top right, bottom left, bottom
+ * right), ink in colour index ink on bg: a large character of 2 x 2 cells. */
+void scr_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg);
 
 /* Drawing. x 0..79, y 0..31; a cell outside that is ignored (clipped). Characters outside 32..127 draw as a space. */
 void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal);

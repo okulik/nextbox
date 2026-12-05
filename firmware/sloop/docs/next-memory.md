@@ -117,12 +117,25 @@ NR values the spike leaves set, read back from the Pi:
   - `sloop_ids.h` has static tables, and z88dk keeps a copy in every file that includes it, even unused. A file
     defines `SL_IDS_NO_NAMES` (the engine and kit names) or `SL_IDS_NO_LANES` (`sl_lane_note`) before the include
     to leave out what it does not use.
-  - The NEX holds only bank 2 today. Bank 0 joins it once the app passes 0xC000. It must stay below 0xFDFD (the IM2
-    jump), and `mb_open` must not take data pointers above 0xC000 (none today).
+- After T16 (the TRACKS screen, `tracks.c`): `__BSS_END_tail` = 0xD2A7, so 21,159 bytes, and **0xD2A7-0xFDFC =
+  11,093 bytes free**.
+  - `tracks.c` is about 6.9 KB of code, 2.7 KB of rodata and 1.3 KB of BSS. The rodata is mostly the name tables of
+    `sloop_bank.h` and `sloop_ids.h`, which moved there from `main.c` (about 2.4 KB). The BSS is the dial ring
+    layout (ring pixels sorted by angle, 765 bytes), the pointer bytes of each dial (320) and the screen copies.
+  - `scr.c` grew by about 200 bytes (the direct-write `scr_fill` / `scr_text`, the glyph tiles).
+  - `sloop_bank.h` still brings `slb_kind`, `slb_engine` and `slb_kind_name` (about 400 bytes) that TRACKS does not
+    use; PRESETS (T17) will. A guard like the `SL_IDS_*` ones would drop them from a file that does not need them.
+- **The NEX holds banks 2 and 0 since T16** (the app passes 0xC000). It must stay below 0xFDFD (the IM2 jump).
+  `mb_open` takes no data pointer above 0xC000: `FWID` is at 0xB86D, and `pg_banks` (BSS above 0xC000) is only
+  touched between the NextZXOS calls, not while +3DOS has RAM 7 paged in at 0xC000. Checked on the KS3: `nxdev push`
+  loads "banks 2,0" and the app attaches.
 - **Bank 5**:
   - The tilemap and the definitions are fixed.
-  - The app uses tiles 0..138 (96 glyphs, 43 art tiles). **Tiles 139..255 are free: 117 tiles, 3,744 bytes.** The
-    spike uses them for its EVEN and ODD fonts.
+  - Tiles 0..95 are the glyphs and 96..162 the art of `scr.c` (`TL_*`, 67 tiles). Tiles 163..251 are the TRACKS
+    screen own (`tracks.c`): the track numbers on their DIM boxes (4), the section letters B..D (3), the transport
+    (6), the BPM digits (12) and the four dials (16 each). **Tiles 252..255 are free.** Another screen may define
+    163..255 its own way (`scr_tiledef`); it then defines them again when TRACKS comes back.
+  - The spike puts its EVEN and ODD fonts from tile 139 on, over the newer art tiles; it does not draw those.
   - The stack has about 2.8 KB to spare.
 - More memory: 8 KB pages from NextZXOS through `mb_open`'s allocator (`pages.h` rules), before `kbd_start`. Bank
   7 is free.
@@ -164,10 +177,18 @@ NR values the spike leaves set, read back from the Pi:
   - The rounding is coarse at the dark end: G1 (26,26,30) becomes (1,1,1), that is 36,36,36, and G2 becomes
     (1,1,2).
 - The art tiles (`TL_*`):
-  - BLOCK, HALF_LOW, STEP_ON/MID/OFF, PLAYHEAD, the eight quarter-ring positions and RING_OFF, the white FRAME
-    corners and edges, BAR_ON/OFF, RULE, LIGHT_RED/OFF, and SOLID + i (index i over the whole cell).
-  - The ring is a single-tile quarter for now. The dial art (its size, and the 1:2 pixel aspect of the 80-column
-    mode) is T14's call.
+  - BLOCK, HALF_LOW, PLAYHEAD, the eight quarter-ring positions and RING_OFF, the white FRAME corners and edges,
+    RULE, LIGHT_RED/OFF/WHITE, and SOLID + i (index i over the whole cell).
+  - Steps (T16): a step cell is 6 x 11 pixels over two rows, `TL_STEP_ON/MID/OFF/G3` above and `TL_STEP_*_LO` below.
+    G3 is drawn in `ART_G3`, so it is G3 in any style (the drum track, a silent track).
+  - Level bars (T16): BAR_ON (`ART_FULL`), BAR_G3, BAR_OFF, and `TL_BAR_P(n)` / `TL_BAR_G3_P(n)` filled n pixels of
+    8, so a 5-cell bar shows 40 steps.
+  - The frame top on a rule row (T16): `TL_FRAME_RTL/RT/RTR` turn the rule white over the selected dial.
+- **Dials (T16).** A 270-degree ring drawn into 16 tiles per dial (6 x 3 cells but the two at the bottom middle),
+  round on the screen: the geometry works in half pixels across and quarter pixels down. Each ring pixel gets a
+  pseudo-angle once (the diamond angle, no trigonometry), sorted, so a value change recolours only the pixels
+  between the old and the new value. The pointer stops at the inner edge and its bytes are remembered, so moving it
+  never touches the ring. The single-tile quarter rings of T13 (`TL_RING_*`) are no longer used by the app.
 
 ## The font
 
@@ -184,12 +205,8 @@ NR values the spike leaves set, read back from the Pi:
 
 ## Open items
 
-- **TRACKS (T14–T16).** Two places on tilespike screen 2 cannot follow the mock-up with the milestone-2 style
-  table:
-  - an unselected track tile shows its number in the track colour on black, inside its DIM box;
-  - the level bars of unselected tracks use the neutral ramp (white) instead of G3.
-
-  A per-screen style table (`scr_styles`) can fix both.
-- **Dials (T14–T16).** The dial art is a placeholder: one quarter-ring tile, no mirrored quarters (`scr_tile` has
-  no mirror bits), and the 1:2 pixel aspect of the 80-column mode is not handled yet.
+- **TRACKS (done in T16, without a per-screen style table).** The track number of an unselected track is a glyph
+  tile drawn in `ART_FULL` on `ART_DIM` (`scr_glyph_art`); the level bars of unselected tracks use `TL_BAR_G3`;
+  the dials are drawn (above). The tilespike screen 2 is not updated: it draws the redefined step and bar tiles
+  in its old cells.
 - **File I/O (milestone 4).** See "The ULA and the ROM" above.

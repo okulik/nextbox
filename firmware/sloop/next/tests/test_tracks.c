@@ -1,0 +1,318 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of tracks.c through the host screen (scr_host.c): what the TRACKS screen puts where (layout.h), in
+ * which tile and text style, and that a partial redraw leaves the rest of the screen alone. */
+#include <stdint.h>
+#include <string.h>
+#include "t.h"
+#include "scr_host.h"
+#include "../tracks.h"
+#include "../layout.h"
+
+/* A new project, as the engine reports it: 90 BPM, the four default sounds, stopped, track 1 (index 0) selected */
+static sl_view_t fresh(void)
+{
+    sl_view_t v;
+    uint8_t k;
+
+    memset(&v, 0, sizeof v);
+    v.bpm = 90;
+    for (k = 0; k < SL_NTRACKS; k++) {
+        v.trk[k].engine = k;
+        v.trk[k].level = 104;
+        v.trk[k].slen = 16;
+        v.trk[k].pos = -1;
+    }
+    v.trk[3].engine = SLS_ENGINE_DRUMS;
+    v.trk[0].sound = 0;            /* 808 BOOM */
+    v.trk[1].sound = 22;           /* RHODES */
+    v.trk[2].sound = 90;
+    v.trk[3].sound = 5;            /* the kit 808 */
+    return v;
+}
+
+static dials_t dl;
+
+static void show(const sl_view_t *v)
+{
+    scr_init();
+    memset(&dl, 0, sizeof dl);
+    tracks_draw(v, &dl, SLD_ALL, 1);
+}
+
+static int has(uint8_t y, uint8_t x, const char *s)
+{
+    return strncmp(host_row(y) + x, s, strlen(s)) == 0;
+}
+
+static void test_names(void)
+{
+    sl_view_t v = fresh();
+
+    show(&v);
+    CHECK(has(LY_TRK_Y(0), 5, "808 BOOM ANALOG"));
+    CHECK(has(LY_TRK_Y(1), 5, "RHODES DIGITAL"));
+    CHECK(has(9, 5, "RHODES"));
+    CHECK(has(LY_TRK_Y(3), 5, "808 DRUMS"));
+    CHECK(host_pal[4][5] == PAL_WHITE);              /* the selected track: the name in white, the engine in */
+    CHECK(host_pal[4][14] == PAL_T1);                /* its colour; the others in G4 and G3 */
+    CHECK(host_pal[9][5] == PAL_G4 && host_pal[9][12] == PAL_G3);
+    CHECK(has(LY_TITLE_Y, LY_TITLE_X, "TRACKS"));
+    CHECK(has(LY_HELP_Y, 1, "SPACE PLAY"));
+}
+
+static void test_values(void)
+{
+    sl_view_t v = fresh();
+
+    v.trk[0].pan = -12;
+    show(&v);
+    CHECK(has(4, LY_LVL_X, "LVL 81"));               /* 104 of 127, shown as SLOOP does: 0..100 */
+    CHECK(has(4, LY_PAN_X, "PAN -12"));
+    CHECK(has(4, LY_LEN_X, "LEN 16"));
+    CHECK(has(9, LY_LVL_X, "LVL 81"));
+    /* the BPM in large digits: 9 then 0, each 2 x 2 cells */
+    CHECK(host_ch[0][0] >= TL_COUNT && host_glyph[host_ch[0][0]] == 57);
+    CHECK(host_ch[1][1] == host_ch[0][0] + 3);
+    CHECK(host_ch[0][2] >= TL_COUNT && host_glyph[host_ch[0][2]] == 48);
+    CHECK(host_ch[0][4] == 0 && host_ch[1][5] == 0);   /* no third digit */
+    CHECK(has(LY_BPM_UNIT_Y, LY_BPM_UNIT_X, "BPM"));
+    /* the dial values: swing 0, level 81, steps 16, pan 0 */
+    CHECK(has(LY_DLABEL_Y, 8, "SWING") && has(LY_DVALUE_Y, 9, "0%"));
+    CHECK(has(LY_DLABEL_Y, 28, "LEVEL") && has(LY_DVALUE_Y, 29, "81"));
+    CHECK(has(LY_DLABEL_Y, 48, "STEPS") && has(LY_DVALUE_Y, 49, "16"));
+    CHECK(has(LY_DLABEL_Y, 69, "PAN") && has(LY_DVALUE_Y, 69, "-12"));
+}
+
+static void test_steps(void)
+{
+    sl_view_t v = fresh();
+    uint8_t y = LY_TRK_Y(1) + LY_STEP_DY;            /* row 10 */
+
+    v.trk[1].slen = 64;
+    v.trk[1].occ[0] = 0x01;                          /* step 0 */
+    v.trk[1].occ[2] = 0x02;                          /* step 17 */
+    v.sel = 1;
+    show(&v);
+    CHECK(y == 10);
+    CHECK(host_ch[10][5] == TL_STEP_ON && host_pal[10][5] == PAL_T2);
+    CHECK(host_ch[11][5] == TL_STEP_ON_LO && host_pal[11][5] == PAL_T2);
+    CHECK(host_ch[10][23] == TL_STEP_ON && host_pal[10][23] == PAL_T2);
+    CHECK(host_ch[10][6] == TL_STEP_OFF && host_ch[11][6] == TL_STEP_OFF_LO);
+    CHECK(host_ch[10][21] == 0 && host_ch[11][21] == 0);   /* the gap between the groups */
+    CHECK(host_ch[10][22] == TL_STEP_OFF);                 /* step 16 */
+    /* the tile: the track colour with a black number when selected */
+    CHECK(host_ch[9][0] == 0 && host_pal[9][0] == PAL_INV_T2 && host_pal[10][1] == PAL_INV_T2);
+    CHECK(host_ch[10][1] == 49 + 1 - 32);
+    /* not selected: the two-thirds shade, in the same style */
+    v.sel = 0;
+    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    CHECK(host_ch[10][5] == TL_STEP_MID && host_pal[10][5] == PAL_T2);
+    CHECK(host_ch[11][5] == TL_STEP_MID_LO && host_pal[11][5] == PAL_T2);
+    CHECK(host_ch[10][23] == TL_STEP_MID && host_pal[10][23] == PAL_T2);
+    CHECK(host_ch[9][0] == TL_SOLID + ART_DIM && host_pal[9][0] == PAL_T2);   /* the DIM box, the number in */
+    CHECK(host_ch[10][1] >= TL_COUNT && host_glyph[host_ch[10][1]] == 50);    /* the track colour on it */
+    /* the drum track when not selected: G3 */
+    v.trk[3].occ[0] = 0x01;
+    tracks_draw(&v, &dl, SLD_STEPS(3), 0);
+    CHECK(host_ch[LY_TRK_Y(3) + 1][5] == TL_STEP_G3 && host_ch[LY_TRK_Y(3) + 2][5] == TL_STEP_G3_LO);
+    /* a muted track: G3, and the MUTE badge */
+    v.trk[1].flags = SLS_TF_MUTE;
+    tracks_draw(&v, &dl, SLD_TRK(1), 0);
+    CHECK(host_ch[10][5] == TL_STEP_G3);
+    CHECK(has(9, LY_BADGE_X + 1, "MUTE") && host_pal[9][LY_BADGE_X + 1] == PAL_G3);
+}
+
+static void test_len_blank(void)
+{
+    sl_view_t v = fresh();
+    uint8_t x, y = LY_TRK_Y(2) + LY_STEP_DY, ok = 1;
+
+    v.trk[2].occ[0] = 0xFF;
+    v.trk[2].occ[3] = 0xFF;                          /* steps 24..31, beyond the length */
+    show(&v);
+    for (x = 5; x < 21; x++)
+        ok &= host_ch[y][x] == TL_STEP_MID || host_ch[y][x] == TL_STEP_OFF;
+    for (x = 22; x < SCR_W; x++)                    /* the lower row has the level bar at the end */
+        ok &= host_ch[y][x] == 0 && (x >= LY_LBAR_X || host_ch[y + 1][x] == 0);
+    CHECK(ok);
+    /* a longer pattern fills in, a shorter one blanks again */
+    v.trk[2].slen = 32;
+    tracks_draw(&v, &dl, SLD_TRK(2), 0);
+    CHECK(host_ch[y][LY_STEP_X(31)] == TL_STEP_MID && host_ch[y][LY_STEP_X(32)] == 0);
+    v.trk[2].slen = 16;
+    tracks_draw(&v, &dl, SLD_TRK(2), 0);
+    CHECK(host_ch[y][LY_STEP_X(31)] == 0 && host_ch[y][LY_STEP_X(7)] == TL_STEP_MID);
+}
+
+static void test_playhead(void)
+{
+    sl_view_t v = fresh();
+    uint8_t y = LY_TRK_Y(0) + LY_PLAYHEAD_DY;
+
+    show(&v);
+    CHECK(host_ch[y][8] == 0);
+    CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "LOOP"));
+    v.flags = SLS_F_PLAYING;
+    v.trk[0].pos = 3;
+    v.trk[3].pos = 3;
+    tracks_draw(&v, &dl, SLD_POS | SLD_HEAD, 0);
+    CHECK(host_ch[y][8] == TL_PLAYHEAD);
+    CHECK(host_ch[LY_TRK_Y(3) + LY_PLAYHEAD_DY][8] == TL_PLAYHEAD);
+    CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "1.1 "));
+    CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X] == TL_LIGHT_RED);
+    v.trk[0].pos = 20;                               /* the next group: one gap further on */
+    tracks_draw(&v, &dl, SLD_POS, 0);
+    CHECK(host_ch[y][8] == 0 && host_ch[y][LY_STEP_X(20)] == TL_PLAYHEAD && LY_STEP_X(20) == 26);
+    CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "2.2"));
+    CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X] == TL_LIGHT_OFF);
+    CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X + LY_BEAT_DX] == TL_LIGHT_WHITE);
+    v.flags = 0;                                     /* stopped: the engine sends -1 */
+    v.trk[0].pos = v.trk[3].pos = -1;
+    tracks_draw(&v, &dl, SLD_POS | SLD_HEAD, 0);
+    CHECK(host_ch[y][26] == 0 && host_ch[LY_TRK_Y(3) + LY_PLAYHEAD_DY][8] == 0);
+    CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "LOOP"));
+}
+
+static void test_dial_frame(void)
+{
+    sl_view_t v = fresh();
+
+    show(&v);
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(0)] == TL_FRAME_RTL);   /* sel 0 at the start */
+    dl.sel = 2;
+    tracks_draw(&v, &dl, 0, 0);
+    CHECK(host_ch[LY_DRULE_Y][42] == TL_FRAME_RTL && host_ch[LY_DRULE_Y][57] == TL_FRAME_RTR);
+    CHECK(host_ch[LY_DRULE_Y][50] == TL_FRAME_RT);
+    CHECK(host_ch[LY_FRAME_Y1][42] == TL_FRAME_BL && host_ch[LY_FRAME_Y1][57] == TL_FRAME_BR);
+    CHECK(host_ch[LY_FRAME_Y1][50] == TL_FRAME_B);
+    CHECK(host_ch[26][42] == TL_FRAME_L && host_ch[29][57] == TL_FRAME_R);
+    CHECK(host_pal[26][42] == PAL_WHITE);
+    /* dial 0 lost its frame: the rule again, nothing at the sides */
+    CHECK(host_ch[LY_DRULE_Y][2] == TL_RULE && host_ch[LY_DRULE_Y][10] == TL_RULE);
+    CHECK(host_ch[26][2] == 0 && host_ch[LY_FRAME_Y1][2] == 0 && host_ch[LY_FRAME_Y1][17] == 0);
+}
+
+static void test_partial_redraw(void)
+{
+    sl_view_t v = fresh();
+
+    show(&v);
+    scr_text(5, 9, "SENTINEL", PAL_RED);
+    v.bpm = 120;
+    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    CHECK(has(9, 5, "SENTINEL") && host_pal[9][5] == PAL_RED);
+    CHECK(host_glyph[host_ch[0][0]] == 49 && host_glyph[host_ch[0][4]] == 48);   /* 1 2 0 */
+    /* nothing changed: nothing drawn, not even the header */
+    scr_text(0, 0, "XX", PAL_RED);
+    tracks_draw(&v, &dl, 0, 0);
+    CHECK(has(0, 0, "XX"));
+    /* a step of track 2 changes: only its steps */
+    v.trk[2].occ[0] = 0x01;
+    tracks_draw(&v, &dl, SLD_STEPS(2), 0);
+    CHECK(has(9, 5, "SENTINEL") && has(0, 0, "XX"));
+    CHECK(host_ch[LY_TRK_Y(2) + 1][5] == TL_STEP_MID);
+}
+
+static void test_not_yet(void)
+{
+    sl_view_t v = fresh();
+    uint8_t i;
+
+    show(&v);
+    tracks_help("NOT YET");
+    CHECK(has(LY_HELP_Y, 1, "NOT YET ") && host_pal[LY_HELP_Y][1] == PAL_MSG);
+    CHECK(host_pal[LY_HELP_Y][79] == PAL_HELP);
+    for (i = 0; i < TRACKS_HELP_FRAMES - 1; i++)
+        tracks_draw(&v, &dl, 0, 0);
+    CHECK(has(LY_HELP_Y, 1, "NOT YET "));
+    tracks_draw(&v, &dl, 0, 0);
+    CHECK(has(LY_HELP_Y, 1, "SPACE PLAY"));
+    /* a status stays; a message goes over it and comes back to it */
+    tracks_status("NO PI");
+    CHECK(has(LY_HELP_Y, 1, "NO PI "));
+    tracks_help("NOT YET");
+    for (i = 0; i < TRACKS_HELP_FRAMES; i++)
+        tracks_draw(&v, &dl, 0, 0);
+    CHECK(has(LY_HELP_Y, 1, "NO PI "));
+    tracks_status(0);
+    CHECK(has(LY_HELP_Y, 1, "SPACE PLAY"));
+}
+
+/* The pixels of colour c in the tiles of dial k (the cells of its 6 x 3 area that hold a tile of this screen) */
+static unsigned dial_px(uint8_t k, uint8_t c)
+{
+    unsigned n = 0;
+    uint8_t x, y, i, t;
+
+    for (y = LY_DIAL_Y; y < LY_DIAL_Y + LY_DIAL_H; y++)
+        for (x = LY_DIAL_X(k); x < LY_DIAL_X(k) + LY_DIAL_W; x++) {
+            t = host_ch[y][x];
+            if (t < TL_COUNT)
+                continue;
+            for (i = 0; i < 32; i++)
+                n += (host_tdef[t][i] >> 4 == c) + ((host_tdef[t][i] & 15) == c);
+        }
+    return n;
+}
+
+static void test_dial_art(void)
+{
+    sl_view_t v = fresh();
+    unsigned full, dim;
+
+    show(&v);                                        /* swing 0: the ring all DIM, a white pointer and hub */
+    CHECK(host_pal[LY_DIAL_Y][LY_DIAL_X(0)] == PAL_T1 && host_pal[LY_DIAL_Y][LY_DIAL_X(3)] == PAL_T4);
+    CHECK(dial_px(0, ART_FULL) == 0);
+    dim = dial_px(0, ART_DIM);
+    CHECK(dim > 150 && dim < 400);
+    CHECK(dial_px(0, ART_WHITE) > 20);
+    v.swing = 100;                                   /* all lit */
+    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    full = dial_px(0, ART_FULL);
+    CHECK(dial_px(0, ART_DIM) == 0 && full > 150);
+    v.swing = 50;                                    /* about half */
+    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    full = dial_px(0, ART_FULL);
+    dim = dial_px(0, ART_DIM);
+    CHECK(full > 60 && dim > 60);
+    CHECK(full * 10 > dim * 7 && dim * 10 > full * 7);
+    CHECK(has(LY_DVALUE_Y, 9, "50%"));
+    /* the two cells at the bottom middle are always empty */
+    CHECK(host_ch[LY_DIAL_Y + 2][LY_DIAL_X(0) + 2] == 0 && host_ch[LY_DIAL_Y + 2][LY_DIAL_X(0) + 3] == 0);
+}
+
+/* A dial redrawn step by step (only the pixels that change) ends as a dial drawn from scratch at the last value */
+static void test_dial_incremental(void)
+{
+    static const int16_t walk[] = { 50, 20, 21, 100, 99, 0, 37 };
+    uint8_t snap[16][32], i, t0;
+    sl_view_t v = fresh();
+
+    show(&v);
+    for (i = 0; i < sizeof walk / sizeof walk[0]; i++) {
+        v.swing = walk[i];
+        tracks_draw(&v, &dl, SLD_HEAD, 0);
+    }
+    t0 = host_ch[LY_DIAL_Y][LY_DIAL_X(0)];
+    memcpy(snap, host_tdef[t0], sizeof snap);
+    memset(host_tdef, 0x55, sizeof host_tdef);      /* a full draw starts from whatever is there */
+    show(&v);
+    CHECK(host_ch[LY_DIAL_Y][LY_DIAL_X(0)] == t0);
+    CHECK(memcmp(snap, host_tdef[t0], sizeof snap) == 0);
+    CHECK(has(LY_DVALUE_Y, 9, "37%"));
+}
+
+int main(void)
+{
+    RUN(test_names);
+    RUN(test_values);
+    RUN(test_steps);
+    RUN(test_len_blank);
+    RUN(test_playhead);
+    RUN(test_dial_frame);
+    RUN(test_partial_redraw);
+    RUN(test_not_yet);
+    RUN(test_dial_art);
+    RUN(test_dial_incremental);
+    T_DONE();
+}

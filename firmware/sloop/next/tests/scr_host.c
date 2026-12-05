@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* scr.h on the host, for the tests (see scr_host.h): the same cells and clipping as scr.c on the Next, written
- * into host_ch and host_pal. The font and the art tiles are not drawn: a test checks which tile went where. */
+ * into host_ch and host_pal. The font and the art tiles of scr.c are not drawn: a test checks which tile went
+ * where. Tiles a screen defines itself go to host_tdef (scr_tiledef). */
 #include <string.h>
 #include "scr_host.h"
 
 uint8_t host_ch[SCR_H][SCR_W];
 uint8_t host_pal[SCR_H][SCR_W];
 const scr_style_t *host_styles;
+uint8_t host_tdef[256][32];
+uint8_t host_glyph[256];
 
 const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
 
@@ -30,6 +33,28 @@ void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n)
     (void)first_tile;
     (void)glyphs;
     (void)n;
+}
+
+uint8_t *scr_tiledef(uint8_t tile)
+{
+    return host_tdef[tile];
+}
+
+void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
+{
+    (void)ink;
+    (void)bg;
+    host_glyph[tile] = ch;
+}
+
+void scr_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
+{
+    uint8_t i;
+
+    (void)ink;
+    (void)bg;
+    for (i = 0; i < 4; i++)
+        host_glyph[(uint8_t)(tile + i)] = ch;
 }
 
 void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal)

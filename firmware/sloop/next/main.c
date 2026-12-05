@@ -8,7 +8,7 @@
  *
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
  * and diffed with the last copy, the UI keys become actions (keys.h, spec 10.3) and commands, the dials send what
- * is pending (dials.h), and what changed is drawn again (T16; for now the BPM and the four track names).
+ * is pending (dials.h), and the TRACKS screen draws again what changed (tracks.h).
  * SLC_NEW is sent once PI_HB moves, that is once nextboxd has attached: a command written before the attach
  * would be dropped by it, so no command goes out before SLC_NEW. SLC_NEW keeps the selected track (T11), so
  * SLC_SELECT track 0 follows it, and the keyboard goes to track 0 too.
@@ -34,9 +34,7 @@
 #include "model.h"
 #include "keys.h"
 #include "dials.h"
-#include "sloop_bank.h"
-#define SL_IDS_NO_LANES           /* the names only */
-#include "sloop_ids.h"
+#include "tracks.h"
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -45,17 +43,12 @@
 
 #define FRAME_TICKS 20            /* kbd_ticks (1 ms) per frame */
 #define NOPI_FRAMES 150           /* 3 s */
-#define ROW_HEAD    0
-#define ROW_TRACK0  4             /* track k on row ROW_TRACK0 + 5 k (docs/mockups/tracks.html) */
-#define ROW_HELP    31
-#define CH_MINUS    45
-#define CH_0        48
 #define SEL_WAIT    25            /* frames (500 ms) the state may lag behind a SLC_SELECT */
 #define SEL_NONE    0xFF
 
 static const char FWID[] = "sloop";
-static const char HELP[] = "SLOOP   S+1 TO S+4 SELECT A TRACK, THE PIANO KEYS PLAY IT";
 static const char NOPI[] = "NO PI: NEXTBOXD NOT RUNNING";
+static const char NOTYET[] = "NOT YET";
 static const uint8_t NO_ARGS[5] = { 0, 0, 0, 0, 0 };
 
 /* Public: the map names them, for a look through pidbg */
@@ -68,82 +61,14 @@ uint8_t app_news;                 /* SLC_NEW commands sent */
 sl_view_t app_view;               /* the last state */
 dials_t app_dials;                /* the TRACKS dials, the sound and the tempo: what is pending */
 uint8_t app_sel_pend = SEL_NONE;  /* a SLC_SELECT still to go out (the track), or SEL_NONE */
+uint8_t app_draw_ms;              /* kbd_ticks (1 ms) the last tracks_draw of a new state took, */
+uint8_t app_draw_max;             /* the most one took since the last full draw, */
+uint8_t app_full_ms;              /* and the last full draw */
 
 static uint8_t st_buf[SLS_LEN];
 static sl_view_t next_view;
 static uint8_t new_pending, quiet, nostate, sel_wait;
 static uint16_t pi_hb;
-
-/* ---- drawing (a placeholder until the TRACKS screen, T16) ---- */
-
-/* v in decimal at (x, y); returns the column after it */
-static uint8_t put_int(uint8_t x, uint8_t y, int16_t v, uint8_t pal)
-{
-    char b[7];
-    uint8_t i = 6;
-    uint16_t u = v < 0 ? (uint16_t)0 - (uint16_t)v : (uint16_t)v;
-
-    b[6] = 0;
-    do {
-        b[--i] = (char)(CH_0 + u % 10);
-        u /= 10;
-    } while (u);
-    if (v < 0)
-        b[--i] = CH_MINUS;
-    scr_text(x, y, b + i, pal);
-    return x + 6 - i;
-}
-
-static void draw_head(void)
-{
-    uint8_t x;
-
-    scr_fill(0, ROW_HEAD, 12, 1, CH_SPACE, PAL_WHITE);
-    x = put_int(0, ROW_HEAD, app_view.bpm, PAL_WHITE);
-    scr_text(x + 1, ROW_HEAD, "BPM", PAL_G3);
-}
-
-static const char *sound_name(uint8_t k, const sl_track_t *t)
-{
-    if (k == SLC_DRUMS)
-        return t->sound < SL_NKITS ? sl_kit_name[t->sound] : "?";
-    return t->sound < SLB_N ? slb_name[t->sound] : "?";
-}
-
-static void draw_track(uint8_t k)
-{
-    const sl_track_t *t = &app_view.trk[k];
-    const char *s = sound_name(k, t);
-    uint8_t y = ROW_TRACK0 + 5 * k;
-
-    scr_put(1, y, CH_1 + k, PAL_T(k));
-    scr_fill(5, y, 35, 1, CH_SPACE, PAL_WHITE);
-    scr_text(5, y, s, PAL_T(k));
-    if (k == SLC_DRUMS)
-        scr_text(6 + (uint8_t)strlen(s), y, "DRUMS", PAL_G3);
-    else if (t->engine < SL_NENGINES)
-        scr_text(6 + (uint8_t)strlen(s), y, sl_engine_name[t->engine], PAL_G3);
-}
-
-static void draw_help(void)
-{
-    scr_fill(0, ROW_HELP, SCR_W, 1, CH_SPACE, PAL_HELP);
-    if (app_nopi)
-        scr_text(1, ROW_HELP, NOPI, PAL_MSG);
-    else
-        scr_text(1, ROW_HELP, HELP, PAL_HELP);
-}
-
-static void draw(uint16_t diff)
-{
-    uint8_t k;
-
-    if (diff & SLD_HEAD)
-        draw_head();
-    for (k = 0; k < SL_NTRACKS; k++)
-        if (diff & SLD_TRK(k))
-            draw_track(k);
-}
 
 /* ---- keys and commands ---- */
 
@@ -201,8 +126,12 @@ static void key(uint8_t code)
     static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
     act_t a = keys_feed(code);
 
-    if (a.k == ACT_NONE || !keys_ready(a.k))
-        return;                   /* not yet: the NOT YET message comes with T16 */
+    if (a.k == ACT_NONE)
+        return;
+    if (!keys_ready(a.k)) {
+        tracks_help(NOTYET);
+        return;
+    }
     switch (a.k) {
     case ACT_PLAY:        send(SLC_TRANSPORT, TOGGLE); break;
     case ACT_OCT_DN:      keys_octave(-1); break;
@@ -251,18 +180,41 @@ static void watch_pi(void)
         nostate++;
 }
 
-static void read_state(void)
+/* The parts of the screen a new state changes (0: no new state); *full set for the first state after an attach */
+static uint16_t read_state(uint8_t *full)
 {
     uint16_t len, diff;
     uint8_t ver;
 
     len = st_read(st_buf, sizeof st_buf, &ver);
     if (len == 0 || !sl_decode(st_buf, len, ver, &next_view))
-        return;
-    diff = app_have ? sl_diff(&app_view, &next_view) : SLD_ALL;
+        return 0;
+    if (app_have) {
+        diff = sl_diff(&app_view, &next_view);
+    } else {
+        diff = SLD_ALL;
+        *full = 1;
+    }
     memcpy(&app_view, &next_view, sizeof app_view);
     app_have = 1;
-    draw(diff);
+    return diff;
+}
+
+/* The TRACKS screen, timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms */
+static void draw(uint16_t diff, uint8_t full)
+{
+    uint8_t t0 = *(volatile uint8_t *)&kbd_ticks, dt;
+
+    tracks_draw(app_have ? &app_view : 0, &app_dials, diff, full);
+    dt = (uint8_t)(*(volatile uint8_t *)&kbd_ticks - t0);
+    if (full) {
+        app_full_ms = dt;
+        app_draw_max = 0;
+    } else if (diff) {
+        app_draw_ms = dt;
+        if (dt > app_draw_max)
+            app_draw_max = dt;
+    }
 }
 
 /* SLC_NEW, then SLC_SELECT track 0 (SLC_NEW keeps the selected track): room for both, so they go together */
@@ -289,7 +241,8 @@ static void frame_wait(void)
 
 int main(void)
 {
-    uint8_t nopi;
+    uint8_t nopi, full;
+    uint16_t diff;
 
     app_page = mb_open(FWID);
     if (app_page == 0xFF) {
@@ -310,7 +263,7 @@ int main(void)
     kbd_start();
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
-    draw_help();
+    draw(0, 1);
 
     for (;;) {
         frame_wait();
@@ -318,14 +271,16 @@ int main(void)
         MB[SLNX_OFF_APP_HB] = (uint8_t)app_frames;
         MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
         watch_pi();
-        read_state();
+        full = 0;
+        diff = read_state(&full);
         follow_sel();
         keys();
         nopi = quiet >= NOPI_FRAMES || (!app_have && nostate >= NOPI_FRAMES);
         if (nopi != app_nopi) {
             app_nopi = nopi;
-            draw_help();
+            tracks_status(nopi ? NOPI : 0);
         }
+        draw(diff, full);
         send_new();
         send_select();
         dials_flush(&app_dials, kbd_track, send);

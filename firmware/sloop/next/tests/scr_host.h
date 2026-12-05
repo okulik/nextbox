@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The host screen (scr_host.c): scr.h drawn into two arrays, for the tests of what the app draws.
  * host_ch holds the tile of each cell, as the tilemap on the Next does: tiles 0..95 are the glyphs of ASCII 32..127,
- * 96 and up the art tiles (TL_*). host_pal holds the text style (PAL_*). */
+ * 96 and up the art tiles (TL_*). host_pal holds the text style (PAL_*). The pixels of the font and the art tiles
+ * of scr.c are not drawn; those a screen writes through scr_tiledef are (host_tdef), and scr_glyph_art and
+ * scr_glyph_big record their character in host_glyph. */
 #ifndef SLOOP_SCR_HOST_H
 #define SLOOP_SCR_HOST_H
 #include <stdint.h>
@@ -10,6 +12,8 @@
 extern uint8_t host_ch[SCR_H][SCR_W];
 extern uint8_t host_pal[SCR_H][SCR_W];
 extern const scr_style_t *host_styles;   /* the table of the last scr_styles (scr_init: scr_styles_m2) */
+extern uint8_t host_tdef[256][32];       /* the tile definitions a screen writes itself (scr_tiledef) */
+extern uint8_t host_glyph[256];          /* the character of the last scr_glyph_art / scr_glyph_big of a tile */
 
 /* Row y as text, SCR_W characters: glyph tiles as their ASCII character, art tiles as HOST_ART. */
 #define HOST_ART 0x7E   /* a tilde */
