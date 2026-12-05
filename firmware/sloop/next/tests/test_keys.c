@@ -125,26 +125,49 @@ static void test_shift_letters_not_confused(void)
     CHECK(is(keys_action(KC_RIGHT | KC_REL, 0, 0), ACT_NONE, 0));
 }
 
+static act_t act(act_kind_t k, int arg)
+{
+    act_t a;
+
+    a.k = k;
+    a.arg = (int8_t)arg;
+    return a;
+}
+
 static void test_not_yet(void)
 {
-    CHECK(keys_ready(ACT_LAYER) == 0);
-    CHECK(keys_ready(ACT_SOUND) == 1);
-    CHECK(keys_ready(ACT_REC) == 0);
-    CHECK(keys_ready(ACT_UNDO) == 0);
-    CHECK(keys_ready(ACT_REDO) == 0);
-    CHECK(keys_ready(ACT_CLEAR) == 0);
-    CHECK(keys_ready(ACT_VIS) == 0);
-    CHECK(keys_ready(ACT_MENU) == 0);
-    CHECK(keys_ready(ACT_PAGES) == 0);
-    CHECK(keys_ready(ACT_PLAY) == 1);
-    CHECK(keys_ready(ACT_OCT_DN) == 1);
-    CHECK(keys_ready(ACT_OCT_UP) == 1);
-    CHECK(keys_ready(ACT_TRACK) == 1);
-    CHECK(keys_ready(ACT_TEMPO) == 1);
-    CHECK(keys_ready(ACT_DIAL_PREV) == 1);
-    CHECK(keys_ready(ACT_DIAL_NEXT) == 1);
-    CHECK(keys_ready(ACT_DIAL_CHANGE) == 1);
-    CHECK(keys_ready(ACT_HOME) == 1);
+    CHECK(keys_ready(act(ACT_LAYER, LET_G)) == 0);
+    CHECK(keys_ready(act(ACT_SOUND, 1)) == 1);
+    CHECK(keys_ready(act(ACT_REC, 0)) == 0);
+    CHECK(keys_ready(act(ACT_UNDO, 0)) == 0);
+    CHECK(keys_ready(act(ACT_REDO, 0)) == 0);
+    CHECK(keys_ready(act(ACT_CLEAR, 0)) == 0);
+    CHECK(keys_ready(act(ACT_VIS, 0)) == 0);
+    CHECK(keys_ready(act(ACT_MENU, 0)) == 0);
+    CHECK(keys_ready(act(ACT_PLAY, 0)) == 1);
+    CHECK(keys_ready(act(ACT_OCT_DN, 0)) == 1);
+    CHECK(keys_ready(act(ACT_OCT_UP, 0)) == 1);
+    CHECK(keys_ready(act(ACT_TRACK, 2)) == 1);
+    CHECK(keys_ready(act(ACT_TEMPO, -10)) == 1);
+    CHECK(keys_ready(act(ACT_DIAL_PREV, 0)) == 1);
+    CHECK(keys_ready(act(ACT_DIAL_NEXT, 0)) == 1);
+    CHECK(keys_ready(act(ACT_DIAL_CHANGE, 1)) == 1);
+    CHECK(keys_ready(act(ACT_HOME, 0)) == 1);
+}
+
+/* The pages: C+G (GLO) and C+P / S+P (PRESETS) are ready since T17, the other letters are not */
+static void test_pages_ready(void)
+{
+    static const uint8_t no[] = { LET_F, LET_E, LET_A, LET_S, LET_K, LET_O, LET_N, LET_L };
+    unsigned i;
+
+    CHECK(keys_ready(keys_action(KC_G, 1, 0)) == 1);
+    CHECK(keys_ready(keys_action(KC_P, 1, 0)) == 1);
+    CHECK(keys_ready(keys_action(KC_P, 0, 1)) == 1);
+    CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 0);   /* S+G: the GLO layer, not yet */
+    for (i = 0; i < sizeof no; i++)
+        CHECK(keys_ready(act(ACT_PAGES, no[i])) == 0);
+    CHECK(keys_ready(keys_action(KC_N, 0, 1)) == 0);
 }
 
 /* The note the ISR would play for a key code (kbd.asm key_down), or -1 */
@@ -250,6 +273,7 @@ int main(void)
     RUN(test_table);
     RUN(test_shift_letters_not_confused);
     RUN(test_not_yet);
+    RUN(test_pages_ready);
     RUN(test_drum_map);
     RUN(test_octave);
     RUN(test_feed_shifts);

@@ -125,6 +125,16 @@ NR values the spike leaves set, read back from the Pi:
   - `scr.c` grew by about 200 bytes (the direct-write `scr_fill` / `scr_text`, the glyph tiles).
   - `sloop_bank.h` still brings `slb_kind`, `slb_engine` and `slb_kind_name` (about 400 bytes) that TRACKS does not
     use; PRESETS (T17) will. A guard like the `SL_IDS_*` ones would drop them from a file that does not need them.
+- After T17 (the page-card screen, `cards.c`, and `names.c`): `__BSS_END_tail` = 0xE2C0, so 25,280 bytes, and
+  **0xE2C0-0xFDFC = 6,972 bytes free**.
+  - `cards.c` is about 3.7 KB of code (GLOBAL, PRESETS, the status bar and the footer) and 160 bytes of rodata.
+  - The name tables moved from `tracks.c` to `names.c` (2.4 KB of rodata, with accessor functions), so they are
+    still in one translation unit; `cards.c` reaches them through `names.h`.
+  - `sloop_bank.h` now has guards like `sloop_ids.h`: `SLB_NO_TABLES` (only `SLB_N` and `SLB_KINDS`) and
+    `SLB_NO_ENGINE` (no `slb_engine`, 153 bytes; the app gets the engine from the state). `names.c` defines
+    `SLB_NO_ENGINE`; the Pi engine includes it whole.
+  - Savings not taken yet: `ring_pos` (255 bytes) could be temporary, `ptr_off` (320) recomputed from the fill,
+    the uint32 divide in `dial_art` avoided, and data moved to bank 7.
 - **The NEX holds banks 2 and 0 since T16** (the app passes 0xC000). It must stay below 0xFDFD (the IM2 jump).
   `mb_open` takes no data pointer above 0xC000: `FWID` is at 0xB86D, and `pg_banks` (BSS above 0xC000) is only
   touched between the NextZXOS calls, not while +3DOS has RAM 7 paged in at 0xC000. Checked on the KS3: `nxdev push`
@@ -134,7 +144,10 @@ NR values the spike leaves set, read back from the Pi:
   - Tiles 0..95 are the glyphs and 96..162 the art of `scr.c` (`TL_*`, 67 tiles). Tiles 163..251 are the TRACKS
     screen own (`tracks.c`): the track numbers on their DIM boxes (4), the section letters B..D (3), the transport
     (6), the BPM digits (12) and the four dials (16 each). **Tiles 252..255 are free.** Another screen may define
-    163..255 its own way (`scr_tiledef`); it then defines them again when TRACKS comes back.
+    163..255 its own way (`scr_tiledef`); TRACKS defines all of its own again on each full draw (T17).
+  - The page-card screen (`cards.c`, T17) defines, on each full draw, 163..170 (the card box: the white frame
+    tiles in G3), 171 (the vertical rule, G1), 172..173 (the status bar transport) and 174..237 (four values in
+    large characters, 16 tiles each). 238..255 are free while it shows.
   - The spike puts its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`, fixed at 139), over the newer art tiles;
     its screens draw only tiles up to 138. Two `#error` checks in `tilespike.c` keep the fonts after that art and
     below tile 256.

@@ -30,8 +30,8 @@ nextbox-sloop: $(OUT)/nextbox-sloop.nex
 tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
-SLOOP_SRC := main.c model.c scr.c keys.c dials.c tracks.c $(COMMON_SRC)
-SLOOP_DEP := model.h scr.h keys.h dials.h tracks.h layout.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h \
+SLOOP_SRC := main.c model.c scr.c keys.c dials.c names.c tracks.c cards.c $(COMMON_SRC)
+SLOOP_DEP := model.h scr.h keys.h dials.h names.h tracks.h cards.h layout.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h \
   $(GEN)/sloop_font8.h
 $(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
 	$(call build,$(SLOOP_SRC) $(APP_FLAGS),nextbox-sloop,31)
@@ -42,11 +42,11 @@ $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 	$(call build,$(TILESPIKE_SRC) $(APP_FLAGS),tilespike,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
-# tests/: the portable C (model.c, keys.c, dials.c, tracks.c) and what the app draws, through the host screen (tests/scr_host.c), built with
+# tests/: the portable C (model.c, keys.c, dials.c, names.c, tracks.c, cards.c) and what the app draws, through the host screen (tests/scr_host.c), built with
 # the host cc.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
-HOST_TESTS := test_model test_scr test_keys test_dials test_tracks
+HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
@@ -66,10 +66,15 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_dials.c dials.c
 
-$(HOST)/test_tracks: tests/test_tracks.c tracks.c tracks.h layout.h model.h dials.h scr.h tests/scr_host.c \
-  tests/scr_host.h ../proto/sloop_state.h ../proto/sloop_cmd.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(PT)/t.h
+SCREEN_DEP := tracks.c tracks.h names.c names.h layout.h model.h dials.h scr.h tests/scr_host.c tests/scr_host.h \
+  ../proto/sloop_state.h ../proto/sloop_cmd.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(PT)/t.h
+$(HOST)/test_tracks: tests/test_tracks.c $(SCREEN_DEP)
 	@mkdir -p $(HOST)
-	$(HOSTCC_APP) -o $@ tests/test_tracks.c tracks.c tests/scr_host.c
+	$(HOSTCC_APP) -o $@ tests/test_tracks.c tracks.c names.c tests/scr_host.c
+
+$(HOST)/test_cards: tests/test_cards.c cards.c cards.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_cards.c cards.c tracks.c names.c tests/scr_host.c
 
 test: $(addprefix $(HOST)/,$(HOST_TESTS))
 	@for t in $(HOST_TESTS); do echo $(HOST)/$$t; $(HOST)/$$t || exit 1; done

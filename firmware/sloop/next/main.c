@@ -8,7 +8,10 @@
  *
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
  * and diffed with the last copy, the UI keys become actions (keys.h, spec 10.3) and commands, the dials send what
- * is pending (dials.h), and the TRACKS screen draws again what changed (tracks.h).
+ * is pending (dials.h), and the screen shown draws again what changed: TRACKS (tracks.h), or the page-card screen
+ * of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes. Each switch draws the new screen in full;
+ * while the card screen shows, it takes the keys it uses first (cards_key), and NOT YET and NO PI go over its
+ * status bar instead of the key-help line.
  * SLC_NEW is sent once PI_HB moves, that is once nextboxd has attached: a command written before the attach
  * would be dropped by it, so no command goes out before SLC_NEW. SLC_NEW keeps the selected track (T11), so
  * SLC_SELECT track 0 follows it, and the keyboard goes to track 0 too.
@@ -35,6 +38,7 @@
 #include "keys.h"
 #include "dials.h"
 #include "tracks.h"
+#include "cards.h"
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -64,6 +68,7 @@ uint8_t app_sel_pend = SEL_NONE;  /* a SLC_SELECT still to go out (the track), o
 uint8_t app_draw_ms;              /* kbd_ticks (1 ms) the last tracks_draw of a new state took, */
 uint8_t app_draw_max;             /* the most one took since the last full draw, */
 uint8_t app_full_ms;              /* and the last full draw */
+uint8_t app_shown;                /* the screen drawn (app_screen, cards.h, is the one to show) */
 
 static uint8_t st_buf[SLS_LEN];
 static sl_view_t next_view;
@@ -121,6 +126,15 @@ static void follow_sel(void)
         use_track(app_view.sel);
 }
 
+/* A message for 1.5 s on the screen shown */
+static void help(const char *msg)
+{
+    if (app_screen == SCREEN_CARDS)
+        cards_help(msg);
+    else
+        tracks_help(msg);
+}
+
 static void key(uint8_t code)
 {
     static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
@@ -128,8 +142,10 @@ static void key(uint8_t code)
 
     if (a.k == ACT_NONE)
         return;
-    if (!keys_ready(a.k)) {
-        tracks_help(NOTYET);
+    if (app_screen == SCREEN_CARDS && cards_key(a, send))
+        return;
+    if (!keys_ready(a)) {
+        help(NOTYET);
         return;
     }
     switch (a.k) {
@@ -142,7 +158,8 @@ static void key(uint8_t code)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    default: break;               /* ACT_HOME: TRACKS is the only screen yet */
+    case ACT_PAGES:       cards_open((uint8_t)a.arg); break;   /* G or P (keys_ready) */
+    default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }
 }
 
@@ -200,12 +217,22 @@ static uint16_t read_state(uint8_t *full)
     return diff;
 }
 
-/* The TRACKS screen, timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms */
+/* The screen shown, in full when it changed; timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms */
 static void draw(uint16_t diff, uint8_t full)
 {
     uint8_t t0 = *(volatile uint8_t *)&kbd_ticks, dt;
+    const sl_view_t *v = app_have ? &app_view : 0;
 
-    tracks_draw(app_have ? &app_view : 0, &app_dials, diff, full);
+    if (app_screen != app_shown) {
+        app_shown = app_screen;
+        full = 1;
+        if (app_shown == SCREEN_CARDS)
+            tracks_leave();
+    }
+    if (app_shown == SCREEN_CARDS)
+        cards_draw(v, full);
+    else
+        tracks_draw(v, &app_dials, diff, full);
     dt = (uint8_t)(*(volatile uint8_t *)&kbd_ticks - t0);
     if (full) {
         app_full_ms = dt;
@@ -279,6 +306,7 @@ int main(void)
         if (nopi != app_nopi) {
             app_nopi = nopi;
             tracks_status(nopi ? NOPI : 0);
+            cards_status(nopi ? NOPI : 0);
         }
         draw(diff, full);
         send_new();

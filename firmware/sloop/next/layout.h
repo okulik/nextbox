@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* layout: the cells of the TRACKS screen (80 x 32), from docs/mockups/tracks.html (canvas B) and spec 10.2.
- * x is the column 0..79, y the row 0..31. Used by tracks.c to draw and by the mouse (T18) to hit-test.
+/* layout: the cells of the TRACKS screen (80 x 32), from docs/mockups/tracks.html (canvas B) and spec 10.2 (LY_*),
+ * and of the page-card screen, from docs/mockups/pages.html (canvas B) and spec 10.4 (LC_*).
+ * x is the column 0..79, y the row 0..31. Used by tracks.c and cards.c to draw and by the mouse (T18) to hit-test.
  * No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_LAYOUT_H
 #define SLOOP_LAYOUT_H
@@ -81,5 +82,56 @@
 #define LY_HIT_TRK_Y(k)  LY_TRK_Y(k)
 #define LY_HIT_TRK_W     80
 #define LY_HIT_TRK_H     LY_TRK_H
+
+/* ==== the page-card screen (spec 10.4, docs/mockups/pages.html canvas B): cards.c ==== */
+
+/* ---- the classic status bar, row 0 (inventory W1), its rule on row 1 ---- */
+#define LC_BAR_Y        0
+#define LC_PLAY_X       0       /* the transport: a white triangle (playing) or a square (stopped), 2 cells */
+#define LC_PLAY_W       2
+#define LC_BPM_X        5       /* BPM and the tempo */
+#define LC_OCT_X        14      /* OCT and the octave, when it is not 0 */
+#define LC_TRACK_X      60      /* the word TRACK, then the selected track: its number in black on its colour */
+#define LC_TTILE_X      66      /* 3 cells, the number in the middle */
+#define LC_TTILE_W      3
+#define LC_BUTTON_X     71      /* the button name (GLO, SAVE) */
+#define LC_RULE_Y       1
+
+/* ---- the card, rows 2..28: a box, its title, and four values 2 x 2 as the knobs sit ---- */
+#define LC_CARD_Y0      2
+#define LC_CARD_Y1      28
+#define LC_TITLE_X      2
+#define LC_TITLE_Y      3
+#define LC_VRULE_X      40      /* the rules between the four values */
+#define LC_VRULE_Y0     4
+#define LC_VRULE_Y1     27
+#define LC_HRULE_Y      15
+#define LC_HRULE_X0     2
+#define LC_HRULE_X1     77
+#define LC_VAL_X(i)     (4 + 40 * ((i) & 1))      /* value i = 0..3: its label at (x, y), the value at double */
+#define LC_VAL_Y(i)     (6 + 13 * ((i) >> 1))     /* size on rows y + 1..y + 2, the unit after it on row y + 2 */
+#define LC_VAL_W        12      /* the cells the value and its unit may take */
+#define LC_VFRAME_X0(i) (LC_VAL_X(i) - 2)         /* the white frame of the selected value */
+#define LC_VFRAME_X1(i) (LC_VAL_X(i) + 13)
+#define LC_VFRAME_Y0(i) (LC_VAL_Y(i) - 1)
+#define LC_VFRAME_Y1(i) (LC_VAL_Y(i) + 3)
+
+/* ---- the PRESETS card: the list in two columns of LC_LIST_ROWS rows, rows 2..28 ---- */
+#define LC_LIST_Y       2
+#define LC_LIST_ROWS    27
+#define LC_LIST_N       (2 * LC_LIST_ROWS)
+#define LC_COL_X(c)     (1 + 40 * (c))           /* column c: one row is LC_COL_W cells from here */
+#define LC_COL_W        38
+#define LC_MARK_DX      1       /* > on the sound the track has */
+#define LC_KIND_DX      2       /* the kind tag (BASS, KEYS ...) */
+#define LC_NAME_DX      7       /* the name */
+
+/* ---- the classic footer (inventory W4), its rule on row 29 ---- */
+#define LC_FRULE_Y      29
+#define LC_FSTEP_Y      30      /* the 64 steps of the selected track, four groups of 16 */
+#define LC_FSTEP_X(j)   (1 + (j) + ((j) >> 4))
+#define LC_FTEXT_Y      31      /* the engine, then the sound */
+#define LC_FENGINE_X    1
+#define LC_FPAGE_X      52      /* the button, the number of pages and the card title */
 
 #endif

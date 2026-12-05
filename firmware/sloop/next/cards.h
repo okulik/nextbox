@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* cards: the page-card screen (spec 10.4, docs/mockups/pages.html canvas B), drawn through scr.h at the cells of
+ * layout.h (LC_*): all of a button pages at once, one card per page. Milestone 2 has two of them:
+ *   C+G (GLO): one card, GLOBAL: BPM, SWING, CLICK and TUNE, large and 2 x 2 as the knobs sit;
+ *   C+P or S+P: SAVE page screen with its first card only, PRESETS: the preset list (the drum track: the kits).
+ * SLOOP classic status bar is on row 0 and its footer on rows 30..31 (the selected track steps, engine and sound,
+ * and the button name). Portable C: built by z88dk for the app and by cc for the host test (tests/test_cards.c,
+ * with tests/scr_host.c). No apostrophes in this file (z88dk pragma pre-pass).
+ *
+ * Tiles from TL_COUNT up are this screen own while it shows (cards_draw defines them on a full draw); TRACKS
+ * defines its own again when it comes back. */
+#ifndef SLOOP_CARDS_H
+#define SLOOP_CARDS_H
+#include <stdint.h>
+#include "model.h"
+#include "keys.h"
+
+/* How a value shows */
+#define FMT_INT   0       /* the number */
+#define FMT_PCT   1       /* the number, unit % */
+#define FMT_CT    2       /* the number, unit CT (cents) */
+#define FMT_CLICK 3       /* OFF, REC or ON */
+
+/* One value of a card: its label, and the SLOOP id it shows and changes. Milestone 2 has global ids only
+ * (is_global 1, SL_G_*: SLC_GLOBAL). */
+typedef struct { const char *label; uint8_t is_global, id; uint8_t fmt; } card_val_t;
+/* One card: its title and its n values (n 0: a list card, PRESETS) */
+typedef struct { const char *title; uint8_t n; const card_val_t *vals; } card_t;
+
+/* The screen the app shows (main.c draws it; cards_open and cards_key change it) */
+typedef enum { SCREEN_TRACKS, SCREEN_CARDS } app_screen_t;
+extern uint8_t app_screen;
+
+/* cr_send, or a test double: nonzero when the command went out */
+typedef uint8_t (*cards_send_t)(uint8_t op, const uint8_t *a5);
+
+/* Opens the page screen of button (the letter of ACT_PAGES): LET_G GLO, LET_P PRESETS; app_screen becomes
+ * SCREEN_CARDS and the next cards_draw draws it in full, with the frame on the first value (PRESETS: on the sound
+ * of the selected track). The button already open: nothing (with one card per button there is no next card). */
+void cards_open(uint8_t button);
+
+/* Call it once per frame while app_screen is SCREEN_CARDS. full: drawn from scratch (main sets it on the switch
+ * from TRACKS and on the first state after an attach); v may be 0 (no state yet), and then only what needs no
+ * state is drawn. Otherwise only what differs from what is on the screen is drawn again. */
+void cards_draw(const sl_view_t *v, uint8_t full);
+
+/* A key on this screen: UP / DOWN walk the values in reading order (PRESETS: the list), LEFT / RIGHT change the
+ * framed value (with C+ by 10; PRESETS: load the framed sound, SLC_SOUND set, as ENTER does), BREAK goes back to
+ * TRACKS (app_screen SCREEN_TRACKS). Returns 1 when it used the key, 0 for main to handle it. */
+uint8_t cards_key(act_t a, cards_send_t send);
+
+/* A message over the status bar for 1.5 s (NOT YET), and one that stays until cards_status(0) (NO PI); as
+ * tracks_help and tracks_status, drawn only while this screen shows (inventory W1: a message replaces the bar). */
+void cards_help(const char *msg);
+void cards_status(const char *msg);
+
+#endif

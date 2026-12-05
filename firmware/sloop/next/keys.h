@@ -119,9 +119,9 @@ extern uint8_t keys_cs, keys_ss;
 act_t keys_feed(uint8_t code);
 
 /* 1 if milestone 2 builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER, ACT_REC, ACT_UNDO, ACT_REDO,
- * ACT_CLEAR, ACT_VIS, ACT_MENU, and ACT_PAGES: G and P (GLO and PRESETS) come with T17, which makes them ready
- * and needs the letter for it (this takes the kind only). */
-uint8_t keys_ready(uint8_t act);
+ * ACT_CLEAR, ACT_VIS, ACT_MENU, and ACT_PAGES but for the letters G (GLO) and P (PRESETS), which T17 builds.
+ * (A screen may take a key before this: ENTER loads a sound on PRESETS, cards.h.) */
+uint8_t keys_ready(act_t a);
 
 /* The keyboard context of track 0..3: kbd_track, and kbd_keymap/kbd_flags. Track 3 (the drums) gets the drum
  * pads with KBD_F_FIXED: 1234 / QWER / ASDF / ZXCV play sl_lane_note[0..15], and 5678 / TYUI / GHJK / BNM double

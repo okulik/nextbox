@@ -98,9 +98,9 @@ act_t keys_feed(uint8_t code)
     return a;
 }
 
-uint8_t keys_ready(uint8_t act)
+uint8_t keys_ready(act_t a)
 {
-    switch (act) {
+    switch (a.k) {
     case ACT_LAYER:
     case ACT_REC:
     case ACT_UNDO:
@@ -108,8 +108,9 @@ uint8_t keys_ready(uint8_t act)
     case ACT_CLEAR:
     case ACT_VIS:
     case ACT_MENU:
-    case ACT_PAGES:                   /* G and P: T17 */
         return 0;
+    case ACT_PAGES:                   /* GLO and PRESETS (T17) */
+        return a.arg == LET_G || a.arg == LET_P;
     default:
         return 1;
     }

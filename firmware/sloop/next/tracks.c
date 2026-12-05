@@ -10,10 +10,8 @@
 #include "scr.h"
 #include "layout.h"
 #include "tracks.h"
+#include "names.h"
 #include "../proto/sloop_cmd.h"
-#include "sloop_bank.h"
-#define SL_IDS_NO_LANES           /* the names only */
-#include "sloop_ids.h"
 
 /* The tiles of this screen (TL_COUNT and up) */
 #define TL_NUM_DIM   163          /* + k: the number of track k in ART_FULL on ART_DIM (a track not selected) */
@@ -34,7 +32,7 @@ static const char HELP[] = "SPACE PLAY  S+1..4 TRACK  , . SOUND  ; \" TEMPO  ARR
 static const char *const DIAL_NAME[DIAL_N] = { "SWING", "LEVEL", "STEPS", "PAN" };
 
 /* What is on the screen */
-static uint8_t c_init;            /* the tiles that never change are defined, the dial ring is laid out */
+static uint8_t c_init;            /* the dial ring is laid out */
 static uint8_t c_sel, c_solo, c_play, c_click, c_dsel;
 static int16_t c_bpm;
 static int8_t c_pos[SL_NTRACKS];  /* the playhead drawn on each track, -1 none */
@@ -43,12 +41,11 @@ static uint8_t c_up[SL_NTRACKS], c_len[SL_NTRACKS];   /* the tile of a step with
 static uint8_t c_fill[DIAL_N];    /* the lit part of each dial, NONE: not drawn */
 static int16_t c_val[DIAL_N];
 static const char *help_msg, *status_msg;
-static uint8_t help_t;
+static uint8_t help_t, shown;     /* shown: the screen is TRACKS (from a full draw to tracks_leave) */
 
 /* ---- numbers ---- */
 
-/* v in decimal into b (at least 7 bytes); returns the start */
-static char *int_str(char *b, int16_t v)
+char *tracks_int(char *b, int16_t v)
 {
     uint8_t i = 6;
     uint16_t u = v < 0 ? (uint16_t)0 - (uint16_t)v : (uint16_t)v;
@@ -69,7 +66,7 @@ static void labelled(uint8_t x, uint8_t y, const char *label, int16_t v)
     char b[7];
 
     scr_text(x, y, label, PAL_G3);
-    scr_text(x + 4, y, int_str(b, v), PAL_G3);
+    scr_text(x + 4, y, tracks_int(b, v), PAL_G3);
 }
 
 static int16_t clamp(int16_t v, int16_t lo, int16_t hi)
@@ -304,7 +301,7 @@ static void draw_dials(const sl_view_t *v)
         }
         if (val != c_val[k]) {
             c_val[k] = val;
-            s = int_str(b, val);
+            s = tracks_int(b, val);
             if (k == DIAL_SWING) {
                 n = (uint8_t)strlen(s);
                 s[n] = CH_PCT;
@@ -342,20 +339,23 @@ static void draw_frame(uint8_t k, uint8_t on)
 
 /* ---- the header ---- */
 
+void tracks_big(uint8_t x, uint8_t y, const char *s, uint8_t w, uint8_t tile, uint8_t pal)
+{
+    for (; *s && w >= 2; s++, x += 2, w -= 2, tile += 4) {
+        scr_glyph_big(tile, (uint8_t)*s, ART_INK, ART_BG);
+        scr_tile(x, y, tile, pal);
+        scr_tile(x + 1, y, (uint8_t)(tile + 1), pal);
+        scr_tile(x, y + 1, (uint8_t)(tile + 2), pal);
+        scr_tile(x + 1, y + 1, (uint8_t)(tile + 3), pal);
+    }
+    scr_fill(x, y, w, 2, CH_SPACE, PAL_WHITE);
+}
+
 static void draw_bpm(int16_t bpm)
 {
-    char b[7], *s = int_str(b, clamp(bpm, 0, 999));
-    uint8_t i, x;
+    char b[7];
 
-    for (i = 0; s[i]; i++) {
-        x = LY_BPM_X + 2 * i;
-        scr_glyph_big((uint8_t)(TL_BIG + 4 * i), (uint8_t)s[i], ART_INK, ART_BG);
-        scr_tile(x, LY_BPM_Y, (uint8_t)(TL_BIG + 4 * i), PAL_G4);
-        scr_tile(x + 1, LY_BPM_Y, (uint8_t)(TL_BIG + 4 * i + 1), PAL_G4);
-        scr_tile(x, LY_BPM_Y + 1, (uint8_t)(TL_BIG + 4 * i + 2), PAL_G4);
-        scr_tile(x + 1, LY_BPM_Y + 1, (uint8_t)(TL_BIG + 4 * i + 3), PAL_G4);
-    }
-    scr_fill(LY_BPM_X + 2 * i, LY_BPM_Y, LY_BPM_W - 2 * i, 2, CH_SPACE, PAL_WHITE);
+    tracks_big(LY_BPM_X, LY_BPM_Y, tracks_int(b, clamp(bpm, 0, 999)), LY_BPM_W, TL_BIG, PAL_G4);
 }
 
 /* The transport, 24 x 16 pixels: a white triangle when playing, a G3 square when stopped (inventory W5). Each
@@ -392,7 +392,7 @@ static void draw_barbeat(int8_t pos)
     if (pos < 0) {
         scr_text(LY_BARBEAT_X, LY_BARBEAT_Y, "LOOP", PAL_G3);
     } else {
-        s = int_str(b, (int16_t)(pos >> 4) + 1);
+        s = tracks_int(b, (int16_t)(pos >> 4) + 1);
         scr_text(LY_BARBEAT_X, LY_BARBEAT_Y, s, PAL_WHITE);
         k = LY_BARBEAT_X + (uint8_t)strlen(s);
         scr_put(k, LY_BARBEAT_Y, CH_DOT, PAL_WHITE);
@@ -430,18 +430,11 @@ static void draw_head(const sl_view_t *v)
 
 /* ---- the track rows ---- */
 
-static const char *sound_name(uint8_t k, const sl_track_t *t)
-{
-    if (k == SLC_DRUMS)
-        return t->sound < SL_NKITS ? sl_kit_name[t->sound] : "?";
-    return t->sound < SLB_N ? slb_name[t->sound] : "?";
-}
-
 /* The tile, the names, LVL / PAN / LEN, the badge and the level bar of track k */
 static void draw_track(const sl_view_t *v, uint8_t k)
 {
     const sl_track_t *t = &v->trk[k];
-    const char *s = sound_name(k, t);
+    const char *s = nm_sound(k, t->sound), *e = nm_engine(t->engine);
     uint8_t y = LY_TRK_Y(k), on = k == v->sel, mute = silent(v, k), x, n, i;
     int16_t px;
 
@@ -458,8 +451,8 @@ static void draw_track(const sl_view_t *v, uint8_t k)
     x = LY_NAME_X + 1 + (uint8_t)strlen(s);
     if (k == SLC_DRUMS)
         scr_text(x, y, "DRUMS", on ? PAL_T(k) : PAL_G3);
-    else if (t->engine < SL_NENGINES)
-        scr_text(x, y, sl_engine_name[t->engine], on ? PAL_T(k) : PAL_G3);
+    else if (e)
+        scr_text(x, y, e, on ? PAL_T(k) : PAL_G3);
     labelled(LY_LVL_X, y, "LVL", pct(t->level));
     labelled(LY_PAN_X, y, "PAN", t->pan);
     labelled(LY_LEN_X, y, "LEN", t->slen);
@@ -548,6 +541,8 @@ static void draw_playheads(const sl_view_t *v)
 
 static void draw_help(void)
 {
+    if (!shown)
+        return;
     scr_fill(0, LY_HELP_Y, SCR_W, 1, CH_SPACE, PAL_HELP);
     if (help_t)
         scr_text(1, LY_HELP_Y, help_msg, PAL_MSG);
@@ -570,26 +565,25 @@ void tracks_status(const char *msg)
     draw_help();
 }
 
+void tracks_leave(void)
+{
+    shown = 0;
+    help_t = 0;
+}
+
 /* ---- the whole screen ---- */
 
-/* The tiles that never change, and the ring layout */
-static void init_tiles(void)
+/* What needs no state: the labels, the rules, the section badges, the dial labels, the key-help line; and the
+ * tiles of this screen that never change (another screen may have used them) */
+static void draw_static(void)
 {
-    uint8_t k;
+    uint8_t k, x;
 
     for (k = 0; k < SL_NTRACKS; k++)
         scr_glyph_art((uint8_t)(TL_NUM_DIM + k), (uint8_t)(CH_1 + k), ART_FULL, ART_DIM);
     for (k = 0; k < 3; k++)
         scr_glyph_art((uint8_t)(TL_SECT_DIM + k), (uint8_t)(CH_B + k), ART_BLACK, ART_DIM);
-    ring_init();
-    c_init = 1;
-}
-
-/* What needs no state: the labels, the rules, the section badges, the dial labels, the key-help line */
-static void draw_static(void)
-{
-    uint8_t k, x;
-
+    shown = 1;
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     scr_text(LY_BPM_UNIT_X, LY_BPM_UNIT_Y, "BPM", PAL_G3);
     scr_text(LY_SONG_X, LY_SONG_Y, "SONG", PAL_G3);
@@ -617,8 +611,10 @@ void tracks_draw(const sl_view_t *v, const dials_t *d, uint16_t diff, uint8_t fu
     uint8_t k;
 
     if (full) {
-        if (!c_init)
-            init_tiles();
+        if (!c_init) {
+            ring_init();                         /* the ring layout, once */
+            c_init = 1;
+        }
         draw_static();
         c_sel = c_solo = c_play = c_click = c_dsel = NONE;
         c_bpm = -1;
