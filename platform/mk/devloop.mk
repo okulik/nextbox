@@ -55,7 +55,9 @@ debug-pi-batch: pi-deploy-debug
 
 # Next dev loop (task 8). nxdev-deploy: copy tools/nxdev to the Pi.
 # run-next APP=hello: build the app, copy it to the Pi and load it through the resident launcher
-# (nbdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time.
+# (nbdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time. A platform app is
+# built by platform/next/Makefile; a module may set NB_NEXT_MAKE.<app> to a command that builds <app> (given as
+# its last word) into $(BUILD)/next/<app>.nex.
 # install-launcher: put nbdev.nex and hello.nex on the Next's card in $(DEVDIR) through AlpineNext's
 # spiserve, each read back and compared, then stop spiserve (QUIT=0 to leave it running). spiserve must
 # already run on the Next: `ssh nextpi $(NEXTSPI) fs push`, then the owner runs .spiserve on the Next.
@@ -75,7 +77,7 @@ nxdev-deploy:
 
 run-next:
 	@mkdir -p $(BUILD) && python3 -c 'import time; print(time.time())' > $(RUN_T0)
-	$(NB_NEXT_MAKE) $(APP)
+	$(or $(NB_NEXT_MAKE.$(APP)),$(NB_NEXT_MAKE)) $(APP)
 	$(NXDEV_RSYNC)
 	scp -q $(BUILD)/next/$(APP).nex nextpi:/tmp/$(APP).nex
 	@ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py push /tmp/$(APP).nex || { $(ELAPSED) FAILED; exit 1; }

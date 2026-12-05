@@ -11,11 +11,11 @@ SLOOP_PROTO := $(SLOOP_MOD)/proto
 GEN       := $(BUILD)/gen
 SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src
 
-.PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross
+.PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross sloop-next sloop-font-force
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
-gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h
+gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
 
 $(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
 $(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
@@ -152,3 +152,33 @@ $(HOSTDIR)/gen_ids: $(SLOOP_MOD)/tools/gen_ids.c $(HOSTCORE) $(SLOOP_SRC)/sloop_
 $(GEN)/sloop_ids.h: $(HOSTDIR)/gen_ids
 	@mkdir -p $(GEN)
 	$(HOSTDIR)/gen_ids $@
+
+# The 8 x 8 font of the Next app (tools/gen_nextfont.py) from SLOOP's Terminus Bold 8 x 16: sloop_font8.h by
+# FONT_METHOD (or, even or odd: docs/next-memory.md), made again when the header holds another method; and all three
+# methods under their own names, for the tilemap spike.
+# The owner chose OR at O1 (2026-12-05).
+FONT_METHOD ?= or
+SLOOP_BDF   := $(SLOOP)/assets/fonts/ter-u16b.bdf
+GEN_FONT    := $(SLOOP_MOD)/tools/gen_nextfont.py
+SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or even odd,$(GEN)/sloop_font8_$(m).h)
+FONT_HAVE   := $(shell sed -n 's/^.define SL_FONT8_METHOD "\(.*\)"/\1/p' $(GEN)/sloop_font8.h 2>/dev/null)
+
+$(GEN)/sloop_font8.h: $(GEN_FONT) $(SLOOP_BDF) $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),sloop-font-force)
+	@mkdir -p $(GEN)
+	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method $(FONT_METHOD)
+
+$(GEN)/sloop_font8_%.h: $(GEN_FONT) $(SLOOP_BDF)
+	@mkdir -p $(GEN)
+	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method $* --name sl_font8_$*
+
+sloop-font-force:
+
+# The Next app (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
+# target of its own, which `make run-next APP=<app>` uses through NB_NEXT_MAKE.<app> (platform/mk/devloop.mk).
+SLOOP_NEXT_APPS := tilespike
+SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
+.PHONY: $(SLOOP_NEXT_APPS)
+sloop-next: $(SLOOP_NEXT_APPS)
+$(SLOOP_NEXT_APPS): $(SLOOP_FONTS)
+	$(SLOOP_NEXT_MAKE) $@
+$(foreach a,$(SLOOP_NEXT_APPS),$(eval NB_NEXT_MAKE.$(a) = $$(MAKE) --no-print-directory))

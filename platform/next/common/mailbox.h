@@ -4,8 +4,16 @@
 #define MAILBOX_H
 #include <stdint.h>
 
+/* The MMU slot of the mailbox page and its address: slot 3 (0x6000) unless the app builds every file that includes
+ * this header with -DMB_SLOT=n (a single digit; MB follows it, or -DMB as well). An app that needs all of bank 5 at
+ * 0x4000-0x7FFF moves the mailbox. Slots 0 and 1 hide the ROM, so mb_open then returns with interrupts off (the
+ * ROM IM1 handler must not run), and kbd_start turns them on. */
+#ifndef MB_SLOT
 #define MB_SLOT 3
-#define MB ((volatile uint8_t *)0x6000)    /* the mailbox page, mapped at MMU slot 3 by mb_open */
+#endif
+#ifndef MB
+#define MB ((volatile uint8_t *)((uint16_t)(MB_SLOT) << 13))   /* the mailbox page, mapped at MB_SLOT by mb_open */
+#endif
 
 /* One 8 KB page from NextZXOS, mapped at MB; header written (version 2, fwid, magic last), the event ring, command
  * ring and state reader pointed at it, Pi SPI slave and Pi I2S on, the page in NR 0x7F. fwid is the firmware id

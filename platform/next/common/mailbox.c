@@ -10,6 +10,9 @@
 #include "kbd.h"
 #include "nextreg.h"
 #include "../../proto/slnx.h"
+#if MB_SLOT < 2
+#include <intrinsic.h>
+#endif
 
 /* IY = 0x5C3A is what BASIC leaves for the ROM IM1 handler, which may run during the NextZXOS calls. The
  * compiler keeps off IY (sdcc_iy). */
@@ -20,6 +23,10 @@ static void mb_iy_sysvars(void) __naked
     ret
     __endasm;
 }
+
+/* ZXN_WRITE_MMUn for the slot MB_SLOT (a NEXTREG instruction, safe with the ISR running) */
+#define MB_MAP2(s, p) ZXN_WRITE_MMU##s(p)
+#define MB_MAP1(s, p) MB_MAP2(s, p)
 
 uint8_t mb_open(const char *fwid)
 {
@@ -44,7 +51,10 @@ uint8_t mb_open(const char *fwid)
     if (p == 0xFF)
         return 0xFF;
 
-    ZXN_WRITE_MMU3(p);
+#if MB_SLOT < 2
+    intrinsic_di();                   /* the page hides the ROM: no IM1 handler from here on (see mailbox.h) */
+#endif
+    MB_MAP1(MB_SLOT, p);
     for (k = 0; k < SLNX_OFF_EVRING; k++)
         MB[k] = 0;
     MB[SLNX_OFF_VERSION] = SLNX_VERSION;

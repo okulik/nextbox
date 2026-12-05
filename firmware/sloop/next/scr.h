@@ -1,0 +1,163 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* scr: the SLOOP app screen, an 80 x 32 tilemap with attributes and 4-bit tiles (docs/next-memory.md).
+ * Portable interface: the Z80 implementation is scr.c, the host one (for tests) comes with T14.
+ * No apostrophes in this file (z88dk pragma pre-pass).
+ *
+ * A cell holds a tile and a text style. Tiles 0..95 are the glyphs of ASCII 32..127 (the 8 x 8 Terminus font,
+ * ink in colour index 1 on index 0); tiles 96 and up are art (TL_*), drawn with the indices ART_*.
+ *
+ * Text styles. The cell attribute picks one of 16 palette offsets; each offset is a text style with its own
+ * background (index 0) and ink (index 1), so inverse text (black on a track colour, white on red) is just another
+ * style. Indices 2..15 are the art colours and mean the same in every style (ART_*), except that 9..11 are the
+ * ramp of the style: the track colour in full, two thirds and one third for the track styles (PAL_T1..PAL_T4 and
+ * PAL_INV_T1..PAL_INV_T4), white, G4 and G2 for the others. So a step cell or a dial drawn in PAL_T2 is green.
+ *
+ * The style table is per screen: scr_init loads SCR_STYLES_M2 (milestone 2), and a screen may load its own 16
+ * styles with scr_styles. Index 15 is the tilemap transparent index (NR 0x4C): art leaves it unused. */
+#ifndef SLOOP_SCR_H
+#define SLOOP_SCR_H
+#include <stdint.h>
+
+#define SCR_W 80
+#define SCR_H 32
+
+/* Character codes for the drawing calls (z88dk sources hold no character literals: no apostrophes) */
+#define CH_SPACE 32
+#define CH_1     49
+#define CH_GT    62
+#define CH_A     65
+
+/* The text styles of SCR_STYLES_M2 (palette offsets) */
+#define PAL_WHITE     0       /* white on black */
+#define PAL_T1        1       /* track colour (full) on black */
+#define PAL_T2        2
+#define PAL_T3        3
+#define PAL_T4        4
+#define PAL_G3        5       /* G3 on black: labels */
+#define PAL_G4        6       /* G4 on black: secondary text */
+#define PAL_RED       7       /* red on black: recording */
+#define PAL_INV_T1    8       /* black on the track colour: track number, section badge */
+#define PAL_INV_T2    9
+#define PAL_INV_T3    10
+#define PAL_INV_T4    11
+#define PAL_INV_WHITE 12      /* black on white: SOLO, messages */
+#define PAL_REC       13      /* white on red: REC badge */
+#define PAL_HELP      14      /* G3 on G1: key-help line, layer sub-lines */
+#define PAL_MSG       15      /* white on G1 (spare, for messages) */
+#define PAL_T(n)      (PAL_T1 + (n))       /* track n = 0..3 */
+#define PAL_INV_T(n)  (PAL_INV_T1 + (n))
+
+/* Colour indices inside a style: 0 and 1 are the style background and ink, 2..11 the art colours */
+#define ART_BG    0
+#define ART_INK   1
+#define ART_BLACK 2
+#define ART_WHITE 3
+#define ART_RED   4
+#define ART_G1    5
+#define ART_G2    6
+#define ART_G3    7
+#define ART_G4    8
+#define ART_FULL  9           /* the ramp of the style */
+#define ART_MID   10
+#define ART_DIM   11
+#define ART_TRANSPARENT 15    /* never drawn: the tilemap transparent index */
+
+/* Art tiles */
+#define TL_FIRST      96
+#define TL_BLOCK      96      /* the whole cell in ink */
+#define TL_HALF_LOW   97      /* the lower half in ink */
+#define TL_STEP_ON    98      /* a step cell with a note: ART_FULL */
+#define TL_STEP_MID   99      /* the same in ART_MID (a track that is not selected) */
+#define TL_STEP_OFF   100     /* an empty step cell: ART_G1 */
+#define TL_PLAYHEAD   101     /* a white bar at the top of the cell, under a step cell */
+#define TL_RING_0     102     /* TL_RING_0 + k, k = 0..7: the top-left quarter of a dial ring, lit (ART_FULL) */
+#define TL_RING_7     109     /* through its (k + 1)-th eighth, the rest ART_DIM */
+#define TL_RING_OFF   110     /* the quarter ring all ART_DIM */
+#define TL_FRAME_TL   111     /* the white frame (ART_WHITE): corners */
+#define TL_FRAME_TR   112
+#define TL_FRAME_BL   113
+#define TL_FRAME_BR   114
+#define TL_FRAME_T    115     /* and edges */
+#define TL_FRAME_B    116
+#define TL_FRAME_L    117
+#define TL_FRAME_R    118
+#define TL_BAR_ON     119     /* a level bar: the filled part, ART_FULL */
+#define TL_BAR_OFF    120     /* the empty part, ART_G1 */
+#define TL_RULE       121     /* a thin ART_G1 line across the middle */
+#define TL_LIGHT_RED  122     /* beat lights: ART_RED */
+#define TL_LIGHT_OFF  123     /* ART_G2 */
+#define TL_SOLID      124     /* TL_SOLID + i, i = 0..14: the whole cell in colour index i (swatches, boxes) */
+#define TL_COUNT      139     /* tiles 139..255 are free (the spike puts its other fonts there) */
+
+/* 9-bit colours, RRRGGGBBB, from the 8-bit values of ui-inventory.md 1.3 as round(c * 7 / 255) */
+#define SCR_RGB(r, g, b) ((uint16_t)((r) << 6 | (g) << 3 | (b)))
+#define C_BLACK   SCR_RGB(0, 0, 0)
+#define C_WHITE   SCR_RGB(7, 7, 7)
+#define C_RED     SCR_RGB(7, 1, 1)    /* TE_RED (255,44,52) */
+#define C_G1      SCR_RGB(1, 1, 1)    /* (26,26,30) */
+#define C_G2      SCR_RGB(1, 1, 2)    /* (54,54,60) */
+#define C_G3      SCR_RGB(3, 3, 3)    /* (118,118,126) */
+#define C_G4      SCR_RGB(5, 5, 6)    /* (196,196,204) */
+#define C_T1      SCR_RGB(1, 3, 7)    /* blue (40,124,255) */
+#define C_T1_MID  SCR_RGB(1, 2, 5)    /* (26,82,170) */
+#define C_T1_DIM  SCR_RGB(0, 1, 2)    /* (14,40,86) */
+#define C_T2      SCR_RGB(1, 6, 3)    /* green (30,204,112) */
+#define C_T2_MID  SCR_RGB(1, 4, 2)    /* (20,136,76) */
+#define C_T2_DIM  SCR_RGB(0, 2, 1)    /* (10,66,38) */
+#define C_T3      SCR_RGB(7, 5, 1)    /* yellow (255,198,24) */
+#define C_T3_MID  SCR_RGB(5, 4, 0)    /* (170,132,16) */
+#define C_T3_DIM  SCR_RGB(2, 2, 0)    /* (86,66,8) */
+#define C_T4      SCR_RGB(7, 3, 1)    /* orange (255,98,26) */
+#define C_T4_MID  SCR_RGB(5, 2, 0)    /* (170,66,18) */
+#define C_T4_DIM  SCR_RGB(2, 1, 0)    /* (86,32,8) */
+
+/* One text style: background, ink, and the ramp (ART_FULL, ART_MID, ART_DIM) */
+typedef struct {
+    uint16_t bg, ink, full, mid, dim;
+} scr_style_t;
+
+#define SCR_RAMP_T1      C_T1, C_T1_MID, C_T1_DIM
+#define SCR_RAMP_T2      C_T2, C_T2_MID, C_T2_DIM
+#define SCR_RAMP_T3      C_T3, C_T3_MID, C_T3_DIM
+#define SCR_RAMP_T4      C_T4, C_T4_MID, C_T4_DIM
+#define SCR_RAMP_NEUTRAL C_WHITE, C_G4, C_G2
+
+/* The milestone-2 style table, in PAL_* order: an initialiser, so the Z80 and the host builds share it */
+#define SCR_STYLES_M2_INIT { \
+    { C_BLACK, C_WHITE, SCR_RAMP_NEUTRAL }, \
+    { C_BLACK, C_T1,    SCR_RAMP_T1 }, \
+    { C_BLACK, C_T2,    SCR_RAMP_T2 }, \
+    { C_BLACK, C_T3,    SCR_RAMP_T3 }, \
+    { C_BLACK, C_T4,    SCR_RAMP_T4 }, \
+    { C_BLACK, C_G3,    SCR_RAMP_NEUTRAL }, \
+    { C_BLACK, C_G4,    SCR_RAMP_NEUTRAL }, \
+    { C_BLACK, C_RED,   SCR_RAMP_NEUTRAL }, \
+    { C_T1,    C_BLACK, SCR_RAMP_T1 }, \
+    { C_T2,    C_BLACK, SCR_RAMP_T2 }, \
+    { C_T3,    C_BLACK, SCR_RAMP_T3 }, \
+    { C_T4,    C_BLACK, SCR_RAMP_T4 }, \
+    { C_WHITE, C_BLACK, SCR_RAMP_NEUTRAL }, \
+    { C_RED,   C_WHITE, SCR_RAMP_NEUTRAL }, \
+    { C_G1,    C_G3,    SCR_RAMP_NEUTRAL }, \
+    { C_G1,    C_WHITE, SCR_RAMP_NEUTRAL }, \
+}
+extern const scr_style_t scr_styles_m2[16];
+
+/* The screen on: tilemap and tile definitions in bank 5 (docs/next-memory.md), the ULA off, the glyphs and art
+ * tiles defined, SCR_STYLES_M2 loaded, every cell a space in PAL_WHITE. Call it after kbd_start. */
+void scr_init(void);
+/* Load 16 text styles (palette offsets 0..15), for the screen about to be drawn. */
+void scr_styles(const scr_style_t *t);
+/* Define tiles 0..95 again from the default font (sloop_font8.h), after a screen put other glyphs there. */
+void scr_font(void);
+/* Define n tiles from first_tile on from 1-bit 8 x 8 glyphs (8 bytes each, MSB left): ink index 1 on index 0.
+ * scr_init does it for the font; the spike uses it to show other fonts. */
+void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n);
+
+/* Drawing. x 0..79, y 0..31; nothing is clipped. Characters outside 32..127 draw as a space. */
+void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal);
+void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal);
+void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal);
+void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal);   /* a non-glyph tile, 96 and up */
+
+#endif
