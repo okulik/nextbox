@@ -311,7 +311,7 @@ static void *mailbox_thread(void *arg)
 
 static void note_cb(void *ctx, uint32_t k, uint32_t note, uint32_t on) { (void)ctx; g_eng->note(k, note, on); }
 
-typedef struct { audio_t *au; uint32_t gen; long delay; } attach_ctx_t;
+typedef struct { audio_t *au; uint32_t gen; long delay; int demo; } attach_ctx_t;
 
 /* Once per period, before its first block: this attach's commands in ring order (PING is the platform's), the
  * latest answer into g_reply; then the engine's state into g_stl. */
@@ -337,6 +337,7 @@ static void apply_commands(uint32_t gen)
 static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
 {
     attach_ctx_t *c = ctx;
+    if (c->demo) g_eng->demo_tick();           /* --attach-demo: the demo load, on top of the app's notes */
     if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(c->gen); }
     evq_item_t it;
     while (evq_pop(&g_q, &it)) {
@@ -361,7 +362,7 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
 {
     static int refused;
     int lock = -1;
-    attach_ctx_t c = { NULL, atomic_load(&g_gen), 0 };   /* g_gen is set before g_attached */
+    attach_ctx_t c = { NULL, atomic_load(&g_gen), 0, o->attach_demo };   /* g_gen is set before g_attached */
     if (!null_dev && (lock = take_player_lock(refused)) < 0) {
         if (!refused) log_ts("attach refused (page=%d): player lock busy; retrying quietly", atomic_load(&g_page));
         refused = 1;
@@ -381,9 +382,15 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     if (!null_dev) gov_performance();
     unsigned skip = o->periods;
     int rc = PLAY_DONE;
+    /* --attach-demo: once per attach, here on the audio thread before its first block, never during a render */
+    if (c.demo && o->eng->demo_init(&g_st) < 0) {
+        log_ts("--attach-demo: demo_init failed; releasing the audio and detaching, next attempt in 5 s");
+        c.demo = 0;
+        rc = PLAY_FAILED;
+    }
     /* ... and while it is the same attach: one that ended and was followed by another during a stalled period
      * must not go on under the old attach number */
-    while (!g_stop && atomic_load(&g_attached) && atomic_load(&g_gen) == c.gen && (!end || now_ns() < end)) {
+    while (rc == PLAY_DONE && !g_stop && atomic_load(&g_attached) && atomic_load(&g_gen) == c.gen && (!end || now_ns() < end)) {
         int r = play_period(c.au, buf, o->period, o->periods, &skip, attach_block, &c);
         if (r < 0) {
             if (g_stop) break;

@@ -15,6 +15,7 @@
 
 int testeng_level;
 unsigned testeng_notes, testeng_panics;
+_Atomic unsigned testeng_demo_inits, testeng_demo_ticks;   /* the demo variant */
 _Atomic unsigned testeng_counter;
 atomic_int testeng_hold, testeng_held;
 static unsigned notes_on;
@@ -83,5 +84,18 @@ const engine_t testeng_engine = {
     .option = te_option, .usage = "  --level N       0..127, read only by the tests\n",
     .check_options = te_check_options, .describe = te_describe,
     .demo_init = NULL, .demo_tick = NULL,
+    .fwid = "testeng", .command = te_command, .state = te_state,
+};
+
+/* testdemo: testeng plus a demo pair that counts its calls (--attach-demo in tests/test_attach.c) */
+static int te_demo_init(stats_t *st) { (void)st; atomic_fetch_add(&testeng_demo_inits, 1); return 0; }
+static void te_demo_tick(void) { atomic_fetch_add(&testeng_demo_ticks, 1); }
+
+const engine_t testdemo_engine = {
+    .name = "testdemo", .rate = 44100, .block_frames = TESTENG_FRAMES,
+    .init = te_init, .render = te_render, .note = te_note, .panic = te_panic,
+    .option = te_option, .usage = "  --level N       0..127, read only by the tests\n",
+    .check_options = te_check_options, .describe = te_describe,
+    .demo_init = te_demo_init, .demo_tick = te_demo_tick,
     .fwid = "testeng", .command = te_command, .state = te_state,
 };

@@ -17,6 +17,7 @@ static void print_help(const engine_t *const *engines, const engine_t *eng)
     print_engines(stdout, engines);
     printf(")\n"
            "  --demo          play the demo load instead of waiting for a Next app\n"
+           "  --attach-demo   attach mode with the demo load added (CPU measurements with a real app)\n"
            "  --period N      ALSA period in frames, a multiple of %u (default 64)\n"
            "  --periods N     ALSA periods, at least 2 (default 4)\n"
            "  --device DEV    ALSA device, or null for none (default hw:0)\n"
@@ -31,7 +32,7 @@ static void print_help(const engine_t *const *engines, const engine_t *eng)
 int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts_t *o)
 {
     *o = (nb_opts_t){ .dev = "hw:0", .sock = NB_STATS_SOCK, .link = "spi", .period = 64, .periods = 4,
-                      .seconds = 0, .spi_hz = 2000000, .demo = 0, .eng = engines[0] };
+                      .seconds = 0, .spi_hz = 2000000, .demo = 0, .attach_demo = 0, .eng = engines[0] };
     /* --engine first, wherever it is (the last one wins), so the engine's options go to the right engine */
     const char *name = NULL;
     for (int i = 1; i + 1 < argc; i++)
@@ -53,6 +54,7 @@ int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts
         if (!strcmp(a, "--version")) { printf(NB_DAEMON " %s\n", NEXTBOXD_VERSION); return 1; }
         else if (!strcmp(a, "--help")) { print_help(engines, eng); return 1; }
         else if (!strcmp(a, "--demo")) o->demo = 1;
+        else if (!strcmp(a, "--attach-demo")) o->attach_demo = 1;
         else if (!strcmp(a, "--engine") && more) i++;          /* resolved above */
         else if (!strcmp(a, "--period") && more) o->period = (unsigned)atoi(argv[++i]);
         else if (!strcmp(a, "--periods") && more) o->periods = (unsigned)atoi(argv[++i]);
@@ -82,6 +84,14 @@ int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts
                 "measured), silently (link_errors stays 0)\n", o->spi_hz);
     if (o->demo && (!eng->demo_init || !eng->demo_tick)) {   /* a demo load is the pair */
         fprintf(stderr, NB_DAEMON ": --demo: engine %s has no demo load\n", eng->name);
+        return 2;
+    }
+    if (o->attach_demo && o->demo) {
+        fprintf(stderr, NB_DAEMON ": --attach-demo is attach mode; it cannot be used with --demo\n");
+        return 2;
+    }
+    if (o->attach_demo && (!eng->demo_init || !eng->demo_tick)) {
+        fprintf(stderr, NB_DAEMON ": --attach-demo: engine %s has no demo load\n", eng->name);
         return 2;
     }
     if (eng->check_options && eng->check_options(o->demo) != 0) return 2;   /* the engine said why */

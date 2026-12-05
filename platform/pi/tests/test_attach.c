@@ -25,11 +25,12 @@ int nb_run_attach(const nb_opts_t *o, link_t *link);
 void nb_stop(void);
 const stats_t *nb_stats(void);
 
-extern const engine_t testeng_engine;
+extern const engine_t testeng_engine, testdemo_engine;
+extern _Atomic unsigned testeng_demo_inits, testeng_demo_ticks;
 extern unsigned testeng_notes;                  /* testeng.c */
 extern _Atomic unsigned testeng_counter;
 extern atomic_int testeng_hold, testeng_held;
-static const engine_t *const engines[] = { &testeng_engine, NULL };
+static const engine_t *const engines[] = { &testeng_engine, &testdemo_engine, NULL };
 
 #define PAGE       50
 #define ST_RUNNING 0x18                         /* STATUS: dma_active_n = 1, halted_n = 1, busrq 00, no reset */
@@ -161,6 +162,7 @@ static int run_rc;
 static void *runner_main(void *arg) { (void)arg; run_rc = nb_run_attach(&opts, lk); return NULL; }
 
 /* A fresh Next (blank SRAM, nothing published) and a fresh nb_run_attach; the app publishes with `fwid`. */
+static const char *start_extra = "";
 static void start(const char *fwid)
 {
     fail_at_start = t_fail;
@@ -170,7 +172,7 @@ static void start(const char *fwid)
     status = ST_RUNNING;
     lk = link_loopback_open(sram, nr, &status);
     CHECK(lk != NULL);
-    snprintf(args, sizeof args, "--device null --link loopback --seconds 4 --sock %s", sock_path);
+    snprintf(args, sizeof args, "--device null --link loopback --seconds 4 --sock %s %s", sock_path, start_extra);
     CHECK(parse_with(engines, args, &opts) == 0);
     app_fwid = fwid;
     app_seq = 0;
@@ -379,6 +381,40 @@ static void test_old_attach_commands_dropped(void)
     CHECK(count(log, "attached page=50") == 2);
 }
 
+/* --attach-demo: demo_init once per attach (a re-attach runs it again), demo_tick every block, notes and commands
+ * still applied */
+static void test_attach_demo_ticks(void)
+{
+    start_extra = "--engine testdemo --attach-demo";
+    atomic_store(&testeng_demo_inits, 0); atomic_store(&testeng_demo_ticks, 0);
+    start("testeng");
+    CHECK(atomic_load(&testeng_demo_inits) == 0);       /* not before an attach */
+    CHECK(wait_attached(1, 1000) >= 0);
+    usleep(100000);
+    CHECK(atomic_load(&testeng_demo_inits) == 1);
+    CHECK(atomic_load(&testeng_demo_ticks) > 0);
+    uint8_t seq = send_cmd(0x10, 9);
+    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_state(9, 100) >= 0);
+    unsigned notes = testeng_notes;
+    push_ev(0x90, 60, 100);
+    usleep(100000);
+    CHECK(testeng_notes - notes == 1);
+    usleep(700000);                                      /* the app stops: detach */
+    atomic_store(&app_bump, 0);
+    CHECK(wait_attached(0, 2000) >= 0);
+    unsigned ticks = atomic_load(&testeng_demo_ticks);
+    usleep(100000);
+    CHECK(atomic_load(&testeng_demo_ticks) == ticks);    /* no ticks while detached */
+    atomic_store(&app_bump, 1);                          /* ... and again */
+    CHECK(wait_attached(1, 2000) >= 0);
+    usleep(100000);
+    CHECK(atomic_load(&testeng_demo_inits) == 2);
+    CHECK(atomic_load(&testeng_demo_ticks) > ticks);
+    finish();
+    start_extra = "";
+}
+
 int main(void)
 {
     snprintf(sock_path, sizeof sock_path, "/tmp/nb-attach-%d.sock", (int)getpid());
@@ -398,6 +434,7 @@ int main(void)
     RUN(test_badop_badarg);
     RUN(test_fwid_matches_engine);
     RUN(test_old_attach_commands_dropped);
+    RUN(test_attach_demo_ticks);
     printf("test_attach: %llu ms\n", (unsigned long long)(now_ms() - t0));
     free(sram);
     unlink(lock_path);

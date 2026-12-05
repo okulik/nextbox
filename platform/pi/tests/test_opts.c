@@ -8,6 +8,7 @@
 #include "parse.h"
 
 extern const engine_t testeng_engine;
+extern const engine_t testdemo_engine;
 extern int testeng_level;                       /* testeng.c */
 
 static const engine_t *const engines[] = { &testeng_engine, NULL };
@@ -137,6 +138,26 @@ static void test_demo_needs_init_and_tick(void)
     CHECK(parse_with(halfdemo_engines, "", &g_o) == 0);      /* attach mode is fine without a demo */
 }
 
+static void test_attach_demo_with_demo_refused(void)
+{
+    static const engine_t *const demo_engines[] = { &testdemo_engine, NULL };
+    const char *err;
+    CHECK(parse_cap_with(demo_engines, STDERR_FILENO, "--demo --attach-demo", &err) == 2);
+    CHECK(strstr(err, "--attach-demo") != NULL && strstr(err, "--demo") != NULL);
+    CHECK(parse_with(demo_engines, "--attach-demo", &g_o) == 0);
+    CHECK(g_o.attach_demo == 1 && g_o.demo == 0);
+    CHECK(parse_with(demo_engines, "", &g_o) == 0);
+    CHECK(g_o.attach_demo == 0);
+}
+
+static void test_attach_demo_needs_demo_pair(void)
+{
+    const char *err;
+    CHECK(parse_cap(STDERR_FILENO, "--attach-demo", &err) == 2);          /* testeng has no demo load */
+    CHECK(strstr(err, "has no demo") != NULL);
+    CHECK(parse_cap_with(halfdemo_engines, STDERR_FILENO, "--attach-demo", &err) == 2);
+}
+
 static void test_period_rules(void)
 {
     const char *err;
@@ -183,6 +204,8 @@ int main(void)
     RUN(test_bad_engine_value);
     RUN(test_demo_without_demo_load);
     RUN(test_demo_needs_init_and_tick);
+    RUN(test_attach_demo_with_demo_refused);
+    RUN(test_attach_demo_needs_demo_pair);
     RUN(test_period_rules);
     RUN(test_spi_warning);
     RUN(test_version);

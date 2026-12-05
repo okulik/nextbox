@@ -13,7 +13,7 @@
 #endif
 
 typedef struct { const char *dev, *sock, *link; unsigned period, periods; long seconds; uint32_t spi_hz;
-                 int demo; const engine_t *eng; } nb_opts_t;
+                 int demo, attach_demo; const engine_t *eng; } nb_opts_t;
 
 /* 0: run; 1: printed --version or --help, exit 0; 2: bad usage, reported on stderr, exit 2 */
 int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts_t *o);
