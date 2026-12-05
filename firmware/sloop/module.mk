@@ -14,7 +14,7 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
-gen: $(SLOOP_HEADERS)
+gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h
 
 $(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
 $(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
@@ -128,3 +128,17 @@ sloop-bench-cross:
 # cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources.
 LINT_C_SRC += $(filter-out %/sloop_core.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
 LINT_C_INC += -I $(SLOOP_SRC) -I $(NB_PT) -I $(patsubst $(CURDIR)/%,%,$(GEN)) -I $(SLOOP)/firmware/src
+
+# Generated for the app and the engine adapter: the preset bank (from SLOOP's ui.c) and the ids, ranges, kit
+# and engine names (gen_ids, linked with the host core, so it reads SLOOP's own tables).
+$(GEN)/sloop_bank.h: $(SLOOP_MOD)/tools/gen_bank.py $(SLOOP)/firmware/src/ui.c $(SLOOP)/firmware/src/core.h
+	@mkdir -p $(GEN)
+	python3 $(SLOOP_MOD)/tools/gen_bank.py $(SLOOP)/firmware/src/ui.c $(SLOOP)/firmware/src/core.h $@
+
+$(HOSTDIR)/gen_ids: $(SLOOP_MOD)/tools/gen_ids.c $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -I$(SLOOP_SRC) -w -o $@ $(SLOOP_MOD)/tools/gen_ids.c $(HOSTCORE) -lm
+
+$(GEN)/sloop_ids.h: $(HOSTDIR)/gen_ids
+	@mkdir -p $(GEN)
+	$(HOSTDIR)/gen_ids $@
