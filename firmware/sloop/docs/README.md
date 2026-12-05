@@ -1,0 +1,71 @@
+# nextbox-sloop: build, run and keys
+
+nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry
+Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
+Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v2). Milestone 2 is built: TRACKS, playing
+notes on four tracks, sounds, tempo, play/stop, the click, and the GLOBAL and PRESETS cards. Recording, patterns,
+song and files come in later milestones. Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
+
+Other documents here:
+- [next-memory.md](next-memory.md): the Z80 memory map and the screen;
+- [ui-inventory.md](ui-inventory.md): what SLOOP 2.8.5 shows on the FM-1, as input for the Next screens.
+
+## Build
+
+From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`).
+
+| Target | Does |
+|---|---|
+| `make gen` | SLOOP's generated tables, the sound bank and the font, in `build/gen` |
+| `make pi` | cross-builds nextboxd for the Pi, with the SLOOP engine |
+| `make nextbox-sloop` | builds the Next app, `nextbox-sloop.nex`, with z88dk in Docker (`make sloop-next` builds every Next app of the module) |
+| `make sloop-next-test` | the host tests of the app's portable C, without Docker |
+| `make test` | all host tests (Pi side, Next side, nxdev, lint, SLOOP's) |
+| `make lint` | ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, C warnings |
+| `make check-standalone` | builds the platform alone, without the modules |
+
+## Run
+
+The Mac is joined to the Pi by the USB gadget link (`ssh nextpi`); see `platform/docs/pi-access.md`.
+
+1. `make run-pi FOLLOW=0` builds nextboxd, copies it to the Pi and restarts the service. `FOLLOW=0` does not tail
+   the log.
+2. `make welcome RESET=1` soft-resets the Next and presses Space on the Welcome screen, so the dev launcher comes up.
+   Needed after a reset or after another app ran.
+3. `make run-next APP=nextbox-sloop` builds the app and loads it through the launcher (3 to 6 s).
+4. `make smoke` (with the app running) writes 16 notes into the ring from the Pi and checks that nextboxd played them.
+
+If nextboxd is not running, the app says `NO PI: NEXTBOXD NOT RUNNING` after 3 s and redraws everything when it
+attaches again.
+
+## Keys
+
+"S+" is Symbol Shift held and "C+" is Caps Shift held. Sources: `firmware/sloop/next/keys.h` and `kbd_map` in
+`platform/next/common/kbd.asm`.
+
+| Keys | Does |
+|---|---|
+| Z S X D C V G B H N J M | piano, lower octave (white keys Z X C V B N M, sharps S D G H J); Z is C3 at octave 0 |
+| Q 2 W 3 E R 5 T 6 Y 7 U | piano, an octave up (white keys Q W E R T Y U, sharps 2 3 5 6 7); Q is C4 |
+| 1 / 0 | octave down / up (not on the drum track) |
+| S+1 ... S+4 | select track 1 to 4; track 4 is the drums |
+| 1 2 3 4 / Q W E R / A S D F / Z X C V | on the drum track: the 16 drum pads |
+| 5 6 7 8 / T Y U I / G H J K / B N M | on the drum track: the same pads again, for fast rolls (pad 16 has no double) |
+| `,` / `.` | previous / next sound (drum track: kit) |
+| `;` / `"` | tempo down / up by 1; with C+ by 10 |
+| Space | play / stop |
+| Up / Down | select the previous / next dial or value |
+| Left / Right | change it by 1; with C+ by 10 |
+| C+G | GLOBAL (GLO) page card, including the click |
+| C+P or S+P | PRESETS card (SAVE's first card): the sound list; Enter, Left or Right loads the framed sound |
+| BREAK | home (leaves a card screen) |
+
+Held Up, Down, Left, Right, `;` and `"` repeat: the first repeat after 400 ms, then every 80 ms, with C+ kept. Left
+and Right do not repeat on PRESETS. No other key repeats.
+
+The Kempston mouse also works: click or hover a dial, a value or a track row, drag or use the wheel to change a
+value. It is built but not yet checked on the hardware.
+
+**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: the layer keys S+F, S+E, S+A,
+S+S, S+K, S+G, S+O, Enter (record), EDIT and C+EDIT (undo and redo), DELETE (clear), GRAPH (visualiser), S+BREAK
+(menu), and the pages of every button but GLO and PRESETS (C+ the other letters, N, L).
