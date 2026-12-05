@@ -7,6 +7,7 @@ SLOOP_MOD := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 SLOOP     := $(SLOOP_MOD)/third_party/sloop-fm1
 SLOOP_SRC := $(SLOOP_MOD)/pi/src
 SLOOP_T   := $(SLOOP_MOD)/pi/tests
+SLOOP_PROTO := $(SLOOP_MOD)/proto
 GEN       := $(BUILD)/gen
 SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src
 
@@ -32,11 +33,12 @@ $(SLOOP_HEADERS):
 
 # The engine. SLOOP's own sources (pulled in by sloop_core.c, which includes SLOOP's firmware/host/preview.c) are
 # built with -w, as a separate object: they are upstream code we don't change. Our C (the adapter, demo) builds
-# with the daemon, with -Werror.
+# with the daemon, with -Werror. proto/ holds the headers the engine shares with the Next app (the command set and
+# the state block); the platform's proto/ has slnx.h.
 NB_ENGINES       += sloop
-NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/demo.c)
+NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c)
 NB_ENGINE_OBJ    += $(BUILD)/$(NB_ARCH)/sloop_core.o
-NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC))
+NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC)) -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 NB_ENGINE_DEPS   += gen
 MODULE_TESTS     += sloop-test
 MODULE_PY_TESTS  += $(SLOOP_MOD)/tools/tests
@@ -61,7 +63,10 @@ HOSTDIR     := $(BUILD)/host
 HOSTCORE    := $(HOSTDIR)/sloop_core.o
 NB_PSRC     := $(NB_PLATFORM)/pi/src
 NB_PT       := $(NB_PLATFORM)/pi/tests
-SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT)
+SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
+  -I$(NB_PLATFORM)/proto
+SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_PROTO)/sloop_cmd.h \
+  $(SLOOP_PROTO)/sloop_state.h $(NB_PLATFORM)/proto/slnx.h $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
 $(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
@@ -72,16 +77,21 @@ $(HOSTDIR)/test_demo: $(SLOOP_T)/test_demo.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(S
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE) -lm
 
-SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/demo.c
+SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
 $(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
   $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
-  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
+  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
 	  -lm -lpthread
 
-SLOOP_TESTS := test_core test_demo test_sloop_opts
+$(HOSTDIR)/test_sloop_cmd: $(SLOOP_T)/test_sloop_cmd.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+
+SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
@@ -127,7 +137,7 @@ sloop-bench-cross:
 
 # cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources.
 LINT_C_SRC += $(filter-out %/sloop_core.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
-LINT_C_INC += -I $(SLOOP_SRC) -I $(NB_PT) -I $(patsubst $(CURDIR)/%,%,$(GEN)) -I $(SLOOP)/firmware/src
+LINT_C_INC += -I $(SLOOP_SRC) -I $(SLOOP_PROTO) -I $(NB_PT) -I $(patsubst $(CURDIR)/%,%,$(GEN)) -I $(SLOOP)/firmware/src
 
 # Generated for the app and the engine adapter: the preset bank (from SLOOP's ui.c) and the ids, ranges, kit
 # and engine names (gen_ids, linked with the host core, so it reads SLOOP's own tables).

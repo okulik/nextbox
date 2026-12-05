@@ -41,6 +41,11 @@ int demo_init(demo_t *d, stats_t *st)
         core_level(k, SYNTH_LEVEL);
     }
     core_drum_kit(0);
+    /* One silent block before the first chord, as SLOOP tests/hostsim.c plays a note a block after a preset switch:
+     * a load that changes the voice mode (and the new project the engine starts on) releases its track at the next
+     * tick (panic_req), which would release the chord. */
+    int16_t block[CORE_FRAMES * 2];
+    core_render(block);
     demo_chord(d, 1, 0);
     d->next_chord = d->chord_len;
     return 0;

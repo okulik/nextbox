@@ -1,0 +1,285 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The SLOOP command set (proto/sloop_cmd.h) and state block (proto/sloop_state.h) through the engine hooks
+ * sloop_command and sloop_state, on the host core. Each test runs in a fresh process: SLOOP keeps global state. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "t.h"
+#include "fresh.h"
+#include "slnx.h"
+#include "sloop_cmd.h"
+#include "sloop_state.h"
+#include "sloop_ids.h"
+#include "sloop_bank.h"
+#include "../src/sloop_core.h"
+#include "../src/sloop_engine_cmd.h"
+
+/* SLOOP firmware/host/preview.c: the step a preview_step writes is read from its transfer buffer */
+uint8_t *preview_buffer(void);
+void     preview_step(uint32_t k, uint32_t i);
+
+#define FRESH_OK 0x600dULL
+static int fresh_base;
+static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1 : FRESH_OK; }
+#define CHECK_FRESH(body) do { fresh_base = t_fail; CHECK(in_fresh_process(body) == FRESH_OK); } while (0)
+
+static uint8_t g_seq;
+static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
+{
+    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = SLNX_CMD_SUM_SEED;
+    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
+    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    return sloop_command(c);
+}
+#define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
+#define HI(v) ((uint8_t)((uint16_t)(int16_t)(v) >> 8))
+
+static void read_state(uint8_t b[SLS_LEN])
+{
+    uint8_t ver = 0;
+    memset(b, 0xEE, SLS_LEN);
+    CHECK(sloop_state(b, SLS_LEN, &ver) == SLS_LEN);
+    CHECK(ver == SLS_VER);
+}
+static int16_t i16(const uint8_t *b, int off) { return (int16_t)(uint16_t)(b[off] | b[off + 1] << 8); }
+static uint16_t u16(const uint8_t *b, int off) { return (uint16_t)(b[off] | b[off + 1] << 8); }
+static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) core_render(b); }
+static void setup(void) { core_init(); core_new_project(); CHECK(sloop_cmd_init() == 0); }
+
+static int bank_row(uint32_t engine, const char *name)
+{
+    for (int i = 0; i < SLB_N; i++)
+        if (slb_engine[i] == engine && !strcmp(slb_name[i], name)) return i;
+    return -1;
+}
+
+static uint64_t bank_all_resolve_body(void)
+{
+    uint32_t e = 99, p = 99;
+    setup();
+    for (uint32_t i = 0; i < SLB_N; i++) {
+        CHECK(sloop_bank_resolve(i, &e, &p) == 0);
+        CHECK(e == slb_engine[i]);
+        CHECK(!strcmp(core_preset_name(e, p), slb_name[i]));
+        CHECK(sloop_bank_of(e, p) == i);
+    }
+    CHECK(sloop_bank_resolve(SLB_N, &e, &p) == -1);
+    CHECK(sloop_bank_of(SL_NENGINES, 0) == SLS_SOUND_NONE);
+    return fresh_ok();
+}
+static void test_bank_all_resolve(void) { CHECK_FRESH(bank_all_resolve_body); }
+
+static uint64_t sound_set_and_add_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_SOUND, 1, SLC_MODE_SET, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(u16(s, SLS_TRK(1) + SLS_T_SOUND) == 0);
+    CHECK(s[SLS_TRK(1) + SLS_T_ENGINE] == 0);
+    CHECK(!strcmp(core_preset_name(core_track_engine(1), core_track_preset(1)), "808 BOOM"));
+    CHECK(slc(SLC_SOUND, 1, SLC_MODE_ADD, LO(-1), HI(-1), 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(u16(s, SLS_TRK(1) + SLS_T_SOUND) == SLB_N - 1);
+    CHECK(s[SLS_TRK(1) + SLS_T_ENGINE] == slb_engine[SLB_N - 1]);
+    CHECK(!strcmp(core_preset_name(core_track_engine(1), core_track_preset(1)), slb_name[SLB_N - 1]));
+    CHECK(slc(SLC_SOUND, 1, SLC_MODE_ADD, 2, 0, 0) == SLNX_RS_OK);   /* wraps forward too */
+    read_state(s);
+    CHECK(u16(s, SLS_TRK(1) + SLS_T_SOUND) == 1);
+    return fresh_ok();
+}
+static void test_sound_set_and_add(void) { CHECK_FRESH(sound_set_and_add_body); }
+
+static uint64_t kit_add_wraps_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_SOUND, SLC_DRUMS, SLC_MODE_SET, LO(SL_NKITS - 1), HI(SL_NKITS - 1), 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(u16(s, SLS_TRK(3) + SLS_T_SOUND) == SL_NKITS - 1);
+    CHECK(core_drum_kit_get() == SL_NKITS - 1);
+    CHECK(slc(SLC_SOUND, SLC_DRUMS, SLC_MODE_ADD, 1, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(u16(s, SLS_TRK(3) + SLS_T_SOUND) == 0);
+    CHECK(core_drum_kit_get() == 0);
+    CHECK(s[SLS_TRK(3) + SLS_T_ENGINE] == SLS_ENGINE_DRUMS);
+    return fresh_ok();
+}
+static void test_kit_add_wraps(void) { CHECK_FRESH(kit_add_wraps_body); }
+
+static uint64_t global_bpm_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_GLOBAL, SL_G_BPM, SLC_MODE_ADD, 5, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(i16(s, SLS_BPM) == 95);
+    CHECK(slc(SLC_GLOBAL, SL_G_BPM, SLC_MODE_SET, LO(9999), HI(9999), 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(i16(s, SLS_BPM) == SL_G_BPM_MAX);
+    CHECK(slc(SLC_GLOBAL, SL_G_TUNE, SLC_MODE_SET, LO(-20), HI(-20), 0) == SLNX_RS_OK);   /* a negative i16 */
+    read_state(s);
+    CHECK(i16(s, SLS_TUNE) == -20);
+    return fresh_ok();
+}
+static void test_global_bpm(void) { CHECK_FRESH(global_bpm_body); }
+
+static uint64_t param_level_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_PARAM, 2, SL_P_LEVEL, SLC_MODE_SET, 64, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(i16(s, SLS_TRK(2) + SLS_T_LEVEL) == 64);
+    CHECK(core_param(2, SL_P_LEVEL) == 64);
+    CHECK(slc(SLC_PARAM, 2, SL_P_LEVEL, SLC_MODE_ADD, LO(-4), HI(-4)) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(i16(s, SLS_TRK(2) + SLS_T_LEVEL) == 60);
+    CHECK(slc(SLC_PARAM, 0, SL_P_MUTE, SLC_MODE_SET, 1, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_TRK(0) + SLS_T_FLAGS] == SLS_TF_MUTE);
+    return fresh_ok();
+}
+static void test_param_level(void) { CHECK_FRESH(param_level_body); }
+
+static uint64_t badargs_body(void)
+{
+    static const uint8_t bad[][6] = {
+        { SLC_TRANSPORT, 3, 0, 0, 0, 0 },
+        { SLC_SELECT, 4, 0, 0, 0, 0 },
+        { SLC_SELECT, 0, 2, 0, 0, 0 },
+        { SLC_GLOBAL, SL_G_BPM, 2, 5, 0, 0 },                    /* mode 2 */
+        { SLC_GLOBAL, 4, SLC_MODE_SET, 5, 0, 0 },                /* a SLOOP global not in the whitelist */
+        { SLC_GLOBAL, 0xFF, SLC_MODE_SET, 5, 0, 0 },
+        { SLC_PARAM, 4, SL_P_LEVEL, SLC_MODE_SET, 5, 0 },        /* track 4 */
+        { SLC_PARAM, 0, SL_P_LEVEL, 2, 5, 0 },
+        { SLC_PARAM, 0, 1, SLC_MODE_SET, 5, 0 },                 /* a SLOOP param not in the whitelist */
+        { SLC_PARAM, 0, 0xFF, SLC_MODE_SET, 5, 0 },
+        { SLC_SOUND, 4, SLC_MODE_SET, 0, 0, 0 },
+        { SLC_SOUND, 0, 2, 0, 0, 0 },
+        { SLC_SOUND, 0, SLC_MODE_SET, LO(SLB_N), HI(SLB_N), 0 },  /* past the bank */
+        { SLC_SOUND, 0, SLC_MODE_SET, 0xFF, 0xFF, 0 },           /* -1 */
+        { SLC_SOUND, SLC_DRUMS, SLC_MODE_SET, LO(SL_NKITS), HI(SL_NKITS), 0 },
+    };
+    uint8_t before[SLS_LEN], after[SLS_LEN];
+    uint32_t digest;
+    setup();
+    read_state(before);
+    digest = core_state_digest();
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        uint8_t r = slc(bad[i][0], bad[i][1], bad[i][2], bad[i][3], bad[i][4], bad[i][5]);
+        if (r != SLNX_RS_BADARG) printf("  bad[%zu] gave %u\n", i, r);
+        CHECK(r == SLNX_RS_BADARG);
+    }
+    CHECK(slc(0x16, 0, 0, 0, 0, 0) == SLNX_RS_BADOP);
+    CHECK(slc(0x0F, 0, 0, 0, 0, 0) == SLNX_RS_BADOP);
+    blocks(2);
+    read_state(after);
+    CHECK(!memcmp(before, after, SLS_LEN));
+    CHECK(core_state_digest() == digest);
+    CHECK(sloop_state(after, SLS_LEN - 1, &(uint8_t){0}) == 0);
+    return fresh_ok();
+}
+static void test_badargs(void) { CHECK_FRESH(badargs_body); }
+
+static uint64_t transport_toggle_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
+    blocks(2);
+    read_state(s);
+    CHECK(s[SLS_FLAGS] == SLS_F_PLAYING);
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
+    blocks(2);
+    read_state(s);
+    CHECK(s[SLS_FLAGS] == 0);
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == SLNX_RS_OK);
+    blocks(2);
+    read_state(s);
+    CHECK(s[SLS_FLAGS] == SLS_F_PLAYING);
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_STOP, 0, 0, 0, 0) == SLNX_RS_OK);
+    blocks(2);
+    read_state(s);
+    CHECK(s[SLS_FLAGS] == 0);
+    return fresh_ok();
+}
+static void test_transport_toggle(void) { CHECK_FRESH(transport_toggle_body); }
+
+static uint64_t state_layout_body(void)
+{
+    static const uint8_t engine[4] = { 0, 1, 4, SLS_ENGINE_DRUMS };
+    uint8_t s[SLS_LEN], *step = preview_buffer();
+    setup();
+    read_state(s);
+    CHECK(s[SLS_FLAGS] == 0 && s[SLS_SEL] == 0 && s[SLS_SOLO] == 0);
+    CHECK(s[SLS_CLICK] == SL_G_CLOCK_DEF);
+    CHECK(i16(s, SLS_BPM) == 90 && i16(s, SLS_SWING) == SL_G_SWING_DEF && i16(s, SLS_TUNE) == SL_G_TUNE_DEF);
+    for (int i = 10; i < SLS_HDR_LEN; i++) CHECK(s[i] == 0);
+    for (int k = 0; k < 4; k++) {
+        const uint8_t *t = s + SLS_TRK(k);
+        CHECK(t[SLS_T_ENGINE] == engine[k]);
+        CHECK(t[SLS_T_FLAGS] == 0);
+        CHECK(i16(t, SLS_T_LEVEL) == SL_P_LEVEL_DEF && i16(t, SLS_T_PAN) == SL_P_PAN_DEF);
+        CHECK(i16(t, SLS_T_SLEN) == SL_P_SLEN_DEF);
+        CHECK((int8_t)t[SLS_T_POS] == -1);
+        for (int i = 11; i < SLS_T_OCC + 8; i++) CHECK(t[i] == 0);
+    }
+    CHECK(u16(s, SLS_TRK(0) + SLS_T_SOUND) == bank_row(0, "808 BOOM"));
+    CHECK(u16(s, SLS_TRK(1) + SLS_T_SOUND) == bank_row(1, "RHODES"));
+    CHECK(u16(s, SLS_TRK(2) + SLS_T_SOUND) == bank_row(4, "LOFI FLUTE"));
+    CHECK(bank_row(1, "RHODES") >= 0);
+    CHECK(u16(s, SLS_TRK(3) + SLS_T_SOUND) == core_drum_kit_get());
+    /* select and solo; a step on track 0 (step_t: note[0] 60, n 1, time ST_NOTE, vel 100) sets occ and the flag */
+    CHECK(slc(SLC_SELECT, 2, 1, 0, 0, 0) == SLNX_RS_OK);
+    memset(step, 0, 12); step[0] = 60; step[4] = 1; step[7] = 100;
+    preview_step(0, 13);
+    read_state(s);
+    CHECK(s[SLS_SEL] == 2 && s[SLS_SOLO] == 1u << 2);
+    CHECK(s[SLS_TRK(0) + SLS_T_FLAGS] == SLS_TF_STEPS);
+    CHECK(s[SLS_TRK(0) + SLS_T_OCC + 1] == 1u << 5);
+    CHECK(slc(SLC_SELECT, 2, 0, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_SEL] == 2 && s[SLS_SOLO] == 0);
+    return fresh_ok();
+}
+static void test_state_layout(void) { CHECK_FRESH(state_layout_body); }
+
+static uint64_t new_resets_body(void)
+{
+    uint8_t fresh[SLS_LEN], s[SLS_LEN];
+    setup();
+    read_state(fresh);
+    CHECK(slc(SLC_GLOBAL, SL_G_BPM, SLC_MODE_SET, 140, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_GLOBAL, SL_G_SWING, SLC_MODE_SET, 30, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_PARAM, 1, SL_P_LEVEL, SLC_MODE_SET, 10, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_PARAM, 3, SL_P_MUTE, SLC_MODE_SET, 1, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SOUND, 2, SLC_MODE_SET, 40, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SOUND, SLC_DRUMS, SLC_MODE_SET, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SELECT, 0, 1, 0, 0, 0) == SLNX_RS_OK);   /* the selection itself stays over NEW, as on the FM-1 */
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == SLNX_RS_OK);
+    blocks(8);
+    read_state(s);
+    CHECK(memcmp(fresh, s, SLS_LEN) != 0);
+    CHECK(slc(SLC_NEW, 0, 0, 0, 0, 0) == SLNX_RS_OK);
+    blocks(2);
+    read_state(s);
+    CHECK(!memcmp(fresh, s, SLS_LEN));
+    return fresh_ok();
+}
+static void test_new_resets(void) { CHECK_FRESH(new_resets_body); }
+
+int main(void)
+{
+    RUN(test_bank_all_resolve);
+    RUN(test_sound_set_and_add);
+    RUN(test_kit_add_wraps);
+    RUN(test_global_bpm);
+    RUN(test_param_level);
+    RUN(test_badargs);
+    RUN(test_transport_toggle);
+    RUN(test_state_layout);
+    RUN(test_new_resets);
+    T_DONE();
+}
