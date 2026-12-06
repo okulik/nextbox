@@ -20,13 +20,14 @@
 #pragma constseg BANK_24
 #endif
 
-/* The tiles of this screen (TL_COUNT and up) */
-#define TL_NUM_DIM   163          /* + k: the number of track k in ART_FULL on ART_DIM (a track not selected) */
-#define TL_SECT_DIM  167          /* + i: the section letter B + i in black on ART_DIM */
-#define TL_PLAY      170          /* 3 x 2: the transport */
+/* The tiles of this screen (TL_COUNT and up). The transport and the section letters come first: the REC screens
+ * (rec.c) draw them too, and pool the tiles from TRK_POOL0 up (tracks.h). */
+#define TL_PLAY      163          /* 3 x 2: the transport */
+#define TL_SECT_DIM  169          /* + i: the section letter B + i in black on ART_DIM */
+#define TL_NUM_DIM   TRK_POOL0    /* + k: the number of track k in ART_FULL on ART_DIM (a track not selected) */
 #define TL_BIG       176          /* + 4 i: the BPM digit i, 2 x 2 */
 #define TL_DIAL(k)   (188 + 16 * (k))   /* 16 per dial: its 6 x 3 cells but the two at the bottom middle */
-#define TL_END       252          /* 252..255 are free */
+#define TL_RECDISC   252          /* 2: the red disc while recording; 254..255 are free */
 
 #define CH_DOT    46
 #define CH_PCT    37
@@ -45,8 +46,9 @@ static int8_t c_hpos;             /* the step bar.beat and the beat lights show,
 static uint8_t c_up[SL_NTRACKS], c_len[SL_NTRACKS];   /* the tile of a step with a note, and the length, drawn */
 static uint8_t c_fill[DIAL_N];    /* the lit part of each dial, NONE: not drawn */
 static int16_t c_val[DIAL_N];
-static const char *help_msg, *status_msg;
-static uint8_t help_t, shown;     /* shown: the screen is TRACKS (from a full draw to tracks_leave) */
+static uint8_t c_rec;             /* the recording track marked, NONE */
+static const char *help_msg, *status_msg, *help_dflt;
+static uint8_t help_t, shown;     /* shown: this bank draws the key-help line (TRACKS or REC), until tracks_leave */
 
 /* ---- numbers ---- */
 
@@ -68,6 +70,31 @@ static int16_t clamp(int16_t v, int16_t lo, int16_t hi)
 static int16_t pct(int16_t level)
 {
     return (int16_t)((uint16_t)clamp(level, 0, 127) * 100 / 127);
+}
+
+/* Cell (x, y) of a ring round (cx, cy) pixels, radii ri..ro pixels across, in colour c, into the 32 bytes of d.
+ * The geometry is in half pixels across and quarter pixels down, as the dial (below), so the ring is round on
+ * the screen. Cells away from the ring are empty (the sums stay in 16 bits). For rec.c too. */
+void trk_ring_cell(uint8_t *d, uint8_t x, uint8_t y, int16_t cx, int16_t cy, uint8_t ro, uint8_t ri, uint8_t c)
+{
+    uint8_t px, py;
+    int16_t X, Y;
+    uint16_t r2, o2 = (uint16_t)(4 * ro * ro), i2 = (uint16_t)(4 * ri * ri);
+
+    memset(d, 0, 32);
+    for (py = 0; py < 8; py++) {
+        Y = (int16_t)(4 * ((int16_t)(y * 8 + py) - cy) + 2);
+        if (Y > 180 || Y < -180)
+            continue;
+        for (px = 0; px < 8; px++) {
+            X = (int16_t)(2 * ((int16_t)(x * 8 + px) - cx) + 1);
+            if (X > 180 || X < -180)
+                continue;
+            r2 = (uint16_t)(X * X) + (uint16_t)(Y * Y);
+            if (r2 <= o2 && r2 >= i2)
+                d[py * 4 + (px >> 1)] |= (px & 1) ? c : (uint8_t)(c << 4);
+        }
+    }
 }
 
 /* ---- the dials ----
@@ -244,7 +271,7 @@ static void dial_place(uint8_t k)
 }
 
 /* s centred on the left edge of column x */
-static void centred(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+void trk_centred(uint8_t x, uint8_t y, const char *s, uint8_t pal)
 {
     scr_text(x - (uint8_t)(strlen(s) >> 1), y, s, pal);
 }
@@ -300,13 +327,13 @@ static void draw_dials(const sl_view_t *v)
                 s[n + 1] = 0;
             }
             scr_fill(LY_DIAL_CX(k) - 4, LY_DVALUE_Y, 8, 1, CH_SPACE, PAL_WHITE);
-            centred(LY_DIAL_CX(k), LY_DVALUE_Y, s, PAL_G4);
+            trk_centred(LY_DIAL_CX(k), LY_DVALUE_Y, s, PAL_G4);
         }
     }
 }
 
 /* The white frame round dial k (on), or the rule and blanks again (off) */
-static void draw_frame(uint8_t k, uint8_t on)
+void trk_frame(uint8_t k, uint8_t on)
 {
     uint8_t x0 = LY_FRAME_X0(k), x1 = LY_FRAME_X1(k), x, y;
 
@@ -331,16 +358,31 @@ static void draw_frame(uint8_t k, uint8_t on)
 
 /* ---- the header ---- */
 
+/* s in large characters of 2 x 2 cells at (x, y) (rows y and y + 1), drawn in the tiles from tile on (4 per
+ * character, defined here) in text style pal, then blank to w cells (it was sh_big of the shared page, back here
+ * since TRACKS is its only user: plan 3 task 12) */
+static void big(uint8_t x, uint8_t y, const char *s, uint8_t w, uint8_t tile, uint8_t pal)
+{
+    for (; *s && w >= 2; s++, x += 2, w -= 2, tile += 4) {
+        scr_glyph_big(tile, (uint8_t)*s, ART_INK, ART_BG);
+        scr_tile(x, y, tile, pal);
+        scr_tile(x + 1, y, (uint8_t)(tile + 1), pal);
+        scr_tile(x, y + 1, (uint8_t)(tile + 2), pal);
+        scr_tile(x + 1, y + 1, (uint8_t)(tile + 3), pal);
+    }
+    scr_fill(x, y, w, 2, CH_SPACE, PAL_WHITE);
+}
+
 static void draw_bpm(int16_t bpm)
 {
     char b[7];
 
-    sh_big(LY_BPM_X, LY_BPM_Y, sh_int(b, clamp(bpm, 0, 999)), LY_BPM_W, TL_BIG, PAL_G4);
+    big(LY_BPM_X, LY_BPM_Y, sh_int(b, clamp(bpm, 0, 999)), LY_BPM_W, TL_BIG, PAL_G4);
 }
 
 /* The transport, 24 x 16 pixels: a white triangle when playing, a G3 square when stopped (inventory W5). Each
  * span starts on an even pixel, so it is written a byte (two pixels) at a time. */
-static void draw_transport(uint8_t playing)
+void trk_transport(uint8_t playing)
 {
     uint8_t x, y, w, r, c = playing ? (uint8_t)(ART_WHITE << 4 | ART_WHITE) : (uint8_t)(ART_G3 << 4 | ART_G3);
     uint8_t *row;
@@ -363,7 +405,7 @@ static void draw_transport(uint8_t playing)
 }
 
 /* bar.beat of the selected track and the beat lights: pos -1 when stopped */
-static void draw_barbeat(int8_t pos)
+void trk_barbeat(int8_t pos)
 {
     char b[7], *s;
     uint8_t k, beat = pos < 0 ? NONE : (uint8_t)((pos >> 2) & 3);
@@ -393,7 +435,7 @@ static void draw_head(const sl_view_t *v)
     }
     if (play != c_play) {
         c_play = play;
-        draw_transport(play);
+        trk_transport(play);
     }
     if (v->click != c_click) {
         c_click = v->click;
@@ -436,7 +478,10 @@ static void draw_track(const sl_view_t *v, uint8_t k)
     labelled(LY_LVL_X, y, "LVL", pct(t->level));
     labelled(LY_PAN_X, y, "PAN", t->pan);
     labelled(LY_LEN_X, y, "LEN", t->slen);
-    if ((v->solo >> k) & 1) {
+    if (k == c_rec) {                                                      /* white on red (tracks.html) */
+        scr_fill(LY_BADGE_X, y, LY_BADGE_W, 1, CH_SPACE, PAL_REC);
+        scr_text(LY_BADGE_X + 2, y, "REC", PAL_REC);
+    } else if ((v->solo >> k) & 1) {
         scr_fill(LY_BADGE_X, y, LY_BADGE_W, 1, CH_SPACE, PAL_INV_WHITE);   /* black on white (inventory 2.1) */
         scr_text(LY_BADGE_X + 1, y, "SOLO", PAL_INV_WHITE);
     } else if (mute)
@@ -513,7 +558,7 @@ static void draw_playheads(const sl_view_t *v)
     p = v->sel < SL_NTRACKS ? c_pos[v->sel] : -1;
     if (p != c_hpos) {
         c_hpos = p;
-        draw_barbeat(p);
+        trk_barbeat(p);
     }
 }
 
@@ -529,7 +574,20 @@ static void draw_help(void)
     else if (status_msg)
         scr_text(1, LY_HELP_Y, status_msg, PAL_MSG);
     else
-        scr_text(1, LY_HELP_Y, HELP, PAL_HELP);
+        scr_text(1, LY_HELP_Y, help_dflt, PAL_HELP);
+}
+
+void trk_help_on(const char *dflt)
+{
+    help_dflt = dflt;
+    shown = 1;
+    draw_help();
+}
+
+void trk_help_tick(void)
+{
+    if (help_t && !--help_t)
+        draw_help();
 }
 
 void tracks_help(const char *msg)
@@ -553,20 +611,14 @@ void tracks_leave(void)
 
 /* ---- the whole screen ---- */
 
-/* What needs no state: the labels, the rules, the section badges, the dial labels, the key-help line; and the
- * tiles of this screen that never change (another screen may have used them). The dial cells stay blank: their
- * tiles may still hold what another screen defined there (the cards), so draw_dials places them only once it
- * has drawn the rings, which needs a state (the debris of Plan 2, carried). */
-static void draw_static(void)
+/* The header parts that need no state, on the cleared screen: BPM, SONG, the section badges (their letters
+ * defined again), the rule under the header. For rec.c too. */
+void trk_head_static(void)
 {
-    uint8_t k, x;
+    uint8_t k;
 
-    for (k = 0; k < SL_NTRACKS; k++)
-        scr_glyph_art((uint8_t)(TL_NUM_DIM + k), (uint8_t)(CH_1 + k), ART_FULL, ART_DIM);
     for (k = 0; k < 3; k++)
         scr_glyph_art((uint8_t)(TL_SECT_DIM + k), (uint8_t)(CH_B + k), ART_BLACK, ART_DIM);
-    shown = 1;
-    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     scr_text(LY_BPM_UNIT_X, LY_BPM_UNIT_Y, "BPM", PAL_G3);
     scr_text(LY_SONG_X, LY_SONG_Y, "SONG", PAL_G3);
     /* the sections: A is the one playing (milestone 2 has no song), B..D on their DIM boxes */
@@ -576,14 +628,43 @@ static void draw_static(void)
         scr_tile(LY_SECT_X + LY_SECT_DX * k, LY_SECT_Y, (uint8_t)(TL_SOLID + ART_DIM), PAL_T(k));
         scr_tile(LY_SECT_X + LY_SECT_DX * k + 1, LY_SECT_Y, (uint8_t)(TL_SECT_DIM + k - 1), PAL_T(k));
     }
+    for (k = 0; k < SCR_W; k++)
+        scr_tile(k, LY_RULE_Y, TL_RULE, PAL_WHITE);
+}
+
+/* What needs no state: the labels, the rules, the section badges, the dial labels, the key-help line; and the
+ * tiles of this screen that never change (another screen may have used them). The dial cells stay blank: their
+ * tiles may still hold what another screen defined there (the cards), so draw_dials places them only once it
+ * has drawn the rings, which needs a state (the debris of Plan 2, carried). */
+static void draw_static(void)
+{
+    uint8_t k;
+
+    for (k = 0; k < SL_NTRACKS; k++)
+        scr_glyph_art((uint8_t)(TL_NUM_DIM + k), (uint8_t)(CH_1 + k), ART_FULL, ART_DIM);
+    for (k = 0; k < 2; k++)                      /* the recording disc, 7 pixels round the left edge of its 2nd cell */
+        trk_ring_cell(scr_tiledef((uint8_t)(TL_RECDISC + k)), (uint8_t)(LY_RECDISC_X + k), LY_REC_Y,
+                      8 * (LY_RECDISC_X + 1), 8 * LY_REC_Y + 4, 7, 0, ART_RED);
+    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
+    trk_head_static();
     scr_text(LY_TITLE_X, LY_TITLE_Y, "TRACKS", PAL_G3);
-    for (x = 0; x < SCR_W; x++) {
-        scr_tile(x, LY_RULE_Y, TL_RULE, PAL_WHITE);
-        scr_tile(x, LY_DRULE_Y, TL_RULE, PAL_WHITE);
-    }
+    for (k = 0; k < SCR_W; k++)
+        scr_tile(k, LY_DRULE_Y, TL_RULE, PAL_WHITE);
     for (k = 0; k < DIAL_N; k++)
-        centred(LY_DIAL_CX(k), LY_DLABEL_Y, DIAL_NAME[k], PAL_G3);
-    draw_help();
+        trk_centred(LY_DIAL_CX(k), LY_DLABEL_Y, DIAL_NAME[k], PAL_G3);
+    trk_help_on(HELP);
+}
+
+/* REC and the disc in the header while track r records (NONE: not recording) */
+static void draw_recmark(uint8_t r)
+{
+    if (r == NONE) {
+        scr_fill(LY_REC_X, LY_REC_Y, LY_RECDISC_X + 2 - LY_REC_X, 1, CH_SPACE, PAL_WHITE);
+    } else {
+        scr_text(LY_REC_X, LY_REC_Y, "REC", PAL_RED);
+        scr_tile(LY_RECDISC_X, LY_REC_Y, TL_RECDISC, PAL_WHITE);
+        scr_tile(LY_RECDISC_X + 1, LY_REC_Y, (uint8_t)(TL_RECDISC + 1), PAL_WHITE);
+    }
 }
 
 void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t full)
@@ -596,7 +677,7 @@ void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t f
             c_init = 1;
         }
         draw_static();
-        c_sel = c_solo = c_play = c_click = c_dsel = NONE;
+        c_sel = c_solo = c_play = c_click = c_dsel = c_rec = NONE;
         c_bpm = -1;
         c_hpos = -2;
         memset(c_pos, 0xFF, sizeof c_pos);   /* -1: no playhead on the clear screen */
@@ -606,13 +687,12 @@ void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t f
             c_val[k] = -999;
         diff = SLD_ALL;
     }
-    if (help_t && !--help_t)
-        draw_help();
+    trk_help_tick();
     if (d->sel != c_dsel) {
         if (c_dsel < DIAL_N)
-            draw_frame(c_dsel, 0);
+            trk_frame(c_dsel, 0);
         c_dsel = d->sel & (DIAL_N - 1);
-        draw_frame(c_dsel, 1);
+        trk_frame(c_dsel, 1);
     }
     if (!v || !diff)
         return;
@@ -625,6 +705,14 @@ void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t f
                 diff |= SLD_TRK(k);                  /* the steps follow if their tile changed */
         }
         draw_head(v);
+    }
+    if (diff & SLD_REC) {
+        k = (v->rec & SLS_R_REC) ? (uint8_t)(v->rec_trk & 3) : NONE;
+        if (k != c_rec) {                        /* the header mark, and the badges of every row */
+            c_rec = k;
+            draw_recmark(k);
+            diff |= SLD_TRK(0) | SLD_TRK(1) | SLD_TRK(2) | SLD_TRK(3);
+        }
     }
     for (k = 0; k < SL_NTRACKS; k++) {
         if (diff & SLD_TRK(k))

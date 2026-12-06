@@ -21,10 +21,21 @@ static al_t w;
 #define IN(s)  memcpy(&w, (s), sizeof w)
 #define OUT(s) memcpy((s), &w, sizeof w)
 
-void al_frame(al_t *s, uint16_t pi_hb, uint8_t state_new)
+/* SLC_VIEW of w, if it is due and nextboxd has attached once */
+static void send_view(void)
 {
     uint8_t a[5] = { 0, 0, 0, 0, 0 };
 
+    if (w.view_pend && w.linked) {
+        a[0] = w.view;
+        a[1] = w.vgroup;
+        if (w.send(SLC_VIEW, a))
+            w.view_pend = 0;
+    }
+}
+
+void al_frame(al_t *s, uint16_t pi_hb, uint8_t state_new)
+{
     IN(s);
     w.attached = 0;
     if (pi_hb != w.hb) {
@@ -42,12 +53,7 @@ void al_frame(al_t *s, uint16_t pi_hb, uint8_t state_new)
     else if (!w.have && w.nostate < 255)
         w.nostate++;
     w.nopi = w.quiet >= AL_NOPI_FRAMES || (!w.have && w.nostate >= AL_NOPI_FRAMES);
-    if (w.view_pend && w.linked) {
-        a[0] = w.view;
-        a[1] = w.vgroup;
-        if (w.send(SLC_VIEW, a))
-            w.view_pend = 0;
-    }
+    send_view();
     OUT(s);
 }
 
@@ -59,6 +65,7 @@ void al_view(al_t *s, uint8_t view, uint8_t group)
         w.vgroup = group;
         w.view_pend = 1;
     }
+    send_view();                  /* at once: the keys after the switch reach the engine on this view */
     OUT(s);
 }
 

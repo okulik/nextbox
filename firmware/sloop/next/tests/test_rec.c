@@ -1,0 +1,412 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of rec.c through the host screen (scr_host.c): what the REC screens (REC READY, COUNT-IN, FREE TAKE)
+ * put where (layout.h LR_*), in which tile and text style; that the screen follows the state; and the keys of
+ * the REC screens. Built with tracks.c (the header helpers, same bank), vals.c, names.c and shared.c. */
+#include <stdint.h>
+#include <string.h>
+#include "t.h"
+#include "scr_host.h"
+#include "../rec.h"
+#include "../tracks.h"
+#include "../cards.h"
+#include "../layout.h"
+#include "../../proto/sloop_cmd.h"
+
+/* What kbd.asm owns on the Next */
+uint8_t kbd_track, kbd_base = 48;
+uint8_t app_screen;               /* cards.c owns it in the app */
+
+static uint8_t ops[32], args[32][5];
+static int n_ops;
+
+static uint8_t fake_send(uint8_t op, const uint8_t *a5)
+{
+    if (n_ops < 32) {
+        ops[n_ops] = op;
+        memcpy(args[n_ops], a5, 5);
+        n_ops++;
+    }
+    return 1;
+}
+
+/* Armed on track trk, a project with notes (not empty), TEMPO, START NOTE, QUANT ON, the REC view applied */
+static sl_view_t armed(uint8_t trk)
+{
+    sl_view_t v;
+    uint8_t k;
+
+    memset(&v, 0, sizeof v);
+    v.bpm = 124;
+    for (k = 0; k < SL_NTRACKS; k++) {
+        v.trk[k].engine = k;
+        v.trk[k].level = 104;
+        v.trk[k].slen = 16;
+        v.trk[k].pos = -1;
+    }
+    v.trk[3].engine = SLS_ENGINE_DRUMS;
+    v.trk[0].occ[0] = 0x11;
+    v.sel = trk;
+    v.rec = SLS_R_ARMED;
+    v.rec_trk = trk;
+    v.rec_mode = 1;
+    v.rec_quant = 1;
+    v.view = SLV_REC;
+    return v;
+}
+
+static vals_t vl;
+
+static void show(const sl_view_t *v)
+{
+    scr_init();
+    memset(&vl, 0, sizeof vl);
+    rec_draw(v, &vl, SLD_ALL, 1);
+}
+
+static int has(uint8_t y, uint8_t x, const char *s)
+{
+    return strncmp(host_row(y) + x, s, strlen(s)) == 0;
+}
+
+static int blank(uint8_t y, uint8_t x, uint8_t w)
+{
+    for (; w; w--, x++)
+        if (host_ch[y][x] != 0)
+            return 0;
+    return 1;
+}
+
+/* The definition of cell (cx, cy) of ch drawn at 2 x (sh 1) or 4 x (sh 2): each glyph pixel 2 or 4 pixels across
+ * and down, ink in colour index 1; 1 if any pixel is ink */
+static int quad(uint8_t *d, uint8_t ch, uint8_t cx, uint8_t cy, uint8_t sh)
+{
+    const uint8_t *g = scr_font8(ch);
+    uint8_t px, py, gx, gy, on, any = 0;
+
+    memset(d, 0, 32);
+    for (py = 0; py < 8; py++)
+        for (px = 0; px < 8; px++) {
+            gx = (uint8_t)((cx * 8 + px) >> sh);
+            gy = (uint8_t)((cy * 8 + py) >> sh);
+            on = (g[gy] >> (7 - gx)) & 1;
+            if (on) {
+                d[py * 4 + px / 2] |= (uint8_t)((px & 1) ? 0x01 : 0x10);
+                any = 1;
+            }
+        }
+    return any;
+}
+
+/* s drawn large (sh 1: 2 x, sh 2: 4 x) from (x, y) in text style pal: each cell a pool tile of the right pixels,
+ * or a space where the character has none */
+static int big_is(uint8_t x, uint8_t y, const char *s, uint8_t sh, uint8_t pal)
+{
+    uint8_t d[32], n = (uint8_t)(1 << sh), cx, cy, t;
+
+    for (; *s; s++, x += n)
+        for (cy = 0; cy < n; cy++)
+            for (cx = 0; cx < n; cx++) {
+                t = host_ch[y + cy][x + cx];
+                if (!quad(d, (uint8_t)*s, cx, cy, sh)) {
+                    if (t != 0)
+                        return 0;
+                } else if (t < TRK_POOL0 || host_pal[y + cy][x + cx] != pal || memcmp(host_tdef[t], d, 32)) {
+                    return 0;
+                }
+            }
+    return 1;
+}
+
+static void test_ready_title_red(void)
+{
+    sl_view_t v = armed(1);
+
+    show(&v);
+    CHECK(big_is(LR_TITLE_END - 18, 0, "REC READY", 1, PAL_RED));
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(0), "PLAY A NOTE", 1, PAL_WHITE));          /* START NOTE */
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(1), "IT STARTS THE LOOP", 1, PAL_G4));
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(2), "SPACE: GO  ENTER: CANCEL", 1, PAL_G3));
+    CHECK(has(LY_BPM_UNIT_Y, LY_BPM_UNIT_X, "BPM"));                               /* the header of TRACKS */
+    CHECK(big_is(LY_BPM_X, LY_BPM_Y, "124", 1, PAL_G4));
+    CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "LOOP"));
+    CHECK(!has(LY_TITLE_Y, LY_TITLE_X, "TRACKS"));
+    CHECK(!rec_pool_out);
+    /* START COUNT, then an empty project with MODE FREE: SLOOP other lines, with the keys of the Next */
+    v.rec_start = 1;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(0), "PRESS SPACE", 1, PAL_WHITE));
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(1), "4 CLICKS, THEN REC", 1, PAL_G4));
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(2), "ENTER: CANCEL", 1, PAL_G3));
+    CHECK(blank(LR_LINE_Y(2), LR_LINE_X + 26, 20));                              /* the longer line went */
+    v.rec |= SLS_R_EMPTY;
+    v.rec_mode = 0;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(0), "PLAY FREELY", 1, PAL_WHITE));
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(1), "THEN ENTER ON THE 1", 1, PAL_G4));
+    CHECK(big_is(LR_LINE_X, LR_LINE_Y(2), "THE TEMPO FOLLOWS YOU", 1, PAL_G3));
+}
+
+static void test_mode_blank_unless_empty(void)
+{
+    sl_view_t v = armed(0);
+
+    show(&v);                                        /* not empty: LENGTH, START, QUANT */
+    CHECK(blank(LY_DLABEL_Y, LY_DIAL_CX(0) - 7, 14) && blank(LY_DVALUE_Y, LY_DIAL_CX(0) - 7, 14));
+    CHECK(has(LY_DLABEL_Y, LY_DIAL_CX(1) - 3, "LENGTH") && has(LY_DVALUE_Y, LY_DIAL_CX(1) - 2, "1 BAR"));
+    CHECK(has(LY_DLABEL_Y, LY_DIAL_CX(2) - 2, "START") && has(LY_DVALUE_Y, LY_DIAL_CX(2) - 2, "NOTE"));
+    CHECK(has(LY_DLABEL_Y, LY_DIAL_CX(3) - 2, "QUANT") && has(LY_DVALUE_Y, LY_DIAL_CX(3) - 1, "ON"));
+    CHECK(host_pal[LY_DLABEL_Y][LY_DIAL_CX(1)] == PAL_G3);
+    CHECK(host_pal[LY_DVALUE_Y][LY_DIAL_CX(1)] == PAL_WHITE);                     /* framed: the first that shows */
+    CHECK(host_pal[LY_DVALUE_Y][LY_DIAL_CX(2)] == PAL_G4);
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(1)] == TL_FRAME_RTL);
+    v.rec |= SLS_R_EMPTY;                            /* empty, TEMPO: all four */
+    v.trk[0].slen = 40;
+    rec_draw(&v, &vl, SLD_REC | SLD_TRK(0), 0);
+    CHECK(has(LY_DLABEL_Y, LY_DIAL_CX(0) - 2, "MODE") && has(LY_DVALUE_Y, LY_DIAL_CX(0) - 2, "TEMPO"));
+    CHECK(has(LY_DVALUE_Y, LY_DIAL_CX(1) - 2, "40 ST"));
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(0)] == TL_FRAME_RTL);                   /* the frame on MODE now */
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(1)] == TL_RULE);
+    v.rec_mode = 0;                                  /* empty, FREE: MODE and QUANT */
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(has(LY_DVALUE_Y, LY_DIAL_CX(0) - 2, "FREE"));
+    CHECK(blank(LY_DLABEL_Y, LY_DIAL_CX(1) - 7, 14) && blank(LY_DLABEL_Y, LY_DIAL_CX(2) - 7, 14));
+    CHECK(has(LY_DLABEL_Y, LY_DIAL_CX(3) - 2, "QUANT"));
+}
+
+/* The cell (x, y) is a white segment cell */
+static int seg(uint8_t x, uint8_t y)
+{
+    return host_ch[y][x] == TL_SOLID + ART_WHITE;
+}
+
+static void test_countin_digit(void)
+{
+    sl_view_t v = armed(0);
+    uint8_t x = LR_CI_DIG_X, y = LR_DIG_Y, r = LR_CI_DIG_X + LR_CI_DIG_W - 1;
+
+    v.rec = SLS_R_COUNT;
+    v.rec_beat = 3;
+    show(&v);
+    CHECK(big_is(LR_TITLE_END - 16, 0, "COUNT-IN", 1, PAL_RED));
+    CHECK(big_is(LR_CI_TEXT_X, LR_CI_TEXT_Y(0), "COUNT-IN", 1, PAL_G4));
+    CHECK(big_is(LR_CI_TEXT_X, LR_CI_TEXT_Y(1), "ENTER: CANCEL", 1, PAL_G3));
+    /* 3: a, b, c, d, g */
+    CHECK(seg(x + 3, y) && seg(x + 3, y + 4) && seg(x + 3, y + 8));
+    CHECK(seg(r, y + 2) && seg(r, y + 6));
+    CHECK(!seg(x, y + 2) && !seg(x, y + 6));
+    v.rec_beat = 2;                                  /* 2: a, b, d, e, g */
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(seg(x, y + 6) && !seg(r, y + 6) && seg(r, y + 2) && !seg(x, y + 2));
+    v.rec_beat = 1;                                  /* 1: b, c */
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(!seg(x + 3, y) && !seg(x + 3, y + 4) && seg(r, y + 2) && seg(r, y + 6));
+    /* the first beat light red as the count starts */
+    v.rec_beat = 4;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X] == TL_LIGHT_RED);
+    CHECK(!rec_pool_out);
+}
+
+static void test_freetake_text(void)
+{
+    sl_view_t v = armed(2);
+
+    v.rec = SLS_R_FREE | SLS_R_EMPTY;
+    v.ft_secs = 12;
+    v.ft_bars = 2;
+    v.ft_bpm = 150;
+    show(&v);
+    CHECK(big_is(LR_TITLE_END - 18, 0, "FREE TAKE", 1, PAL_RED));
+    CHECK(big_is(LR_FT_PRESS_X, LR_FT_PRESS_Y, "PRESS ENTER ON THE 1", 1, PAL_RED));
+    CHECK(big_is(LR_FT_BARS_X, LR_FT_BARS_Y, "2", 2, PAL_T(2)));                 /* in the track colour */
+    CHECK(big_is(LR_FT_BUNIT_X, LR_FT_BUNIT_Y, "BARS", 1, PAL_G4));
+    CHECK(big_is(LR_FT_BARS_X, LR_FT_BPM_Y, "150", 1, PAL_WHITE));
+    CHECK(has(LR_FT_BPM_Y + 1, LR_FT_BARS_X + 7, "BPM"));
+    CHECK(big_is(LR_FT_CLOSE_X, LR_FT_FOOT_Y, "ENTER: CLOSE", 1, PAL_G3));
+    CHECK(big_is(LR_FT_DROP_X, LR_FT_FOOT_Y, "SPACE: DROP", 1, PAL_G3));
+    CHECK(has(LR_FT_S_Y, LR_FT_S_X, "S"));
+    /* the seconds: 1 (b, c) then 2 (a on) */
+    CHECK(!seg(LR_FT_DIG_X(0) + 3, LR_DIG_Y) && seg(LR_FT_DIG_X(0) + LR_FT_DIG_W - 1, LR_DIG_Y + 2));
+    CHECK(seg(LR_FT_DIG_X(1) + 3, LR_DIG_Y));
+    CHECK(blank(LY_DLABEL_Y, 0, 80));                /* no dials */
+    /* under 10 s: no tens; one bar; none yet: a dash */
+    v.ft_secs = 7;
+    v.ft_bars = 1;
+    v.ft_bpm = 95;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(blank(LR_DIG_Y, LR_FT_DIG_X(0), LR_FT_DIG_W));
+    CHECK(big_is(LR_FT_BUNIT_X, LR_FT_BUNIT_Y, "BAR ", 1, PAL_G4));
+    CHECK(big_is(LR_FT_BARS_X, LR_FT_BPM_Y, "95", 1, PAL_WHITE) && blank(LR_FT_BPM_Y, LR_FT_BARS_X + 4, 2));
+    CHECK(has(LR_FT_BPM_Y + 1, LR_FT_BARS_X + 5, "BPM "));
+    v.ft_bars = 0;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(big_is(LR_FT_BARS_X, LR_FT_BARS_Y, "-", 2, PAL_G3));
+    CHECK(blank(LR_FT_BUNIT_Y, LR_FT_BUNIT_X, 8) && blank(LR_FT_BPM_Y, LR_FT_BARS_X, 12));
+    CHECK(!rec_pool_out);
+}
+
+static void test_screen_follows_state(void)
+{
+    app_screen = SCREEN_CARDS;
+    CHECK(rec_follow(0) == 0 && app_screen == SCREEN_CARDS);
+    CHECK(rec_follow(SLS_R_REC | SLS_R_EMPTY) == 0 && app_screen == SCREEN_CARDS);   /* recording: no screen */
+    CHECK(rec_follow(SLS_R_ARMED) == 1 && app_screen == SCREEN_REC);
+    CHECK(rec_follow(SLS_R_ARMED) == 0 && app_screen == SCREEN_REC);
+    CHECK(rec_follow(SLS_R_COUNT) == 0 && app_screen == SCREEN_REC);                  /* armed, then counting */
+    CHECK(rec_follow(SLS_R_REC) == 1 && app_screen == SCREEN_CARDS);                  /* back where it came from */
+    app_screen = SCREEN_TRACKS;
+    CHECK(rec_follow(SLS_R_FREE | SLS_R_EMPTY) == 1 && app_screen == SCREEN_REC);
+    CHECK(rec_follow(SLS_R_EMPTY) == 1 && app_screen == SCREEN_TRACKS);
+    CHECK(rec_mode(SLS_R_ARMED) == REC_READY && rec_mode(SLS_R_COUNT) == REC_COUNT);
+    CHECK(rec_mode(SLS_R_FREE | SLS_R_ARMED) == REC_FREE && rec_mode(SLS_R_REC) == REC_NONE);
+}
+
+static act_t act(act_kind_t k, int8_t arg)
+{
+    act_t a;
+
+    a.k = k;
+    a.arg = arg;
+    return a;
+}
+
+static void test_freetake_keys(void)
+{
+    sl_view_t v = armed(0);
+
+    v.rec = SLS_R_FREE | SLS_R_EMPTY;
+    show(&v);
+    n_ops = 0;
+    CHECK(rec_key(act(ACT_REC, 0), &v, &vl, 0, fake_send) == 1);
+    CHECK(n_ops == 1 && ops[0] == SLC_REC && args[0][0] == SLR_CLOSE);
+    CHECK(rec_key(act(ACT_PLAY, 0), &v, &vl, 0, fake_send) == 1);
+    CHECK(n_ops == 2 && ops[1] == SLC_REC && args[1][0] == SLR_DROP);
+    CHECK(rec_key(act(ACT_DIAL_CHANGE, 1), &v, &vl, 0, fake_send) == 1);   /* no dials on FREE TAKE */
+    CHECK(vl.pend == 0);
+    /* REC READY: ENTER toggles (REC OFF), SPACE is main transport toggle */
+    v = armed(0);
+    show(&v);
+    n_ops = 0;
+    CHECK(rec_key(act(ACT_REC, 0), &v, &vl, 0, fake_send) == 1);
+    CHECK(n_ops == 1 && ops[0] == SLC_REC && args[0][0] == SLR_TOGGLE);
+    CHECK(rec_key(act(ACT_PLAY, 0), &v, &vl, 0, fake_send) == 0);
+    CHECK(rec_key(act(ACT_TRACK, 2), &v, &vl, 0, fake_send) == 0);          /* S+3: main sends SLC_SELECT */
+    CHECK(rec_key(act(ACT_PAGES, LET_G), &v, &vl, 0, fake_send) == 1);      /* REC stays while armed */
+    CHECK(n_ops == 1);
+}
+
+static void test_dial_keys(void)
+{
+    sl_view_t v = armed(0);
+
+    show(&v);                                        /* LENGTH, START, QUANT; the frame on LENGTH */
+    n_ops = 0;
+    CHECK(rec_key(act(ACT_DIAL_NEXT, 0), &v, &vl, 0, fake_send) == 1);
+    CHECK(rec_key(act(ACT_DIAL_CHANGE, 1), &v, &vl, 0, fake_send) == 1);
+    CHECK(vals_flush(&vl, 0, fake_send) == 1);
+    CHECK(n_ops == 1 && ops[0] == SLC_EDIT && args[0][0] == SLE_REC_START && args[0][1] == SLC_MODE_ADD &&
+          args[0][2] == 1);
+    rec_draw(&v, &vl, 0, 0);                         /* the frame follows */
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(2)] == TL_FRAME_RTL);
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(1)] == TL_RULE);
+    CHECK(host_pal[LY_DVALUE_Y][LY_DIAL_CX(2)] == PAL_WHITE && host_pal[LY_DVALUE_Y][LY_DIAL_CX(1)] == PAL_G4);
+    CHECK(rec_key(act(ACT_DIAL_PREV, 0), &v, &vl, 0, fake_send) == 1);
+    CHECK(rec_key(act(ACT_DIAL_PREV, 0), &v, &vl, 0, fake_send) == 1);
+    CHECK(vl.sel == 2);                              /* wraps to QUANT */
+    /* the count-in: no frame, the keys do nothing */
+    v.rec = SLS_R_COUNT;
+    v.rec_beat = 4;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(3)] == TL_RULE);
+    CHECK(rec_key(act(ACT_DIAL_CHANGE, 1), &v, &vl, 0, fake_send) == 1 && vl.pend == 0);
+}
+
+static void test_armed_track_frame(void)
+{
+    sl_view_t v = armed(2);
+    uint8_t y = LR_TRK_Y(2);
+
+    show(&v);
+    CHECK(host_pal[y - 1][40] == PAL_RED && host_ch[y - 1][40] >= TRK_POOL0);
+    CHECK(host_pal[y + 1][40] == PAL_RED && host_ch[y + 1][40] >= TRK_POOL0);
+    CHECK(host_ch[y - 1][40] != host_ch[y + 1][40]);                         /* the top and the bottom edge */
+    CHECK(host_pal[y][0] == PAL_RED && host_pal[y][LR_FRAME_X1] == PAL_RED);
+    CHECK(host_ch[y][0] == host_ch[y][LR_FRAME_X1]);
+    CHECK(blank(LR_TRK_Y(0) - 1, 0, 80) && host_ch[LR_TRK_Y(1)][0] == 0);
+    /* the armed track in full colour, the others dim */
+    CHECK(host_ch[y][LR_BOX_X] == TL_SOLID + ART_FULL && host_pal[y][LR_BOX_X] == PAL_T(2));
+    CHECK(host_ch[LR_TRK_Y(1)][LR_BOX_X] == TL_SOLID + ART_DIM);
+    CHECK(host_pal[y][LR_NAME_X] == PAL_WHITE && host_pal[LR_TRK_Y(0)][LR_NAME_X] == PAL_G3);
+    /* steps: 0 and 4 on track 0 (dim: the two-thirds shade), 16 steps then blank */
+    CHECK(host_ch[LR_TRK_Y(0)][LR_STEP_X(0)] == TL_STEP_MID && host_ch[LR_TRK_Y(0)][LR_STEP_X(1)] == TL_STEP_OFF);
+    CHECK(host_ch[LR_TRK_Y(0)][LR_STEP_X(4)] == TL_STEP_MID && host_ch[LR_TRK_Y(0)][LR_STEP_X(16)] == 0);
+    /* S+1 moves the arm (SLOOP rec_follow): the frame goes with it */
+    v.sel = v.rec_trk = 0;
+    v.trk[0].occ[0] = 0x01;
+    rec_draw(&v, &vl, SLD_REC | SLD_HEAD | SLD_STEPS(0), 0);
+    CHECK(blank(y - 1, 0, 80) && blank(y + 1, 0, 80) && host_ch[y][0] == 0);
+    CHECK(host_pal[LR_TRK_Y(0) - 1][40] == PAL_RED);
+    CHECK(host_ch[LR_TRK_Y(0)][LR_STEP_X(0)] == TL_STEP_ON && host_ch[LR_TRK_Y(0)][LR_STEP_X(4)] == TL_STEP_OFF);
+    CHECK(host_ch[y][LR_BOX_X] == TL_SOLID + ART_DIM);
+}
+
+/* The donut blinks: its tiles go from red (ART_RED) to the dim orange (ART_DIM of PAL_T4) and back */
+static void test_donut_blinks(void)
+{
+    sl_view_t v = armed(0);
+    uint8_t t, i, red = 0, dim = 0;
+    int f;
+
+    show(&v);
+    t = host_ch[LR_DONUT_Y / 8][LR_DONUT_X / 8 - 2];
+    CHECK(t >= TRK_POOL0 && host_pal[LR_DONUT_Y / 8][LR_DONUT_X / 8 - 2] == PAL_T4);
+    for (i = 0; i < 32; i++)
+        red |= host_tdef[t][i] == (ART_RED << 4 | ART_RED);
+    CHECK(red);
+    for (f = 0; f < 13; f++)
+        rec_draw(&v, &vl, 0, 0);
+    for (i = 0; i < 32; i++)
+        dim |= host_tdef[t][i] == (ART_DIM << 4 | ART_DIM);
+    CHECK(dim);
+}
+
+/* Every screen fits the pool in its fullest form; a pool run out draws again in full */
+static void test_pool_fits(void)
+{
+    sl_view_t v = armed(1);
+    int b;
+
+    v.bpm = 108;
+    v.rec_start = 1;                                 /* the most tiles of REC READY */
+    show(&v);
+    CHECK(!rec_pool_out);
+    v.rec = SLS_R_FREE | SLS_R_EMPTY;
+    v.ft_secs = 38;
+    v.ft_bars = 4;
+    v.ft_bpm = 179;
+    show(&v);
+    CHECK(!rec_pool_out);
+    for (b = 60; b < 240; b++) {                     /* the free take tempo running through every digit */
+        v.ft_bpm = (int16_t)b;
+        rec_draw(&v, &vl, SLD_REC, 0);
+        if (rec_pool_out)
+            rec_draw(&v, &vl, 0, 0);                 /* drawn again in full: it fits */
+        CHECK(!rec_pool_out);
+    }
+    CHECK(big_is(LR_FT_BARS_X, LR_FT_BPM_Y, "239", 1, PAL_WHITE));
+}
+
+int main(void)
+{
+    RUN(test_ready_title_red);
+    RUN(test_mode_blank_unless_empty);
+    RUN(test_countin_digit);
+    RUN(test_freetake_text);
+    RUN(test_screen_follows_state);
+    RUN(test_freetake_keys);
+    RUN(test_dial_keys);
+    RUN(test_armed_track_frame);
+    RUN(test_donut_blinks);
+    RUN(test_pool_fits);
+    T_DONE();
+}

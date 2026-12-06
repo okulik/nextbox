@@ -152,6 +152,34 @@ static void test_view_switch_and_full_ring(void)
     CHECK(n_ops == 2 && ops[1] == SLC_VIEW && args[1][0] == SLV_DRUMS && args[1][1] == SLV_D_KIT);
 }
 
+/* T11 review: SLC_VIEW goes at the switch, not with the next al_frame, so an edit sent after the switch key in
+ * the same frame reaches the engine on the new view (SLS_VALS and the view-gated edits follow SLS_VIEW) */
+static void test_view_sent_at_switch(void)
+{
+    al_t s;
+    uint16_t hb = 0;
+    uint8_t a[5] = { SLE_REC_LEN, SLC_MODE_ADD, 1, 0, 0 };
+
+    fresh(&s);
+    live(&s, &hb, 3, 1);                      /* attached: SLC_VIEW TRACKS went */
+    n_ops = 0;
+    al_view(&s, SLV_REC, 0);                  /* the switch: the view goes at once */
+    s.send(SLC_EDIT, a);                      /* a key after it, in the same frame */
+    CHECK(n_ops == 2 && ops[0] == SLC_VIEW && args[0][0] == SLV_REC && ops[1] == SLC_EDIT);
+    CHECK(!s.view_pend);
+    live(&s, &hb, 2, 1);                      /* and not again */
+    CHECK(n_ops == 2);
+    refuse = 1;                               /* the ring full: it goes with a later frame */
+    al_view(&s, SLV_TRACKS, 0);
+    CHECK(s.view_pend);
+    refuse = 0;
+    live(&s, &hb, 1, 1);
+    CHECK(n_ops == 3 && ops[2] == SLC_VIEW && args[2][0] == SLV_TRACKS && !s.view_pend);
+    fresh(&s);                                /* before the first attach: nothing goes, it waits */
+    al_view(&s, SLV_REC, 0);
+    CHECK(n_ops == 0 && s.view_pend);
+}
+
 /* ---- the pattern copies ---- */
 
 static uint8_t bulk[4 * SLNX_BULK_SLOT];
@@ -215,6 +243,7 @@ int main(void)
     RUN(test_nopi_after_3s);
     RUN(test_reattach_keeps_view);
     RUN(test_view_switch_and_full_ring);
+    RUN(test_view_sent_at_switch);
     RUN(test_slots_copied_once);
     RUN(test_slot_odd_not_copied);
     T_DONE();

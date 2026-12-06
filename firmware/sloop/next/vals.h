@@ -48,8 +48,9 @@ void vals_walk(vals_t *v, int8_t dir);
 
 /* ACT_DIAL_CHANGE: n steps (+-1, or +-10 with C+, as keys.c gives them, the auto-repeat included) on the framed
  * value, added to the pending sum. Returns 0, and adds nothing, for VK_LOCAL: the screen handles it. A sum still
- * pending for another value (the frame moved within the frame) is replaced. */
-uint8_t vals_step(vals_t *v, int8_t n);
+ * pending for another value (the frame moved within the frame) goes out first, as made (vals_flush with track and
+ * send); if the ring refuses it, it stays pending and these n steps are dropped. */
+uint8_t vals_step(vals_t *v, int8_t n, uint8_t track, vals_send_t send);
 
 /* Once per frame: the pending sum as one command (VK_PARAM and VK_SOUND for track), cleared only when send took
  * it, so steps made while the ring is full go out later as one. Returns 1 if a command went. */

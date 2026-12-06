@@ -178,6 +178,23 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   - The shared page is nearly full. Room for later tasks: `vals.c` (412) can move resident, and the names of
     `names.c` (2.5 KB of rodata) are the largest item in the page.
 
+- After plan 3 task 12 (the REC screens): `__BSS_END_tail` = 0xBA54, so **1,196 bytes free** under the limit, and
+  the shared page ends at 0x0F3E, **194 bytes free**. Bank 24 holds 14,208 bytes, **2,176 free**.
+  - `rec.c` (REC READY, COUNT-IN, FREE TAKE) is in bank 24 with `tracks.c`, whose header helpers it calls (`trk_*`,
+    same bank): about 7 KB of code and rodata. Its variables are resident: about 30 bytes, and 84 for a checksum
+    of each pool tile (below), so a full draw compares a cell with the tiles of the same checksum only.
+  - The shared page went 38 bytes past 0x0FFF with the T11 review fixes (`vals_step` sends the pending sum before
+    another value takes the frame; `al_view` sends `SLC_VIEW` at once). `sh_big` (214 bytes) moved back into
+    `tracks.c` (`big`, static): TRACKS is its only user, and the page is for what more than one bank calls. No
+    documented remedy (`vals.c` resident, the names) was needed.
+  - `main.c` grew by about 150 bytes: `rec_follow` with each state, `rec_key`, ENTER as `SLC_REC`, `SLC_VIEW` at
+    the switch.
+  - **Tiles**: the REC screens draw their large text, discs and red frame through a pool of the tiles 172..255
+    (84), each cell made once and shared by the cells that look the same (`rec.c`). The fullest REC screen
+    (REC READY with START COUNT) takes 77, COUNT-IN 64, FREE TAKE 73 (with the tempo running through every
+    digit it runs out, and the next frame draws in full from an empty pool). There was no room left for the dial
+    rings (16 tiles each): the REC dials are their label and value, with the white frame.
+
 ## Banked screens (plan 3 task 10)
 
 Milestone 3 adds REC, NOTES, the steps and erase layers and DRUMS, which do not fit in 0x8000-0xFDFC. So the
@@ -190,7 +207,7 @@ needs moved to a shared page.
 
   | Bank | Pages | `screens.h` | What | Bytes | Free |
   | --- | --- | --- | --- | --- | --- |
-  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); REC later | 6,735 | 9,649 |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 14,208 bytes, 2,176 free | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
   | 26 | 52, 53 | `SB_LAYERS` | the SEQ layer and the ERASE layer (later) | 0 | 16,384 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |

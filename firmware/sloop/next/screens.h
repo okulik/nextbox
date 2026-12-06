@@ -12,7 +12,7 @@
 #define SLOOP_SCREENS_H
 #include <stdint.h>
 
-#define SB_TRACKS 24      /* tracks.c (TRACKS), and REC later */
+#define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
 #define SB_CARDS  25      /* cards.c (GLO, PRESETS), later the NOTES and PATTERN cards */
 #define SB_LAYERS 26      /* the SEQ layer and the ERASE layer (later) */
 #define SB_DRUMS  27      /* DRUMS (later) */

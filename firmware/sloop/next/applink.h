@@ -10,7 +10,7 @@
  *     forgets the state nor draws in full; the next state and the pattern copies draw what changed.
  *   - Commands go once nextboxd has attached the first time (one written before would be dropped by that attach).
  *     During a stall they still go: they wait in the ring, and the same session keeps them for the re-attach.
- *   - The screen shown goes as SLC_VIEW on every attach and on every switch (al_view), so the values of the state
+ *   - The screen shown goes as SLC_VIEW on every attach and at every switch (al_view), so the values of the state
  *     block (SLS_VALS) are those of the screen shown.
  *   - The pattern copies (al_slots): bulk slots 0..3, the pattern images of tracks 0..3 (sloop_pattern.h), into
  *     PAT(k) of the shared page, each when its seq moved, never half written (bulk.h bk_copy).
@@ -50,8 +50,11 @@ typedef struct {
  * frame. Keeps pi_ok, linked, attached, quiet, have, nostate and nopi, and sends SLC_VIEW when it is due. */
 void al_frame(al_t *s, uint16_t pi_hb, uint8_t state_new);
 
-/* The screen shown is view (SLV_*), with group (SLV_D_*, 0 off DRUMS): SLC_VIEW goes on the next al_frame if it
- * differs from the last one. */
+/* The screen to show is view (SLV_*), with group (SLV_D_*, 0 off DRUMS). Call it where the screen changes (the
+ * switch key, the state that switches to or from REC), not when it is drawn: SLC_VIEW goes at once if it differs
+ * from the last one, so a key after the switch in the same frame reaches the engine on the new view (the edits
+ * that depend on the view, SLS_VALS). If the ring is full, or before nextboxd has attached, it goes with a later
+ * al_frame. */
 void al_view(al_t *s, uint8_t view, uint8_t group);
 
 /* bulk: the bulk area as mapped (slot k at bulk + k * SLNX_BULK_SLOT; slots 0..3 are page BULK0). Copies each of

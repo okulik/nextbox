@@ -28,8 +28,4 @@ void shared_map(void);
 /* v in decimal into b (at least 7 bytes); returns the start of the number in b */
 char *sh_int(char *b, int16_t v);
 
-/* s in large characters of 2 x 2 cells at (x, y) (rows y and y + 1), drawn in the tiles from tile on (4 per
- * character, defined here) in text style pal, then blank to w cells */
-void sh_big(uint8_t x, uint8_t y, const char *s, uint8_t w, uint8_t tile, uint8_t pal);
-
 #endif

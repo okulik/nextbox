@@ -32,10 +32,34 @@ void tracks_help(const char *msg);
 /* A message that stays on the key-help line until tracks_status(0) (NO PI). A tracks_help message goes over it. */
 void tracks_status(const char *msg);
 
-/* Another screen takes over: tracks_help and tracks_status keep their message without drawing it (the status
- * shows again with the next full draw; a tracks_help message is dropped). */
+/* A screen of another bank takes over (the cards): tracks_help and tracks_status keep their message without
+ * drawing it (the status shows again with the next full draw; a tracks_help message is dropped). The REC screens
+ * share this key-help line (trk_help_on), so a switch between TRACKS and REC keeps it. */
 void tracks_leave(void);
 
 #define TRACKS_HELP_FRAMES 75   /* 1.5 s at 50 frames per second */
+
+/* ---- for rec.c, in the same bank (screens.h SB_TRACKS) ---- */
+
+/* The tiles of TRACKS below this one are the transport and the section letters, which REC draws with these
+ * helpers; REC pools the tiles from here to 255 (rec.h) */
+#define TRK_POOL0 172
+
+/* The header parts that need no state, on a cleared screen: BPM, SONG, the section badges, the rule under it */
+void trk_head_static(void);
+/* The transport (a triangle playing, a square stopped) and bar.beat with the beat lights (pos -1: stopped) */
+void trk_transport(uint8_t playing);
+void trk_barbeat(int8_t pos);
+/* The white frame round dial k (on), or the rule and blanks again (off) */
+void trk_frame(uint8_t k, uint8_t on);
+/* s centred on the left edge of column x */
+void trk_centred(uint8_t x, uint8_t y, const char *s, uint8_t pal);
+/* Cell (x, y) of a ring round (cx, cy) pixels (across 0..639, down 0..255), radii ri..ro pixels across (half as
+ * many rows down: ri 0 is a disc), in colour index c, into the 32 bytes of d (a tile definition) */
+void trk_ring_cell(uint8_t *d, uint8_t x, uint8_t y, int16_t cx, int16_t cy, uint8_t ro, uint8_t ri, uint8_t c);
+/* The key-help line is drawn by this bank with dflt as its text when no message shows (REC: its own help) */
+void trk_help_on(const char *dflt);
+/* Once per frame: the 1.5 s of a tracks_help message (tracks_draw calls it itself) */
+void trk_help_tick(void);
 
 #endif

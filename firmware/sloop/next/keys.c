@@ -204,7 +204,6 @@ uint8_t keys_ready(act_t a)
 {
     switch (a.k) {
     case ACT_LAYER:
-    case ACT_REC:
     case ACT_VIS:
     case ACT_MENU:
         return 0;

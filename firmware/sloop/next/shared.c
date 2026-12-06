@@ -32,16 +32,3 @@ char *sh_int(char *b, int16_t v)
         b[--i] = CH_MINUS;
     return b + i;
 }
-
-/* moved from tracks.c (tracks_big) */
-void sh_big(uint8_t x, uint8_t y, const char *s, uint8_t w, uint8_t tile, uint8_t pal)
-{
-    for (; *s && w >= 2; s++, x += 2, w -= 2, tile += 4) {
-        scr_glyph_big(tile, (uint8_t)*s, ART_INK, ART_BG);
-        scr_tile(x, y, tile, pal);
-        scr_tile(x + 1, y, (uint8_t)(tile + 1), pal);
-        scr_tile(x, y + 1, (uint8_t)(tile + 2), pal);
-        scr_tile(x + 1, y + 1, (uint8_t)(tile + 3), pal);
-    }
-    scr_fill(x, y, w, 2, CH_SPACE, PAL_WHITE);
-}

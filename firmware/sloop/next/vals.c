@@ -40,7 +40,7 @@ void vals_walk(vals_t *v, int8_t dir)
     OUT(v);
 }
 
-uint8_t vals_step(vals_t *v, int8_t n)
+uint8_t vals_step(vals_t *v, int8_t n, uint8_t track, vals_send_t send)
 {
     const val_t *t;
 
@@ -48,11 +48,13 @@ uint8_t vals_step(vals_t *v, int8_t n)
     t = w.tab + w.sel;
     if (t->kind == VK_LOCAL)
         return 0;
-    if (t->kind != w.pkind || t->id != w.pid) {
-        w.pkind = t->kind;
-        w.pid = t->id;
-        w.pend = 0;
+    if (w.pend && (t->kind != w.pkind || t->id != w.pid)) {
+        if (!vals_flush(v, track, send))
+            return 1;                 /* the ring is full: the sum made on the other value stays */
+        w.pend = 0;                   /* (vals_flush took its own copy: w is still *v as it was) */
     }
+    w.pkind = t->kind;
+    w.pid = t->id;
     w.pend += n;
     OUT(v);
     return 1;

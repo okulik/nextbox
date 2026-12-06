@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* rec: the REC screens (spec 10.6, docs/mockups/m3-rec.html, inventory 2.4; SLOOP ui_studio.c:806
+ * rec_screen_draw), drawn through scr.h at the cells of layout.h (LR_*):
+ *   REC READY  REC armed and waiting (SLS_R_ARMED): the blinking donut and SLOOP three lines for the mode (FREE,
+ *              NOTE or COUNT start), the four tracks with the armed one framed in red, and the dials MODE (empty
+ *              project only), LENGTH, START and QUANT, blank where they do not apply;
+ *   COUNT-IN   the count-in runs (SLS_R_COUNT): the digit 4-3-2-1 in seven segments of tiles, the red disc;
+ *   FREE TAKE  a free take runs (SLS_R_FREE): the seconds in seven segments, the bars and BPM the loop would make,
+ *              PRESS ENTER ON THE 1; no dials.
+ * Each has the header of TRACKS with its title at 2 x in red. Recording itself has no screen: TRACKS shows it.
+ *
+ * The screen follows the state, not the key (rec_follow): main calls it with each state, and SCREEN_REC shows
+ * while any of SLS_R_ARMED, SLS_R_COUNT, SLS_R_FREE is set, then the screen it came from shows again.
+ *
+ * Tiles: the large text, the donut, the discs and the red frame are drawn into the tiles from TRK_POOL0 up, each
+ * cell made once and shared by every cell that looks the same (a pool, emptied by each full draw). The tiles of the
+ * TRACKS header below TRK_POOL0 (the transport, the section letters) are drawn by tracks.c. A pool that runs out
+ * draws the screen again in full on the next frame.
+ *
+ * The code and rodata are in the screen bank SB_TRACKS (screens.h), with tracks.c, whose helpers it calls (trk_*,
+ * tracks.h): main maps it before every call here. The variables are resident. Portable C: built by z88dk for the
+ * app and by cc for the host test (tests/test_rec.c). No apostrophes in this file (z88dk pragma pre-pass). */
+#ifndef SLOOP_REC_H
+#define SLOOP_REC_H
+#include <stdint.h>
+#include "model.h"
+#include "keys.h"
+#include "vals.h"
+
+#define REC_READY 0
+#define REC_COUNT 1
+#define REC_FREE  2
+#define REC_NONE  0xFF
+
+/* The REC screen the flags (SLS_REC, SLS_R_*) call for: REC_FREE, REC_COUNT, REC_READY, or REC_NONE */
+uint8_t rec_mode(uint8_t rec);
+
+/* The screen REC came from, shown again when the flags clear */
+extern uint8_t rec_from;
+
+/* With each new state (rec: SLS_REC): app_screen becomes SCREEN_REC when rec_mode is not REC_NONE, remembering
+ * the screen it was (rec_from), and goes back to that one when it is REC_NONE again. Returns 1 if app_screen
+ * changed (main sends SLC_VIEW at once). */
+uint8_t rec_follow(uint8_t rec);
+
+/* Call it once per frame while app_screen is SCREEN_REC. full: drawn from scratch (main sets it on the switch);
+ * another REC screen, or a pool run out, draws in full too. Otherwise diff (sl_diff) says what changed in v. The
+ * dials are those of vl (the REC table, set here: vals.h), the white frame on vl->sel. */
+void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full);
+
+/* cr_send, or a test double: nonzero when the command went out */
+typedef uint8_t (*rec_send_t)(uint8_t op, const uint8_t *a5);
+
+/* A key on SCREEN_REC (before main handles it): ENTER sends SLC_REC SLR_TOGGLE, or SLR_CLOSE on FREE TAKE; SPACE
+ * sends SLR_DROP on FREE TAKE (elsewhere main toggles the transport); on REC READY UP / DOWN walk the dials that
+ * apply and LEFT / RIGHT step the framed one (vals_step: SLC_EDIT SLE_REC_*, for track); the page and HOME keys do
+ * nothing (REC stays while armed, as in SLOOP). Returns 1 when it used the key, 0 for main to handle it. */
+uint8_t rec_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, rec_send_t send);
+
+/* For the tests: set when the tile pool ran out in a draw (the next frame draws in full) */
+extern uint8_t rec_pool_out;
+
+#endif

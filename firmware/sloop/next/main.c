@@ -14,10 +14,14 @@
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
  * and diffed with the last copy, the link is kept (al_frame: NO PI, SLC_VIEW), the changed pattern images are
  * copied, the UI keys become actions (keys.h, spec 10.3) and commands, the dials and the values send what is
- * pending (dials.h, vals.h), and the screen shown draws again what changed: TRACKS (tracks.h), or the page-card
- * screen of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes. Each switch draws the new screen in
- * full and sends SLC_VIEW (al_view); while the card screen shows, it takes the keys it uses first (cards_key), and
- * NOT YET, NO PI, the messages and the clear ring go over its status bar instead of the key-help line.
+ * pending (dials.h, vals.h), and the screen shown draws again what changed: TRACKS (tracks.h), the page-card
+ * screen of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes, or the REC screens (rec.h), which
+ * follow the state: REC armed, the count-in or a free take show them (rec_follow, with each new state), and the
+ * screen they came from shows again after. Each switch sends SLC_VIEW at once, where the screen changes (al_view:
+ * the keys after it in the same frame reach the engine on the new view), and draws the new screen in full. The
+ * card screen and the REC screens take the keys they use first (cards_key, rec_key); on the card screen NOT YET,
+ * NO PI, the messages and the clear ring go over its status bar instead of the key-help line (REC shares the
+ * key-help line of TRACKS, in the same bank).
  * The arrows and the tempo keys repeat while held (keys_hold, keys_repeat: 400 ms, then every 80 ms).
  * The Kempston mouse (mouse.h), after the keys: on TRACKS a move onto a dial frames it (only a move: a still pointer
  * never takes back a dial the keys framed), a click on a track row selects that track; a click on a dial or a
@@ -25,6 +29,8 @@
  * (dials_step, or the card as LEFT / RIGHT do). The pointer is sprite 0, hidden while no mouse answers.
  *
  * No SLC_NEW, ever (row 66): the project is the one on the Pi, kept across a stall or a re-attach (applink.h).
+ * ENTER is SLC_REC SLR_TOGGLE on every screen (arm, record at once while playing, off again), but on FREE TAKE,
+ * where rec_key makes it SLR_CLOSE and SPACE SLR_DROP; elsewhere SPACE toggles the transport.
  * EDIT is SLC_UNDO 0 and C+EDIT SLC_UNDO 1 on every screen. DELETE goes through hold.h (al_delete): its tap acts at
  * once, held 0.7 s the ring shows on the key-help line (CLEAR, TRACK n, KEEP HOLDING and its fill), at 2.0 s the
  * track is cleared. A SLOOP message (SLS_MSG, on a new SLS_MSG_SEQ) shows for 1.5 s through help().
@@ -51,6 +57,7 @@
 #include "dials.h"
 #include "tracks.h"
 #include "cards.h"
+#include "rec.h"
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
@@ -186,16 +193,21 @@ static void act(act_t a, uint8_t rep)
         screen_bank(SB_CARDS);
         if (cards_key(a, send))
             return;
+    } else if (app_screen == SCREEN_REC) {
+        screen_bank(SB_TRACKS);
+        if (rec_key(a, &app_view, &app_vals, kbd_track, send))
+            return;
     }
     if (!keys_ready(a)) {
         help(NOTYET);
         return;
     }
     switch (a.k) {
-    /* ACT_PLAY and ACT_REC: while a free take runs (app_view.rec & SLS_R_FREE), SPACE must send SLC_REC SLR_DROP
-     * and ENTER SLR_CLOSE (a transport toggle would close the take; SLR_TOGGLE is ignored then). The REC screen
-     * (T12) takes them first, as cards_key does; ENTER is NOT YET until then, so no take can start before it. */
+    /* ACT_PLAY and ACT_REC: while a free take runs, SPACE is SLC_REC SLR_DROP and ENTER SLR_CLOSE (a transport
+     * toggle would close the take; SLR_TOGGLE is ignored then): the REC screen shows then (rec_follow, before the
+     * keys) and rec_key takes them first. */
     case ACT_PLAY:        send(SLC_TRANSPORT, TOGGLE); break;
+    case ACT_REC:         send(SLC_REC, b); break;                              /* b[0] SLR_TOGGLE */
     case ACT_UNDO:
     case ACT_REDO:        b[0] = a.k == ACT_REDO; send(SLC_UNDO, b); break;   /* on every screen */
     case ACT_OCT_DN:      keys_octave(-1); break;
@@ -235,6 +247,7 @@ static void keys(void)
             del((k & KC_REL) ? 0 : 1, now);
         else
             act(a, 0);
+        al_view(&app_link, app_screen, 0);   /* a key that switched the screen: SLC_VIEW before the next key */
     }
     /* DELETE as held now: the time of the ring, and a release code the full ring dropped */
     del((kbd_held(KC_DELETE >> 3) >> (KC_DELETE & 7)) & 1, now);
@@ -281,7 +294,7 @@ static void mouse(void)
     int8_t wheel, drag;
 
     mouse_poll(m);
-    hit = layout_hit(app_screen, m->cx, m->cy);
+    hit = app_screen == SCREEN_REC ? HIT_NONE : layout_hit(app_screen, m->cx, m->cy);   /* REC: keys only */
     wheel = mouse_wheel(m);
     drag = mouse_drag(m);
     if (!m->live || !(m->btn & MB_LEFT) || app_screen != app_shown)
@@ -354,10 +367,9 @@ static void draw(sl_diff_t diff, uint8_t full)
     uint8_t t0 = *(volatile uint8_t *)&kbd_ticks, dt;
     const sl_view_t *v = app_link.have ? &app_view : 0;
 
-    if (app_screen != app_shown) {
+    if (app_screen != app_shown) {    /* SLC_VIEW went at the switch (al_view) */
         app_shown = app_screen;
         full = 1;
-        al_view(&app_link, app_shown == SCREEN_CARDS ? SLV_CARDS : SLV_TRACKS, 0);
         if (app_shown == SCREEN_CARDS) {
             screen_bank(SB_TRACKS);
             tracks_leave();
@@ -366,6 +378,9 @@ static void draw(sl_diff_t diff, uint8_t full)
     if (app_shown == SCREEN_CARDS) {
         screen_bank(SB_CARDS);
         cards_draw(v, full);
+    } else if (app_shown == SCREEN_REC) {
+        screen_bank(SB_TRACKS);
+        rec_draw(v, &app_vals, diff, full);
     } else {
         screen_bank(SB_TRACKS);
         tracks_draw(v, &app_dials, diff, full);
@@ -426,6 +441,11 @@ int main(void)
         MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
         full = 0;
         diff = read_state(&full);
+        if (diff & SLD_REC) {         /* the REC screens follow the state; SLC_VIEW at the switch */
+            screen_bank(SB_TRACKS);
+            if (rec_follow(app_view.rec))
+                al_view(&app_link, app_screen, 0);
+        }
         al_frame(&app_link, MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
         diff |= slots();
         if ((diff & SLD_MSG) && !full && app_view.msg[0]) {   /* a new SLOOP message (not the one of the start) */

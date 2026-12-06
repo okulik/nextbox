@@ -29,8 +29,9 @@
 #define LY_SECT_DX      3
 #define LY_TITLE_X      62      /* the screen title TRACKS */
 #define LY_TITLE_Y      0
-#define LY_REC_X        70      /* REC while recording (milestone 3) */
+#define LY_REC_X        70      /* REC in red while recording (milestone 3), */
 #define LY_REC_Y        0
+#define LY_RECDISC_X    76      /* and the red disc, 2 cells */
 #define LY_CLICK_X      62      /* CLICK while the metronome is on */
 #define LY_CLICK_Y      1
 #define LY_SOLO_X       74      /* SOLO while any track is soloed */
@@ -142,5 +143,62 @@
 #define LC_FTEXT_Y      31      /* the engine, then the sound */
 #define LC_FENGINE_X    1
 #define LC_FPAGE_X      52      /* the button, the number of pages and the card title */
+
+/* ==== the REC screens (spec 10.6, docs/mockups/m3-rec.html): rec.c ==== */
+/* The header of TRACKS (LY_*), the title at 2 x in red ending at column LR_TITLE_END on rows 0..1, CLICK and SOLO
+ * a row down (LR_CLICK_Y) under it. A disc or donut is centred at (X, Y) in pixels: X across (0..639), Y down
+ * (0..255); its radii are in pixels across, and half as many rows down (a pixel is twice as tall as wide). */
+#define LR_TITLE_END    79
+#define LR_CLICK_Y      2
+/* REC READY: the donut and SLOOP three lines at 2 x */
+#define LR_DONUT_X      64
+#define LR_DONUT_Y      74
+#define LR_DONUT_RO     24
+#define LR_DONUT_RI     9
+#define LR_LINE_X       18
+#define LR_LINE_Y(i)    (5 + 3 * (i))
+/* the seven-segment digits (COUNT-IN, the FREE TAKE seconds): LR_DIG_H rows from LR_DIG_Y, TL_SOLID cells */
+#define LR_DIG_Y        4
+#define LR_DIG_H        9
+/* COUNT-IN: the disc, the digit, a rule, COUNT-IN and ENTER: CANCEL at 2 x */
+#define LR_CI_DISC_X    112
+#define LR_CI_DISC_Y    69
+#define LR_CI_DISC_R    28
+#define LR_CI_DIG_X     24
+#define LR_CI_DIG_W     8
+#define LR_CI_RULE_X    37
+#define LR_CI_TEXT_X    41
+#define LR_CI_TEXT_Y(i) (5 + 4 * (i))
+/* FREE TAKE: the disc, the seconds (tens and units), S, a rule, the bars at 4 x with BAR(S) at 2 x, the BPM at
+ * 2 x with BPM, PRESS ENTER ON THE 1 at 2 x, then the footer at 2 x under a rule */
+#define LR_FT_DISC_X    48
+#define LR_FT_DISC_Y    69
+#define LR_FT_DISC_R    20
+#define LR_FT_DIG_X(i)  (13 + 7 * (i))
+#define LR_FT_DIG_W     6
+#define LR_FT_S_X       27
+#define LR_FT_S_Y       12
+#define LR_FT_RULE_X    29
+#define LR_FT_BARS_X    32
+#define LR_FT_BARS_Y    4
+#define LR_FT_BUNIT_X   37
+#define LR_FT_BUNIT_Y   5
+#define LR_FT_BPM_Y     9
+#define LR_FT_PRESS_X   20
+#define LR_FT_PRESS_Y   13
+#define LR_FT_RULE_Y    25
+#define LR_FT_FOOT_Y    26
+#define LR_FT_CLOSE_X   1
+#define LR_FT_DROP_X    57
+/* the four track rows, one row each: track k on row LR_TRK_Y(k) (FREE TAKE one lower: LR_FT_TRK_Y); the armed
+ * track framed in red on the rows above and below and columns 0 and 79; a colour box, the name, the 64 steps */
+#define LR_TRK_Y(k)     (16 + 2 * (k))
+#define LR_FT_TRK_Y(k)  (17 + 2 * (k))
+#define LR_BOX_X        1
+#define LR_NAME_X       4
+#define LR_NAME_W       10
+#define LR_STEP_X(j)    (15 + (j))
+#define LR_FRAME_X1     79
+/* the dials: as the TRACKS dials (LY_DIAL_CX, LY_DLABEL_Y, LY_DVALUE_Y and the white frame), label and value */
 
 #endif

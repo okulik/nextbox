@@ -366,6 +366,29 @@ static void test_dials_after_cards_no_debris(void)
     CHECK(ink == 0);                                 /* and none of the card pixels is left in them */
 }
 
+/* While recording (milestone 3 marks, spec 10.6): the red REC and the disc in the header, the REC badge on the
+ * recording track (over SOLO), from SLS_R_REC and SLS_REC_TRK; gone when recording stops */
+static void test_rec_marks(void)
+{
+    sl_view_t v = fresh();
+
+    v.solo = 0x02;
+    show(&v);
+    CHECK(!has(LY_REC_Y, LY_REC_X, "REC"));
+    v.rec = SLS_R_REC;
+    v.rec_trk = 1;
+    tracks_draw(&v, &dl, SLD_REC, 0);
+    CHECK(has(LY_REC_Y, LY_REC_X, "REC") && host_pal[LY_REC_Y][LY_REC_X] == PAL_RED);
+    CHECK(host_ch[LY_REC_Y][LY_RECDISC_X] >= TL_COUNT && host_ch[LY_REC_Y][LY_RECDISC_X + 1] >= TL_COUNT);
+    CHECK(has(LY_TRK_Y(1), LY_BADGE_X + 2, "REC") && host_pal[LY_TRK_Y(1)][LY_BADGE_X] == PAL_REC);
+    CHECK(!has(LY_TRK_Y(1), LY_BADGE_X + 1, "SOLO"));
+    CHECK(!has(LY_TRK_Y(0), LY_BADGE_X + 2, "REC"));
+    v.rec = SLS_R_ARMED;                             /* armed only: not recording yet */
+    tracks_draw(&v, &dl, SLD_REC, 0);
+    CHECK(!has(LY_REC_Y, LY_REC_X, "REC") && host_ch[LY_REC_Y][LY_RECDISC_X] == 0);
+    CHECK(has(LY_TRK_Y(1), LY_BADGE_X + 1, "SOLO"));
+}
+
 int main(void)
 {
     RUN(test_names);
@@ -379,5 +402,6 @@ int main(void)
     RUN(test_dial_art);
     RUN(test_dial_incremental);
     RUN(test_dials_after_cards_no_debris);
+    RUN(test_rec_marks);
     T_DONE();
 }
