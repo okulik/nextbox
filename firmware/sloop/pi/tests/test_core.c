@@ -284,13 +284,13 @@ static uint64_t set_global_clamps_body(void)
 static void test_set_global_clamps(void) { CHECK_FRESH(set_global_clamps_body); }
 
 /* REC_LAT: a note played "late" lands on the step the player heard it in. At 120 BPM in 1/16 a step is about 5512
- * samples; a note LAT_PLAY samples past the middle of a step is past the middle by more than 512 (REC_LAT as
- * built) and by less than 1024, so it goes to the NEXT step when REC_LAT is 512 and stays in the playing one when
- * SLOOP_REC_LAT=1024. SLOOP_REC_LAT is the build's value (module.mk passes it). */
+ * samples; a note LAT_PLAY samples past the middle of a step is past the middle by more than 320 (REC_LAT as
+ * built) and by less than 512, so it goes to the NEXT step when REC_LAT is 320 and stays in the playing one when
+ * SLOOP_REC_LAT=512 or 1024. SLOOP_REC_LAT is the build's value (module.mk passes it). */
 #ifndef SLOOP_REC_LAT
-#define SLOOP_REC_LAT 512
+#define SLOOP_REC_LAT 320
 #endif
-#define LAT_PLAY 768
+#define LAT_PLAY 416
 static int32_t pos_after(int32_t from, uint32_t *frames)    /* render until core_pos != from; frames counted */
 {
     int16_t b[CORE_FRAMES * 2];

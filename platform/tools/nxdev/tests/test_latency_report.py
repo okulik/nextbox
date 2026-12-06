@@ -35,8 +35,8 @@ class ParseTest(unittest.TestCase):
         text = latency.report(latency.parse_stats(LOG))
         self.assertIn("k2s max=12.0ms avg=5.0ms samples=3", text)
         self.assertIn("budget", text)
-        self.assertIn("20.0ms", text)       # scan 1 + debounce 2 + avg 5 + max 12
-        self.assertIn("scan 1", text)
+        self.assertIn("budget avg: scan 1 + debounce 2 + 5.0 = 8.0ms", text)
+        self.assertIn("budget worst: scan 1 + debounce 2 + 12.0 = 15.0ms (against 15 ms)", text)
 
 
 class RemoteTest(unittest.TestCase):

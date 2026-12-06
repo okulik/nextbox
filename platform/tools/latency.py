@@ -3,11 +3,12 @@
 """make latency: key-to-sound latency as nextboxd measures it, read over ssh.
 
 Polls nextboxd's stats socket on the Pi once a second for --seconds (default 120) and collects k2s_us_max and
-k2s_us_avg from each stats line (key pressed on the Next to the block that holds it, as nextboxd counts it). Play
+k2s_us_avg from each stats line (from the key's own Z80 tick to the DAC, as nextboxd counts it). Play
 notes on the Next meanwhile. Prints:
 
   k2s max=..ms avg=..ms samples=n
-  budget: scan 1 + debounce 2 + avg .. + max .. = ..ms (against 15 ms)
+  budget avg: scan 1 + debounce 2 + avg = ..ms
+  budget worst: scan 1 + debounce 2 + max = ..ms (against 15 ms)
 
 A line counts as a sample once the average is non-zero (a key has been seen). The tool reports; it does not gate:
 the exit status is 0 also when there are no samples.
@@ -58,10 +59,12 @@ def parse_stats(text):
 
 def report(r):
     mx, avg = r["max_us"] / 1000.0, r["avg_us"] / 1000.0
-    total = SCAN_MS + DEBOUNCE_MS + avg + mx
+    fixed = SCAN_MS + DEBOUNCE_MS
     return ("k2s max=%.1fms avg=%.1fms samples=%d\n"
-            "budget: scan %d + debounce %d + avg %.1f + max %.1f = %.1fms (against %d ms)"
-            % (mx, avg, r["samples"], SCAN_MS, DEBOUNCE_MS, avg, mx, total, LIMIT_MS))
+            "budget avg: scan %d + debounce %d + %.1f = %.1fms\n"
+            "budget worst: scan %d + debounce %d + %.1f = %.1fms (against %d ms)"
+            % (mx, avg, r["samples"], SCAN_MS, DEBOUNCE_MS, avg, fixed + avg,
+               SCAN_MS, DEBOUNCE_MS, mx, fixed + mx, LIMIT_MS))
 
 
 def collect_ssh(seconds):

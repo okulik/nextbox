@@ -59,7 +59,8 @@ SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC
 # -I$(GEN), and preview.c reaches the rest by its ../src/ paths, so it gets the copy. The checks fail the build
 # unless SLOOP still has exactly one REC_LAT line (512u) and the copy has at most one line changed (none at 512).
 # $(GEN)/sloopfw.reclat holds the value the tree was made with: another value makes the tree again.
-SLOOP_REC_LAT ?= 512
+# 320: the measured average key to DAC, 7.0 ms x 44.1 = 309 samples, to a multiple of 32 (docs/spikes/spi-stalls.md).
+SLOOP_REC_LAT ?= 320
 SLOOPFW      := $(GEN)/sloopfw
 SLOOPFW_DONE := $(SLOOPFW)/.done
 SLOOPFW_VAL  := $(GEN)/sloopfw.reclat
