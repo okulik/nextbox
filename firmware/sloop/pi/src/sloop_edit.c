@@ -5,7 +5,7 @@
  * source. What the FM-1's panel gave (buttons, knobs, its ms timers, the screen) comes as the ops and goes out as
  * the state block; SLOOP's ui struct is the part of it in ed below.
  *
- * One section per area; Tasks 8-9 add theirs (notes, drums and erase) before "fields":
+ * One section per area; Task 9 adds its own (drums and erase) before "fields":
  *   messages     edit_msg, and the one-shot flags that become messages (ui_draw)
  *   helpers      SLOOP UI helpers the sections share (step_on, step_clear, step_vel_shown, LV_UP, lvl_rank,
  *                accel, layer_undo_mark, note_name)
@@ -13,6 +13,7 @@
  *   REC          rec_toggle, the free take close and drop, the REC screen fields (rec_knobs)
  *   undo, clear  undo_swap, the clear of holds_input
  *   steps        the SEQ layer: step keys, held steps and their edits, locks, fill (ui_layers.c), the pen
+ *   notes        SEQ > NOTES: the note under edit, PITCH LEN FORCE, the sheet, the step entry (ui.c, ui_input.c)
  *   fields       edit_field: the SLC_EDIT dispatch
  *   state        edit_state: the version 2 fields of the state block */
 #include <stdio.h>
@@ -32,6 +33,9 @@ static struct {
     uint8_t lock_par;           /* ui.lock_par: the parameter a lock sets */
     uint32_t enc_t[ED_EN_N];    /* ui.enc_t of those knobs (accel) */
     uint32_t blocks;            /* blocks rendered (core_render): the time accel reads, as fm1_ms on the FM-1 */
+    uint8_t cursor, note_k;     /* ui.cursor, ui.note_k: NOTES, the note under edit (its step, its note of a chord) */
+    uint8_t entry_open;         /* ui.entry_open: the step entry has written the cursor step since its first note */
+    uint32_t ent_held[4];       /* the notes the entry took, still held (ui_input.c mi_held; fm1_in.notes) */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
 
 /* ------------------------------------------------------------------------------------------------- messages --- */
@@ -149,13 +153,16 @@ static void note_name(char *b, uint32_t n)
 }
 
 /* ------------------------------------------------------------------------------------------------- the view --- */
-/* The hook every change of context calls (another screen, another track): the held steps and the erase keys (Task
- * 9) are let go here, their edits kept. A held step goes up as its key would, but never clears: a tap clears only
- * when its own key goes up on the screen and track it went down on (spec Review Focus 3). */
+/* The hook every change of context calls (another screen, another track): the held steps, the notes of a step entry
+ * and the erase keys (Task 9) are let go here, their edits kept. A held step goes up as its key would, but never
+ * clears: a tap clears only when its own key goes up on the screen and track it went down on (spec Review Focus 3).
+ * A step entry ends where it is (ui.c:139 and :1040 entry_open = 0; midi_entry drops mi_held off the page). */
 static void ed_release(void)
 {
     ed.step_held = 0;
     ed.step_pend_off = 0;
+    ed.entry_open = 0;
+    memset(ed.ent_held, 0, sizeof ed.ent_held);
 }
 
 int edit_view(uint32_t view, uint32_t group)
@@ -165,16 +172,16 @@ int edit_view(uint32_t view, uint32_t group)
     if (view != ed.view) {
         ed_release();
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
-        ed.view = (uint8_t)view;
-        /* opening a screen: NOTES opens its note entry (Task 8) */
+        ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
     }
     ed.group = (uint8_t)(view == SLV_DRUMS ? group : 0u);
     /* DRUMS with GRID: the keys are the grid's (kb_grid, Task 9) */
     return 0;
 }
 
-/* ported from ui.c:1035 track_select: recording follows (seq.c rec_follow). The NOTES cursor reset is Task 8's;
- * sync_reload and ui.force are the FM-1 editor's and screen's. */
+/* ported from ui.c:1035 track_select: recording follows (seq.c rec_follow), the NOTES cursor back to step 0 (and its
+ * note 0: SLOOP keeps note_k, which the draw takes modulo the notes there). sync_reload and ui.force are the FM-1
+ * editor's and screen's; ui.bank is the FM-1 page. */
 int edit_select(uint32_t k)
 {
     if (k >= NTRK)
@@ -184,6 +191,8 @@ int edit_select(uint32_t k)
     ed_release();
     song.sel = (uint8_t)k;
     rec_follow(k);
+    ed.cursor = 0;
+    ed.note_k = 0;
     return 0;
 }
 
@@ -663,6 +672,448 @@ static int ed_seq_field(uint32_t field, uint32_t mode, int32_t v)
     return 0;
 }
 
+/* ---------------------------------------------------------------------------------------------------- notes --- */
+/* SEQ > NOTES (SLOOP 2.7.2, ui.c "SEQ > NOTES"): the synth tracks' note editor. The note under edit is step ed.cursor,
+ * note ed.note_k of its chord. The FM-1's knobs (NOTE, PITCH, LEN, FORCE) and its sheet (OCT+ held: SLIDE, NUDGE,
+ * FILL, MOVE, COPY, DELETE) come as SLC_EDIT fields; the Next shows the sheet always, so the field names the row (no
+ * ui.sheet). The zoom (PRESETS) is the app's own. */
+
+/* ported from ui.c:195 note_len: a NOTE step's length, the step and the TIEs after it (inside LEN, no wrap) */
+static uint32_t note_len(const track_t *t, uint32_t i)
+{
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), n = 1;
+    while (i + n < len && t->step[i + n].time == ST_TIE)
+        n++;
+    return n;
+}
+
+/* ported from ui.c:202 note_set_len: longer, the steps after it become clean TIEs (up to the next step holding notes,
+ * and LEN); shorter, its last TIEs become RESTs (one holding notes keeps them). Returns the length it got */
+static uint32_t note_set_len(track_t *t, uint32_t i, uint32_t want)
+{
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), n = note_len(t, i);
+    for (; n > want && n > 1u; n--) {
+        if (!t->step[i + n - 1u].n)
+            memset(&t->step[i + n - 1u], 0, sizeof(step_t));
+        t->step[i + n - 1u].time = ST_REST;
+    }
+    for (; n < want && i + n < len && !t->step[i + n].n; n++) {
+        memset(&t->step[i + n], 0, sizeof(step_t));
+        t->step[i + n].time = ST_TIE;
+    }
+    return n;
+}
+
+/* ported from ui.c:222 note_span: LEN, the steps step i's notes sound (2.8.3: under later notes too, seq.c span_len) */
+static uint32_t note_span(const track_t *t, uint32_t i)
+{
+    uint8_t s[4];
+    uint32_t ns;
+    if (!step_on(&t->step[i]) || !(ns = span_notes(&t->step[i], s)))
+        return note_len(t, i);
+    return span_len(t, i, s, ns);
+}
+
+/* ported from ui.c:230 note_span_set (seq.c span_set; span_why: why it stopped short) */
+static uint32_t note_span_set(track_t *t, uint32_t i, uint32_t want)
+{
+    uint8_t s[4];
+    uint32_t ns;
+    span_why = 3;
+    if (!step_on(&t->step[i]) || !(ns = span_notes(&t->step[i], s)))
+        return note_set_len(t, i, want);
+    return span_set(t, i, s, ns, want);
+}
+
+/* ported from ui.c:289 cursor_set: wraps inside the pattern length, a step entry ends (ui.bank: the FM-1 page) */
+static void cursor_set(int32_t c)
+{
+    int32_t len = TSEL->p[P_SLEN] > 0 ? TSEL->p[P_SLEN] : 1;
+    ed.cursor = (uint8_t)((c % len + len) % len);
+    ed.entry_open = 0;
+    ed.note_k = 0;
+}
+
+/* ported from ui.c:298 cursor_fix: LEN got shorter, onto the last step (SLOOP runs it every frame; here before each
+ * NOTES op, note entered and state written) */
+static void cursor_fix(void)
+{
+    if (ed.cursor >= (uint32_t)TSEL->p[P_SLEN])
+        cursor_set(TSEL->p[P_SLEN] - 1);
+    if (ed.note_k && ed.note_k >= TSEL->step[ed.cursor % NSTEP].n)
+        ed.note_k = (uint8_t)(TSEL->step[ed.cursor % NSTEP].n ? TSEL->step[ed.cursor % NSTEP].n - 1u : 0u);
+}
+
+/* ported from ui.c:317 note_walk: KNOB 1, the notes (a chord's one by one) and the empty steps; the TIEs belong to the
+ * note before them */
+static void note_walk(int32_t dir)
+{
+    track_t *t = TSEL;
+    uint32_t len = trk_len(t), i = ed.cursor % len, guard = len;
+    const step_t *st = &t->step[i];
+    if (dir > 0 && step_on(st) && ed.note_k + 1u < st->n) {
+        ed.note_k++;
+        return;
+    }
+    if (dir < 0 && step_on(st) && ed.note_k) {
+        ed.note_k--;
+        return;
+    }
+    do
+        i = dir > 0 ? (i + 1u) % len : (i + len - 1u) % len;
+    while (--guard && t->step[i].time == ST_TIE);
+    cursor_set((int32_t)i);
+    if (dir < 0 && step_on(&t->step[i]))
+        ed.note_k = (uint8_t)(t->step[i].n - 1u);      /* (back: the chord's last note) */
+}
+
+/* ported from ui.c:313 F_LVL, ui.c:337 note_force and ui.c:344 note_force_set: 0 GHOST .. 3 HARD, 4 ACC (the step's
+ * accent) */
+static const uint8_t F_LVL[4] = {LV_GHOST, LV_SOFT, LV_NORM, LV_HARD};
+static uint32_t note_force(const step_t *st, uint32_t k)
+{
+    uint32_t l = (st->lvl >> (2u * k)) & 3u;
+    if (st->flags & SF_ACCENT)
+        return 4u;
+    return l == LV_GHOST ? 0u : l == LV_SOFT ? 1u : l == LV_HARD ? 3u : 2u;
+}
+static void note_force_set(step_t *st, uint32_t k, uint32_t f)
+{
+    uint32_t sh = 2u * k;
+    st->lvl = (uint8_t)((st->lvl & ~(3u << sh)) | (uint32_t)F_LVL[f > 3u ? 3u : f] << sh);
+    st->flags = (uint8_t)((st->flags & ~SF_ACCENT) | (f == 4u ? SF_ACCENT : 0u));
+}
+
+/* ported from ui.c:350 drop2: a 2-bit field per note, note k's taken out */
+static uint8_t drop2(uint32_t v, uint32_t k)
+{
+    return (uint8_t)((v & ((1u << (2u * k)) - 1u)) | ((v >> (2u * k + 2u)) << (2u * k)));
+}
+
+/* ported from ui.c:354 note_del_one: note k out of a chord's step */
+static void note_del_one(step_t *st, uint32_t k)
+{
+    uint32_t j, c;
+    for (j = k; j + 1u < st->n; j++)
+        st->note[j] = st->note[j + 1u];
+    st->lvl = drop2(st->lvl, k);
+    st->rat = drop2(st->rat, k);
+    c = (st->flags & SF_CONT_ALL) / SF_CONT0;
+    c = (c & ((1u << k) - 1u)) | ((c >> (k + 1u)) << k);
+    st->flags = (uint8_t)((st->flags & ~SF_CONT_ALL) | c * SF_CONT0);
+    st->n--;
+}
+
+/* ported from ui.c:366 note_del: one note of a chord; the last one, the step (its TIEs RESTs) */
+static void note_del(track_t *t, uint32_t i, uint32_t k)
+{
+    step_t *st = &t->step[i];
+    if (!step_on(st))
+        return;
+    if (st->n <= 1u) {
+        note_span_set(t, i, 1);
+        step_clear(st);
+        return;
+    }
+    {   /* (2.8.3) one note of a chord: the chord back to one step, then the others as long again */
+        uint32_t w = note_span(t, i);
+        if (w > 1u && w != note_len(t, i)) {
+            note_span_set(t, i, 1);
+            note_del_one(st, k);
+            note_span_set(t, i, w);
+            return;
+        }
+    }
+    note_del_one(st, k);                                /* (ui.c:384-391, the same lines as note_del_one) */
+}
+
+/* ported from ui.c:395 step_free: nothing there, no note, no TIE */
+static int step_free(const track_t *t, uint32_t i)
+{
+    return !step_on(&t->step[i]) && t->step[i].time != ST_TIE;
+}
+
+/* ported from ui.c:401 note_shift: a note (its step, TIEs, nudge, fill, locks) one step on or back (copy: to just after
+ * it, the original stays); the steps it goes to must be free, inside the pattern. Returns where it is now, or -1 */
+static int32_t note_shift(track_t *t, uint32_t i, int32_t dir, int copy)
+{
+    uint32_t len = trk_len(t), n = note_len(t, i), j, to;
+    if (!step_on(&t->step[i]) || note_span(t, i) != n)
+        return -1;
+    to = copy ? i + n : dir > 0 ? i + 1u : i - 1u;
+    if ((!copy && dir < 0 && i == 0u) || to + n > len)
+        return -1;
+    for (j = 0; j < n; j++)
+        if ((to + j < i || to + j >= i + n) && !step_free(t, to + j))
+            return -1;
+    fm1_irq_off();
+    if (copy) {
+        for (j = 0; j < n; j++)
+            t->step[to + j] = t->step[i + j];
+    } else if (dir > 0) {
+        for (j = n; j > 0; j--)
+            t->step[i + j] = t->step[i + j - 1u];
+        step_clear(&t->step[i]);
+    } else {
+        for (j = 0; j < n; j++)
+            t->step[i - 1u + j] = t->step[i + j];
+        step_clear(&t->step[i + n - 1u]);
+    }
+    t->micro[to] = t->micro[i];
+    step_fill_set(t, to, step_fill(t, i));
+    for (j = 0; j < NLOCK; j++)
+        if (t->lock[j].step == i) {
+            if (!copy)
+                t->lock[j].step = (uint8_t)to;
+            else {
+                int k = lock_find(t, to, t->lock[j].param, 1);
+                if (k >= 0) {
+                    t->lock[k].step = (uint8_t)to;
+                    t->lock[k].param = t->lock[j].param;
+                    t->lock[k].val = t->lock[j].val;
+                }
+            }
+        }
+    if (!copy) {
+        t->micro[i] = 0;
+        step_fill_set(t, i, FC_NORM);
+    }
+    fm1_irq_on();
+    return (int32_t)to;
+}
+
+/* ported from ui_input.c:324 note_mark: one undo per note edited (its pitch, length, force, sheet) */
+static void note_mark(void)
+{
+    static uint32_t sess, at = 0xFFFFu;
+    uint32_t here = ed.cursor | (uint32_t)song.sel << 8;
+    if (here != at || !undo.valid || undo.undone || undo.sess != sess) {
+        sess = (undo_sess += 4u) | 3u;
+        at = here;
+    }
+    undo_mark(TSEL, sess);
+}
+
+/* ported from ui_input.c:340 note_sheet_knob, KNOB 2 on a row of the sheet (SLIDE, NUDGE, FILL, MOVE: rows 0..3; KNOB 1
+ * picking the row is the app's). SET (the Next): SLIDE 0/1, the nudge, the fill condition; MOVE comes as -1 or 1.
+ * sync_reload is the FM-1 editor's. */
+static void note_sheet_knob(uint32_t row, int set, int32_t steps)
+{
+    track_t *t = TSEL;
+    step_t *st = &t->step[ed.cursor];
+    note_mark();
+    switch (row) {
+    case 0:
+        st->flags = (uint8_t)((set ? steps != 0 : steps > 0) ? st->flags | SF_SLIDE : st->flags & ~SF_SLIDE);
+        break;
+    case 1:
+        t->micro[ed.cursor] = (int8_t)clamp(set ? steps : t->micro[ed.cursor] + steps, MICRO_MIN, MICRO_MAX);
+        break;
+    case 2:
+        step_fill_set(t, ed.cursor, set ? (uint32_t)steps
+                                        : (uint32_t)clamp((int32_t)step_fill(t, ed.cursor) % 3 + (steps > 0 ? 1 : -1),
+                                                          0, 2));
+        break;
+    case 3: {
+        int32_t n = steps;
+        while (n) {
+            int32_t to = note_shift(t, ed.cursor, n, 0), k = ed.note_k;
+            if (to < 0) {
+                edit_msg(step_on(st) ? "NO ROOM" : "NO NOTE");
+                break;
+            }
+            cursor_set(to);
+            ed.note_k = (uint8_t)k;
+            n += n > 0 ? -1 : 1;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+/* ported from ui_input.c:382 note_sheet_do, OCT+ tapped on the sheet row COPY: the note copied just after it, the
+ * cursor on the copy (SLOOP then frames MOVE, ui.sheet = 4: the app's frame here). SLIDE's toggle there is
+ * SLE_N_SLIDE; DELETE is ed_note_delete. */
+static void note_sheet_copy(void)
+{
+    track_t *t = TSEL;
+    int32_t to, k = ed.note_k;
+    note_mark();
+    to = note_shift(t, ed.cursor, 1, 1);
+    if (to < 0) {
+        edit_msg(step_on(&t->step[ed.cursor]) ? "NO ROOM" : "NO NOTE");
+        return;
+    }
+    cursor_set(to);
+    ed.note_k = (uint8_t)k;
+    edit_msg("COPIED");
+}
+
+/* ported from ui_input.c:795 layer_tap (LY_ERASE on the NOTES page): EDIT tapped deletes the note under edit (a
+ * chord's others stay), its own undo. The Next: DELETE tapped, and the sheet's DELETE (ui_input.c:399 note_sheet_do
+ * row 5 does the same with note_mark; this one says NO NOTE, and keeps the delete one undo of its own, so a DELETE held
+ * brings the note back before its clear) */
+static void ed_note_delete(void)
+{
+    undo_mark(TSEL, (undo_sess += 4u) | 3u);
+    if (!step_on(&TSEL->step[ed.cursor])) {
+        edit_msg("NO NOTE");
+        return;
+    }
+    note_del(TSEL, ed.cursor, ed.note_k);
+    cursor_fix();
+    edit_msg("NOTE DELETED");
+}
+
+/* ported from ui_input.c:408 step_edit, the NOTES page's knobs: 0 NOTE (the cursor), 1 PITCH, 2 LEN, 3 FORCE. SET
+ * (the Next): the cursor on a step, the pitch (an empty step: that note), the length, the force. */
+#define ED_WALK_MAX (4u * NSTEP)                        /* (an ADD walks at most every note once: 4 a step) */
+static void step_edit(uint32_t slot, int set, int32_t steps)
+{
+    track_t *t = TSEL;
+    step_t *st = &t->step[ed.cursor];
+    uint32_t k = ed.note_k;
+    switch (slot) {
+    case 0:                                             /* NOTE: the notes, a chord's one by one, and the empty steps */
+        if (set) {
+            cursor_set(steps);
+            break;
+        }
+        steps = clamp(steps, -(int32_t)ED_WALK_MAX, (int32_t)ED_WALK_MAX);
+        for (; steps > 0; steps--)
+            note_walk(1);
+        for (; steps < 0; steps++)
+            note_walk(-1);
+        break;
+    case 1:                                             /* PITCH: the note's; an empty step gets your last note */
+        note_mark();
+        if (!step_on(st)) {
+            memset(st, 0, sizeof *st);
+            st->note[0] = set ? (uint8_t)steps : last_note;
+            st->n = 1;
+            st->time = ST_NOTE;
+            ed.note_k = 0;
+            break;
+        }
+        st->note[k] = (uint8_t)clamp(set ? steps : st->note[k] + steps, 1, 127);
+        st->flags &= (uint8_t)~SF_CONT(k);              /* (2.7: a new pitch starts here, not held over from before) */
+        last_note = st->note[k];
+        break;
+    case 2:                                             /* LEN: the note and the TIEs after it (2.8.3: under later notes) */
+        if (step_on(st)) {
+            uint32_t was = note_span(t, ed.cursor), n, want;
+            want = set ? (uint32_t)steps : (uint32_t)clamp((int32_t)was + steps, 1, NSTEP);
+            note_mark();
+            fm1_irq_off();
+            n = note_span_set(t, ed.cursor, want);
+            fm1_irq_on();
+            if (want > was && n == was)                 /* (SLOOP: steps > 0 && n == was) */
+                edit_msg(ed.cursor + n >= (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP) ? "END OF PATTERN"
+                         : span_why == 2u ? "MONO: SET VOICE POLY" : span_why == 1u ? "STEP FULL: 4 NOTES" : "NOTE AHEAD");
+        }
+        break;
+    default:                                            /* FORCE: GHOST SOFT NORM HARD, ACC (the step's accent) */
+        if (step_on(st)) {
+            note_mark();
+            note_force_set(st, k, set ? (uint32_t)steps
+                                      : (uint32_t)clamp((int32_t)note_force(st, k) + (steps > 0 ? 1 : -1), 0, 4));
+        }
+        break;
+    }
+}
+
+/* SLC_EDIT on SEQ > NOTES (synth tracks; the drum track has its grid: -1). SET takes a value in range (else -1), MOVE
+ * -1 or 1; ADD 0 changes nothing. Off the NOTES screen a field changes nothing (a stale op of a screen gone). */
+static int ed_notes_field(uint32_t field, uint32_t mode, int32_t v)
+{
+    const track_t *t = TSEL;
+    int set = mode == SLC_MODE_SET;
+    int32_t lo = 0, hi = 0;
+    if (is_drum(t))
+        return -1;
+    switch (field) {
+    case SLE_N_CURSOR: hi = (int32_t)trk_len(t) - 1; break;
+    case SLE_N_PITCH:  lo = 1; hi = 127; break;
+    case SLE_N_LEN:    lo = 1; hi = NSTEP; break;
+    case SLE_N_FORCE:  hi = 4; break;
+    case SLE_N_SLIDE:  hi = 1; break;
+    case SLE_N_NUDGE:  lo = MICRO_MIN; hi = MICRO_MAX; break;
+    case SLE_N_FILL:   hi = 2; break;
+    case SLE_N_MOVE:
+        if (v != 1 && v != -1)
+            return -1;
+        break;
+    default:                                            /* COPY, DELETE: the value is ignored */
+        break;
+    }
+    if (set && field < SLE_N_MOVE && (v < lo || v > hi))
+        return -1;
+    if (ed.view != SLV_NOTES || (!set && !v && field < SLE_N_MOVE))
+        return 0;
+    cursor_fix();
+    switch (field) {
+    case SLE_N_CURSOR: step_edit(0, set, v); break;
+    case SLE_N_PITCH:  step_edit(1, set, v); break;
+    case SLE_N_LEN:    step_edit(2, set, v); break;
+    case SLE_N_FORCE:  step_edit(3, set, v); break;
+    case SLE_N_SLIDE:  note_sheet_knob(0, set, v); break;
+    case SLE_N_NUDGE:  note_sheet_knob(1, set, v); break;
+    case SLE_N_FILL:   note_sheet_knob(2, set, v); break;
+    case SLE_N_MOVE:   note_sheet_knob(3, 0, v); break;
+    case SLE_N_COPY:   note_sheet_copy(); break;
+    default:           ed_note_delete(); break;
+    }
+    return 0;
+}
+
+/* ported from ui_input.c:704 seq_entry, the step entry, acid style: the notes played together on the selected track
+ * (POLY up to 4, MONO the last one, chord mode the chord) become the cursor step; letting all go moves on (menu SEQ >
+ * STEP ADVANCE: ON; the menu is not in the headless build). Not while recording or armed: the notes record live then.
+ * The Next's keys come as notes, one by one (as midi_entry, ui_input.c:627, takes a MIDI keyboard's), from core_note
+ * after they sound; ed.ent_held is midi_entry's mi_held. A chord in chord mode is built here (seq.c chord_notes): the
+ * Next keys are not SLOOP keys, so kb_nt has none for them. */
+static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
+{
+    track_t *t;
+    step_t *st;
+    if (k >= NTRK || note > 127u)
+        return;
+    if (!on) {
+        ed.ent_held[note >> 5] &= ~(1u << (note & 31u));
+        if (ed.entry_open && !(ed.ent_held[0] | ed.ent_held[1] | ed.ent_held[2] | ed.ent_held[3]))
+            cursor_set(ed.cursor + 1);
+        return;
+    }
+    t = &trk[k];
+    if (ed.view != SLV_NOTES || t != TSEL || is_drum(t) || song.rec || rec_wait || ft_on)
+        return;
+    cursor_fix();
+    st = &t->step[ed.cursor];
+    ed.ent_held[note >> 5] |= 1u << (note & 31u);
+    if (!ed.entry_open) {
+        ed.entry_open = 1;
+        undo_mark(t, (undo_sess += 4u) | 3u);
+        st->n = 0;
+        st->lvl = st->rat = 0;
+        st->flags &= (uint8_t)~(SF_CONT_ALL | SF_LEG);  /* (2.7: step entry: the step's own notes only) */
+        st->time = ST_NOTE;
+    }
+    if (t->p[P_CHORD] && !t->p[P_VOICE]) {              /* chord mode (2.4.1): the chord as it sounds */
+        uint8_t c[4];
+        uint32_t m = chord_notes(t, note, c), j;
+        for (j = 0; j < m && st->n < 4u; j++)
+            st->note[st->n++] = c[j];
+    } else if (t->p[P_VOICE]) {
+        st->note[0] = (uint8_t)note;
+        st->n = 1;
+    } else if (st->n < 4u) {
+        st->note[st->n++] = (uint8_t)note;
+    }
+    last_note = (uint8_t)note;
+}
+
 /* --------------------------------------------------------------------------------------------------- fields --- */
 int edit_field(uint32_t field, uint32_t mode, int32_t v)
 {
@@ -684,6 +1135,17 @@ int edit_field(uint32_t field, uint32_t mode, int32_t v)
     case SLE_H_FILL:
     case SLE_H_CLEAR:
         return ed_seq_field(field, mode, v);
+    case SLE_N_CURSOR:
+    case SLE_N_PITCH:
+    case SLE_N_LEN:
+    case SLE_N_FORCE:
+    case SLE_N_SLIDE:
+    case SLE_N_NUDGE:
+    case SLE_N_FILL:
+    case SLE_N_MOVE:
+    case SLE_N_COPY:
+    case SLE_N_DELETE:
+        return ed_notes_field(field, mode, v);
     default:
         return -1;
     }
@@ -769,12 +1231,49 @@ static void ed_vals_steps(uint8_t *b)
     ed_put16(b + SLS_VAL(6), (int32_t)n);
 }
 
-/* SLS_VAL by screen (sloop_state.h); the screens of Tasks 8-9 add theirs here */
+/* ported from ui_draw.c:976-1003 (the NOTES page's dials: NOTE n/LEN, PITCH with k/n, LEN in steps, FORCE), ui_draw.c:348
+ * (the sheet's values) and ui_layers.c:909 (DIV by its name): SEQ > NOTES and PATTERN as values */
+static void ed_vals_notes(uint8_t *b)
+{
+    const track_t *t = TSEL;
+    const step_t *st;
+    char v[16];
+    int on;
+    uint32_t k;
+    cursor_fix();
+    st = &t->step[ed.cursor % NSTEP];
+    on = !is_drum(t) && step_on(st);
+    k = on ? ed.note_k % st->n : 0u;
+    ed_put16(b + SLS_VAL(0), ed.cursor);
+    ed_put16(b + SLS_VAL(1), (int32_t)k);
+    ed_put16(b + SLS_VAL(2), on ? st->n : 0);
+    ed_put16(b + SLS_VAL(3), on ? st->note[k] : 0);
+    ed_put16(b + SLS_VAL(4), on ? (int32_t)note_span(t, ed.cursor % NSTEP) : 0);
+    ed_put16(b + SLS_VAL(5), on ? (int32_t)note_force(st, k) : 0);
+    ed_put16(b + SLS_VAL(6), (st->flags & SF_SLIDE) ? 1 : 0);
+    ed_put16(b + SLS_VAL(7), t->micro[ed.cursor % NSTEP]);
+    ed_put16(b + SLS_VAL(8), (int32_t)step_fill(t, ed.cursor % NSTEP));
+    ed_put16(b + SLS_VAL(9), t->p[P_SLEN]);
+    ed_put16(b + SLS_VAL(10), t->p[P_SDIV]);
+    ed_put16(b + SLS_VAL(11), t->p[P_SSWING]);
+    ed_put16(b + SLS_VAL(12), t->p[P_SGATE]);
+    if (on)
+        note_name(v, st->note[k]);
+    else
+        str_cpy(v, "--", sizeof v);
+    ed_txt(b, 0, v);
+    ed_txt(b, 1, N_SDIV[(uint32_t)t->p[P_SDIV] % NDIV_STEP]);
+}
+
+/* SLS_VAL by screen (sloop_state.h); the screens of Task 9 add theirs here */
 static void ed_vals(uint8_t *b)
 {
     switch (ed.view) {
     case SLV_STEPS:
         ed_vals_steps(b);
+        break;
+    case SLV_NOTES:
+        ed_vals_notes(b);
         break;
     case SLV_REC:                               /* ui_studio.c:806 rec_screen_draw, the dials */
         ed_put16(b + SLS_VAL(0), rec_tempo);

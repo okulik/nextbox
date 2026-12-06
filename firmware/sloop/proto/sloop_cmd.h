@@ -24,7 +24,8 @@
  *                  SLR_CLOSE (close the free take: the loop and its tempo), SLR_DROP (drop the free take).
  *                  SLR_CLOSE and SLR_DROP do nothing while no free take runs; SLR_TOGGLE does nothing while one runs.
  *   SLC_EDIT       a0: a field (SLE_*); a1: mode; a2..a3: i16 value. On the selected track. A field that does not
- *                  apply now (the REC fields while REC is not armed and waiting) changes nothing.
+ *                  apply now (the REC fields while REC is not armed and waiting, the NOTES fields off
+ *                  SLV_NOTES) changes nothing.
  *   SLC_UNDO       a0: 0 undo, 1 redo (one level, as SLOOP has).
  *   SLC_CLEAR      a0: track 0..3. Clears its pattern; undo brings it back.
  *   SLC_STEP       a0: step 0..63 of the selected track; a1: 1 down, 0 up (a step key of the SEQ layer, SLOOP
@@ -109,6 +110,36 @@
 #define SLE_H_LOCKVAL 10
 #define SLE_H_FILL    11
 #define SLE_H_CLEAR   12
+/* SLC_EDIT fields of SEQ > NOTES (SLOOP ui.c, ui_input.c step_edit and the note sheet), on the note under edit: the
+ * cursor step, note k of its chord. Synth tracks only: on the drum track each is answered SLNX_RS_BADARG. A value
+ * out of range is SLNX_RS_BADARG too; otherwise, while the applied view is not SLV_NOTES, they change nothing.
+ *   SLE_N_CURSOR   ADD walks the notes (a chord note by note, the empty steps; the TIEs of a note are its length,
+ *                  not stops), wrapping in the pattern; SET puts the cursor on a step 0..length-1 (note 0).
+ *   SLE_N_PITCH    the pitch 1..127 (ADD clamps). An empty step gets the note played last (SET: the value).
+ *   SLE_N_LEN      the steps the note sounds, 1..64 (POLY: on under later notes). Messages END OF PATTERN,
+ *                  NOTE AHEAD, STEP FULL: 4 NOTES, MONO: SET VOICE POLY when it cannot go longer.
+ *   SLE_N_FORCE    0 GHOST, 1 SOFT, 2 NORM, 3 HARD, 4 ACC (the step accent); ADD one choice by the sign.
+ *   SLE_N_SLIDE    0 off, 1 on (ADD: on by a plus, off by a minus).
+ *   SLE_N_NUDGE    the nudge of the step, -32..31.
+ *   SLE_N_FILL     the fill condition 0 NORMAL, 1 FILL ONLY, 2 NO FILL (ADD by the sign, no wrap).
+ *   SLE_N_MOVE     the value -1 or 1 (else SLNX_RS_BADARG): the note, its TIEs, nudge, fill and locks a step back or
+ *                  on, the cursor with it. Messages NO ROOM, NO NOTE.
+ *   SLE_N_COPY     the mode and value are ignored: the note copied to just after it, the cursor on the copy (COPIED).
+ *   SLE_N_DELETE   the mode and value are ignored: the note under edit deleted (a chord: that note), one undo
+ *                  (NOTE DELETED, NO NOTE).
+ * While SLV_NOTES is applied and nothing is armed or recording, the notes played on the selected track also write
+ * the cursor step (POLY up to 4, MONO the last one, the chord in chord mode); letting all go moves the cursor on.
+ * Each step entered is one undo. */
+#define SLE_N_CURSOR  13
+#define SLE_N_PITCH   14
+#define SLE_N_LEN     15
+#define SLE_N_FORCE   16
+#define SLE_N_SLIDE   17
+#define SLE_N_NUDGE   18
+#define SLE_N_FILL    19
+#define SLE_N_MOVE    20
+#define SLE_N_COPY    21
+#define SLE_N_DELETE  22
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

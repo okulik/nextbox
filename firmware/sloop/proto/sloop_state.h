@@ -81,7 +81,11 @@
  *              (synth, 0 when empty) or LEVEL (drums, 0 GHOST .. 3 HARD), 2 RATCHET 0..3, 3 NUDGE, 4 the lock
  *              parameter id, 5 its lock value on the step (the track value when none), 6 FILL 0..2, 7 the locks on
  *              the step; TXT 0 the lock label (CUT), TXT 1 the lock value as SLOOP shows it (no unit), -- when none
- *   SLV_NOTES, SLV_DRUMS, SLV_ERASE: filled as their edits come (zero until then) */
+ *   SLV_NOTES  the note under edit: 0 its step (the cursor, 0..length-1), 1 its note k of the chord, 2 the notes in
+ *              the step (0 empty), 3 PITCH, 4 LEN (steps), 5 FORCE (0 GHOST, 1 SOFT, 2 NORM, 3 HARD, 4 ACC), the
+ *              sheet: 6 SLIDE 0/1, 7 NUDGE, 8 FILL 0..2; PATTERN: 9 LEN, 10 DIV, 11 SWG, 12 GATE. 3..5 are zero on
+ *              an empty step. TXT 0 the pitch name (C4, -- when empty), TXT 1 the DIV name (1/16)
+ *   SLV_DRUMS, SLV_ERASE: filled as their edits come (zero until then) */
 
 #define SLS_ENGINE_DRUMS 0xFF
 #define SLS_SOUND_NONE   0xFFFF   /* the loaded preset is in no bank row */

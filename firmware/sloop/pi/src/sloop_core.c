@@ -86,6 +86,7 @@ void core_note(uint32_t k, uint32_t note, uint32_t on)
 {
     ed_pen(k, note, on);                           /* the SEQ layer pen follows the notes played (sloop_edit.c) */
     preview_note(k, note, on);
+    ed_entry(k, note, on);                         /* SEQ > NOTES: the notes write the cursor step (sloop_edit.c) */
 }
 void core_hit(uint32_t kit, uint32_t lane, uint32_t velocity) { preview_hit(kit, lane, velocity); }
 /* The drum track as SLOOP regress's CPU mixes play it (tests/regress.c cpu_drums): drum_on straight on the track's
