@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Built from SLOOP (isod89) firmware/host/preview.c, included below. */
 #include <stdint.h>
+#include <stdio.h>                   /* (for sloop_edit.c, before the define: glibc fortify headers need __attribute__) */
 #include <string.h>
 #define __attribute__(x)
 #include "sloopfw/host/preview.c"   /* the generated mirror (module.mk): SLOOP's tree, REC_LAT from the build */
@@ -19,6 +20,7 @@ void core_init(void) { preview_init(); }
 
 void core_render(int16_t out[CORE_FRAMES * 2])
 {
+    ed.blocks++;                                   /* (the time of sloop_edit.c accel) */
     fm6_poll();
     mix_block(block, CTL);
     for (uint32_t i = 0; i < CTL * 2; i++) out[i] = (int16_t)clamp(block[i], -32768, 32767);
@@ -80,7 +82,11 @@ void core_poly_sustain(uint32_t k)
     preview_param(k, P_SUS, 127);
     preview_param(k, P_AMODE, 0);
 }
-void core_note(uint32_t k, uint32_t note, uint32_t on) { preview_note(k, note, on); }
+void core_note(uint32_t k, uint32_t note, uint32_t on)
+{
+    ed_pen(k, note, on);                           /* the SEQ layer pen follows the notes played (sloop_edit.c) */
+    preview_note(k, note, on);
+}
 void core_hit(uint32_t kit, uint32_t lane, uint32_t velocity) { preview_hit(kit, lane, velocity); }
 /* The drum track as SLOOP regress's CPU mixes play it (tests/regress.c cpu_drums): drum_on straight on the track's
  * own kit. regress forks each job from a process that never touched the DSP state, so its drum track's P_E0 is 0:

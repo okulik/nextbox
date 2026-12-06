@@ -74,7 +74,14 @@
 #define SLS_TXT(i)    (SLS_TXT0 + SLS_TXT_LEN * (i))
 /* SLS_VAL by screen; the other values and texts are zero:
  *   SLV_REC    0 MODE, 1 LENGTH (steps), 2 START, 3 QUANT, as SLS_REC_MODE, SLS_T_SLEN, SLS_REC_START, SLS_REC_QUANT
- *   SLV_STEPS, SLV_NOTES, SLV_DRUMS, SLV_ERASE: filled as their edits come (zero until then) */
+ *   SLV_STEPS, no step held: 0 NOTE (synth, the pen note) or SOUND (drums, the pen lane), 1 DIV, 2 SWING, 3 STEPS,
+ *              4 the locks of the track (of 24), 5 the steps with a fill condition, 6 the nudged steps;
+ *              TXT 0 the pen name (C4, or the lane short name: KICK)
+ *   SLV_STEPS, a step held (the first held, SLS_HELD_STEP): 0 NOTE (its first note) or SOUND (the pen lane), 1 VEL
+ *              (synth, 0 when empty) or LEVEL (drums, 0 GHOST .. 3 HARD), 2 RATCHET 0..3, 3 NUDGE, 4 the lock
+ *              parameter id, 5 its lock value on the step (the track value when none), 6 FILL 0..2, 7 the locks on
+ *              the step; TXT 0 the lock label (CUT), TXT 1 the lock value as SLOOP shows it (no unit), -- when none
+ *   SLV_NOTES, SLV_DRUMS, SLV_ERASE: filled as their edits come (zero until then) */
 
 #define SLS_ENGINE_DRUMS 0xFF
 #define SLS_SOUND_NONE   0xFFFF   /* the loaded preset is in no bank row */

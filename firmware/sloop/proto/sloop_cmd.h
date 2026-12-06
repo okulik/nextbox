@@ -27,6 +27,12 @@
  *                  apply now (the REC fields while REC is not armed and waiting) changes nothing.
  *   SLC_UNDO       a0: 0 undo, 1 redo (one level, as SLOOP has).
  *   SLC_CLEAR      a0: track 0..3. Clears its pattern; undo brings it back.
+ *   SLC_STEP       a0: step 0..63 of the selected track; a1: 1 down, 0 up (a step key of the SEQ layer, SLOOP
+ *                  step_down / step_up). Down on an empty step sets it (synth: the pen, the notes played last;
+ *                  drums: the pen lane at NORM); down on a set step marks it to clear when it goes up, unless an
+ *                  edit touches it while held. Up to 4 steps are held at once (a fifth down does nothing). A step
+ *                  at or past the track length is answered SLNX_RS_BADARG. Only on SLV_STEPS: on another screen
+ *                  it does nothing.
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H
@@ -43,6 +49,7 @@
 #define SLC_EDIT      0x19
 #define SLC_UNDO      0x1A
 #define SLC_CLEAR     0x1B
+#define SLC_STEP      0x1C
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -80,6 +87,28 @@
 #define SLE_REC_LEN   1
 #define SLE_REC_START 2
 #define SLE_REC_QUANT 3
+/* SLC_EDIT fields of the SEQ layer (SLOOP ui_layers.c). SET takes a value in range (else SLNX_RS_BADARG); ADD moves
+ * by the value, clamped (VEL and the lock value accelerate as a fast knob turn does).
+ *   SLE_PEN        no step needed: the note a tap sets (synth, 0..127), the pen lane (drums, 0..15).
+ * The held fields act on every step held and are answered SLNX_RS_BADARG while no step is held. An edit keeps the
+ * steps when they go up.
+ *   SLE_H_NOTE     synth: every note of the steps (SET: the first note to the value); drums: the pen lane.
+ *   SLE_H_VEL      synth: the velocity 1..127; drums: the pen lane level 0 GHOST, 1 SOFT, 2 NORM, 3 HARD.
+ *   SLE_H_RAT      the ratchet 0..3 (x1..x4).
+ *   SLE_H_NUDGE    the nudge -32..31 (1/64 of a step).
+ *   SLE_H_LOCKPAR  the parameter a lock sets: ADD walks the lockable ones (one per unit), SET takes an id.
+ *   SLE_H_LOCKVAL  the lock of that parameter on the steps (made at the track value, then moved).
+ *   SLE_H_FILL     the fill condition 0 NORMAL, 1 FILL ONLY, 2 NO FILL; ADD steps round by the sign.
+ *   SLE_H_CLEAR    the mode and value are ignored: the nudge, the locks and the fill condition of the steps go. */
+#define SLE_PEN       4
+#define SLE_H_NOTE    5
+#define SLE_H_VEL     6
+#define SLE_H_RAT     7
+#define SLE_H_NUDGE   8
+#define SLE_H_LOCKPAR 9
+#define SLE_H_LOCKVAL 10
+#define SLE_H_FILL    11
+#define SLE_H_CLEAR   12
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

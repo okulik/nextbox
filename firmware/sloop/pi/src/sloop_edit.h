@@ -14,6 +14,7 @@ int  edit_rec(uint32_t op);                            /* SLC_REC: SLR_* */
 int  edit_field(uint32_t field, uint32_t mode, int32_t v);   /* SLC_EDIT: SLE_*, SLC_MODE_* */
 int  edit_undo(uint32_t redo);                         /* SLC_UNDO: 0 undo, 1 redo */
 int  edit_clear(uint32_t k);                           /* SLC_CLEAR: track 0..3 */
+int  edit_step(uint32_t step, uint32_t down);          /* SLC_STEP: step 0..63, 1 down / 0 up */
 
 /* A message for the state block: SLOOP's words, in capitals; an FM-1 button named in it becomes the Next key that
  * does the same (spec 10.6). Every call moves SLS_MSG_SEQ, even with the same text. */

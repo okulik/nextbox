@@ -123,6 +123,8 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return rs(edit_undo(a[0]));
     case SLC_CLEAR:
         return rs(edit_clear(a[0]));
+    case SLC_STEP:
+        return rs(edit_step(a[0], a[1]));
     default:
         return SLNX_RS_BADOP;
     }
