@@ -5,15 +5,29 @@
  *
  * Each entry is seq, op, a0..a4, sum; the arguments below are the bytes a0..a4. An i16 is two argument bytes,
  * little-endian (low byte first). A track, a mode or an id out of range is answered SLNX_RS_BADARG and changes
- * nothing. Ids are SLOOP ids (sloop_ids.h); milestone 2 takes only the ids sloop_ids.h names (a whitelist).
+ * nothing. Ids are SLOOP ids (sloop_ids.h); only the ids sloop_ids.h names are taken (a whitelist).
  *
  *   SLC_TRANSPORT  a0: SLC_TR_STOP, SLC_TR_PLAY or SLC_TR_TOGGLE.
- *   SLC_SELECT     a0: track 0..3; a1: solo 0/1 (1 solos the track a0 alone, 0 clears every solo).
+ *   SLC_SELECT     a0: track 0..3; a1 is ignored. The solos stay as they are (SLC_SOLO sets them). Recording
+ *                  follows the track selected (SLOOP rec_follow); another track lets go of the held steps and
+ *                  erase keys.
  *   SLC_GLOBAL     a0: id (SL_G_*); a1: mode; a2..a3: i16 value. Clamped to the range of the id.
  *   SLC_PARAM      a0: track 0..3; a1: id (SL_P_*); a2: mode; a3..a4: i16 value. Clamped to the range of the id.
  *   SLC_SOUND      a0: track 0..3; a1: mode; a2..a3: i16 value. Tracks 0..2: a preset bank row (sloop_bank.h,
  *                  0..SLB_N-1); track 3: a drum kit (0..SL_NKITS-1). SET takes a row or kit in range, ADD wraps.
- *   SLC_NEW        no arguments: a new project (SLOOP TOOLS > NEW). */
+ *   SLC_NEW        no arguments: a new project (SLOOP TOOLS > NEW).
+ *   SLC_SOLO       a0: the soloed tracks, bit k = track k (bits 4..7 zero).
+ *   SLC_VIEW       a0: the screen the app shows (SLV_*); a1: the DRUMS group (SLV_D_*, 0 on the other screens).
+ *                  Another screen lets go of the held steps and erase keys and opens a new undo session for the
+ *                  layer edits (one opening of a layer is one undo). The state block echoes it (SLS_VIEW).
+ *   SLC_REC        a0: SLR_TOGGLE (the REC key: arm when stopped, record at once when playing, off again),
+ *                  SLR_CLOSE (close the free take: the loop and its tempo), SLR_DROP (drop the free take).
+ *                  SLR_CLOSE and SLR_DROP do nothing while no free take runs; SLR_TOGGLE does nothing while one runs.
+ *   SLC_EDIT       a0: a field (SLE_*); a1: mode; a2..a3: i16 value. On the selected track. A field that does not
+ *                  apply now (the REC fields while REC is not armed and waiting) changes nothing.
+ *   SLC_UNDO       a0: 0 undo, 1 redo (one level, as SLOOP has).
+ *   SLC_CLEAR      a0: track 0..3. Clears its pattern; undo brings it back.
+ * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H
 
@@ -23,6 +37,12 @@
 #define SLC_PARAM     0x13
 #define SLC_SOUND     0x14
 #define SLC_NEW       0x15
+#define SLC_SOLO      0x16
+#define SLC_VIEW      0x17
+#define SLC_REC       0x18
+#define SLC_EDIT      0x19
+#define SLC_UNDO      0x1A
+#define SLC_CLEAR     0x1B
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -30,6 +50,36 @@
 
 #define SLC_MODE_SET  0   /* the value */
 #define SLC_MODE_ADD  1   /* the current value plus the value */
+
+/* SLC_VIEW screens */
+#define SLV_TRACKS    0   /* TRACKS (and the visualiser) */
+#define SLV_CARDS     1   /* a page screen of cards (GLO, PRESETS) */
+#define SLV_REC       2   /* REC READY, COUNT-IN, FREE TAKE */
+#define SLV_STEPS     3   /* the SEQ layer */
+#define SLV_NOTES     4   /* SEQ NOTES */
+#define SLV_DRUMS     5   /* DRUMS */
+#define SLV_ERASE     6   /* the ERASE layer */
+#define SLV_N         7
+/* SLC_VIEW DRUMS groups */
+#define SLV_D_GRID    0
+#define SLV_D_KIT     1
+#define SLV_D_SOUND   2
+
+/* SLC_REC */
+#define SLR_TOGGLE    0
+#define SLR_CLOSE     1
+#define SLR_DROP      2
+
+/* SLC_EDIT fields. The REC screen (SLOOP rec_knobs): with SLC_MODE_ADD only the sign counts, one choice per op.
+ *   SLE_REC_MODE   0 FREE (a free take), 1 TEMPO. Only in an empty project.
+ *   SLE_REC_LEN    the length of the selected track: 16, 32 or 64 steps. Not with MODE FREE in an empty project.
+ *   SLE_REC_START  0 NOTE (the first note starts the loop), 1 COUNT (PLAY counts in one bar). Not with MODE FREE
+ *                  in an empty project (a free take makes its own length and starts on its first note).
+ *   SLE_REC_QUANT  1 ON, 0 OFF (the timing kept as nudges). */
+#define SLE_REC_MODE  0
+#define SLE_REC_LEN   1
+#define SLE_REC_START 2
+#define SLE_REC_QUANT 3
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

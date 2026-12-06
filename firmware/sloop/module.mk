@@ -47,7 +47,10 @@ SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.
 SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
-SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOPFW_DONE)
+# sloop_edit.c (the port of SLOOP's UI logic) is included by sloop_core.c, never compiled alone.
+SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_edit.c $(SLOOP_SRC)/sloop_edit.h \
+  $(SLOOP_PROTO)/sloop_cmd.h $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_HEADERS) $(SLOOP_FW) \
+  $(SLOOPFW_DONE)
 
 # REC_LAT from the build. SLOOP's firmware/src/seq.c has `#define REC_LAT 512u`, the lateness of a note as heard
 # (key to ear, in samples). The submodule is never edited: the build makes $(GEN)/sloopfw/, a mirror of SLOOP's
@@ -97,7 +100,7 @@ NB_PSRC     := $(NB_PLATFORM)/pi/src
 NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
   -I$(NB_PLATFORM)/proto
-SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_PROTO)/sloop_cmd.h \
+SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_SRC)/sloop_edit.h $(SLOOP_PROTO)/sloop_cmd.h \
   $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(NB_PLATFORM)/proto/slnx.h $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
 $(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)
@@ -123,6 +126,11 @@ $(HOSTDIR)/test_sloop_cmd: $(SLOOP_T)/test_sloop_cmd.c $(NB_PT)/t.h $(SLOOP_T)/f
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
 
+$(HOSTDIR)/test_edit_rec: $(SLOOP_T)/test_edit_rec.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_rec.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+
 $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
   $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
@@ -130,7 +138,7 @@ $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_pattern.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
 	  -lm -lpthread
 
-SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_pattern
+SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_pattern
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
@@ -161,7 +169,7 @@ bench-pi-fetch:
 # SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in $(BUILD)/bench, since stock VERBOSE prints
 # ns for only a few CPU scenarios) and test_core, for the Pi. Run in the container (bench-pi).
 BENCHFLAGS := -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
-  -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests
+  -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -I$(SLOOP_PROTO)
 
 sloop-bench-cross:
 	@mkdir -p $(BENCHDIR)
@@ -174,8 +182,9 @@ sloop-bench-cross:
 	$(CC) $(filter-out -w,$(BENCHFLAGS)) $(NB_WARN) -I$(NB_PT) $(BENCHEXTRA) -o $(BENCHDIR)/test_core \
 	  $(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o -lm
 
-# cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources.
-LINT_C_SRC += $(filter-out %/sloop_core.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
+# cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources, and so is
+# sloop_edit.c, which only compiles inside it.
+LINT_C_SRC += $(filter-out %/sloop_core.c %/sloop_edit.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
 LINT_C_INC += -I $(SLOOP_SRC) -I $(SLOOP_PROTO) -I $(NB_PT) -I $(patsubst $(CURDIR)/%,%,$(GEN)) -I $(SLOOP)/firmware/src
 
 # Generated for the app and the engine adapter: the preset bank (from SLOOP's ui.c) and the ids, ranges, kit

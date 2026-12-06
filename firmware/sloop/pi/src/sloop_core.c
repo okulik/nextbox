@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "sloop_core.h"
 #include "sloop_pattern.h"
+#include "sloop_edit.c"              /* the port of SLOOP's UI logic: it needs seq.c's statics (sloop_edit.h) */
 
 _Static_assert(CORE_FRAMES == CTL, "CORE_FRAMES must equal SLOOP CTL");
 _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");

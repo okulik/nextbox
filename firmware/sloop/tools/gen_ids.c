@@ -62,10 +62,15 @@ int main(int argc, char **argv)
     ids(f, "SWING", G_SWING, 1);
     ids(f, "CLOCK", G_CLOCK, 1);
     ids(f, "TUNE", G_TUNE, 1);
+    ids(f, "DRLVL", G_DRLVL, 1);
+    ids(f, "DRREV", G_DRREV, 1);
     ids(f, "LEVEL", P_LEVEL, 0);
     ids(f, "PAN", P_PAN, 0);
     ids(f, "SLEN", P_SLEN, 0);
     ids(f, "MUTE", P_MUTE, 0);
+    ids(f, "SDIV", P_SDIV, 0);
+    ids(f, "SSWING", P_SSWING, 0);
+    ids(f, "SGATE", P_SGATE, 0);
     fprintf(f, "\n#define SL_NENGINES %u\n#define SL_NKITS %u\n", (unsigned)core_engines(), (unsigned)core_kits());
     fprintf(f, "\n#ifndef SL_IDS_NO_NAMES\nstatic const char *const sl_engine_name[SL_NENGINES] = {\n");
     for (i = 0; i < core_engines(); i++) {

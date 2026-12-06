@@ -4,12 +4,14 @@
  * apostrophes anywhere in this file.
  *
  * Layout version SLS_VER, SLS_LEN bytes, multi-byte fields little-endian. A 16-byte header, then four tracks of
- * 24 bytes at SLS_TRK(k). Bytes marked zero are written as zero. */
+ * 24 bytes at SLS_TRK(k) (the 112 bytes of version 1, unchanged), then the edit state of version 2 at SLS_V2:
+ * recording, undo, the screen, the message and the values the open screen shows. Bytes marked zero are written
+ * as zero. */
 #ifndef SLOOP_STATE_H
 #define SLOOP_STATE_H
 
-#define SLS_VER     1
-#define SLS_LEN     112
+#define SLS_VER     2
+#define SLS_LEN     228
 
 /* header */
 #define SLS_FLAGS   0      /* u8: SLS_F_* */
@@ -35,6 +37,44 @@
 #define SLS_T_SLEN   8     /* i16: the pattern length in steps */
 #define SLS_T_POS    10    /* i8: the step playing, -1 when stopped; 11..15 zero */
 #define SLS_T_OCC    16    /* u8[8]: bit j of byte j / 8 (bit j % 8) is set when step j is on */
+
+/* version 2: the edit state, from SLS_V2 (the end of the four tracks) */
+#define SLS_V2        112
+#define SLS_REC       112  /* u8: SLS_R_* */
+#define SLS_R_ARMED   0x01 /* REC armed, waiting for the first note or PLAY (SLOOP rec_wait) */
+#define SLS_R_REC     0x02 /* a track records (song.rec) */
+#define SLS_R_COUNT   0x04 /* the count-in runs (ci_on) */
+#define SLS_R_FREE    0x08 /* a free take runs (ft_on) */
+#define SLS_R_EMPTY   0x10 /* no track holds a note or hit (project_empty) */
+#define SLS_REC_TRK   113  /* u8: the track armed or recording: the free take track, else the selected one */
+#define SLS_REC_BEAT  114  /* u8: the count-in digit 4, 3, 2, 1 (0 when no count-in runs) */
+#define SLS_REC_MODE  115  /* u8: 0 FREE, 1 TEMPO (SLE_REC_MODE) */
+#define SLS_REC_START 116  /* u8: 0 NOTE, 1 COUNT */
+#define SLS_REC_QUANT 117  /* u8: 1 ON, 0 OFF */
+#define SLS_FT_SECS   118  /* u8: the free take seconds so far (0 when none runs) */
+#define SLS_FT_BARS   119  /* u8: the bars the free take would make now: 1, 2 or 4, 0 none */
+#define SLS_FT_BPM    120  /* i16: and its tempo */
+#define SLS_UNDO      122  /* u8: bit 0 an undo is there, bit 1 a redo */
+#define SLS_VIEW      123  /* u8: the screen the Pi applied (SLV_*, sloop_cmd.h) */
+#define SLS_VGROUP    124  /* u8: its DRUMS group (SLV_D_*) */
+#define SLS_HELD_N    125  /* u8: the steps held in the SEQ layer */
+#define SLS_HELD_STEP 126  /* u8: the first step held, 0xFF none */
+#define SLS_MSG_SEQ   127  /* u8: moves each time a message is set, even the same text again */
+#define SLS_ER        128  /* u8: bit 0 drum MUTE mode (er_mute), bit 1 a key erases now */
+#define SLS_ER_MUTE   0x01
+#define SLS_ER_NOW    0x02
+#define SLS_DMUTE     129  /* u16: the drum sounds muted, bit k = lane k (drum_mute); 131 zero */
+#define SLS_MSG       132  /* char[24]: the last message, in capitals, NUL padded (24 characters: no NUL) */
+#define SLS_MSG_LEN   24
+#define SLS_VALS      156  /* i16[24]: the values the open screen shows, SLS_VAL(i) (below) */
+#define SLS_NVALS     24
+#define SLS_VAL(i)    (SLS_VALS + 2 * (i))
+#define SLS_TXT0      204  /* char[2][12]: texts the open screen shows, SLS_TXT(i), NUL padded as SLS_MSG */
+#define SLS_TXT_LEN   12
+#define SLS_TXT(i)    (SLS_TXT0 + SLS_TXT_LEN * (i))
+/* SLS_VAL by screen; the other values and texts are zero:
+ *   SLV_REC    0 MODE, 1 LENGTH (steps), 2 START, 3 QUANT, as SLS_REC_MODE, SLS_T_SLEN, SLS_REC_START, SLS_REC_QUANT
+ *   SLV_STEPS, SLV_NOTES, SLV_DRUMS, SLV_ERASE: filled as their edits come (zero until then) */
 
 #define SLS_ENGINE_DRUMS 0xFF
 #define SLS_SOUND_NONE   0xFFFF   /* the loaded preset is in no bank row */

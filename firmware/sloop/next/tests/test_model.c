@@ -128,7 +128,7 @@ static void test_bad_version(void)
     enc(&p, buf);
     memset(&v, 0x55, sizeof v);
     memcpy(&before, &v, sizeof v);
-    CHECK(sl_decode(buf, SLS_LEN, 2, &v) == 0);
+    CHECK(sl_decode(buf, SLS_LEN, SLS_VER + 1, &v) == 0);   /* another layout version */
     CHECK(sl_decode(buf, SLS_LEN, 0, &v) == 0);
     CHECK(sl_decode(buf, SLS_LEN - 1, SLS_VER, &v) == 0);
     CHECK(sl_decode(buf, 0, SLS_VER, &v) == 0);

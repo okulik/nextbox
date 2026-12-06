@@ -9,6 +9,7 @@
 #include "sloop_bank.h"
 #include "sloop_core.h"
 #include "sloop_engine_cmd.h"
+#include "sloop_edit.h"
 
 #define BANK_NONE 0xFFFF
 
@@ -41,15 +42,19 @@ uint16_t sloop_bank_of(uint32_t engine, uint32_t preset)
     return SLS_SOUND_NONE;
 }
 
-/* milestone 2: only the ids sloop_ids.h names */
+/* only the ids sloop_ids.h names */
 static int global_ok(uint32_t id)
 {
-    return id == SL_G_BPM || id == SL_G_SWING || id == SL_G_CLOCK || id == SL_G_TUNE;
+    return id == SL_G_BPM || id == SL_G_SWING || id == SL_G_CLOCK || id == SL_G_TUNE || id == SL_G_DRLVL ||
+           id == SL_G_DRREV;
 }
 static int param_ok(uint32_t id)
 {
-    return id == SL_P_LEVEL || id == SL_P_PAN || id == SL_P_SLEN || id == SL_P_MUTE;
+    return id == SL_P_LEVEL || id == SL_P_PAN || id == SL_P_SLEN || id == SL_P_MUTE || id == SL_P_SDIV ||
+           id == SL_P_SSWING || id == SL_P_SGATE;
 }
+
+static uint8_t rs(int r) { return r < 0 ? SLNX_RS_BADARG : SLNX_RS_OK; }
 
 static int32_t arg16(const uint8_t *a) { return (int16_t)(uint16_t)(a[0] | a[1] << 8); }
 
@@ -90,10 +95,8 @@ uint8_t sloop_command(const uint8_t cmd[8])
         /* toggle reads song.playing, which the next block sets from the request */
         core_play(a[0] == SLC_TR_TOGGLE ? !core_playing() : a[0]);
         return SLNX_RS_OK;
-    case SLC_SELECT:
-        if (a[0] >= SLC_NTRACKS || a[1] > 1) return SLNX_RS_BADARG;
-        core_select(a[0], a[1] ? 1u << a[0] : 0);
-        return SLNX_RS_OK;
+    case SLC_SELECT:   /* a1 ignored: the solos stay (Deviation 4) */
+        return rs(edit_select(a[0]));
     case SLC_GLOBAL:
         if (!global_ok(a[0]) || a[1] > SLC_MODE_ADD) return SLNX_RS_BADARG;
         core_set_global(a[0], arg16(a + 2) + (a[1] == SLC_MODE_ADD ? core_global(a[0]) : 0));
@@ -108,6 +111,18 @@ uint8_t sloop_command(const uint8_t cmd[8])
     case SLC_NEW:
         core_new_project();
         return SLNX_RS_OK;
+    case SLC_SOLO:
+        return rs(edit_solo(a[0]));
+    case SLC_VIEW:
+        return rs(edit_view(a[0], a[1]));
+    case SLC_REC:
+        return rs(edit_rec(a[0]));
+    case SLC_EDIT:
+        return rs(edit_field(a[0], a[1], arg16(a + 2)));
+    case SLC_UNDO:
+        return rs(edit_undo(a[0]));
+    case SLC_CLEAR:
+        return rs(edit_clear(a[0]));
     default:
         return SLNX_RS_BADOP;
     }
@@ -147,6 +162,7 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver)
         put16(t + SLS_T_SLEN, core_param(k, SL_P_SLEN));
         t[SLS_T_POS] = (uint8_t)(int8_t)core_pos(k);
     }
+    edit_state(buf);
     *ver = SLS_VER;
     return SLS_LEN;
 }

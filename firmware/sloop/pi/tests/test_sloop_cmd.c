@@ -148,7 +148,16 @@ static uint64_t badargs_body(void)
     static const uint8_t bad[][6] = {
         { SLC_TRANSPORT, 3, 0, 0, 0, 0 },
         { SLC_SELECT, 4, 0, 0, 0, 0 },
-        { SLC_SELECT, 0, 2, 0, 0, 0 },
+        { SLC_SOLO, 0x10, 0, 0, 0, 0 },
+        { SLC_VIEW, SLV_N, 0, 0, 0, 0 },
+        { SLC_VIEW, SLV_DRUMS, SLV_D_SOUND + 1, 0, 0, 0 },
+        { SLC_REC, SLR_DROP + 1, 0, 0, 0, 0 },
+        { SLC_EDIT, 0xFF, SLC_MODE_SET, 0, 0, 0 },               /* no such field */
+        { SLC_EDIT, SLE_REC_LEN, 2, 1, 0, 0 },                   /* mode 2 */
+        { SLC_EDIT, SLE_REC_LEN, SLC_MODE_SET, 20, 0, 0 },       /* 16, 32 or 64 only */
+        { SLC_EDIT, SLE_REC_MODE, SLC_MODE_SET, 2, 0, 0 },
+        { SLC_UNDO, 2, 0, 0, 0, 0 },
+        { SLC_CLEAR, 4, 0, 0, 0, 0 },
         { SLC_GLOBAL, SL_G_BPM, 2, 5, 0, 0 },                    /* mode 2 */
         { SLC_GLOBAL, 4, SLC_MODE_SET, 5, 0, 0 },                /* a SLOOP global not in the whitelist */
         { SLC_GLOBAL, 0xFF, SLC_MODE_SET, 5, 0, 0 },
@@ -172,7 +181,7 @@ static uint64_t badargs_body(void)
         if (r != SLNX_RS_BADARG) printf("  bad[%zu] gave %u\n", i, r);
         CHECK(r == SLNX_RS_BADARG);
     }
-    CHECK(slc(0x16, 0, 0, 0, 0, 0) == SLNX_RS_BADOP);
+    CHECK(slc(0x7F, 0, 0, 0, 0, 0) == SLNX_RS_BADOP);
     CHECK(slc(0x0F, 0, 0, 0, 0, 0) == SLNX_RS_BADOP);
     blocks(2);
     read_state(after);
@@ -232,14 +241,15 @@ static uint64_t state_layout_body(void)
     CHECK(bank_row(1, "RHODES") >= 0);
     CHECK(u16(s, SLS_TRK(3) + SLS_T_SOUND) == core_drum_kit_get());
     /* select and solo; a step on track 0 (step_t: note[0] 60, n 1, time ST_NOTE, vel 100) sets occ and the flag */
-    CHECK(slc(SLC_SELECT, 2, 1, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SELECT, 2, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SOLO, 1u << 2, 0, 0, 0, 0) == SLNX_RS_OK);
     memset(step, 0, 12); step[0] = 60; step[4] = 1; step[7] = 100;
     preview_step(0, 13);
     read_state(s);
     CHECK(s[SLS_SEL] == 2 && s[SLS_SOLO] == 1u << 2);
     CHECK(s[SLS_TRK(0) + SLS_T_FLAGS] == SLS_TF_STEPS);
     CHECK(s[SLS_TRK(0) + SLS_T_OCC + 1] == 1u << 5);
-    CHECK(slc(SLC_SELECT, 2, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SOLO, 0, 0, 0, 0, 0) == SLNX_RS_OK);
     read_state(s);
     CHECK(s[SLS_SEL] == 2 && s[SLS_SOLO] == 0);
     return fresh_ok();
@@ -257,7 +267,8 @@ static uint64_t new_resets_body(void)
     CHECK(slc(SLC_PARAM, 3, SL_P_MUTE, SLC_MODE_SET, 1, 0) == SLNX_RS_OK);
     CHECK(slc(SLC_SOUND, 2, SLC_MODE_SET, 40, 0, 0) == SLNX_RS_OK);
     CHECK(slc(SLC_SOUND, SLC_DRUMS, SLC_MODE_SET, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(slc(SLC_SELECT, 0, 1, 0, 0, 0) == SLNX_RS_OK);   /* the selection itself stays over NEW, as on the FM-1 */
+    CHECK(slc(SLC_SOLO, 1, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SELECT, 0, 0, 0, 0, 0) == SLNX_RS_OK);   /* the selection itself stays over NEW, as on the FM-1 */
     CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == SLNX_RS_OK);
     blocks(8);
     read_state(s);
@@ -270,6 +281,117 @@ static uint64_t new_resets_body(void)
 }
 static void test_new_resets(void) { CHECK_FRESH(new_resets_body); }
 
+static uint64_t select_keeps_solo_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_SOLO, 0x05, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SELECT, 2, 1, 0, 0, 0) == SLNX_RS_OK);   /* a1 is ignored: no solo of its own */
+    read_state(s);
+    CHECK(s[SLS_SEL] == 2 && s[SLS_SOLO] == 0x05);
+    CHECK(slc(SLC_SELECT, 1, 0, 0, 0, 0) == SLNX_RS_OK);   /* nor a clear */
+    read_state(s);
+    CHECK(s[SLS_SEL] == 1 && s[SLS_SOLO] == 0x05);
+    CHECK(slc(SLC_SELECT, 3, 0xFF, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_SEL] == 3 && s[SLS_SOLO] == 0x05);
+    return fresh_ok();
+}
+static void test_select_keeps_solo(void) { CHECK_FRESH(select_keeps_solo_body); }
+
+static uint64_t solo_mask_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_SOLO, 0x0F, 0, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_SOLO] == 0x0F && core_solo() == 0x0F);
+    CHECK(slc(SLC_SOLO, 0x0A, 0, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_SOLO] == 0x0A && s[SLS_SEL] == 0);
+    CHECK(slc(SLC_SOLO, 0x11, 0, 0, 0, 0) == SLNX_RS_BADARG);
+    read_state(s);
+    CHECK(s[SLS_SOLO] == 0x0A);
+    CHECK(slc(SLC_SOLO, 0, 0, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_SOLO] == 0);
+    return fresh_ok();
+}
+static void test_solo_mask(void) { CHECK_FRESH(solo_mask_body); }
+
+static uint64_t view_echo_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    read_state(s);
+    CHECK(s[SLS_VIEW] == SLV_TRACKS && s[SLS_VGROUP] == 0);
+    for (uint8_t v = 0; v < SLV_N; v++) {
+        CHECK(slc(SLC_VIEW, v, 0, 0, 0, 0) == SLNX_RS_OK);
+        read_state(s);
+        CHECK(s[SLS_VIEW] == v);
+    }
+    CHECK(slc(SLC_VIEW, SLV_DRUMS, SLV_D_KIT, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_VIEW] == SLV_DRUMS && s[SLS_VGROUP] == SLV_D_KIT);
+    CHECK(slc(SLC_VIEW, SLV_N, 0, 0, 0, 0) == SLNX_RS_BADARG);
+    read_state(s);
+    CHECK(s[SLS_VIEW] == SLV_DRUMS && s[SLS_VGROUP] == SLV_D_KIT);
+    CHECK(slc(SLC_VIEW, SLV_TRACKS, 0, 0, 0, 0) == SLNX_RS_OK);
+    read_state(s);
+    CHECK(s[SLS_VIEW] == SLV_TRACKS && s[SLS_VGROUP] == 0);
+    return fresh_ok();
+}
+static void test_view_echo(void) { CHECK_FRESH(view_echo_body); }
+
+static uint64_t new_whitelist_body(void)
+{
+    setup();
+    CHECK(slc(SLC_PARAM, 1, SL_P_SDIV, SLC_MODE_SET, 3, 0) == SLNX_RS_OK);
+    CHECK(core_param(1, SL_P_SDIV) == 3);
+    CHECK(slc(SLC_PARAM, 1, SL_P_SDIV, SLC_MODE_ADD, LO(-1), HI(-1)) == SLNX_RS_OK);
+    CHECK(core_param(1, SL_P_SDIV) == 2);
+    CHECK(slc(SLC_PARAM, 2, SL_P_SSWING, SLC_MODE_SET, 40, 0) == SLNX_RS_OK);
+    CHECK(core_param(2, SL_P_SSWING) == 40);
+    CHECK(slc(SLC_PARAM, 0, SL_P_SGATE, SLC_MODE_SET, 77, 0) == SLNX_RS_OK);
+    CHECK(core_param(0, SL_P_SGATE) == 77);
+    CHECK(slc(SLC_PARAM, 0, SL_P_SGATE, SLC_MODE_SET, LO(9999), HI(9999)) == SLNX_RS_OK);   /* clamped */
+    CHECK(core_param(0, SL_P_SGATE) == SL_P_SGATE_MAX);
+    CHECK(slc(SLC_PARAM, 3, SL_P_PAN, SLC_MODE_SET, LO(-20), HI(-20)) == SLNX_RS_OK);       /* the drum track too */
+    CHECK(core_param(3, SL_P_PAN) == -20);
+    CHECK(slc(SLC_GLOBAL, SL_G_DRLVL, SLC_MODE_SET, 50, 0, 0) == SLNX_RS_OK);
+    CHECK(core_global(SL_G_DRLVL) == 50);
+    CHECK(slc(SLC_GLOBAL, SL_G_DRLVL, SLC_MODE_ADD, 5, 0, 0) == SLNX_RS_OK);
+    CHECK(core_global(SL_G_DRLVL) == 55);
+    CHECK(slc(SLC_GLOBAL, SL_G_DRREV, SLC_MODE_SET, 33, 0, 0) == SLNX_RS_OK);
+    CHECK(core_global(SL_G_DRREV) == 33);
+    return fresh_ok();
+}
+static void test_new_whitelist(void) { CHECK_FRESH(new_whitelist_body); }
+
+static uint64_t state_v2_len_body(void)
+{
+    uint8_t s[SLS_LEN];
+    CHECK(SLS_VER == 2);
+    CHECK(SLS_LEN <= 256);
+    /* version 1, where it was */
+    CHECK(SLS_FLAGS == 0 && SLS_SEL == 1 && SLS_SOLO == 2 && SLS_CLICK == 3 && SLS_BPM == 4 && SLS_SWING == 6 &&
+          SLS_TUNE == 8 && SLS_HDR_LEN == 16);
+    CHECK(SLS_TRK_LEN == 24 && SLS_TRK(0) == 16 && SLS_TRK(3) == 88);
+    CHECK(SLS_T_ENGINE == 0 && SLS_T_FLAGS == 1 && SLS_T_SOUND == 2 && SLS_T_LEVEL == 4 && SLS_T_PAN == 6 &&
+          SLS_T_SLEN == 8 && SLS_T_POS == 10 && SLS_T_OCC == 16);
+    CHECK(SLS_TRK(3) + SLS_TRK_LEN == SLS_V2 && SLS_V2 == 112);
+    /* version 2 after it, in order, inside SLS_LEN */
+    CHECK(SLS_REC == SLS_V2 && SLS_REC_TRK > SLS_REC && SLS_FT_BPM + 2 <= SLS_UNDO && SLS_DMUTE + 2 <= SLS_MSG);
+    CHECK(SLS_MSG + SLS_MSG_LEN <= SLS_VALS && SLS_VAL(SLS_NVALS) <= SLS_TXT(0) && SLS_TXT(2) == SLS_LEN);
+    /* a fresh state: no message, nothing held, no undo */
+    setup();
+    read_state(s);
+    CHECK(s[SLS_HELD_N] == 0 && s[SLS_HELD_STEP] == 0xFF && s[SLS_UNDO] == 0 && s[SLS_MSG] == 0);
+    CHECK(s[SLS_REC] == SLS_R_EMPTY);
+    return fresh_ok();
+}
+static void test_state_v2_len(void) { CHECK_FRESH(state_v2_len_body); }
+
 int main(void)
 {
     RUN(test_bank_all_resolve);
@@ -281,5 +403,10 @@ int main(void)
     RUN(test_transport_toggle);
     RUN(test_state_layout);
     RUN(test_new_resets);
+    RUN(test_select_keeps_solo);
+    RUN(test_solo_mask);
+    RUN(test_view_echo);
+    RUN(test_new_whitelist);
+    RUN(test_state_v2_len);
     T_DONE();
 }
