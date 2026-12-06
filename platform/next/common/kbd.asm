@@ -27,7 +27,7 @@
     EXTERN _evr_push
 
 IFNDEF KBD_IM2_I
-    defc KBD_IM2_I = 0xFE           ; kbd.h KBD_IM2_I (zcc -DKBD_IM2_I=n moves the table)
+    defc KBD_IM2_I = 0xFE           ; kbd.h KBD_IM2_I (zcc -DKBD_IM2_I=n -Ca-DKBD_IM2_I=n moves the table: the assembler needs its own flag)
 ENDIF
     defc IM2_TABLE = KBD_IM2_I * 256    ; 257 bytes, default 0xFE00 up to 0xFF00 (bank 0, MMU slot 7)
     defc IM2_JP    = (KBD_IM2_I - 1) * 0x101   ; JP kbd_isr, default 0xFDFD

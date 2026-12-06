@@ -14,7 +14,7 @@
 #define KBD_H
 #include <stdint.h>
 
-/* The IM2 table page (257 bytes from KBD_IM2_I << 8); an app builds every file with -DKBD_IM2_I=n to move it. */
+/* The IM2 table page (257 bytes from KBD_IM2_I << 8); an app moves it with BOTH zcc flags -DKBD_IM2_I=n -Ca-DKBD_IM2_I=n (the C flag alone leaves the asm at 0xFE with no error). */
 #ifndef KBD_IM2_I
 #define KBD_IM2_I 0xFE
 #endif
