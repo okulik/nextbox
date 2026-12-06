@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* nextboxd's attach mode end to end, in real time: nextboxd.c built with -DNB_NO_MAIN runs nb_run_attach on a
  * thread over a loopback link, with testeng and the null audio device. A fake app thread plays the Next: it
- * publishes a v2 header in page 50, sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
+ * publishes a v3 header in page 50, sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
  * nb_run_attach; the daemon's stderr is captured and shown when a test fails. The time bounds are generous.
  * Commands go through the app's command ring (seq from 1 in each test) and come back in REPLY_ST/REPLY_SEQ; the
  * engine's state comes back in the state block. */
@@ -30,9 +30,14 @@ extern _Atomic unsigned testeng_demo_inits, testeng_demo_ticks;
 extern unsigned testeng_notes;                  /* testeng.c */
 extern _Atomic unsigned testeng_counter;
 extern atomic_int testeng_hold, testeng_held;
+extern _Atomic unsigned testeng_blocks, testeng_cmd_n, testeng_bulk_mask, testeng_dirty_calls, testeng_bulk_calls[8],
+                        testeng_detached_calls;
+extern unsigned testeng_cmd_a0[256], testeng_cmd_blk[256];
 static const engine_t *const engines[] = { &testeng_engine, &testdemo_engine, NULL };
 
 #define PAGE       50
+#define BULK_P0    60                           /* the app's bulk pages */
+#define BULK_P1    61
 #define ST_RUNNING 0x18                         /* STATUS: dma_active_n = 1, halted_n = 1, busrq 00, no reset */
 
 static uint8_t *sram, nr[256], status;
@@ -43,6 +48,7 @@ static pthread_t runner, app;
 static atomic_int app_bump, app_quit;
 static const char *app_fwid;
 static int fail_at_start;
+static unsigned app_session;                    /* SESSION the header carries: 0 = none (every attach is new) */
 static uint8_t app_seq;                         /* the app's last command seq */
 
 static uint8_t *pg(void) { return sram + PIDBG_PAGE_PHYS(PAGE); }
@@ -53,13 +59,15 @@ static uint64_t now_ms(void)
     return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
 }
 
-/* A v2 header with the given FWID (NULL: generic) and APP_HB = hb; the ring indexes are left as they are. */
+/* A v3 header with the given FWID (NULL: generic) and APP_HB = hb; the ring indexes are left as they are. */
 static void header(const char *fwid, unsigned hb)
 {
     uint8_t *p = pg();
     p[0] = SLNX_MAGIC0; p[1] = SLNX_MAGIC1; p[2] = SLNX_MAGIC2; p[3] = SLNX_MAGIC3;
     p[SLNX_OFF_VERSION] = SLNX_VERSION;
     p[SLNX_OFF_FLAGS] = 0;
+    p[SLNX_OFF_SESSION] = (uint8_t)app_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(app_session >> 8);
+    p[SLNX_OFF_BULK0] = BULK_P0; p[SLNX_OFF_BULK1] = BULK_P1;
     p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
     memset(p + SLNX_OFF_FWID, 0, SLNX_FWID_LEN);
     if (fwid) memcpy(p + SLNX_OFF_FWID, fwid, strlen(fwid) < SLNX_FWID_LEN ? strlen(fwid) : SLNX_FWID_LEN);
@@ -176,6 +184,7 @@ static void start(const char *fwid)
     CHECK(parse_with(engines, args, &opts) == 0);
     app_fwid = fwid;
     app_seq = 0;
+    atomic_store(&testeng_cmd_n, 0); atomic_store(&testeng_bulk_mask, 0); atomic_store(&testeng_counter, 0);
     atomic_store(&testeng_hold, 0);
     atomic_store(&app_bump, 1);
     atomic_store(&app_quit, 0);
@@ -192,6 +201,7 @@ static const char *finish(void)
     atomic_store(&app_quit, 1);
     pthread_join(app, NULL);
     lk->close(lk);
+    app_session = 0;
     const char *log = cap_end();
     CHECK(run_rc == 0);
     if (t_fail != fail_at_start) printf("--- nextboxd stderr ---\n%s--- end ---\n", log);
@@ -415,6 +425,218 @@ static void test_attach_demo_ticks(void)
     start_extra = "";
 }
 
+
+/* ---- Plan 3: bulk, detach hook, command cap, re-attach ---- */
+static volatile uint8_t *slot_at(int k) { return sram + PIDBG_PAGE_PHYS(k < 4 ? BULK_P0 : BULK_P1) + (k & 3) * SLNX_BULK_SLOT; }
+
+/* Poll until every slot holds a complete image of testeng (seq even and == seq, len 16, ver 3, data[0] == slot,
+ * data[1] == counter c); at most `ms`. Returns the ms it took, or -1. */
+static long wait_slots(unsigned seq, uint8_t c, long ms)
+{
+    uint64_t t0 = now_ms();
+    for (;;) {
+        int ok = 1;
+        for (int k = 0; k < 8; k++) {
+            volatile uint8_t *s = slot_at(k);
+            ok &= s[0] == seq && s[1] == 3 && s[2] == 16 && s[3] == 0 && s[4] == k && s[5] == c;
+        }
+        long dt = (long)(now_ms() - t0);
+        if (ok) return dt;
+        if (dt > ms) return -1;
+        usleep(2000);
+    }
+}
+
+/* The app stops (heartbeat detach, 400-500 ms) and starts again with `session`. While it is down `during` (if any)
+ * runs, e.g. to write commands. */
+static void stall(unsigned session, void (*during)(void))
+{
+    atomic_store(&app_bump, 0);
+    usleep(750000);
+    if (during) during();
+    app_session = session;
+    header(NULL, 1000);
+    atomic_store(&app_bump, 1);
+}
+
+static void queue3(void) { send_cmd(0x10, 21); send_cmd(0x10, 22); send_cmd(0x10, 23); }
+
+/* Same session after a stall: a command the Pi had read before the detach (the audio thread was parked, so it was
+ * not applied) and the ones written during the stall are each applied once, in order; the replies come. */
+static void test_reattach_same_session_applies_once(void)
+{
+    app_session = 0x1234;
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    atomic_store(&testeng_hold, 1);
+    uint64_t t0 = now_ms();
+    while (!atomic_load(&testeng_held) && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_held));
+    send_cmd(0x10, 20);
+    CHECK(wait_cmds(1, 100) >= 0);              /* read before the detach, tail advanced, not applied */
+    stall(0x1234, queue3);
+    usleep(400000);                             /* the mailbox attaches again while the audio thread is parked */
+    atomic_store(&testeng_hold, 0);
+    CHECK(wait_reply(app_seq, 1000) == SLNX_RS_OK);
+    usleep(150000);
+    CHECK(atomic_load(&testeng_cmd_n) == 4);
+    CHECK(testeng_cmd_a0[0] == 20 && testeng_cmd_a0[1] == 21 && testeng_cmd_a0[2] == 22 && testeng_cmd_a0[3] == 23);
+    CHECK(wait_state(23, 200) >= 0);
+    finish();
+}
+
+/* A new session: the same, and the engine sees none of them. */
+static void test_new_session_drops(void)
+{
+    app_session = 0x1234;
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    atomic_store(&testeng_hold, 1);
+    uint64_t t0 = now_ms();
+    while (!atomic_load(&testeng_held) && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_held));
+    send_cmd(0x10, 20);
+    CHECK(wait_cmds(1, 100) >= 0);
+    stall(0x4321, queue3);
+    usleep(400000);
+    atomic_store(&testeng_hold, 0);
+    usleep(300000);
+    CHECK(atomic_load(&testeng_cmd_n) == 0);
+    uint8_t seq = send_cmd(0x10, 30);           /* the new app works */
+    CHECK(wait_reply(seq, 200) == SLNX_RS_OK);
+    CHECK(atomic_load(&testeng_cmd_n) == 1 && testeng_cmd_a0[0] == 30);
+    finish();
+}
+
+static void test_state_rewritten_after_reattach_daemon(void)
+{
+    app_session = 0x1234;
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    send_cmd(0x10, 5);
+    CHECK(wait_state(5, 200) >= 0);
+    atomic_store(&app_bump, 0);
+    usleep(750000);
+    memset(pg() + SLNX_OFF_STATE, 0, 4);        /* the page loses the state data (len and seq stay) */
+    app_session = 0x1234;
+    header(NULL, 1000);
+    atomic_store(&app_bump, 1);
+    CHECK(wait_state(5, 1000) >= 0);            /* written again in full */
+    finish();
+}
+
+/* A reply from before the stall is never taken as the answer to a command of the new app: the command the audio
+ * thread had not applied when the app restarted with a new session is dropped, unanswered, and nothing replaces the
+ * page's reply bytes until the new app's own first command is answered. */
+static void test_stale_reply_ignored(void)
+{
+    app_session = 0x1234;
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    uint8_t seq = send_cmd(0x10, 3);
+    CHECK(wait_reply(seq, 100) == SLNX_RS_OK);  /* the page's REPLY_SEQ = 1, REPLY_ST = OK: the old answer */
+    atomic_store(&testeng_hold, 1);
+    uint64_t t0 = now_ms();
+    while (!atomic_load(&testeng_held) && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_held));
+    send_cmd(0x10, 7);                          /* seq 2: read, not applied */
+    CHECK(wait_cmds(2, 100) >= 0);
+    atomic_store(&app_bump, 0);
+    usleep(750000);
+    pg()[SLNX_OFF_REPLY_SEQ] = 0xEE; pg()[SLNX_OFF_REPLY_ST] = 0xEE;   /* the new app's clean reply area */
+    app_session = 0x4321;
+    header(NULL, 1000);
+    atomic_store(&app_bump, 1);
+    usleep(400000);
+    atomic_store(&testeng_hold, 0);             /* the audio thread goes on: seq 2 is not applied or answered */
+    usleep(300000);
+    CHECK(pg()[SLNX_OFF_REPLY_SEQ] == 0xEE && pg()[SLNX_OFF_REPLY_ST] == 0xEE);
+    CHECK(atomic_load(&testeng_counter) == 3);
+    app_seq = 0xF0;
+    seq = send_cmd(0x10, 4);
+    CHECK(wait_reply(seq, 200) == SLNX_RS_OK);
+    finish();
+}
+
+/* A fresh nextboxd process against a page whose slots hold seq 6 (a Z80 that last copied seq 6): all 8 are
+ * written again, with seq 8. */
+static void test_restart_rewrites_all_slots(void)
+{
+    app_session = 0x1234;
+    start(NULL);
+    for (int k = 0; k < 8; k++) slot_at(k)[0] = 6;
+    CHECK(wait_attached(1, 1000) >= 0);
+    CHECK(wait_slots(8, 0, 1500) >= 0);
+    CHECK(nb_stats()->slot_writes >= 8);
+    unsigned calls[8];
+    for (int k = 0; k < 8; k++) calls[k] = atomic_load(&testeng_bulk_calls[k]);
+    CHECK(calls[0] >= 1 && calls[7] >= 1);
+    finish();
+}
+
+/* A dirty bit: that slot only is asked for and rewritten. */
+static void test_bulk_dirty_rewrites_slot(void)
+{
+    app_session = 0x1234;
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    CHECK(wait_slots(2, 0, 1500) >= 0);
+    unsigned c2 = atomic_load(&testeng_bulk_calls[2]), c3 = atomic_load(&testeng_bulk_calls[3]);
+    send_cmd(0x10, 9);
+    CHECK(wait_state(9, 200) >= 0);
+    atomic_store(&testeng_bulk_mask, 1u << 2);
+    uint64_t t0 = now_ms();
+    while ((slot_at(2)[0] != 4 || slot_at(2)[5] != 9) && now_ms() - t0 < 500) usleep(1000);
+    CHECK(slot_at(2)[0] == 4 && slot_at(2)[5] == 9);
+    CHECK(slot_at(3)[0] == 2 && slot_at(3)[5] == 0);
+    CHECK(atomic_load(&testeng_bulk_calls[2]) == c2 + 1 && atomic_load(&testeng_bulk_calls[3]) == c3);
+    CHECK(atomic_load(&testeng_dirty_calls) > 0);
+    finish();
+}
+
+static void test_detached_called_once(void)
+{
+    start(NULL);
+    atomic_store(&testeng_detached_calls, 0);
+    CHECK(wait_attached(1, 1000) >= 0);
+    CHECK(atomic_load(&testeng_detached_calls) == 0);
+    atomic_store(&app_bump, 0);
+    CHECK(wait_attached(0, 1000) >= 0);
+    uint64_t t0 = now_ms();
+    while (atomic_load(&testeng_detached_calls) == 0 && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_detached_calls) == 1);
+    usleep(150000);
+    CHECK(atomic_load(&testeng_detached_calls) == 1);
+    finish();
+}
+
+/* 40 commands queued while the audio thread is parked: 16, 16 and 8 over three periods, in order. */
+static void test_command_cap(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    atomic_store(&testeng_hold, 1);
+    uint64_t t0 = now_ms();
+    while (!atomic_load(&testeng_held) && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_held));
+    atomic_store(&testeng_cmd_n, 0);
+    for (int i = 1; i <= 40; i++) send_cmd(0x10, (uint8_t)i);
+    CHECK(wait_cmds(40, 500) >= 0);
+    atomic_store(&testeng_hold, 0);
+    t0 = now_ms();
+    while (atomic_load(&testeng_cmd_n) < 40 && now_ms() - t0 < 500) usleep(1000);
+    CHECK(atomic_load(&testeng_cmd_n) == 40);
+    int groups = 0, sizes[8] = {0}, ordered = 1;
+    for (unsigned i = 0; i < 40; i++) {
+        if (testeng_cmd_a0[i] != i + 1) ordered = 0;
+        if (i && testeng_cmd_blk[i] != testeng_cmd_blk[i - 1]) groups++;
+        if (groups < 8) sizes[groups]++;
+    }
+    CHECK(ordered);
+    CHECK(groups == 2 && sizes[0] == 16 && sizes[1] == 16 && sizes[2] == 8);
+    finish();
+}
+
 int main(void)
 {
     snprintf(sock_path, sizeof sock_path, "/tmp/nb-attach-%d.sock", (int)getpid());
@@ -435,6 +657,14 @@ int main(void)
     RUN(test_fwid_matches_engine);
     RUN(test_old_attach_commands_dropped);
     RUN(test_attach_demo_ticks);
+    RUN(test_reattach_same_session_applies_once);
+    RUN(test_new_session_drops);
+    RUN(test_state_rewritten_after_reattach_daemon);
+    RUN(test_stale_reply_ignored);
+    RUN(test_restart_rewrites_all_slots);
+    RUN(test_bulk_dirty_rewrites_slot);
+    RUN(test_detached_called_once);
+    RUN(test_command_cap);
     printf("test_attach: %llu ms\n", (unsigned long long)(now_ms() - t0));
     free(sram);
     unlink(lock_path);

@@ -36,16 +36,24 @@ void stats_period(stats_t *s, uint32_t render_ns)
     if (render_ns > s->period_ns_max) s->period_ns_max = render_ns;
 }
 
+void stats_k2s(stats_t *s, uint32_t us)
+{
+    if (s->k2s_us_avg == 0) s->k2s_us_avg = us;
+    else s->k2s_us_avg = ewma64(s->k2s_us_avg, us);
+    if (us > s->k2s_us_max) s->k2s_us_max = us;
+}
+
 int stats_format(const stats_t *s, char *buf, size_t n)
 {
     int r = snprintf(buf, n,
         "blocks=%llu xruns=%llu events=%llu ev_dropped=%llu render_ns_avg=%u render_ns_max=%u "
         "period_ns_avg=%u period_ns_max=%u poll_us_max=%u spi_us_max=%u key_to_dac_us_max=%u link_errors=%u "
-        "attached=%u page=%d bad=%u cmds=%u state_writes=%u\n",
+        "attached=%u page=%d bad=%u cmds=%u state_writes=%u k2s_us_max=%u k2s_us_avg=%u slot_writes=%u\n",
         (unsigned long long)s->blocks, (unsigned long long)s->xruns,
         (unsigned long long)s->events, (unsigned long long)s->ev_dropped,
         s->render_ns_avg, s->render_ns_max, s->period_ns_avg, s->period_ns_max, s->poll_us_max, s->spi_us_max, s->key_to_dac_us_max, s->link_errors,
-        s->attached, s->attached ? (int)s->page : -1, s->bad, s->cmds, s->state_writes);
+        s->attached, s->attached ? (int)s->page : -1, s->bad, s->cmds, s->state_writes,
+        s->k2s_us_max, s->k2s_us_avg, s->slot_writes);
     if (r >= 0 && (size_t)r >= n) r = n ? (int)n - 1 : 0;
     return r;
 }

@@ -18,11 +18,18 @@ unsigned testeng_notes, testeng_panics;
 _Atomic unsigned testeng_demo_inits, testeng_demo_ticks;   /* the demo variant */
 _Atomic unsigned testeng_counter;
 atomic_int testeng_hold, testeng_held;
+_Atomic unsigned testeng_blocks;                  /* render calls */
+/* the command log: a0 of each op 0x10 applied and the render count when it was applied (one period = 2 blocks) */
+unsigned testeng_cmd_a0[256], testeng_cmd_blk[256];
+_Atomic unsigned testeng_cmd_n;
+/* bulk hooks: the tests set bits in testeng_bulk_mask; each call is counted */
+_Atomic unsigned testeng_bulk_mask, testeng_dirty_calls, testeng_bulk_calls[8], testeng_detached_calls;
 static unsigned notes_on;
 
 static int te_init(void) { return 0; }
 static void te_render(int16_t *out)
 {
+    atomic_fetch_add(&testeng_blocks, 1);
     if (atomic_load(&testeng_hold)) {
         atomic_store(&testeng_held, 1);
         while (atomic_load(&testeng_hold)) usleep(1000);
@@ -44,6 +51,9 @@ static uint8_t te_command(const uint8_t cmd[SLNX_CMD_LEN])
     if (cmd[1] != 0x10) return SLNX_RS_BADOP;
     if (cmd[2] == 0xFF) return SLNX_RS_BADARG;
     atomic_store(&testeng_counter, cmd[2]);
+    unsigned i = atomic_load(&testeng_cmd_n);
+    if (i < 256) { testeng_cmd_a0[i] = cmd[2]; testeng_cmd_blk[i] = atomic_load(&testeng_blocks); }
+    atomic_store(&testeng_cmd_n, i + 1);
     return SLNX_RS_OK;
 }
 
@@ -55,6 +65,23 @@ static uint16_t te_state(uint8_t *buf, uint16_t max, uint8_t *ver)
     *ver = 1;
     return 4;
 }
+
+/* Slot k's image: 16 bytes { k, counter, 2.. }, version 3 */
+static uint8_t te_bulk_dirty(void)
+{
+    atomic_fetch_add(&testeng_dirty_calls, 1);
+    return (uint8_t)atomic_exchange(&testeng_bulk_mask, 0);
+}
+static uint16_t te_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver)
+{
+    if (slot > 7 || max < 16) return 0;
+    atomic_fetch_add(&testeng_bulk_calls[slot], 1);
+    buf[0] = slot; buf[1] = (uint8_t)atomic_load(&testeng_counter);
+    for (int i = 2; i < 16; i++) buf[i] = (uint8_t)(slot * 16 + i);
+    *ver = 3;
+    return 16;
+}
+static void te_detached(void) { atomic_fetch_add(&testeng_detached_calls, 1); }
 
 static int te_option(int argc, char **argv, int i)
 {
@@ -85,6 +112,7 @@ const engine_t testeng_engine = {
     .check_options = te_check_options, .describe = te_describe,
     .demo_init = NULL, .demo_tick = NULL,
     .fwid = "testeng", .command = te_command, .state = te_state,
+    .bulk_dirty = te_bulk_dirty, .bulk = te_bulk, .detached = te_detached,
 };
 
 /* testdemo: testeng plus a demo pair that counts its calls (--attach-demo in tests/test_attach.c) */
@@ -98,4 +126,5 @@ const engine_t testdemo_engine = {
     .check_options = te_check_options, .describe = te_describe,
     .demo_init = te_demo_init, .demo_tick = te_demo_tick,
     .fwid = "testeng", .command = te_command, .state = te_state,
+    .bulk_dirty = te_bulk_dirty, .bulk = te_bulk, .detached = te_detached,
 };

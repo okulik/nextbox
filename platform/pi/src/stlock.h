@@ -49,4 +49,40 @@ static inline int stl_read(stlock_t *s, uint8_t *b, uint16_t *len, uint8_t *ver,
     return 1;
 }
 
+/* The same for a bulk slot image: up to SLNX_BULK_SLOT - SLNX_BULK_HDR bytes. A write that changes nothing is
+ * skipped, so the reader hands the mailbox only images that differ from the last. */
+#define SLOTLOCK_MAX (SLNX_BULK_SLOT - SLNX_BULK_HDR)
+typedef struct {
+    _Atomic uint32_t seq;
+    uint16_t len;
+    uint8_t ver;
+    uint8_t data[SLOTLOCK_MAX];
+} slotlock_t;
+
+static inline void sll_write(slotlock_t *s, const uint8_t *b, uint16_t len, uint8_t ver)
+{
+    if (len > SLOTLOCK_MAX) len = SLOTLOCK_MAX;
+    uint32_t q = atomic_load_explicit(&s->seq, memory_order_relaxed);
+    if (q && s->len == len && s->ver == ver && !memcmp(s->data, b, len)) return;
+    atomic_store_explicit(&s->seq, q + 1, memory_order_relaxed);
+    atomic_thread_fence(memory_order_release);
+    s->len = len; s->ver = ver;
+    memcpy(s->data, b, len);
+    atomic_store_explicit(&s->seq, q + 2, memory_order_release);
+}
+
+static inline int sll_read(slotlock_t *s, uint8_t *b, uint16_t *len, uint8_t *ver, uint32_t *seq)
+{
+    uint32_t q1 = atomic_load_explicit(&s->seq, memory_order_acquire);
+    if (!q1 || (q1 & 1) || q1 == *seq) return 0;
+    uint16_t n = s->len;
+    uint8_t v = s->ver;
+    if (n > SLOTLOCK_MAX) n = SLOTLOCK_MAX;
+    memcpy(b, s->data, n);
+    atomic_thread_fence(memory_order_acquire);
+    if (atomic_load_explicit(&s->seq, memory_order_relaxed) != q1) return 0;
+    *len = n; *ver = v; *seq = q1;
+    return 1;
+}
+
 #endif

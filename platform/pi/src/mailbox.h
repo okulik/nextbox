@@ -15,7 +15,8 @@
  * CMD_HEAD, and the dropped commands are answered with REPLY_ST = SLNX_RS_DROPPED and REPLY_SEQ = the newest
  * dropped seq (in the CMD_TAIL write). Either way the attach forgets what the state block holds, so the next state
  * write is a full one, marks every slot put so far for rewrite (its seq is read from the page again), and clears
- * the counters, the pending reply and the unpopped commands.
+ * the counters and the pending reply. The commands read but not yet popped are kept on a same-session attach
+ * (the Pi already moved CMD_TAIL past them) and forgotten on a new session.
  * Attached (call every 1 ms): one read of [TICK..CMD_TAIL] (7 bytes); if a head differs from the last value seen,
  * read the heads again and skip the tick if they disagree (a byte caught mid-write); read [tail, head) of each
  * ring that has entries; validate (events: status 0x80-0x83 or 0x90-0x93, data bytes below 0x80; commands:

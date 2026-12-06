@@ -20,10 +20,13 @@ typedef struct {
     uint32_t bad;                             /* mailbox thread: bad events and commands since the attach */
     uint32_t cmds;                            /* mailbox thread: valid commands since the attach */
     uint32_t state_writes;                    /* mailbox thread: state block writes since the attach */
+    uint32_t k2s_us_max, k2s_us_avg;          /* audio thread: key press (Z80 tick) -> estimated DAC time, known keys only */
+    uint32_t slot_writes;                     /* mailbox thread: complete bulk slot writes since the attach */
 } stats_t;
 
 void stats_block(stats_t *s, uint32_t render_ns);          /* counts a block; EWMA avg (1/64), running max */
 void stats_period(stats_t *s, uint32_t render_ns);         /* one whole period: EWMA avg (1/64), running max */
+void stats_k2s(stats_t *s, uint32_t us);                   /* one key-to-sound sample: EWMA avg (1/64), running max */
 int  stats_format(const stats_t *s, char *buf, size_t n);  /* one "key=value ..." line ending in \n */
 int  stats_serve(const char *sock_path, const stats_t *s); /* thread; replies stats_format() per connection; 0 ok */
 

@@ -198,8 +198,16 @@ static int run_demo(const nb_opts_t *o)
  * from an earlier attach is applied. The main thread applies the commands at the start of each period (PING is
  * answered here, the rest by the engine's command hook), leaves the latest answer in g_reply (seq << 8 | status |
  * 1 << 16, taken and cleared by the mailbox thread, which passes it to mb_reply) and then publishes the engine's
- * state in the seqlock g_stl (read by the mailbox thread into mb_put_state). g_attached (written by the mailbox
- * thread) tells the main thread to start or stop playing; g_refuse (written by the main thread) asks the mailbox
+ * state in the seqlock g_stl (read by the mailbox thread into mb_put_state) and the bulk images in the per-slot
+ * seqlocks g_slot (each one the engine reports dirty, and all of them once after each attach; the mailbox thread
+ * hands a slot to mb_put_slot only when its snapshot is newer than the last it handed over, never every tick, since
+ * the mailbox writes the lowest slot with work first and a put restarts that slot). At most NB_CMDS_PER_PERIOD
+ * commands are applied per period, the rest wait in g_cq in order.
+ * Commands have their own epoch, g_cgen: it moves on when an attach starts a new session (mb_same_session is 0)
+ * and not on a same-session attach, so a command the Pi took from the app's ring before a stall is applied once
+ * after the app comes back, and one from an earlier session is dropped unanswered. The mailbox thread reads
+ * commands only while attached, and g_cq is not emptied between attaches (the audio thread drops the stale ones).
+ * g_attached (written by the mailbox thread) tells the main thread to start or stop playing; g_refuse (written by the main thread) asks the mailbox
  * thread to drop an attach it cannot serve (player lock busy, or audio failing: then for AUDIO_BACKOFF_NS). The
  * mailbox re-attaches once APP_HB moves, and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
  * xruns, events, render/period, key_to_dac_us_max, attached, page), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
@@ -208,8 +216,11 @@ static int run_demo(const nb_opts_t *o)
 static evq_t g_q;
 static cmdq_t g_cq;
 static stlock_t g_stl;
+static slotlock_t g_slot[SLNX_BULK_SLOTS];
 static atomic_int g_attached, g_refuse, g_page;
-static atomic_uint g_gen, g_reply;
+static atomic_uint g_gen, g_cgen, g_reply;
+#define NB_CMDS_PER_PERIOD 16                  /* commands applied per period; the rest wait for the next one */
+#define K2S_KNOWN_US 200000u                   /* a key older than this when read: its time is unknown */
 #define REPLY_SET (1u << 16)                   /* g_reply holds an answer (0 = none) */
 
 static uint64_t now_us(void) { return now_ns() / 1000u; }
@@ -235,7 +246,9 @@ static void *mailbox_thread(void *arg)
     mb_event_t ev[64];
     static uint8_t sbuf[STLOCK_MAX];
     uint16_t slen; uint8_t sver;
-    uint32_t z80_dropped = 0, gen = 0, sseq = 0;
+    static uint8_t slbuf[SLOTLOCK_MAX];
+    uint32_t z80_dropped = 0, gen = 0, cgen = 0, sseq = 0, slseq[SLNX_BULK_SLOTS] = {0};
+    int handed[SLNX_BULK_SLOTS] = {0};
     struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     while (!g_stop) {
         mb_state_t before = mb_state(a->mb);
@@ -261,6 +274,7 @@ static void *mailbox_thread(void *arg)
             g_st.link_errors = errs;
         }
         g_st.bad = mb_bad(a->mb); g_st.cmds = mb_cmds(a->mb); g_st.state_writes = mb_state_writes(a->mb);
+        g_st.slot_writes = mb_slot_writes(a->mb);
         if (mb_foreign_new(a->mb))         /* "runs": the engine's firmware id, or its name if it has none */
             log_ts("refused page=%d: firmware \"%s\", this " NB_DAEMON " runs \"%s\"",
                    mb_foreign_page(a->mb), mb_foreign(a->mb), g_eng->fwid ? g_eng->fwid : g_eng->name);
@@ -271,6 +285,7 @@ static void *mailbox_thread(void *arg)
         } else if (before == MB_IDLE && mb_state(a->mb) == MB_ATTACHED) {
             z80_dropped = 0;
             gen = atomic_fetch_add(&g_gen, 1) + 1;
+            if (!mb_same_session(a->mb)) cgen = atomic_fetch_add(&g_cgen, 1) + 1;   /* else: its commands stay good */
             atomic_store(&g_reply, 0);          /* an answer from the earlier attach is not this app's */
             atomic_store(&g_page, mb_page(a->mb));
             atomic_store(&g_attached, 1);       /* the main thread logs "attached" once it has the audio */
@@ -278,8 +293,8 @@ static void *mailbox_thread(void *arg)
         /* Commands go to the audio thread while g_cq has room; the rest wait in the mailbox and then in the app's
          * ring, which the app sees as full: nothing is lost. */
         mb_cmd_t cmd;
-        while (!cmdq_full(&g_cq) && mb_commands(a->mb, &cmd, 1) == 1) {
-            cmdq_item_t it = { cmd, gen };
+        while (mb_state(a->mb) == MB_ATTACHED && !cmdq_full(&g_cq) && mb_commands(a->mb, &cmd, 1) == 1) {
+            cmdq_item_t it = { cmd, cgen };
             cmdq_push(&g_cq, &it);
         }
         /* The latest answer, written by the next tick. Not held back when its seq is older than a BADSUM answer
@@ -289,6 +304,13 @@ static void *mailbox_thread(void *arg)
         unsigned rep = atomic_exchange(&g_reply, 0);
         if (rep) mb_reply(a->mb, (uint8_t)(rep >> 8), (uint8_t)rep);
         if (stl_read(&g_stl, sbuf, &slen, &sver, &sseq)) mb_put_state(a->mb, sbuf, slen, sver);
+        for (int k = 0; k < SLNX_BULK_SLOTS; k++) {
+            uint16_t blen; uint8_t bver;
+            if (!sll_read(&g_slot[k], slbuf, &blen, &bver, &slseq[k])) continue;
+            if (!blen && !handed[k]) continue;      /* no image and never had one: nothing to write */
+            mb_put_slot(a->mb, (uint8_t)k, slbuf, blen, bver);
+            handed[k] = 1;
+        }
         if (mb_state(a->mb) == MB_ATTACHED && mb_z80_dropped(a->mb) != z80_dropped) {
             g_st.ev_dropped += mb_z80_dropped(a->mb) - z80_dropped;
             z80_dropped = mb_z80_dropped(a->mb);
@@ -313,23 +335,39 @@ static void note_cb(void *ctx, uint32_t k, uint32_t note, uint32_t on) { (void)c
 
 typedef struct { audio_t *au; uint32_t gen; long delay; int demo; } attach_ctx_t;
 
-/* Once per period, before its first block: this attach's commands in ring order (PING is the platform's), the
- * latest answer into g_reply; then the engine's state into g_stl. */
-static void apply_commands(uint32_t gen)
+/* The engine's images of the slots in mask into their seqlocks (an image that did not change is not republished). */
+static void bulk_snapshot(unsigned mask)
+{
+    static uint8_t buf[SLOTLOCK_MAX];
+    for (unsigned k = 0; k < SLNX_BULK_SLOTS; k++) {
+        if (!(mask >> k & 1u)) continue;
+        uint8_t ver = 0;
+        uint16_t n = g_eng->bulk((uint8_t)k, buf, SLOTLOCK_MAX, &ver);
+        sll_write(&g_slot[k], buf, n > SLOTLOCK_MAX ? SLOTLOCK_MAX : n, ver);
+    }
+}
+
+/* Once per period, before its first block: at most NB_CMDS_PER_PERIOD of the commands of this session (PING is the
+ * platform's), in ring order, the latest answer into g_reply; then the engine's state into g_stl and its dirty
+ * bulk images into g_slot. A command from an earlier session is dropped unanswered (it does not count). */
+static void apply_commands(void)
 {
     static uint8_t buf[STLOCK_MAX];
     cmdq_item_t it;
-    while (cmdq_pop(&g_cq, &it)) {
-        if (it.gen != gen) continue;           /* read in an earlier attach: dropped, unanswered */
+    unsigned cgen = atomic_load(&g_cgen), applied = 0;
+    while (applied < NB_CMDS_PER_PERIOD && cmdq_pop(&g_cq, &it)) {
+        if (it.gen != cgen) continue;
         const uint8_t *b = it.c.b;
         uint8_t st = b[1] == SLNX_OP_PING ? SLNX_RS_OK : g_eng->command ? g_eng->command(b) : SLNX_RS_BADOP;
         atomic_store(&g_reply, (unsigned)b[0] << 8 | st | REPLY_SET);
+        applied++;
     }
     if (g_eng->state) {
         uint8_t ver = 0;
         uint16_t n = g_eng->state(buf, STLOCK_MAX, &ver);
         stl_write(&g_stl, buf, n, ver);
     }
+    if (g_eng->bulk && g_eng->bulk_dirty) bulk_snapshot(g_eng->bulk_dirty());
 }
 
 /* Before each block: at the period start the commands and state (apply_commands); then the events that
@@ -338,20 +376,21 @@ static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
 {
     attach_ctx_t *c = ctx;
     if (c->demo) g_eng->demo_tick();           /* --attach-demo: the demo load, on top of the app's notes */
-    if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(c->gen); }
+    if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(); }
     evq_item_t it;
     while (evq_pop(&g_q, &it)) {
         if (it.gen != c->gen || !evq_apply(&it.ev, note_cb, NULL)) continue;
         g_st.events++;
         uint32_t k2d = evq_key_to_dac_us(it.t_read_us, p0_ns / 1000u, c->delay, f, g_eng->rate);
         if (k2d > g_st.key_to_dac_us_max) g_st.key_to_dac_us_max = k2d;
+        if (it.ev.key_us && it.t_read_us >= it.ev.key_us && it.t_read_us - it.ev.key_us <= K2S_KNOWN_US)
+            stats_k2s(&g_st, clamp32((it.t_read_us - it.ev.key_us) + k2d));
     }
 }
 
-static void drain_queue(void)
+static void drain_queue(void)                  /* events only: see the note on g_cgen for the commands */
 {
     evq_item_t it; while (evq_pop(&g_q, &it)) ;
-    cmdq_item_t ci; while (cmdq_pop(&g_cq, &ci)) ;
 }
 
 enum { PLAY_DONE, PLAY_REFUSED, PLAY_FAILED };
@@ -380,6 +419,7 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     g_st.page = atomic_load(&g_page);
     g_st.attached = 1;                     /* stats: attached=1 page=N (make smoke checks it) */
     if (!null_dev) gov_performance();
+    if (g_eng->bulk) bulk_snapshot(0xFFu);   /* every slot once per attach: a fresh process has handed over none */
     unsigned skip = o->periods;
     int rc = PLAY_DONE;
     /* --attach-demo: once per attach, here on the audio thread before its first block, never during a render */
@@ -401,6 +441,7 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     }
     g_st.attached = 0;
     o->eng->panic();                       /* all notes off */
+    if (o->eng->detached) o->eng->detached();
     audio_close(c.au);
     if (lock >= 0) close(lock);
     gov_restore();
@@ -432,7 +473,10 @@ NB_TESTED int nb_run_attach(const nb_opts_t *o, link_t *link)
     g_eng = eng;
     memset(&g_st, 0, sizeof g_st);
     drain_queue();
+    { cmdq_item_t ci; while (cmdq_pop(&g_cq, &ci)) ; }
+    atomic_store(&g_cgen, 0);
     memset(&g_stl, 0, sizeof g_stl);
+    memset(g_slot, 0, sizeof g_slot);
     atomic_store(&g_attached, 0); atomic_store(&g_refuse, 0); atomic_store(&g_page, 0); atomic_store(&g_reply, 0);
     mailbox_t *mb = mb_open(link, eng->fwid);   /* NULL: generic apps only */
     if (!mb) return 1;

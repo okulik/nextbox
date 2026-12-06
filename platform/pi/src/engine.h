@@ -35,6 +35,14 @@ typedef struct engine {
     /* The state block: on the audio thread once per period, after that period's commands; writes at most max
      * bytes into buf and the layout version into *ver, returns the length (0: no state). */
     uint16_t (*state)(uint8_t *buf, uint16_t max, uint8_t *ver);
+    /* Bulk images (slots 0..SLNX_BULK_SLOTS-1), all three optional. bulk_dirty: on the audio thread once per period,
+     * after state; bit k set = slot k changed since the last call. bulk: slot's image into buf (at most max
+     * bytes), its layout version into *ver, returns the length (0: none); called for each dirty bit, and for
+     * every slot once after each attach. detached: on the audio thread, once per attach, after the all-notes-off
+     * that ends it. */
+    uint8_t  (*bulk_dirty)(void);
+    uint16_t (*bulk)(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver);
+    void     (*detached)(void);
 } engine_t;
 
 /* The engine table. The build generates its definition from the engines it links (pi/Makefile). */

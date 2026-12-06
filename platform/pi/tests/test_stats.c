@@ -46,7 +46,25 @@ static void format_ends_with_mailbox_v2_counters(void)   /* appended: older read
     stats_t s; memset(&s, 0, sizeof s);
     s.link_errors = 9; s.bad = 1; s.cmds = 22; s.state_writes = 333;
     char buf[512]; stats_format(&s, buf, sizeof buf);
-    CHECK(strstr(buf, " link_errors=9 attached=0 page=-1 bad=1 cmds=22 state_writes=333\n") != NULL);
+    CHECK(strstr(buf, " link_errors=9 attached=0 page=-1 bad=1 cmds=22 state_writes=333 ") != NULL);
+}
+static void format_ends_with_k2s_and_slot_writes(void)   /* tools/smoke.py reads key=int pairs */
+{
+    stats_t s; memset(&s, 0, sizeof s);
+    s.state_writes = 333; s.k2s_us_max = 41234; s.k2s_us_avg = 17000; s.slot_writes = 80;
+    char buf[512]; int n = stats_format(&s, buf, sizeof buf);
+    CHECK(n > 0 && buf[n - 1] == '\n');
+    CHECK(strstr(buf, " state_writes=333 k2s_us_max=41234 k2s_us_avg=17000 slot_writes=80\n") != NULL);
+}
+static void k2s_tracks_max_and_avg(void)
+{
+    stats_t s; memset(&s, 0, sizeof s);
+    stats_k2s(&s, 30000); stats_k2s(&s, 50000);
+    CHECK(s.k2s_us_max == 50000);
+    CHECK(s.k2s_us_avg > 30000 && s.k2s_us_avg < 31000);   /* the first sample is the avg, then 1/64 steps */
+    for (int i = 0; i < 1000; i++) stats_k2s(&s, 10000);
+    CHECK(s.k2s_us_avg >= 9990 && s.k2s_us_avg <= 10010);
+    CHECK(s.k2s_us_max == 50000);
 }
 static void format_truncates_safely(void)
 {
@@ -91,6 +109,6 @@ static void serve_survives_early_close(void)   /* a client closing before the re
 }
 int main(void)
 {
-    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_shows_attach); RUN(format_ends_with_mailbox_v2_counters); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
+    RUN(max_tracks_worst); RUN(avg_converges); RUN(format_has_keys); RUN(format_shows_attach); RUN(format_ends_with_mailbox_v2_counters); RUN(format_ends_with_k2s_and_slot_writes); RUN(k2s_tracks_max_and_avg); RUN(format_truncates_safely); RUN(period_tracks_max_and_avg); RUN(serve_survives_early_close);
     T_DONE();
 }

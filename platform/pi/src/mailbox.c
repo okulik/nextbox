@@ -237,7 +237,8 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     m->st = MB_ATTACHED; m->page = page; m->phys = phys;
     m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0; m->hb_polls = 0;
     m->ctail = same ? (uint8_t)(ring[4] & (SLNX_CMD_N - 1)) : ch; m->evh_seen = ring[0]; m->cmdh_seen = ring[3];
-    m->cmd_r = m->cmd_n = 0; m->bad = m->cmds = m->state_writes = 0; m->reply_due = 0;
+    if (!same) m->cmd_r = m->cmd_n = 0;             /* same session: commands already taken from the ring stay */
+    m->bad = m->cmds = m->state_writes = 0; m->reply_due = 0;
     m->sseq = sseq & 0xFE; m->sh_ok = 0; m->dirty = m->have_cur; m->state_due_us = now;
     m->foreign_page = -1;
     m->last_session = session; m->have_session = 1; m->same_session = same;

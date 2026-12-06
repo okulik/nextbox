@@ -903,6 +903,42 @@ static void test_same_session_keeps_commands(void)
     fx_free();
 }
 
+/* A command read from the ring (CMD_TAIL already advanced) but not yet popped survives a same-session re-attach,
+ * once; a new session forgets it. */
+static void test_same_session_keeps_unpopped(void)
+{
+    fx_init();
+    hdr_session = 0x1234;
+    CHECK(attach(120) >= 0);
+    push_cmd(120, 1, 0x10, 0, 1);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 1);          /* taken from the ring, not popped */
+    mb_detach(mb, "test");
+    CHECK(attach(120) >= 0);
+    CHECK(mb_same_session(mb) == 1);
+    push_cmd(120, 2, 0x10, 0, 1);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(mb_commands(mb, cmds, 64) == 2);
+    CHECK(cmds[0].b[0] == 1 && cmds[1].b[0] == 2);
+    CHECK(mb_commands(mb, cmds, 64) == 0);
+    fx_free();
+}
+
+static void test_new_session_forgets_unpopped(void)
+{
+    fx_init();
+    hdr_session = 0x1234;
+    CHECK(attach(120) >= 0);
+    push_cmd(120, 1, 0x10, 0, 1);
+    for (int i = 0; i < 5; i++) tick();
+    mb_detach(mb, "test");
+    hdr_session = 0x4321;
+    CHECK(attach(120) >= 0);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(mb_commands(mb, cmds, 64) == 0);
+    fx_free();
+}
+
 static void test_new_session_drops_commands(void)
 {
     fx_init();
@@ -1123,6 +1159,8 @@ int main(void)
     RUN(test_busy_link_keeps_everything);
     RUN(test_v2_refused);
     RUN(test_same_session_keeps_commands);
+    RUN(test_same_session_keeps_unpopped);
+    RUN(test_new_session_forgets_unpopped);
     RUN(test_new_session_drops_commands);
     RUN(test_session_zero_is_new);
     RUN(test_event_key_time);
