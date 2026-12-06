@@ -90,6 +90,13 @@ class SmokeTest(unittest.TestCase):
                 self.fake.sram[self.phys + TAIL] = head
         self.fake.on_sram_write = hook
 
+    def test_events_carry_the_header_tick(self):
+        self.fake.sram[self.phys + 0x0E] = 0x34
+        self.fake.sram[self.phys + 0x0F] = 0x12
+        self.run_smoke()
+        ring = self.fake.sram[self.phys + RING:self.phys + RING + 64]
+        self.assertEqual([ring[i] for i in range(3, 64, 4)], [0x34] * 16)
+
     def test_counters_that_do_not_move_fail(self):
         rc = self.run_smoke()
         self.assertEqual(rc, 1)

@@ -34,7 +34,8 @@ import pidbg  # noqa: E402
 STATS_SOCK = "/run/nextboxd.sock"
 NR_MAILBOX = 0x7F
 MAGIC = b"SLNX"
-OFF_HEAD, OFF_TAIL, OFF_RING = 0x10, 0x11, 0x100   # proto/slnx.h
+OFF_TICK = 0x0E      # u16 LE, the Z80 1 ms tick (proto/slnx.h); an event carries its low byte
+OFF_HEAD, OFF_TAIL, OFF_RING = 0x10, 0x11, 0x100
 OFF_CMD_HEAD, OFF_CMD_TAIL, OFF_REPLY_ST, OFF_REPLY_SEQ = 0x13, 0x14, 0x15, 0x16
 OFF_CMDRING, CMD_N, CMD_LEN, CMD_SUM_SEED = 0x500, 64, 8, 0x5A
 OP_PING, RS_OK = 0x00, 0
@@ -98,14 +99,16 @@ def find_mailbox(dbg, stats):
 
 
 def push_event(dbg, page, status, d1, d2, sleep):
-    """Write one event as the Z80 does (entry, then head), with the CPU paused."""
+    """Write one event as the Z80 does (entry, then head), with the CPU paused. The entry's tick byte is the header
+    tick read just now, so nextboxd sees the event as fresh as a real key (age 0)."""
     for _ in range(FULL_TRIES):
         dbg.cpu_pause()
         try:
             dbg.wait_paused()
+            tick = dbg.mem_read(page, OFF_TICK, 1)[0]
             head, tail = dbg.mem_read(page, OFF_HEAD, 2)
             if (head + 1) & 0xFF != tail:
-                dbg.mem_write(page, OFF_RING + 4 * head, bytes((status, d1, d2, 0)))
+                dbg.mem_write(page, OFF_RING + 4 * head, bytes((status, d1, d2, tick)))
                 dbg.mem_write(page, OFF_HEAD, bytes(((head + 1) & 0xFF,)))    # last: publishes the entry
                 return
         finally:

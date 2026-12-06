@@ -19,6 +19,8 @@ import sys
 SCAN_MS = 1          # the Next's keyboard scan
 DEBOUNCE_MS = 2      # the key must read the same this long
 LIMIT_MS = 15
+# The poll script goes to the Pi's python3 on stdin (`ssh nextpi python3 -`): no shell quoting touches it.
+REMOTE_CMD = ["ssh", "nextpi", "python3", "-"]
 REMOTE = (
     "import socket,time\n"
     "end=time.time()+%d\n"
@@ -65,7 +67,7 @@ def report(r):
 def collect_ssh(seconds):
     """The stats lines of `seconds` seconds, read on the Pi (ssh nextpi)."""
     try:
-        p = subprocess.run(["ssh", "nextpi", "python3", "-c", REMOTE % seconds], capture_output=True, text=True,
+        p = subprocess.run(REMOTE_CMD, input=REMOTE % seconds, capture_output=True, text=True,
                            timeout=seconds + 30)
     except (OSError, subprocess.TimeoutExpired) as e:
         print("latency: ssh nextpi failed: %s" % e, file=sys.stderr)

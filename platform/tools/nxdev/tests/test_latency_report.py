@@ -39,6 +39,43 @@ class ParseTest(unittest.TestCase):
         self.assertIn("scan 1", text)
 
 
+class RemoteTest(unittest.TestCase):
+    def test_script_goes_by_stdin_and_runs(self):
+        """The ssh command line carries no script (the remote shell cannot mangle it), and the script is valid
+        Python that polls the socket and prints a stats line."""
+        self.assertEqual(latency.REMOTE_CMD, ["ssh", "nextpi", "python3", "-"])
+        script = latency.REMOTE % 1
+        compile(script, "remote", "exec")
+        import socket
+        import subprocess
+        import sys
+        import tempfile
+        import threading
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "s.sock")
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(path)
+        srv.listen(5)
+
+        def serve():
+            for _ in range(3):
+                try:
+                    c, _a = srv.accept()
+                except OSError:
+                    return
+                c.sendall(b"k2s_us_max=9000 k2s_us_avg=4000\n")
+                c.close()
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        p = subprocess.run([sys.executable, "-"], input=script.replace("/run/nextboxd.sock", path),
+                           capture_output=True, text=True, timeout=20)
+        srv.close()
+        os.unlink(path)
+        os.rmdir(d)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertGreaterEqual(latency.parse_stats(p.stdout)["samples"], 1)
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, text):
         out = io.StringIO()
