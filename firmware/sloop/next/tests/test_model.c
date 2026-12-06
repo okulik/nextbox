@@ -1,15 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h, as the engine
- * writes them (pi/src/sloop_engine_cmd.c, sloop_state), then decoded and diffed. */
+/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 2), as
+ * the engine writes them (pi/src/sloop_engine_cmd.c, sloop_state), then decoded and diffed. */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
 #include "../model.h"
+#include "../../proto/sloop_cmd.h"
 
 /* What the engine knows, in its own terms; enc() lays it out as sloop_state does */
 typedef struct {
     int playing, sel, solo, clock, bpm, swing, tune;
     struct { int engine, sound, mute, level, pan, slen, pos; uint8_t occ[8]; } t[4];
+    /* version 2 */
+    int rec, rec_trk, rec_beat, rec_mode, rec_start, rec_quant, ft_secs, ft_bars, ft_bpm;
+    int undo, view, vgroup, held_n, held_step, msg_seq, er, dmute;
+    const char *msg, *txt0, *txt1;
+    int vals[SLS_NVALS];
 } proj_t;
 
 static void put16(uint8_t *b, int v)
@@ -41,6 +47,31 @@ static void enc(const proj_t *p, uint8_t *buf)
         put16(t + SLS_T_SLEN, p->t[k].slen);
         t[SLS_T_POS] = (uint8_t)(int8_t)p->t[k].pos;
     }
+    buf[SLS_REC] = (uint8_t)p->rec;
+    buf[SLS_REC_TRK] = (uint8_t)p->rec_trk;
+    buf[SLS_REC_BEAT] = (uint8_t)p->rec_beat;
+    buf[SLS_REC_MODE] = (uint8_t)p->rec_mode;
+    buf[SLS_REC_START] = (uint8_t)p->rec_start;
+    buf[SLS_REC_QUANT] = (uint8_t)p->rec_quant;
+    buf[SLS_FT_SECS] = (uint8_t)p->ft_secs;
+    buf[SLS_FT_BARS] = (uint8_t)p->ft_bars;
+    put16(buf + SLS_FT_BPM, p->ft_bpm);
+    buf[SLS_UNDO] = (uint8_t)p->undo;
+    buf[SLS_VIEW] = (uint8_t)p->view;
+    buf[SLS_VGROUP] = (uint8_t)p->vgroup;
+    buf[SLS_HELD_N] = (uint8_t)p->held_n;
+    buf[SLS_HELD_STEP] = (uint8_t)p->held_step;
+    buf[SLS_MSG_SEQ] = (uint8_t)p->msg_seq;
+    buf[SLS_ER] = (uint8_t)p->er;
+    put16(buf + SLS_DMUTE, p->dmute);
+    if (p->msg)
+        memcpy(buf + SLS_MSG, p->msg, strlen(p->msg) < SLS_MSG_LEN ? strlen(p->msg) : SLS_MSG_LEN);
+    if (p->txt0)
+        memcpy(buf + SLS_TXT(0), p->txt0, strlen(p->txt0));
+    if (p->txt1)
+        memcpy(buf + SLS_TXT(1), p->txt1, strlen(p->txt1));
+    for (int i = 0; i < SLS_NVALS; i++)
+        put16(buf + SLS_VAL(i), p->vals[i]);
 }
 
 /* A new project: 90 BPM, the four default sounds, stopped */
@@ -59,6 +90,9 @@ static proj_t fresh(void)
     p.t[1].sound = 22;
     p.t[2].sound = 90;
     p.t[3].sound = 5;
+    p.held_step = 0xFF;
+    p.rec_quant = 1;
+    p.rec_trk = 0;
     return p;
 }
 
@@ -137,6 +171,112 @@ static void test_bad_version(void)
     CHECK(v.bpm == 90);
 }
 
+/* A version 1 block (112 bytes, the four tracks only) is not taken: the app reads version 2 only */
+static void test_v1_refused(void)
+{
+    proj_t p = fresh();
+    uint8_t buf[SLS_LEN];
+    sl_view_t v, before;
+    enc(&p, buf);
+    memset(&v, 0x55, sizeof v);
+    memcpy(&before, &v, sizeof v);
+    CHECK(sl_decode(buf, SLS_V2, 1, &v) == 0);
+    CHECK(sl_decode(buf, SLS_LEN, 1, &v) == 0);
+    CHECK(sl_decode(buf, SLS_V2, SLS_VER, &v) == 0);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+}
+
+static void test_decode_v2(void)
+{
+    proj_t p = fresh();
+    p.rec = SLS_R_FREE | SLS_R_EMPTY;
+    p.rec_trk = 2;
+    p.rec_beat = 3;
+    p.rec_mode = 1;
+    p.rec_start = 1;
+    p.rec_quant = 0;
+    p.ft_secs = 7;
+    p.ft_bars = 4;
+    p.ft_bpm = 123;
+    p.undo = 3;
+    p.view = SLV_DRUMS;
+    p.vgroup = SLV_D_SOUND;
+    p.held_n = 2;
+    p.held_step = 37;
+    p.msg_seq = 200;
+    p.er = SLS_ER_MUTE | SLS_ER_NOW;
+    p.dmute = 0x8005;
+    p.msg = "STEP FULL: 4 NOTES      ";               /* 24 characters: no NUL in the block */
+    p.txt0 = "CUT";
+    p.txt1 = "-123456789AB";                          /* 12: no NUL either */
+    for (int i = 0; i < SLS_NVALS; i++)
+        p.vals[i] = i * 1000 - 12000;
+    sl_view_t v = view_of(&p);
+    CHECK(v.rec == (SLS_R_FREE | SLS_R_EMPTY));
+    CHECK(v.rec_trk == 2 && v.rec_beat == 3 && v.rec_mode == 1 && v.rec_start == 1 && v.rec_quant == 0);
+    CHECK(v.ft_secs == 7 && v.ft_bars == 4 && v.ft_bpm == 123);
+    CHECK(v.undo == 3 && v.view == SLV_DRUMS && v.vgroup == SLV_D_SOUND);
+    CHECK(v.held_n == 2 && v.held_step == 37);
+    CHECK(v.msg_seq == 200);
+    CHECK(v.er == (SLS_ER_MUTE | SLS_ER_NOW));
+    CHECK(v.dmute == 0x8005);
+    CHECK(strcmp(v.msg, "STEP FULL: 4 NOTES      ") == 0);
+    CHECK(strcmp(v.txt[0], "CUT") == 0);
+    CHECK(strcmp(v.txt[1], "-123456789AB") == 0);
+    CHECK(v.vals[0] == -12000 && v.vals[12] == 0 && v.vals[23] == 11000);
+    p.msg = "UNDO";
+    v = view_of(&p);
+    CHECK(strcmp(v.msg, "UNDO") == 0);
+    /* the version 1 part is still there */
+    CHECK(v.bpm == 90 && v.trk[3].engine == SLS_ENGINE_DRUMS);
+}
+
+static void test_diff_v2_bits(void)
+{
+    proj_t p = fresh(), q;
+    sl_view_t a = view_of(&p), b;
+
+    q = p; q.rec = SLS_R_ARMED; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_REC);
+    q = p; q.rec_trk = 3; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_REC);
+    q = p; q.rec_beat = 4; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_REC);
+    q = p; q.rec_mode = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_REC);
+    q = p; q.ft_secs = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_REC);
+    q = p; q.ft_bpm = 100; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_REC);
+
+    q = p; q.msg_seq = 1; q.msg = "UNDO"; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_MSG);
+    q = p; q.msg_seq = 1; b = view_of(&q);           /* the same text again: still a new message */
+    CHECK(sl_diff(&a, &b) == SLD_MSG);
+
+    q = p; q.vals[5] = 3; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+    q = p; q.txt1 = "30"; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+    q = p; q.undo = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+    q = p; q.view = SLV_STEPS; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+    q = p; q.held_step = 4; q.held_n = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+    q = p; q.dmute = 4; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+    q = p; q.er = SLS_ER_NOW; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_VALS);
+
+    /* the bits are distinct, and the pattern bits (al_slots) above all of them */
+    CHECK((SLD_REC & SLD_MSG) == 0 && (SLD_MSG & SLD_VALS) == 0 && (SLD_REC & SLD_VALS) == 0);
+    CHECK(((SLD_REC | SLD_MSG | SLD_VALS) & 0x3FF) == 0);
+    CHECK(SLD_PAT(0) > SLD_VALS && SLD_PAT(3) == SLD_PAT(0) << 3);
+    CHECK(((SLD_PAT(0) | SLD_PAT(1) | SLD_PAT(2) | SLD_PAT(3)) & (SLD_REC | SLD_MSG | SLD_VALS | 0x3FF)) == 0);
+    CHECK((SLD_ALL & SLD_PAT(3)) && (SLD_ALL & SLD_REC) && (SLD_ALL & SLD_POS));
+}
+
 static void test_diff_bits(void)
 {
     proj_t p = fresh(), q;
@@ -180,6 +320,9 @@ int main(void)
 {
     RUN(test_decode_roundtrip);
     RUN(test_bad_version);
+    RUN(test_v1_refused);
+    RUN(test_decode_v2);
     RUN(test_diff_bits);
+    RUN(test_diff_v2_bits);
     T_DONE();
 }

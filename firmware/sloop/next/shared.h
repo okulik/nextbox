@@ -12,8 +12,14 @@
 
 #define SH_PAGE 56
 
-/* The pattern copy of track k (an image is at most 1,024 bytes: sloop_pattern.h) */
+/* The pattern copy of track k (an image is at most 1,024 bytes: sloop_pattern.h), taken by al_slots (applink.h).
+ * On the host (the tests) an array of shared.c. */
+#ifdef __SDCC
 #define PAT(k) ((uint8_t *)(0x1000 + 1024 * (k)))
+#else
+extern uint8_t sh_pat[4][1024];
+#define PAT(k) (sh_pat[k])
+#endif
 
 /* NR 0x50 = SH_PAGE: the shared page in slot 0. Call it after kbd_start (no ROM call after that). It is resident,
  * in screens.c, since the page cannot map itself; nothing on the host. */

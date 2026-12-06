@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* model: the SLOOP state block (proto/sloop_state.h) decoded into a view, and the diff of two views that tells the
- * app which parts of the screen to draw again. Portable C: built by z88dk for the app and by cc for the host test
- * (tests/test_model.c). No apostrophes in this file (z88dk pragma pre-pass). */
+/* model: the SLOOP state block (proto/sloop_state.h, layout version 2) decoded into a view, and the diff of two
+ * views that tells the app which parts of the screen to draw again. Portable C: built by z88dk for the app and by
+ * cc for the host test (tests/test_model.c). The code and rodata are in the bank SB_MODEL (screens.h), which main
+ * maps to read the state; the views are resident, so main and every screen bank read them. No apostrophes in this
+ * file (z88dk pragma pre-pass). */
 #ifndef SLOOP_MODEL_H
 #define SLOOP_MODEL_H
 #include <stdint.h>
@@ -31,20 +33,51 @@ typedef struct {
     int16_t  swing;             /* SLS_SWING */
     int16_t  tune;              /* SLS_TUNE */
     sl_track_t trk[SL_NTRACKS];
+    /* version 2: recording (SLD_REC) */
+    uint8_t  rec;               /* SLS_REC: SLS_R_* */
+    uint8_t  rec_trk;           /* SLS_REC_TRK */
+    uint8_t  rec_beat;          /* SLS_REC_BEAT: the count-in digit, 0 none */
+    uint8_t  rec_mode;          /* SLS_REC_MODE */
+    uint8_t  rec_start;         /* SLS_REC_START */
+    uint8_t  rec_quant;         /* SLS_REC_QUANT */
+    uint8_t  ft_secs;           /* SLS_FT_SECS */
+    uint8_t  ft_bars;           /* SLS_FT_BARS */
+    int16_t  ft_bpm;            /* SLS_FT_BPM */
+    /* the message (SLD_MSG) */
+    uint8_t  msg_seq;           /* SLS_MSG_SEQ: moves with each message, even the same text again */
+    char     msg[SLS_MSG_LEN + 1];   /* SLS_MSG, NUL terminated here */
+    /* the edit state of the open screen (SLD_VALS) */
+    uint8_t  undo;              /* SLS_UNDO: bit 0 an undo is there, bit 1 a redo */
+    uint8_t  view;              /* SLS_VIEW: the screen the Pi applied (SLV_*) */
+    uint8_t  vgroup;            /* SLS_VGROUP: its DRUMS group (SLV_D_*) */
+    uint8_t  held_n;            /* SLS_HELD_N */
+    uint8_t  held_step;         /* SLS_HELD_STEP, 0xFF none */
+    uint8_t  er;                /* SLS_ER: SLS_ER_* */
+    uint16_t dmute;             /* SLS_DMUTE */
+    int16_t  vals[SLS_NVALS];   /* SLS_VAL(i): what they are depends on view (sloop_state.h) */
+    char     txt[2][SLS_TXT_LEN + 1];   /* SLS_TXT(i), NUL terminated here */
 } sl_view_t;
 
-/* The parts of the screen a change touches (sl_diff) */
-#define SLD_HEAD     0x01                      /* a header field */
-#define SLD_TRK(k)   (0x02 << (k))             /* the text of track k: engine, sound, level, pan, length, mute */
-#define SLD_STEPS(k) (0x20 << (k))             /* the step occupancy of track k */
-#define SLD_POS      0x200                     /* any playhead */
-#define SLD_ALL      0x3FF
+/* The parts of the screen a change touches (sl_diff, and SLD_PAT from al_slots, applink.h). 32 bits: there are
+ * more parts than 16. */
+typedef uint32_t sl_diff_t;
+#define SLD_HEAD     0x01UL                    /* a header field */
+#define SLD_TRK(k)   (0x02UL << (k))           /* the text of track k: engine, sound, level, pan, length, mute */
+#define SLD_STEPS(k) (0x20UL << (k))           /* the step occupancy of track k */
+#define SLD_POS      0x200UL                   /* any playhead */
+#define SLD_REC      0x400UL                   /* a recording field: SLS_REC .. SLS_FT_BPM */
+#define SLD_MSG      0x800UL                   /* a new message (SLS_MSG_SEQ moved) */
+#define SLD_VALS     0x1000UL                  /* the edit state: the values and texts, undo, the view and group, */
+                                               /* the held steps, the erase state and the drum mutes */
+#define SLD_PAT(k)   (0x10000UL << (k))        /* the pattern copy of track k (PAT(k), shared.h) was taken again: */
+                                               /* bits 16..19, so the al_slots bits shift in by whole bytes */
+#define SLD_ALL      0xF1FFFUL
 
 /* buf: len bytes of layout version ver (st_read). Returns 1 and fills v, or 0 (v untouched) if ver is not SLS_VER
- * or len is less than SLS_LEN. */
+ * (version 2: a version 1 block is refused) or len is less than SLS_LEN. */
 uint8_t  sl_decode(const uint8_t *buf, uint16_t len, uint8_t ver, sl_view_t *v);
 
-/* The SLD_* bits of the parts that differ between a and b (0: the same). */
-uint16_t sl_diff(const sl_view_t *a, const sl_view_t *b);
+/* The SLD_* bits of the parts that differ between a and b (0: the same); never SLD_PAT. */
+sl_diff_t sl_diff(const sl_view_t *a, const sl_view_t *b);
 
 #endif

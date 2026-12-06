@@ -90,7 +90,9 @@
 typedef enum {
     ACT_NONE, ACT_PLAY, ACT_REC, ACT_OCT_DN, ACT_OCT_UP, ACT_TRACK /*arg*/, ACT_SOUND /*arg +-1*/,
     ACT_TEMPO /*arg +-1, +-10*/, ACT_DIAL_PREV, ACT_DIAL_NEXT, ACT_DIAL_CHANGE /*arg +-1, +-10*/,
-    ACT_LAYER /*arg letter*/, ACT_PAGES /*arg letter*/, ACT_HOME, ACT_MENU, ACT_UNDO, ACT_REDO, ACT_CLEAR, ACT_VIS
+    ACT_LAYER /*arg letter*/, ACT_PAGES /*arg letter*/, ACT_HOME, ACT_MENU, ACT_UNDO, ACT_REDO, ACT_CLEAR, ACT_VIS,
+    ACT_TILE /*arg 0..15, bit 7 up*/, ACT_PAGE /*arg 0..3*/, ACT_DOUBLE /*arg lane 0..14, bit 7 up*/,
+    ACT_PIANO /*arg note, bit 7 up*/
 } act_kind_t;
 
 typedef struct { act_kind_t k; int8_t arg; } act_t;
@@ -108,6 +110,28 @@ typedef struct { act_kind_t k; int8_t arg; } act_t;
  * ISR plays them), with one shift for the S+ and C+ rows, and nothing with both shifts. The extended keys ignore a
  * shift the table does not name. */
 act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss);
+
+/* The layer keys (spec 10.3 milestone 3 keys, 10.7, 10.9, 10.10). keys_layer(mode) picks what the matrix keys
+ * give, unshifted (a key with a shift keeps the table above: S+1..4, S+S, C+S, ...):
+ *   KL_NONE   the table above (the piano and the pads are the ISR notes, no action);
+ *   KL_TILES  the 4 x 4 block 1 2 3 4 / Q W E R / A S D F / Z X C V: ACT_TILE 0..15 in that order, and keys
+ *             5 6 7 8: ACT_PAGE 0..3 (the SEQ layer, the DRUMS GRID);
+ *   KL_PIANO  the piano keys: ACT_PIANO with the note they play at the current octave (kbd_base, kbd_map) (ERASE
+ *             on a synth track; 1 and 0 still change octave);
+ *   KL_PADS   the pad block: ACT_TILE with the lane 0..15, and the double block 5 6 7 8 / T Y U I / G H J K /
+ *             B N M: ACT_DOUBLE with the lane it doubles (DRUMS KIT and SOUND, ERASE on the drum track).
+ * A key-up gives the same action with bit 7 of the arg set (ACT_TILE, ACT_DOUBLE, ACT_PIANO; the arg is read as
+ * uint8_t). ACT_PIANO up is the note at the octave of the up, not of the down: a screen that changes octave while
+ * a key is held lets go of what it holds itself. Any mode but KL_NONE clears KBD_F_NOTES (in a layer the notes stop),
+ * unless KL_NOTES is or-ed in (DRUMS KIT and SOUND play the pads); KL_NONE sets it again. Interrupts are not
+ * touched: KBD_F_NOTES is one bit of one byte, and keys_apply_track keeps it. */
+#define KL_NONE  0
+#define KL_TILES 1
+#define KL_PIANO 2
+#define KL_PADS  3
+#define KL_NOTES 0x80
+extern uint8_t keys_lmode;        /* the mode of keys_layer, without KL_NOTES */
+void keys_layer(uint8_t mode);
 
 /* The shift keys as the UI codes tell them (keys_feed). Main code sets them from kbd_held once the ring is empty,
  * which heals a code the ring dropped. */
@@ -132,8 +156,9 @@ extern uint8_t keys_rep;          /* the key repeating (its UI code), or KEYS_RE
 void keys_hold(uint8_t code, uint16_t now);
 act_t keys_repeat(uint16_t now, uint8_t held);
 
-/* 1 if milestone 2 builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER, ACT_REC, ACT_UNDO, ACT_REDO,
- * ACT_CLEAR, ACT_VIS, ACT_MENU, and ACT_PAGES but for the letters G (GLO) and P (PRESETS), which T17 builds.
+/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER, ACT_REC, ACT_VIS, ACT_MENU, and
+ * ACT_PAGES but for the letters G (GLO) and P (PRESETS), which T17 builds. ACT_UNDO, ACT_REDO and ACT_CLEAR (DELETE,
+ * through hold.h) since plan 3 T11.
  * (A screen may take a key before this: ENTER loads a sound on PRESETS, cards.h.) */
 uint8_t keys_ready(act_t a);
 

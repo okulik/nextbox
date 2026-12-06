@@ -3,6 +3,12 @@
 #include <string.h>
 #include "model.h"
 
+/* In a bank (screens.h SB_MODEL): main maps it before each call (read_state); the views stay resident */
+#ifdef __SDCC
+#pragma codeseg BANK_27
+#pragma constseg BANK_27
+#endif
+
 static int16_t get16(const uint8_t *b)
 {
     return (int16_t)(uint16_t)(b[0] | (uint16_t)b[1] << 8);
@@ -35,13 +41,32 @@ uint8_t sl_decode(const uint8_t *buf, uint16_t len, uint8_t ver, sl_view_t *v)
         t->pos = (int8_t)b[SLS_T_POS];
         memcpy(t->occ, b + SLS_T_OCC, sizeof t->occ);
     }
+    /* version 2. SLS_REC .. SLS_FT_BARS are 8 bytes in a row, and so are rec .. ft_bars (all uint8_t) */
+    memcpy(&v->rec, buf + SLS_REC, 8);
+    v->ft_bpm = get16(buf + SLS_FT_BPM);
+    v->msg_seq = buf[SLS_MSG_SEQ];
+    memcpy(v->msg, buf + SLS_MSG, SLS_MSG_LEN);
+    v->msg[SLS_MSG_LEN] = 0;
+    v->undo = buf[SLS_UNDO];
+    v->view = buf[SLS_VIEW];
+    v->vgroup = buf[SLS_VGROUP];
+    v->held_n = buf[SLS_HELD_N];
+    v->held_step = buf[SLS_HELD_STEP];
+    v->er = buf[SLS_ER];
+    v->dmute = (uint16_t)get16(buf + SLS_DMUTE);
+    for (k = 0; k < SLS_NVALS; k++)
+        v->vals[k] = get16(buf + SLS_VAL(k));
+    for (k = 0; k < 2; k++) {
+        memcpy(v->txt[k], buf + SLS_TXT(k), SLS_TXT_LEN);
+        v->txt[k][SLS_TXT_LEN] = 0;
+    }
     return 1;
 }
 
-uint16_t sl_diff(const sl_view_t *a, const sl_view_t *b)
+sl_diff_t sl_diff(const sl_view_t *a, const sl_view_t *b)
 {
     const sl_track_t *s, *t;
-    uint16_t d = 0;
+    sl_diff_t d = 0;
     uint8_t k;
 
     if (a->flags != b->flags || a->sel != b->sel || a->solo != b->solo || a->click != b->click ||
@@ -59,5 +84,14 @@ uint16_t sl_diff(const sl_view_t *a, const sl_view_t *b)
         if (s->pos != t->pos)
             d |= SLD_POS;
     }
+    /* rec .. ft_bars: 8 uint8_t in a row (sl_decode) */
+    if (memcmp(&a->rec, &b->rec, 8) || a->ft_bpm != b->ft_bpm)
+        d |= SLD_REC;
+    if (a->msg_seq != b->msg_seq)
+        d |= SLD_MSG;
+    /* undo .. er: 6 uint8_t in a row */
+    if (memcmp(&a->undo, &b->undo, 6) || a->dmute != b->dmute || memcmp(a->vals, b->vals, sizeof a->vals) ||
+        memcmp(a->txt, b->txt, sizeof a->txt))
+        d |= SLD_VALS;
     return d;
 }

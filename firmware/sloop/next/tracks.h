@@ -24,7 +24,7 @@
  * key-help line). Otherwise diff (sl_diff) says what changed in v since the last call: only those parts are drawn
  * again, and of those only what differs from what is on the screen. The white frame follows d->sel; the
  * key-help line counts its 1.5 s here. */
-void tracks_draw(const sl_view_t *v, const dials_t *d, uint16_t diff, uint8_t full);
+void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t full);
 
 /* The key-help line shows msg (NOT YET) for 1.5 s, then goes back to the status or the default help. */
 void tracks_help(const char *msg);

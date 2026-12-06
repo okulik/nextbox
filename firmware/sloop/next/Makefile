@@ -30,15 +30,17 @@ nextbox-sloop: $(OUT)/nextbox-sloop.nex
 tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
-# Banked (docs/next-memory.md): tracks.c and cards.c go to the screen banks 24 and 25, names.c and shared.c to the
-# shared page (PAGE_56), by the codeseg and constseg pragmas of each file. The IM2 table moves to 0x5800 in bank 5
+# Banked (docs/next-memory.md): tracks.c and cards.c go to the screen banks 24 and 25; names.c, shared.c, applink.c,
+# hold.c and vals.c to the shared page (PAGE_56), by the codeseg and constseg pragmas of each file. bulk.c (the
+# platform bk_copy) stays resident. The IM2 table moves to 0x5800 in bank 5
 # (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00), since slot 7 is now the
 # screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each bank 16 KB, the shared
 # page code under 0x1000) and fails the build past it.
-SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c names.c shared.c tracks.c cards.c mouse.c $(COMMON_SRC)
-SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h cards.h mouse.h layout.h \
-  ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h \
-  ../tools/mapcheck.py
+SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c names.c shared.c tracks.c cards.c mouse.c applink.c \
+  hold.c vals.c $(PNC)/bulk.c $(COMMON_SRC)
+SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h cards.h mouse.h layout.h applink.h \
+  hold.h vals.h $(PNC)/bulk.h ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h \
+  $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py
 SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
 $(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
 	$(call build,$(SLOOP_SRC) $(SLOOP_FLAGS),nextbox-sloop,31)
@@ -55,11 +57,12 @@ $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 # shared_map do nothing there.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
-HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse
+HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
+  test_hold
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
-$(HOST)/test_model: tests/test_model.c model.c model.h ../proto/sloop_state.h $(PT)/t.h
+$(HOST)/test_model: tests/test_model.c model.c model.h ../proto/sloop_state.h ../proto/sloop_cmd.h $(PT)/t.h
 	@mkdir -p $(HOST)
 	$(HOSTCC) -o $@ tests/test_model.c model.c
 
@@ -90,6 +93,21 @@ $(HOST)/test_cards: tests/test_cards.c cards.c cards.h keys.h $(PNC)/kbd.h $(SCR
 $(HOST)/test_mouse: tests/test_mouse.c mouse.c mouse.h layout.h cards.h keys.h model.h $(PNC)/kbd.h ../proto/sloop_state.h $(PT)/t.h
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_mouse.c mouse.c
+
+LINK_DEP := applink.c applink.h hold.c hold.h shared.c shared.h scr.h tests/scr_host.c tests/scr_host.h \
+  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
+  $(PT)/t.h
+$(HOST)/test_applink: tests/test_applink.c $(LINK_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_applink.c applink.c hold.c shared.c tests/scr_host.c $(PNC)/bulk.c
+
+$(HOST)/test_hold: tests/test_hold.c $(LINK_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_hold.c applink.c hold.c shared.c tests/scr_host.c $(PNC)/bulk.c
+
+$(HOST)/test_vals: tests/test_vals.c vals.c vals.h ../proto/sloop_cmd.h $(GEN)/sloop_ids.h $(PT)/t.h
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_vals.c vals.c
 
 test: $(addprefix $(HOST)/,$(HOST_TESTS))
 	@for t in $(HOST_TESTS); do echo $(HOST)/$$t; $(HOST)/$$t || exit 1; done

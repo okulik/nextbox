@@ -37,6 +37,63 @@ static const uint8_t ext_kind[16] = {
 };
 static const int8_t ext_arg[16] = { 1, -1, 0, 0, 1, -1, 1, -1, 0, 0, 0, 0, 0, 0, 0, 0 };
 
+/* The drum pads: the lane of each key (kbd_map order: rows 0..7, bits 0..4), 0xFF none. 1234 / QWER / ASDF /
+ * ZXCV are lanes 0..15; 5678 / TYUI / GHJK / BNM double lanes 0..14. */
+static const uint8_t drum_lane[8 * 5] = {
+    0xFF, 12, 13, 14, 15,             /* FEFE: CAPS Z X C V */
+    8, 9, 10, 11, 8,                  /* FDFE: A S D F G */
+    4, 5, 6, 7, 4,                    /* FBFE: Q W E R T */
+    0, 1, 2, 3, 0,                    /* F7FE: 1 2 3 4 5 */
+    0xFF, 0xFF, 3, 2, 1,              /* EFFE: 0 9 8 7 6 */
+    0xFF, 0xFF, 7, 6, 5,              /* DFFE: P O I U Y */
+    0xFF, 0xFF, 11, 10, 9,            /* BFFE: ENTER L K J H */
+    0xFF, 0xFF, 14, 13, 12,           /* 7FFE: SPACE SYMBOL M N B */
+};
+
+uint8_t keys_lmode;
+
+void keys_layer(uint8_t mode)
+{
+    keys_lmode = mode & (uint8_t)~KL_NOTES;
+    if (keys_lmode == KL_NONE || (mode & KL_NOTES))
+        kbd_flags |= KBD_F_NOTES;
+    else
+        kbd_flags &= (uint8_t)~KBD_F_NOTES;
+}
+
+/* A matrix key without a shift in a layer mode: a = its action (ACT_NONE: the table decides). The pad block is the
+ * first four keys of rows 0..3 from the outside (row 0: Z X C V after CAPS SHIFT), the rest of drum_lane doubles. */
+static act_t layer_key(uint8_t code)
+{
+    act_t a;
+    uint8_t key = code & (uint8_t)~KC_REL, i = (uint8_t)((key >> 3) * 5 + (key & 7)), lane, e;
+    uint8_t up = code & KC_REL, block;
+
+    a.k = ACT_NONE;
+    a.arg = 0;
+    if ((key & 7) > 4)
+        return a;
+    lane = drum_lane[i];
+    block = lane != 0xFF && key < KC_0 && !(key >= KC_A && (key & 7) == 4);
+    if (keys_lmode == KL_PIANO) {
+        e = kbd_map[i];
+        if (e != 0xFF) {
+            a.k = ACT_PIANO;
+            a.arg = (int8_t)(((uint8_t)(kbd_base + e) & 0x7F) | up);
+        }
+    } else if (block) {
+        a.k = ACT_TILE;
+        a.arg = (int8_t)(lane | up);
+    } else if (lane != 0xFF && keys_lmode == KL_PADS) {
+        a.k = ACT_DOUBLE;
+        a.arg = (int8_t)(lane | up);
+    } else if (!up && keys_lmode == KL_TILES && (key == KC_5 || (key >= KC_8 && key <= KC_6))) {
+        a.k = ACT_PAGE;                   /* 5 6 7 8: KC_5, then KC_6 KC_7 KC_8 count down in their row */
+        a.arg = key == KC_5 ? 0 : (int8_t)(KC_6 + 1 - key);
+    }
+    return a;
+}
+
 act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss)
 {
     act_t a;
@@ -44,6 +101,11 @@ act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss)
 
     a.k = ACT_NONE;
     a.arg = 0;
+    if (keys_lmode && (code & (uint8_t)~KC_REL) < KC_ROW8 && ((code & KC_REL) || !(cs || ss))) {
+        a = layer_key(code);
+        if (a.k != ACT_NONE)
+            return a;
+    }
     if (code & KC_REL)
         return a;
     if (code >= KC_ROW8) {            /* the extended keys (NR 0xB0/0xB1) */
@@ -143,9 +205,6 @@ uint8_t keys_ready(act_t a)
     switch (a.k) {
     case ACT_LAYER:
     case ACT_REC:
-    case ACT_UNDO:
-    case ACT_REDO:
-    case ACT_CLEAR:
     case ACT_VIS:
     case ACT_MENU:
         return 0;
@@ -156,18 +215,6 @@ uint8_t keys_ready(act_t a)
     }
 }
 
-/* The drum pads: the lane of each key (kbd_map order: rows 0..7, bits 0..4), 0xFF none. 1234 / QWER / ASDF /
- * ZXCV are lanes 0..15; 5678 / TYUI / GHJK / BNM double lanes 0..14. */
-static const uint8_t drum_lane[8 * 5] = {
-    0xFF, 12, 13, 14, 15,             /* FEFE: CAPS Z X C V */
-    8, 9, 10, 11, 8,                  /* FDFE: A S D F G */
-    4, 5, 6, 7, 4,                    /* FBFE: Q W E R T */
-    0, 1, 2, 3, 0,                    /* F7FE: 1 2 3 4 5 */
-    0xFF, 0xFF, 3, 2, 1,              /* EFFE: 0 9 8 7 6 */
-    0xFF, 0xFF, 7, 6, 5,              /* DFFE: P O I U Y */
-    0xFF, 0xFF, 11, 10, 9,            /* BFFE: ENTER L K J H */
-    0xFF, 0xFF, 14, 13, 12,           /* 7FFE: SPACE SYMBOL M N B */
-};
 static uint8_t drum_map[8 * 5];       /* the keymap: sl_lane_note of each lane (built on the first use) */
 
 void keys_apply_track(uint8_t track)

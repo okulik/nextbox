@@ -162,6 +162,22 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - After plan 3 task 10 (banked screens, next section): `__BSS_END_tail` = 0xB6F6, so 14,070 bytes resident, and
   **0xB6F6-0xBF00 = 2,058 bytes free** under the limit. Before it, in plan 3 after task 9, the app ran to 0xEE30.
 
+- After plan 3 task 11 (the v3 link, state v2, the values, the DELETE hold, the layer keys): `__BSS_END_tail` =
+  0xB96D, so **1,427 bytes free** under the limit, and the shared page ends at 0x0FB9, **71 bytes free**.
+  - `model.c` (`sl_decode`, `sl_diff`) moved to bank 27 (`SB_MODEL` = `SB_DRUMS`, 2,277 bytes): the version 2 decode
+    and diff made it 2.3 KB, and only `main.c` `read_state` calls it, which maps the bank first. The views
+    (`app_view`, its next copy, about 210 bytes each) and `st_buf` (228) stay resident.
+  - `applink.c` (714 bytes) and `vals.c` (412) are in the shared page: `al_slots` runs while the bulk page is in
+    slot 6, where the banks are, and every screen bank calls `vals_*`. Both work on a static copy of their struct
+    (copied in and out with `ldir`), which sdcc reaches in far fewer bytes than a struct through a pointer: about
+    160 bytes less for `applink.c`.
+  - `hold.c` (`hold_tick`, `hold_text`, about 280 bytes) and `bulk.c` (`bk_copy`, 172) are resident: the page had no
+    room left for them, and only resident code and the page call them.
+  - `keys.c` grew by about 330 bytes (`keys_layer` and the layer actions), `main.c` by the undo, the DELETE hold,
+    the messages and the pattern copy, less the old link code.
+  - The shared page is nearly full. Room for later tasks: `vals.c` (412) can move resident, and the names of
+    `names.c` (2.5 KB of rodata) are the largest item in the page.
+
 ## Banked screens (plan 3 task 10)
 
 Milestone 3 adds REC, NOTES, the steps and erase layers and DRUMS, which do not fit in 0x8000-0xFDFC. So the
@@ -177,7 +193,7 @@ needs moved to a shared page.
   | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); REC later | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
   | 26 | 52, 53 | `SB_LAYERS` | the SEQ layer and the ERASE layer (later) | 0 | 16,384 |
-  | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later) | 0 | 16,384 |
+  | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
 
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before

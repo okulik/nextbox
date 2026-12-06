@@ -139,9 +139,9 @@ static void test_not_yet(void)
     CHECK(keys_ready(act(ACT_LAYER, LET_G)) == 0);
     CHECK(keys_ready(act(ACT_SOUND, 1)) == 1);
     CHECK(keys_ready(act(ACT_REC, 0)) == 0);
-    CHECK(keys_ready(act(ACT_UNDO, 0)) == 0);
-    CHECK(keys_ready(act(ACT_REDO, 0)) == 0);
-    CHECK(keys_ready(act(ACT_CLEAR, 0)) == 0);
+    CHECK(keys_ready(act(ACT_UNDO, 0)) == 1);   /* EDIT, C+EDIT and DELETE since plan 3 T11 */
+    CHECK(keys_ready(act(ACT_REDO, 0)) == 1);
+    CHECK(keys_ready(act(ACT_CLEAR, 0)) == 1);
     CHECK(keys_ready(act(ACT_VIS, 0)) == 0);
     CHECK(keys_ready(act(ACT_MENU, 0)) == 0);
     CHECK(keys_ready(act(ACT_PLAY, 0)) == 1);
@@ -380,6 +380,98 @@ static void test_repeat(void)
     }
 }
 
+/* ---- the layer keys (keys_layer) ---- */
+
+static int is_u(act_t a, act_kind_t k, unsigned arg)
+{
+    return a.k == k && (uint8_t)a.arg == arg;
+}
+
+static void test_layer_tiles(void)
+{
+    static const uint8_t block[16] = { KC_1, KC_2, KC_3, KC_4, KC_Q, KC_W, KC_E, KC_R,
+                                       KC_A, KC_S, KC_D, KC_F, KC_Z, KC_X, KC_C, KC_V };
+    unsigned i;
+
+    keys_apply_track(0);
+    kbd_flags = KBD_F_NOTES | KBD_F_CLICK;
+    keys_layer(KL_TILES);
+    CHECK(!(kbd_flags & KBD_F_NOTES));                 /* in a layer the notes stop */
+    CHECK(kbd_flags & KBD_F_CLICK);
+    CHECK(is_u(keys_action(KC_Q, 0, 0), ACT_TILE, 4));
+    CHECK(is_u(keys_action(KC_Q | KC_REL, 0, 0), ACT_TILE, 0x84));
+    CHECK(is_u(keys_feed(KC_Q), ACT_TILE, 4));
+    CHECK(is_u(keys_feed(KC_Q | KC_REL), ACT_TILE, 0x84));
+    for (i = 0; i < 16; i++) {
+        CHECK(is_u(keys_action(block[i], 0, 0), ACT_TILE, i));
+        CHECK(is_u(keys_action(block[i] | KC_REL, 0, 0), ACT_TILE, 0x80 | i));
+    }
+    CHECK(is_u(keys_action(KC_5, 0, 0), ACT_PAGE, 0));
+    CHECK(is_u(keys_action(KC_6, 0, 0), ACT_PAGE, 1));
+    CHECK(is_u(keys_action(KC_7, 0, 0), ACT_PAGE, 2));
+    CHECK(is_u(keys_action(KC_8, 0, 0), ACT_PAGE, 3));
+    CHECK(is(keys_action(KC_6 | KC_REL, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_T, 0, 0), ACT_NONE, 0));   /* the rest of the block on the right: nothing */
+    CHECK(is(keys_action(KC_B, 0, 0), ACT_NONE, 0));
+    /* the keys that are not tiles keep their meaning; the shifted keys too (S+1 a track, S+S the layer) */
+    CHECK(is(keys_action(KC_0, 0, 0), ACT_OCT_UP, 0));
+    CHECK(is(keys_action(KC_SPACE, 0, 0), ACT_PLAY, 0));
+    CHECK(is(keys_action(KC_ENTER, 0, 0), ACT_REC, 0));
+    CHECK(is(keys_action(KC_1, 0, 1), ACT_TRACK, 0));
+    CHECK(is(keys_action(KC_S, 0, 1), ACT_LAYER, LET_S));
+    CHECK(is(keys_action(KC_EDIT, 0, 0), ACT_UNDO, 0));
+    /* back: the keys as before, the notes on */
+    keys_layer(KL_NONE);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    CHECK(is(keys_action(KC_Q, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_Q | KC_REL, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_1, 0, 0), ACT_OCT_DN, 0));
+}
+
+static void test_layer_piano_note(void)
+{
+    keys_apply_track(0);
+    kbd_base = 48;                                     /* octave 0 */
+    keys_layer(KL_PIANO);
+    CHECK(!(kbd_flags & KBD_F_NOTES));
+    CHECK(is_u(keys_action(KC_Z, 0, 0), ACT_PIANO, 48));
+    CHECK(is_u(keys_action(KC_Q, 0, 0), ACT_PIANO, 60));
+    CHECK(is_u(keys_action(KC_S, 0, 0), ACT_PIANO, 49));
+    CHECK(is_u(keys_action(KC_U, 0, 0), ACT_PIANO, 71));
+    CHECK(is_u(keys_action(KC_Z | KC_REL, 0, 0), ACT_PIANO, 0x80 | 48));
+    CHECK(is(keys_action(KC_1, 0, 0), ACT_OCT_DN, 0)); /* 1 and 0 still change octave */
+    CHECK(is(keys_action(KC_0, 0, 0), ACT_OCT_UP, 0));
+    CHECK(is(keys_action(KC_A, 0, 0), ACT_NONE, 0));   /* not a piano key */
+    keys_octave(1);
+    CHECK(is_u(keys_action(KC_Z, 0, 0), ACT_PIANO, 60));
+    kbd_base = 48;
+    keys_layer(KL_NONE);
+    CHECK(is(keys_action(KC_Z, 0, 0), ACT_NONE, 0));
+}
+
+static void test_pads_double(void)
+{
+    keys_apply_track(3);
+    keys_layer(KL_PADS);
+    CHECK(!(kbd_flags & KBD_F_NOTES));
+    CHECK(kbd_flags & KBD_F_FIXED);
+    CHECK(is_u(keys_action(KC_T, 0, 0), ACT_DOUBLE, 4)); /* T doubles lane 4 (Q) */
+    CHECK(is_u(keys_action(KC_5, 0, 0), ACT_DOUBLE, 0));
+    CHECK(is_u(keys_action(KC_M, 0, 0), ACT_DOUBLE, 14));
+    CHECK(is_u(keys_action(KC_T | KC_REL, 0, 0), ACT_DOUBLE, 0x84));
+    CHECK(is_u(keys_action(KC_Q, 0, 0), ACT_TILE, 4));   /* the pads are the tiles */
+    CHECK(is_u(keys_action(KC_V, 0, 0), ACT_TILE, 15));
+    CHECK(is(keys_action(KC_P, 0, 0), ACT_NONE, 0));
+    /* DRUMS KIT and SOUND: the pads play too */
+    keys_layer(KL_PADS | KL_NOTES);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    CHECK(is_u(keys_action(KC_W, 0, 0), ACT_TILE, 5));
+    keys_layer(KL_NONE);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    CHECK(is(keys_action(KC_T, 0, 0), ACT_NONE, 0));
+    keys_apply_track(0);
+}
+
 int main(void)
 {
     RUN(test_table);
@@ -390,5 +482,8 @@ int main(void)
     RUN(test_octave);
     RUN(test_feed_shifts);
     RUN(test_repeat);
+    RUN(test_layer_tiles);
+    RUN(test_layer_piano_note);
+    RUN(test_pads_double);
     T_DONE();
 }

@@ -1,0 +1,221 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of applink.c: the link logic that was in main.c, driven frame by frame with the mailbox reads passed
+ * in (PI_HB, a new state or not) and a fake send that records the ops; and the pattern copies out of a fake bulk
+ * page into PAT(k) (shared.h: a host array here). */
+#include <stdint.h>
+#include <string.h>
+#include "t.h"
+#include "../applink.h"
+#include "../shared.h"
+#include "../../proto/sloop_cmd.h"
+#include "../../proto/sloop_pattern.h"
+#include "../../../../platform/proto/slnx.h"
+
+static uint8_t ops[256];
+static uint8_t args[256][5];
+static int n_ops;
+static uint8_t refuse;            /* the ring is full: send refuses */
+
+static uint8_t fake_send(uint8_t op, const uint8_t *a5)
+{
+    if (refuse)
+        return 0;
+    if (n_ops < 256) {
+        ops[n_ops] = op;
+        memcpy(args[n_ops], a5, 5);
+        n_ops++;
+    }
+    return 1;
+}
+
+static int count_op(uint8_t op)
+{
+    int i, n = 0;
+
+    for (i = 0; i < n_ops; i++)
+        n += ops[i] == op;
+    return n;
+}
+
+static void fresh(al_t *s)
+{
+    memset(s, 0, sizeof *s);
+    s->send = fake_send;
+    n_ops = 0;
+    refuse = 0;
+}
+
+/* n frames with PI_HB moving each frame from *hb (nextboxd attached), a state on each when st */
+static void live(al_t *s, uint16_t *hb, int n, uint8_t st)
+{
+    while (n--)
+        al_frame(s, ++*hb, st);
+}
+
+/* n frames with PI_HB standing still (a stall) */
+static void still(al_t *s, uint16_t hb, int n)
+{
+    while (n--)
+        al_frame(s, hb, 0);
+}
+
+static void test_no_new_on_attach(void)
+{
+    al_t s;
+    uint16_t hb = 0;
+
+    fresh(&s);
+    still(&s, 0, 10);                         /* no nextboxd yet: nothing goes */
+    CHECK(n_ops == 0);
+    live(&s, &hb, 20, 1);                     /* the first attach */
+    CHECK(s.linked && s.pi_ok);
+    CHECK(count_op(SLC_NEW) == 0);
+    CHECK(count_op(SLC_VIEW) == 1);           /* the screen shown, so its values mean something */
+    still(&s, hb, 200);                       /* a stall of 4 s */
+    CHECK(!s.pi_ok);
+    live(&s, &hb, 20, 1);                     /* the re-attach */
+    CHECK(s.pi_ok);
+    CHECK(count_op(SLC_NEW) == 0);
+    CHECK(count_op(SLC_SELECT) == 0);         /* the track is the engine one: nothing forced */
+    CHECK(count_op(SLC_VIEW) == 2);
+}
+
+static void test_nopi_after_3s(void)
+{
+    al_t s;
+    uint16_t hb = 0;
+
+    fresh(&s);
+    still(&s, 0, AL_NOPI_FRAMES - 1);         /* no nextboxd from the start */
+    CHECK(!s.nopi);
+    still(&s, 0, 1);
+    CHECK(s.nopi);
+    live(&s, &hb, 1, 0);                      /* attached, but no state yet */
+    CHECK(!s.nopi);
+    live(&s, &hb, AL_NOPI_FRAMES, 0);         /* still no state after 3 s */
+    CHECK(s.nopi);
+    live(&s, &hb, 1, 1);
+    CHECK(!s.nopi && s.have);
+    still(&s, hb, AL_NOPI_FRAMES - 1);        /* a stall: NO PI at 3 s exactly */
+    CHECK(!s.nopi && s.pi_ok);
+    still(&s, hb, 1);
+    CHECK(s.nopi && !s.pi_ok);
+    still(&s, hb, 1000);                      /* the count saturates */
+    CHECK(s.nopi);
+    live(&s, &hb, 1, 0);
+    CHECK(!s.nopi && s.pi_ok);
+}
+
+static void test_reattach_keeps_view(void)
+{
+    al_t s;
+    uint16_t hb = 0;
+
+    fresh(&s);
+    al_view(&s, SLV_CARDS, 0);
+    live(&s, &hb, 5, 1);
+    CHECK(s.have);
+    CHECK(n_ops == 1 && ops[0] == SLC_VIEW && args[0][0] == SLV_CARDS);
+    still(&s, hb, 200);
+    CHECK(s.nopi);
+    al_frame(&s, ++hb, 0);                    /* re-attached, before the next state */
+    CHECK(s.attached);
+    CHECK(s.have);                            /* the state is kept: no full redraw, no NO PI */
+    CHECK(!s.nopi);
+    al_frame(&s, ++hb, 0);
+    CHECK(!s.attached);
+    CHECK(s.have && !s.nopi);
+    CHECK(s.view == SLV_CARDS);
+    CHECK(n_ops == 2 && ops[1] == SLC_VIEW && args[1][0] == SLV_CARDS);
+}
+
+/* The commands of a stall wait in the ring (the same session keeps them); only before the first attach does
+ * nothing go. SLC_VIEW waits while the ring is full. */
+static void test_view_switch_and_full_ring(void)
+{
+    al_t s;
+    uint16_t hb = 0;
+
+    fresh(&s);
+    al_view(&s, SLV_NOTES, 0);
+    still(&s, 0, 5);
+    CHECK(n_ops == 0);
+    refuse = 1;
+    live(&s, &hb, 3, 1);
+    CHECK(n_ops == 0 && s.view_pend);
+    refuse = 0;
+    live(&s, &hb, 1, 1);
+    CHECK(n_ops == 1 && args[0][0] == SLV_NOTES && !s.view_pend);
+    al_view(&s, SLV_DRUMS, SLV_D_KIT);
+    al_view(&s, SLV_DRUMS, SLV_D_KIT);        /* the same again: one command */
+    still(&s, hb, 200);                       /* sent though PI_HB stands still: it waits in the ring */
+    CHECK(n_ops == 2 && ops[1] == SLC_VIEW && args[1][0] == SLV_DRUMS && args[1][1] == SLV_D_KIT);
+}
+
+/* ---- the pattern copies ---- */
+
+static uint8_t bulk[4 * SLNX_BULK_SLOT];
+
+static void put_slot(uint8_t k, uint8_t seq, uint16_t len, uint8_t fill)
+{
+    uint8_t *p = bulk + k * SLNX_BULK_SLOT;
+
+    p[SLNX_SLOT_SEQ] = seq;
+    p[SLNX_SLOT_VER] = SLP_VER;
+    p[SLNX_SLOT_LEN] = (uint8_t)len;
+    p[SLNX_SLOT_LEN + 1] = (uint8_t)(len >> 8);
+    memset(p + SLNX_BULK_HDR, fill, len);
+}
+
+static void test_slots_copied_once(void)
+{
+    al_t s;
+
+    fresh(&s);
+    memset(bulk, 0, sizeof bulk);             /* mb_open cleared the slot headers: seq 0, nothing yet */
+    memset(PAT(1), 0, SLP_IMAGE_MAX);
+    CHECK(al_slots(&s, bulk) == 0);
+    put_slot(1, 2, SLP_IMAGE_LEN, 0x11);
+    CHECK(al_slots(&s, bulk) == 0x02);
+    CHECK(PAT(1)[0] == 0x11 && PAT(1)[SLP_IMAGE_LEN - 1] == 0x11 && PAT(1)[SLP_IMAGE_LEN] == 0);
+    CHECK(al_slots(&s, bulk) == 0);           /* the same seq: not again */
+    CHECK(al_slots(&s, bulk) == 0);
+    put_slot(1, 4, SLP_IMAGE_LEN, 0x22);
+    CHECK(al_slots(&s, bulk) == 0x02);
+    CHECK(PAT(1)[5] == 0x22);
+    put_slot(0, 8, 16, 0x33);
+    put_slot(3, 6, 16, 0x44);
+    CHECK(al_slots(&s, bulk) == 0x09);
+    CHECK(PAT(0)[15] == 0x33 && PAT(3)[0] == 0x44);
+    CHECK(al_slots(&s, bulk) == 0);
+}
+
+static void test_slot_odd_not_copied(void)
+{
+    al_t s;
+
+    fresh(&s);
+    memset(bulk, 0, sizeof bulk);
+    memset(PAT(2), 0, SLP_IMAGE_MAX);
+    put_slot(2, 3, SLP_IMAGE_LEN, 0x55);      /* the Pi is writing it */
+    CHECK(al_slots(&s, bulk) == 0);
+    CHECK(al_slots(&s, bulk) == 0);
+    bulk[2 * SLNX_BULK_SLOT + SLNX_SLOT_SEQ] = 4;   /* done: taken on the next frame */
+    CHECK(al_slots(&s, bulk) == 0x04);
+    CHECK(PAT(2)[100] == 0x55);
+    put_slot(2, 5, SLP_IMAGE_LEN, 0x66);      /* written again */
+    CHECK(al_slots(&s, bulk) == 0);
+    put_slot(2, 6, SLP_IMAGE_MAX + 1, 0x77);  /* longer than a copy holds: never taken */
+    CHECK(al_slots(&s, bulk) == 0);
+}
+
+int main(void)
+{
+    RUN(test_no_new_on_attach);
+    RUN(test_nopi_after_3s);
+    RUN(test_reattach_keeps_view);
+    RUN(test_view_switch_and_full_ring);
+    RUN(test_slots_copied_once);
+    RUN(test_slot_odd_not_copied);
+    T_DONE();
+}

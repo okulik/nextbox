@@ -586,7 +586,7 @@ static void draw_static(void)
     draw_help();
 }
 
-void tracks_draw(const sl_view_t *v, const dials_t *d, uint16_t diff, uint8_t full)
+void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t full)
 {
     uint8_t k;
 

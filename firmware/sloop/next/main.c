@@ -1,34 +1,39 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* nextbox-sloop: the SLOOP app on the Next (plan 2). The engine runs on the Pi (nextboxd with the sloop engine);
- * this app talks to it through the SLNX mailbox: notes on the event ring (the keyboard ISR, kbd.h), commands on
- * the command ring (cmdring.h), the state on the state block (stread.h, model.h).
+/* nextbox-sloop: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the sloop engine); this app
+ * talks to it through the SLNX mailbox (v3): notes on the event ring (the keyboard ISR, kbd.h), commands on the
+ * command ring (cmdring.h), the state on the state block (stread.h, model.h), the pattern images in the bulk pages
+ * (applink.h al_slots). This file keeps the Z80 parts: the mailbox reads, the mapping, the frame wait, and the
+ * dispatch of the keys into the screens; the link logic is applink.c (host-tested).
  *
  * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5400-0x5FFF, the
  * IM2 table at 0x5800). mb_open, then kbd_start, then shared_map (the shared page over the ROM in slot 0: shared.h),
  * then scr_init; no ROM call after that. The screens run in banks seen through slots 6 and 7 (screens.h): each
- * call into a screen maps its bank first (screen_bank), the screen shown last in each frame (draw).
+ * call into a screen maps its bank first (screen_bank), the screen shown last in each frame (draw). The pattern
+ * copy maps the bulk page into slot 6 for al_slots, then the bank of the screen shown again.
  *
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
- * and diffed with the last copy, the UI keys become actions (keys.h, spec 10.3) and commands, the dials send what
- * is pending (dials.h), and the screen shown draws again what changed: TRACKS (tracks.h), or the page-card screen
- * of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes. Each switch draws the new screen in full;
- * while the card screen shows, it takes the keys it uses first (cards_key), and NOT YET and NO PI go over its
- * status bar instead of the key-help line.
+ * and diffed with the last copy, the link is kept (al_frame: NO PI, SLC_VIEW), the changed pattern images are
+ * copied, the UI keys become actions (keys.h, spec 10.3) and commands, the dials and the values send what is
+ * pending (dials.h, vals.h), and the screen shown draws again what changed: TRACKS (tracks.h), or the page-card
+ * screen of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes. Each switch draws the new screen in
+ * full and sends SLC_VIEW (al_view); while the card screen shows, it takes the keys it uses first (cards_key), and
+ * NOT YET, NO PI, the messages and the clear ring go over its status bar instead of the key-help line.
  * The arrows and the tempo keys repeat while held (keys_hold, keys_repeat: 400 ms, then every 80 ms).
  * The Kempston mouse (mouse.h), after the keys: on TRACKS a move onto a dial frames it (only a move: a still pointer
  * never takes back a dial the keys framed), a click on a track row selects that track; a click on a dial or a
  * GLOBAL value frames it, and dragging it up or down with the left button held, or the wheel over it, changes it
  * (dials_step, or the card as LEFT / RIGHT do). The pointer is sprite 0, hidden while no mouse answers.
- * SLC_NEW is sent once PI_HB moves, that is once nextboxd has attached: a command written before the attach
- * would be dropped by it, so no command goes out before SLC_NEW. SLC_NEW keeps the selected track (T11), so
- * SLC_SELECT track 0 follows it, and the keyboard goes to track 0 too.
+ *
+ * No SLC_NEW, ever (row 66): the project is the one on the Pi, kept across a stall or a re-attach (applink.h).
+ * EDIT is SLC_UNDO 0 and C+EDIT SLC_UNDO 1 on every screen. DELETE goes through hold.h (al_delete): its tap acts at
+ * once, held 0.7 s the ring shows on the key-help line (CLEAR, TRACK n, KEEP HOLDING and its fill), at 2.0 s the
+ * track is cleared. A SLOOP message (SLS_MSG, on a new SLS_MSG_SEQ) shows for 1.5 s through help().
  *
  * The selected track: kbd_track (keys_apply_track) is the one the keys play and the dials change. S+1..4 change
- * it at once and send SLC_SELECT (again each frame until the ring takes it). The state block says which track the
- * engine has selected; once no SELECT has been in flight for SEL_WAIT frames, the app takes that track if it
- * differs, so the two cannot disagree for long. If PI_HB stands still for 3 s, or no state came within 3 s,
- * the key-help line says NO PI and the app keeps running; when PI_HB moves again (nextboxd attached once more),
- * the app forgets its copy of the state, sends SLC_NEW again and draws everything from the next state.
+ * it at once and send SLC_SELECT (again each frame until the ring takes it); the solos stay (SLOOP track_select
+ * keeps them; SLC_SOLO sets them, from the GLO layer later). The state block says which track the engine has
+ * selected; once no SELECT has been in flight for SEL_WAIT frames, the app takes that track if it differs, so the
+ * two cannot disagree for long.
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #include <arch/zxn.h>
 #include <z80.h>
@@ -49,6 +54,8 @@
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
+#include "applink.h"
+#include "vals.h"
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -58,23 +65,20 @@
 #pragma output CRT_ORG_PAGE_56 = 0x380000
 
 #define FRAME_TICKS 20            /* kbd_ticks (1 ms) per frame */
-#define NOPI_FRAMES 150           /* 3 s */
 #define SEL_WAIT    25            /* frames (500 ms) the state may lag behind a SLC_SELECT */
 #define SEL_NONE    0xFF
 
 static const char FWID[] = "sloop";
 static const char NOPI[] = "NO PI: NEXTBOXD NOT RUNNING";
 static const char NOTYET[] = "NOT YET";
-static const uint8_t NO_ARGS[5] = { 0, 0, 0, 0, 0 };
 
 /* Public: the map names them, for a look through pidbg */
 uint8_t app_page;
 uint16_t app_frames;
-uint8_t app_have;                 /* 1 once a state has been decoded since the start or the last re-attach */
-uint8_t app_pi_ok;                /* PI_HB moved in the last 3 s */
+al_t app_link;                    /* the link (applink.h): pi_ok, have, nopi, the view sent, the slot seqs */
 uint8_t app_nopi;                 /* the NO PI message is on the key-help line */
-uint8_t app_news;                 /* SLC_NEW commands sent */
 sl_view_t app_view;               /* the last state */
+vals_t app_vals;                  /* the values of the screen shown (vals.h): the frame and what is pending */
 dials_t app_dials;                /* the TRACKS dials, the sound and the tempo: what is pending */
 uint8_t app_sel_pend = SEL_NONE;  /* a SLC_SELECT still to go out (the track), or SEL_NONE */
 uint8_t app_draw_ms;              /* kbd_ticks (1 ms) the last tracks_draw of a new state took, */
@@ -85,25 +89,29 @@ mouse_t app_mouse;                /* the Kempston mouse: raw reads, the pointer,
 
 static uint8_t st_buf[SLS_LEN];
 static sl_view_t next_view;
-static uint8_t new_pending, quiet, nostate, sel_wait;
-static uint16_t pi_hb;
+static char msg_buf[SLS_MSG_LEN + 1];   /* the message on the screen (help keeps the pointer) */
+static char ring_buf[HOLD_TEXT_LEN + 1];   /* the clear ring on the screen (hold_text) */
+static uint8_t sel_wait;
 static uint8_t grab = HIT_NONE;   /* the dial or value the left button went down on, while it is held */
 
 /* ---- keys and commands ---- */
 
-/* Every command goes through here: none before nextboxd has attached and SLC_NEW has gone (see the top) */
+/* Every command goes through here: none before nextboxd has attached once (applink.h) */
 static uint8_t send(uint8_t op, const uint8_t *a5)
 {
-    if (!app_pi_ok || new_pending)
+    if (!app_link.linked)
         return 0;
     return cr_send(op, a5) != 0;
 }
 
-/* The keyboard and the dials move to track k */
+/* The keyboard, the dials and the values move to track k: what is pending for the old track goes for it */
 static void use_track(uint8_t k)
 {
-    if (k != kbd_track)
+    if (k != kbd_track) {
         dials_track_change(&app_dials, kbd_track, send);
+        if (!vals_flush(&app_vals, kbd_track, send))
+            app_vals.pend = 0;
+    }
     keys_apply_track(k);
 }
 
@@ -121,8 +129,7 @@ static void send_select(void)
     if (app_sel_pend == SEL_NONE)
         return;
     a[0] = app_sel_pend;
-    a[1] = 0;                     /* solo 0: clears every solo (T11) */
-    a[2] = a[3] = a[4] = 0;
+    a[1] = a[2] = a[3] = a[4] = 0;   /* a1 is ignored since plan 3: the solos stay */
     if (send(SLC_SELECT, a)) {
         app_sel_pend = SEL_NONE;
         sel_wait = SEL_WAIT;
@@ -136,11 +143,11 @@ static void follow_sel(void)
         sel_wait--;
         return;
     }
-    if (app_have && app_sel_pend == SEL_NONE && app_view.sel < SL_NTRACKS && app_view.sel != kbd_track)
+    if (app_link.have && app_sel_pend == SEL_NONE && app_view.sel < SL_NTRACKS && app_view.sel != kbd_track)
         use_track(app_view.sel);
 }
 
-/* A message for 1.5 s on the screen shown */
+/* A message for 1.5 s on the screen shown; 0 takes it away */
 static void help(const char *msg)
 {
     if (app_screen == SCREEN_CARDS) {
@@ -169,6 +176,7 @@ static uint16_t ticks(void)
 static void act(act_t a, uint8_t rep)
 {
     static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
+    uint8_t b[5] = { 0, 0, 0, 0, 0 };
 
     if (a.k == ACT_NONE)
         return;
@@ -184,7 +192,12 @@ static void act(act_t a, uint8_t rep)
         return;
     }
     switch (a.k) {
+    /* ACT_PLAY and ACT_REC: while a free take runs (app_view.rec & SLS_R_FREE), SPACE must send SLC_REC SLR_DROP
+     * and ENTER SLR_CLOSE (a transport toggle would close the take; SLR_TOGGLE is ignored then). The REC screen
+     * (T12) takes them first, as cards_key does; ENTER is NOT YET until then, so no take can start before it. */
     case ACT_PLAY:        send(SLC_TRANSPORT, TOGGLE); break;
+    case ACT_UNDO:
+    case ACT_REDO:        b[0] = a.k == ACT_REDO; send(SLC_UNDO, b); break;   /* on every screen */
     case ACT_OCT_DN:      keys_octave(-1); break;
     case ACT_OCT_UP:      keys_octave(1); break;
     case ACT_TRACK:       select_track((uint8_t)a.arg); break;
@@ -198,6 +211,17 @@ static void act(act_t a, uint8_t rep)
     }
 }
 
+/* DELETE down (1) or up (0): al_delete sends, this shows the ring (on the key-help line or the status bar) */
+static void del(uint8_t down, uint16_t now)
+{
+    uint8_t e = al_delete(&app_link, down, now, kbd_track);
+
+    if (e == HOLD_CANCEL)
+        help(0);
+    else if (e == HOLD_RING || HOLD_IS_FILL(e))
+        help(hold_text(ring_buf, app_link.del_trk, e == HOLD_RING ? 0 : (uint8_t)(e - HOLD_FILL(0))));
+}
+
 static void keys(void)
 {
     uint16_t now = ticks();
@@ -207,8 +231,13 @@ static void keys(void)
     while ((k = kbd_ui_pop()) != 0xFF) {
         a = keys_feed(k);
         keys_hold(k, now);
-        act(a, 0);
+        if ((uint8_t)(k & (uint8_t)~KC_REL) == KC_DELETE)
+            del((k & KC_REL) ? 0 : 1, now);
+        else
+            act(a, 0);
     }
+    /* DELETE as held now: the time of the ring, and a release code the full ring dropped */
+    del((kbd_held(KC_DELETE >> 3) >> (KC_DELETE & 7)) & 1, now);
     /* the ring is empty: the shifts as held now (heals a shift code the full ring dropped) */
     keys_cs = kbd_held(0) & 0x01;
     keys_ss = (kbd_held(7) >> 1) & 0x01;
@@ -275,56 +304,60 @@ static void mouse(void)
 
 /* ---- the link ---- */
 
-/* PI_HB moves every 10 ms while nextboxd is attached, and only then */
-static void watch_pi(void)
+/* The parts of the screen a new state changes (0: no new state); *full set for the first state since the start.
+ * A re-attach keeps the last state (applink.h): its next state is diffed like any other. */
+static sl_diff_t read_state(uint8_t *full)
 {
-    uint16_t hb = MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8;
-
-    if (hb != pi_hb) {
-        pi_hb = hb;
-        quiet = 0;
-        if (!app_pi_ok) {          /* (re-)attached: a new project, drawn in full from the next state */
-            app_pi_ok = 1;
-            app_have = 0;
-            nostate = 0;
-            new_pending = 1;
-            st_forget();
-        }
-    } else if (quiet < 255 && ++quiet >= NOPI_FRAMES)
-        app_pi_ok = 0;
-    if (!app_have && nostate < 255)
-        nostate++;
-}
-
-/* The parts of the screen a new state changes (0: no new state); *full set for the first state after an attach */
-static uint16_t read_state(uint8_t *full)
-{
-    uint16_t len, diff;
+    uint16_t len;
+    sl_diff_t diff;
     uint8_t ver;
 
     len = st_read(st_buf, sizeof st_buf, &ver);
-    if (len == 0 || !sl_decode(st_buf, len, ver, &next_view))
+    if (len == 0)
         return 0;
-    if (app_have) {
+    screen_bank(SB_MODEL);        /* sl_decode and sl_diff; every screen call maps its own bank (slots also) */
+    if (!sl_decode(st_buf, len, ver, &next_view))
+        return 0;
+    if (app_link.have) {
         diff = sl_diff(&app_view, &next_view);
     } else {
         diff = SLD_ALL;
         *full = 1;
     }
     memcpy(&app_view, &next_view, sizeof app_view);
-    app_have = 1;
     return diff;
 }
 
+/* The bank of the screen shown */
+static void map_shown(void)
+{
+    screen_bank(app_shown == SCREEN_CARDS ? SB_CARDS : SB_TRACKS);
+}
+
+/* The pattern images that changed, copied into PAT(k): page BULK0 (bulk slots 0..3, 8 KB) in slot 6 for al_slots,
+ * then the screen bank again. SLD_PAT(k) for each track copied. */
+static sl_diff_t slots(void)
+{
+    uint8_t b;
+
+    if (mb_bulk[0] == 0xFF)
+        return 0;
+    ZXN_WRITE_MMU6(mb_bulk[0]);
+    b = al_slots(&app_link, (const volatile uint8_t *)0xC000);
+    map_shown();
+    return (sl_diff_t)b << 16;    /* SLD_PAT(k): bit k of b */
+}
+
 /* The screen shown, in full when it changed; timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms */
-static void draw(uint16_t diff, uint8_t full)
+static void draw(sl_diff_t diff, uint8_t full)
 {
     uint8_t t0 = *(volatile uint8_t *)&kbd_ticks, dt;
-    const sl_view_t *v = app_have ? &app_view : 0;
+    const sl_view_t *v = app_link.have ? &app_view : 0;
 
     if (app_screen != app_shown) {
         app_shown = app_screen;
         full = 1;
+        al_view(&app_link, app_shown == SCREEN_CARDS ? SLV_CARDS : SLV_TRACKS, 0);
         if (app_shown == SCREEN_CARDS) {
             screen_bank(SB_TRACKS);
             tracks_leave();
@@ -348,19 +381,6 @@ static void draw(uint16_t diff, uint8_t full)
     }
 }
 
-/* SLC_NEW, then SLC_SELECT track 0 (SLC_NEW keeps the selected track): room for both, so they go together */
-static void send_new(void)
-{
-    if (new_pending && app_pi_ok && cr_free() >= 2 && cr_send(SLC_NEW, NO_ARGS)) {
-        new_pending = 0;
-        app_news++;
-        memset(app_dials.pend, 0, sizeof app_dials.pend);   /* steps made before a new project mean nothing in it */
-        app_dials.snd_pend = app_dials.bpm_pend = 0;
-        select_track(0);
-        send_select();
-    }
-}
-
 static void frame_wait(void)
 {
     static uint8_t t0;
@@ -373,7 +393,7 @@ static void frame_wait(void)
 int main(void)
 {
     uint8_t nopi, full;
-    uint16_t diff;
+    sl_diff_t diff;
 
     app_page = mb_open(FWID);
     if (app_page == 0xFF) {
@@ -391,6 +411,7 @@ int main(void)
     kbd_track = 0;
     kbd_keymap = kbd_map;
     kbd_flags = KBD_F_NOTES;
+    app_link.send = send;
     kbd_start();
     shared_map();                /* the shared page over the ROM (no ROM call after kbd_start) */
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
@@ -403,13 +424,18 @@ int main(void)
         app_frames++;
         MB[SLNX_OFF_APP_HB] = (uint8_t)app_frames;
         MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
-        watch_pi();
         full = 0;
         diff = read_state(&full);
+        al_frame(&app_link, MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
+        diff |= slots();
+        if ((diff & SLD_MSG) && !full && app_view.msg[0]) {   /* a new SLOOP message (not the one of the start) */
+            memcpy(msg_buf, app_view.msg, sizeof msg_buf);
+            help(msg_buf);
+        }
         follow_sel();
         keys();
         mouse();
-        nopi = quiet >= NOPI_FRAMES || (!app_have && nostate >= NOPI_FRAMES);
+        nopi = app_link.nopi;
         if (nopi != app_nopi) {
             app_nopi = nopi;
             screen_bank(SB_TRACKS);
@@ -418,8 +444,8 @@ int main(void)
             cards_status(nopi ? NOPI : 0);
         }
         draw(diff, full);
-        send_new();
         send_select();
         dials_flush(&app_dials, kbd_track, send);
+        vals_flush(&app_vals, kbd_track, send);
     }
 }

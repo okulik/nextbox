@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* applink: the link logic of the app (it was in main.c), with the mailbox reads passed in so the host test drives
+ * it frame by frame (tests/test_applink.c, tests/test_hold.c). main.c keeps the Z80 parts: the mailbox reads, the
+ * mapping, the frame wait.
+ *
+ * The link (protocol v3, spec 5.2 and row 66):
+ *   - PI_HB moves every 10 ms while nextboxd is attached. If it stands still for 3 s, or no state came within 3 s
+ *     of the start, the app shows NO PI and keeps running.
+ *   - No SLC_NEW, ever (row 66): the project is the Pi one and comes back with it. On a re-attach the app neither
+ *     forgets the state nor draws in full; the next state and the pattern copies draw what changed.
+ *   - Commands go once nextboxd has attached the first time (one written before would be dropped by that attach).
+ *     During a stall they still go: they wait in the ring, and the same session keeps them for the re-attach.
+ *   - The screen shown goes as SLC_VIEW on every attach and on every switch (al_view), so the values of the state
+ *     block (SLS_VALS) are those of the screen shown.
+ *   - The pattern copies (al_slots): bulk slots 0..3, the pattern images of tracks 0..3 (sloop_pattern.h), into
+ *     PAT(k) of the shared page, each when its seq moved, never half written (bulk.h bk_copy).
+ *   - DELETE (al_delete): a tap does what the screen gives it at once; held, the ring, then SLC_CLEAR (hold.h).
+ *
+ * Code and rodata in the shared page (shared.h), not in a bank: al_slots runs with the bulk pages in slots 6 and 7,
+ * where the banks are. Portable C. No apostrophes in this file (z88dk pragma pre-pass). */
+#ifndef SLOOP_APPLINK_H
+#define SLOOP_APPLINK_H
+#include <stdint.h>
+#include "hold.h"
+
+#define AL_NOPI_FRAMES 150        /* 3 s of 20 ms frames */
+
+/* cr_send behind the rule above (main.c send), or a test double: nonzero when the command went out */
+typedef uint8_t (*al_send_t)(uint8_t op, const uint8_t *a5);
+
+typedef struct {
+    al_send_t send;
+    uint16_t hb;                  /* PI_HB as read last */
+    uint8_t  pi_ok;               /* PI_HB moved in the last 3 s */
+    uint8_t  linked;              /* nextboxd has attached once: commands may go */
+    uint8_t  attached;            /* 1 on the frame of an attach (the first or again), else 0 */
+    uint8_t  quiet;               /* frames PI_HB has stood still (stops at 255) */
+    uint8_t  have;                /* a state has come since the start */
+    uint8_t  nostate;             /* frames with no state, while have is 0 (stops at 255) */
+    uint8_t  nopi;                /* NO PI shows */
+    uint8_t  view, vgroup;        /* the screen shown (SLV_*) and its DRUMS group (SLV_D_*) */
+    uint8_t  view_pend;           /* SLC_VIEW still to go */
+    uint8_t  seq[4];              /* the slot seq of each pattern copy, 0 none */
+    hold_t   del;                 /* DELETE */
+    uint8_t  del_undo;            /* the tap deleted a note on NOTES: SLC_UNDO at the ring */
+    uint8_t  del_trk;             /* the track at the press */
+} al_t;
+
+/* Once per frame, after the state read: pi_hb is PI_HB from the mailbox, state_new 1 when a state was decoded this
+ * frame. Keeps pi_ok, linked, attached, quiet, have, nostate and nopi, and sends SLC_VIEW when it is due. */
+void al_frame(al_t *s, uint16_t pi_hb, uint8_t state_new);
+
+/* The screen shown is view (SLV_*), with group (SLV_D_*, 0 off DRUMS): SLC_VIEW goes on the next al_frame if it
+ * differs from the last one. */
+void al_view(al_t *s, uint8_t view, uint8_t group);
+
+/* bulk: the bulk area as mapped (slot k at bulk + k * SLNX_BULK_SLOT; slots 0..3 are page BULK0). Copies each of
+ * slots 0..3 whose seq moved (even, nonzero, not the one copied last) into PAT(k), and returns bit k for each
+ * track copied (SLD_PAT(k) in the screen diff). A slot the Pi is writing waits for a later frame. On the Z80 the
+ * caller maps the bulk pages into slots 6 and 7 around it, then maps the screen bank back. */
+uint8_t al_slots(al_t *s, const volatile uint8_t *bulk);
+
+/* DELETE: down 1 while held (from its UI codes, and once a frame from kbd_held), now the 1 ms tick, track the
+ * selected track. Sends, through s->send:
+ *   HOLD_TAP   the tap action of the screen shown: on NOTES SLC_EDIT SLE_N_DELETE (the note under edit); on the
+ *              other screens nothing yet (the SEQ layer, T13: SLE_H_CLEAR with a step held);
+ *   HOLD_RING  SLC_UNDO 0 when the tap was on NOTES: the note comes back before the clear (spec 10.8; on an empty
+ *              step the undo swaps two equal snapshots, harmless);
+ *   HOLD_DONE  SLC_CLEAR, the track selected at the press.
+ * Returns the event, for the ring on the screen (main.c). */
+uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track);
+
+#endif

@@ -13,6 +13,10 @@
 #define CH_0      48
 #define CH_MINUS  45
 
+#ifndef __SDCC
+uint8_t sh_pat[4][1024];          /* PAT(k) on the host */
+#endif
+
 /* moved from tracks.c (tracks_int) */
 char *sh_int(char *b, int16_t v)
 {
