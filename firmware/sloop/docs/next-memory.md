@@ -26,17 +26,22 @@ checked on the KS3 on 2026-12-05 (core 3.03.03, AlpineNext, pushed with `make ru
 
 ## The map
 
+The SLOOP app since plan 3 task 10 (banked screens, below):
+
 | CPU address | MMU slot | Page | What |
 | --- | --- | --- | --- |
-| 0x0000-0x1FFF | 0 | ROM (0xFF) | ROM. Not called after `kbd_start`. |
+| 0x0000-0x0FFF | 0 | 56 (bank 28, lower half) | **shared page**, code and rodata (`PAGE_56`, org 0x0000): `names.c`, `shared.c`. Mapped by `shared_map` after `kbd_start`; the ROM before. |
+| 0x1000-0x1FFF | 0 | 56 | the four **pattern copies**, 1,024 bytes each (`shared.h` `PAT(k)`) |
 | 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | **SLNX mailbox** (`MB` = 0x2000). It hides the upper half of the ROM. |
 | 0x4000-0x53FF | 2 | 10 (bank 5) | **tilemap**: 80 x 32 cells x 2 bytes (tile, attribute) = 5,120 bytes |
-| 0x5400-0x5FFF | 2 | 10 (bank 5) | **stack** (3 KB, SP starts at 0x6000) |
+| 0x5400-0x5FFF | 2 | 10 (bank 5) | **stack** (3 KB, SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 vector table at 0x5800-0x5900 inside it |
 | 0x6000-0x7FFF | 3 | 11 (bank 5) | **tile definitions**: 256 tiles x 32 bytes (4 bits per pixel) = 8 KB |
-| 0x8000-0xBFFF | 4, 5 | 4, 5 (bank 2) | app code, rodata, data, BSS (z88dk ORG 0x8000) |
-| 0xC000-0xFDFC | 6, 7 | 0, 1 (bank 0) | app, continued |
-| 0xFDFD-0xFF00 | 7 | 1 (bank 0) | IM2 jump (0xFDFD) and vector table (0xFE00-0xFF00), written by `kbd_start` |
-| 0xFF01-0xFFFF | 7 | 1 (bank 0) | 255 bytes, free |
+| 0x8000-0xBEFF | 4, 5 | 4, 5 (bank 2) | **resident**: app code, rodata, data, BSS (z88dk ORG 0x8000); the build fails past 0xBF00 |
+| 0xBF00-0xBFFF | 5 | 5 (bank 2) | 256 bytes of margin |
+| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 (`screens.h`) |
+
+Before task 10 (plan 2) slots 6 and 7 held bank 0, the app continued there up to 0xFDFC, and the IM2 jump and
+table were at 0xFDFD and 0xFE00-0xFF00; slot 0 kept the ROM.
 
 NR values the spike leaves set, read back from the Pi:
 
@@ -54,6 +59,9 @@ NR values the spike leaves set, read back from the Pi:
 - NR 0x07 = 0x03: 28 MHz.
 - The interrupt registers are those of `kbd_start`: NR 0xC0 = 0x0C, NR 0xC4 = 0x80, NR 0xC5 = 0x01, I = 0xFE.
   CTC 0 runs at 1,003 ticks/s.
+
+The SLOOP app differs from the spike since plan 3 task 10: NR 0x50 = 56 (the shared page), NR 0x56/0x57 = the
+screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 
 ## The ULA and the ROM
 
@@ -74,7 +82,8 @@ NR values the spike leaves set, read back from the Pi:
 - **Milestone 4 (file I/O) needs its own answer.** esxDOS or NextZXOS calls need the ROM in slots 0-1, IY =
   0x5C3A, the system variables and an IM1-compatible state. Two candidates:
   - (1) Copy 0x5B00-0x5CFF away before `scr_init`. Around each file call: switch the tilemap off, swap the copy
-    back in, map ROM into slot 1, stop the CTC (`kbd_stop`), make the call, then undo all of it.
+    back in, map ROM into slots 0 and 1 (slot 0 holds the shared page since plan 3 task 10), stop the CTC
+    (`kbd_stop`), make the call, then undo all of it.
   - (2) Do the file I/O on the Pi side (SPI bulk pages) and leave NextZXOS out entirely.
 
 ## The stack
@@ -98,8 +107,10 @@ NR values the spike leaves set, read back from the Pi:
     stack shallow (measured: under 256 bytes).
   - The other way round, a cell written past row 31 would land in the stack. `scr_tile`, which every drawing call
     goes through, ignores any cell outside 80 x 32 (T14; `tests/test_scr.c` checks the same clip in `scr_host.c`).
-- This leaves 0x8000-0xFDFC (32 KB less 515 bytes) to the app. A stack at the old 0xBFE0 would split that area in
-  two.
+- This leaves 0x8000-0xBEFF resident to the app, and the screen banks in the window at 0xC000 (plan 3 task 10).
+  A stack at the old 0xBFE0 would leave no margin under the window.
+- The IM2 jump (0x5757) and table (0x5800-0x5900) are in this area too, since task 10: they are far below the
+  measured depth (the stack stays above 0x5F00), and the paint of the spike covered 0x5400-0x5EFF.
 
 ## The app area and free memory
 
@@ -148,6 +159,69 @@ NR values the spike leaves set, read back from the Pi:
   - The GLOBAL card at 4 x and 2 x (`big4`, `big2`, the quadrant and 2 x tiles in `def_tiles`, the centred
     `draw_val`): 795 bytes. sdcc makes `draw_val` alone about 490 bytes.
 
+- After plan 3 task 10 (banked screens, next section): `__BSS_END_tail` = 0xB6F6, so 14,070 bytes resident, and
+  **0xB6F6-0xBF00 = 2,058 bytes free** under the limit. Before it, in plan 3 after task 9, the app ran to 0xEE30.
+
+## Banked screens (plan 3 task 10)
+
+Milestone 3 adds REC, NOTES, the steps and erase layers and DRUMS, which do not fit in 0x8000-0xFDFC. So the
+screens moved out of the resident area into 16 KB banks seen through a window, and what more than one of them
+needs moved to a shared page.
+
+- **The screen window**: MMU slots 6 and 7, 0xC000-0xFFFF. Each screen group is a z88dk `BANK_n` section (org
+  0xC000), placed by `#pragma codeseg BANK_n` and `#pragma constseg BANK_n` in its file (under `#ifdef __SDCC`).
+  Only code and rodata move; the data and BSS of the screen files stay resident.
+
+  | Bank | Pages | `screens.h` | What | Bytes | Free |
+  | --- | --- | --- | --- | --- | --- |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); REC later | 6,735 | 9,649 |
+  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
+  | 26 | 52, 53 | `SB_LAYERS` | the SEQ layer and the ERASE layer (later) | 0 | 16,384 |
+  | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later) | 0 | 16,384 |
+
+- **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
+  instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
+  every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`
+  (`cards_key`, `cards_open`), `help`, `point` (the mouse) and the NO PI status (both screens). So pidbg reads
+  NR 0x56/0x57 = 48/49 while TRACKS shows and 50/51 on the page cards.
+- **The shared page**: `PAGE_56` (page 56, the lower half of bank 28), org 0x0000 (`#pragma output CRT_ORG_PAGE_56 =
+  0x380000` in `main.c`; z88dk defaults to org 0xC000). `shared_map` (`screens.c`: the page cannot map itself)
+  writes NR 0x50 = 56 right after `kbd_start` and the page stays in slot 0. It holds `names.c` (the name tables,
+  2.4 KB of rodata) and `shared.c` (`sh_int` and `sh_big`, which were `tracks_int` and `tracks_big`): 0x0000-0x0B4E,
+  **1,202 bytes free** below 0x1000, where the four pattern copies start (`PAT(k)`, 0x1000-0x1FFF).
+- **The rules**: no code calls from one bank into another (a bank calls resident code and the shared page only),
+  and the shared page calls resident code only. Checked on this build from the listings: the calls out of
+  `tracks.c` and `cards.c` go to their own bank, the page, or resident code.
+- **IM2**: `kbd_start` takes the table page from `KBD_IM2_I`. The SLOOP app builds with `-DKBD_IM2_I=0x58
+  -Ca-DKBD_IM2_I=0x58` (the C flag and the assembler flag: with the C flag alone `kbd.asm` silently keeps 0xFE).
+  The map shows `IM2_TABLE` = 0x5800 and `IM2_JP` = 0x5757, and the listing `ld a, 0x58` before `ld i, a`. Both
+  are in the stack area of bank 5, below the measured stack depth (0x5F00). The platform apps and the tilespike
+  keep 0xFE.
+- **The NMI**: with RAM in slot 0, an NMI (the NMI button) jumps to 0x0066 in the shared page, into the name
+  tables of `names.c` (data run as code). Before, it went into the ROM, whose NMI handling needs the system
+  variables the app has overwritten (above), and crashed there. So nothing is lost: an NMI was already fatal.
+- **The NEX** holds banks 2, 24, 25 and 28 (appmake prints "Bank 24, 9649 tail bytes free" and so on).
+- **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
+  NEX is loaded, so it must not be one of the pages of banks 24-28 (48-57). NR 0x7F after loading the NEX through
+  `.nexload` on the KS3: **TODO (controller, hardware check): NR 0x7F = ?? (must not be 48-57)**.
+- **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
+  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27` section is over 16,384
+  bytes, or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
+- **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
+  0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
+  high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
+  any warning). `cards.c` `big2` indexed `BIG2[t]` that way; it walks a pointer now. The same rewrite fixes it
+  anywhere else.
+- **Mechanism (task 10 step 1)**: built once with only `tracks.c` moved, zsdcc honoured the pragmas: `_tracks_draw`
+  went to 0x30D9AF in `BANK_24` (0xD9AF, at or above 0xC000), its strings and tables with it, and `__BSS_END_tail`
+  fell from 0xEE30 to 0xD301 (by 7,076 bytes, the size of `BANK_24`). It was still above 0xC000 then, since
+  `cards.c` and `names.c` were still resident; with them moved it is 0xB6F6. So the fallback (compiling the files
+  apart with `--codesegBANK_24 --constsegBANK_24`) was not needed.
+- **The TRACKS dial debris (Plan 2 carry)**: the page cards define tiles 163..249 for themselves, over the dial
+  tiles of TRACKS (188..251). TRACKS coming back before any state placed its dial tiles with no ring drawn into
+  them yet, so they showed card glyphs. Now its full draw leaves the dial cells blank, and `draw_dials` places the
+  tiles only once it has drawn the rings (`tests/test_tracks.c` `test_dials_after_cards_no_debris`).
+
 ## The mouse pointer: a hardware sprite (T18)
 
 - **The pointer is hardware sprite 0, not a tile.** Sprite patterns live in the FPGA sprite RAM, uploaded through
@@ -171,10 +245,9 @@ NR values the spike leaves set, read back from the Pi:
   kept, but the KS3 does not read 0xFF without a mouse: after a soft reset its ports read X 0x00, Y 0x00, buttons
   0x0F, and they do not change (checked 2026-12-05, NR 0x06 = 0xAC, NR 0x0A = 0x31). So the pointer is hidden
   from the start and shows from the first read that differs from the one before; 2 s of 0xFF hide it again.
-- **The NEX holds banks 2 and 0 since T16** (the app passes 0xC000). It must stay below 0xFDFD (the IM2 jump).
-  `mb_open` takes no data pointer above 0xC000: `FWID` is at 0xB86D, and `pg_banks` (BSS above 0xC000) is only
-  touched between the NextZXOS calls, not while +3DOS has RAM 7 paged in at 0xC000. Checked on the KS3: `nxdev push`
-  loads "banks 2,0" and the app attaches.
+- **The NEX held banks 2 and 0 from T16 to plan 3 task 10** (the app passed 0xC000). Since task 10 it holds banks
+  2, 24, 25 and 28 (the resident code, the two screen banks and the shared page), and everything resident is below
+  0xBF00, so `mb_open` (with +3DOS paging RAM 7 in at 0xC000) never sees a data pointer above 0xC000.
 - **Bank 5**:
   - The tilemap and the definitions are fixed.
   - Tiles 0..95 are the glyphs and 96..162 the art of `scr.c` (`TL_*`, 67 tiles). Tiles 163..251 are the TRACKS
@@ -192,7 +265,8 @@ NR values the spike leaves set, read back from the Pi:
     below tile 256.
   - `scr_glyphs` never defines a tile past 255 (`SCR_GLYPHS_FIT` cuts n): tile 256 would be 0x8000, slot 2, the
     code of the app. (In T16 the spike fonts followed `TL_COUNT` and 23 tiles went to 0x8000-0x82DF.)
-  - The stack has about 2.8 KB to spare.
+  - The stack has about 2.8 KB to spare; since plan 3 task 10 the IM2 table (0x5800-0x5900) sits in it, which leaves
+    0x5900-0x5EFF (1,536 bytes) between the table and the measured depth.
 - More memory: 8 KB pages from NextZXOS through `mb_open`'s allocator (`pages.h` rules), before `kbd_start`. Bank
   7 is free.
 

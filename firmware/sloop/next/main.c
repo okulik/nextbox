@@ -3,8 +3,10 @@
  * this app talks to it through the SLNX mailbox: notes on the event ring (the keyboard ISR, kbd.h), commands on
  * the command ring (cmdring.h), the state on the state block (stread.h, model.h).
  *
- * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5400-0x5FFF).
- * mb_open, then kbd_start, then scr_init; no ROM call after that.
+ * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5400-0x5FFF, the
+ * IM2 table at 0x5800). mb_open, then kbd_start, then shared_map (the shared page over the ROM in slot 0: shared.h),
+ * then scr_init; no ROM call after that. The screens run in banks seen through slots 6 and 7 (screens.h): each
+ * call into a screen maps its bank first (screen_bank), the screen shown last in each frame (draw).
  *
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
  * and diffed with the last copy, the UI keys become actions (keys.h, spec 10.3) and commands, the dials send what
@@ -45,11 +47,15 @@
 #include "tracks.h"
 #include "cards.h"
 #include "mouse.h"
+#include "screens.h"
+#include "shared.h"
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
 #pragma output CLIB_MALLOC_HEAP_SIZE = 0
 #pragma output CLIB_STDIO_HEAP_SIZE = 0
+/* The shared page (shared.h): PAGE_56 at org 0x0000, as MMU slot 0 sees it */
+#pragma output CRT_ORG_PAGE_56 = 0x380000
 
 #define FRAME_TICKS 20            /* kbd_ticks (1 ms) per frame */
 #define NOPI_FRAMES 150           /* 3 s */
@@ -137,10 +143,13 @@ static void follow_sel(void)
 /* A message for 1.5 s on the screen shown */
 static void help(const char *msg)
 {
-    if (app_screen == SCREEN_CARDS)
+    if (app_screen == SCREEN_CARDS) {
+        screen_bank(SB_CARDS);
         cards_help(msg);
-    else
+    } else {
+        screen_bank(SB_TRACKS);
         tracks_help(msg);
+    }
 }
 
 /* kbd_ticks whole: the ISR may move it between the two bytes of one read */
@@ -166,6 +175,7 @@ static void act(act_t a, uint8_t rep)
     if (app_screen == SCREEN_CARDS) {
         if (rep && a.k == ACT_DIAL_CHANGE && cards_btn == LET_P)
             return;
+        screen_bank(SB_CARDS);
         if (cards_key(a, send))
             return;
     }
@@ -183,7 +193,7 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    case ACT_PAGES:       cards_open((uint8_t)a.arg); break;   /* G or P (keys_ready) */
+    case ACT_PAGES:       screen_bank(SB_CARDS); cards_open((uint8_t)a.arg); break;   /* G or P (keys_ready) */
     default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }
 }
@@ -219,6 +229,7 @@ static uint8_t point(uint8_t hit, int8_t n)
     if (hit >= DIAL_N)
         return 0;
     if (app_screen == SCREEN_CARDS) {
+        screen_bank(SB_CARDS);
         if (!cards_frame(hit))
             return 0;
         if (n) {
@@ -314,13 +325,18 @@ static void draw(uint16_t diff, uint8_t full)
     if (app_screen != app_shown) {
         app_shown = app_screen;
         full = 1;
-        if (app_shown == SCREEN_CARDS)
+        if (app_shown == SCREEN_CARDS) {
+            screen_bank(SB_TRACKS);
             tracks_leave();
+        }
     }
-    if (app_shown == SCREEN_CARDS)
+    if (app_shown == SCREEN_CARDS) {
+        screen_bank(SB_CARDS);
         cards_draw(v, full);
-    else
+    } else {
+        screen_bank(SB_TRACKS);
         tracks_draw(v, &app_dials, diff, full);
+    }
     dt = (uint8_t)(*(volatile uint8_t *)&kbd_ticks - t0);
     if (full) {
         app_full_ms = dt;
@@ -376,6 +392,7 @@ int main(void)
     kbd_keymap = kbd_map;
     kbd_flags = KBD_F_NOTES;
     kbd_start();
+    shared_map();                /* the shared page over the ROM (no ROM call after kbd_start) */
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
     mouse_init();                /* the pointer hidden until the mouse moves (mouse.h) */
@@ -395,7 +412,9 @@ int main(void)
         nopi = quiet >= NOPI_FRAMES || (!app_have && nostate >= NOPI_FRAMES);
         if (nopi != app_nopi) {
             app_nopi = nopi;
+            screen_bank(SB_TRACKS);
             tracks_status(nopi ? NOPI : 0);
+            screen_bank(SB_CARDS);
             cards_status(nopi ? NOPI : 0);
         }
         draw(diff, full);

@@ -30,20 +30,29 @@ nextbox-sloop: $(OUT)/nextbox-sloop.nex
 tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
-SLOOP_SRC := main.c model.c scr.c keys.c dials.c names.c tracks.c cards.c mouse.c $(COMMON_SRC)
-SLOOP_DEP := model.h scr.h keys.h dials.h names.h tracks.h cards.h mouse.h layout.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h \
-  $(GEN)/sloop_font8.h
+# Banked (docs/next-memory.md): tracks.c and cards.c go to the screen banks 24 and 25, names.c and shared.c to the
+# shared page (PAGE_56), by the codeseg and constseg pragmas of each file. The IM2 table moves to 0x5800 in bank 5
+# (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00), since slot 7 is now the
+# screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each bank 16 KB, the shared
+# page code under 0x1000) and fails the build past it.
+SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c names.c shared.c tracks.c cards.c mouse.c $(COMMON_SRC)
+SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h cards.h mouse.h layout.h \
+  ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h \
+  ../tools/mapcheck.py
+SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
 $(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
-	$(call build,$(SLOOP_SRC) $(APP_FLAGS),nextbox-sloop,31)
+	$(call build,$(SLOOP_SRC) $(SLOOP_FLAGS),nextbox-sloop,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
+	@python3 ../tools/mapcheck.py $(OUT)/nextbox-sloop.map || { rm -f $@; exit 1; }
 
 TILESPIKE_SRC := tilespike.c scr.c $(COMMON_SRC)
 $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 	$(call build,$(TILESPIKE_SRC) $(APP_FLAGS),tilespike,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
-# tests/: the portable C (model.c, keys.c, dials.c, names.c, tracks.c, cards.c, mouse.c) and what the app draws, through the host screen (tests/scr_host.c), built with
-# the host cc.
+# tests/: the portable C (model.c, keys.c, dials.c, names.c, shared.c, screens.c, tracks.c, cards.c, mouse.c) and
+# what the app draws, through the host screen (tests/scr_host.c), built with the host cc. screen_bank and
+# shared_map do nothing there.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse
@@ -66,16 +75,17 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_dials.c dials.c
 
-SCREEN_DEP := tracks.c tracks.h names.c names.h layout.h model.h dials.h scr.h tests/scr_host.c tests/scr_host.h \
+SCREEN_DEP := tracks.c tracks.h names.c names.h shared.c shared.h layout.h model.h dials.h scr.h tests/scr_host.c \
+  tests/scr_host.h \
   $(GEN)/sloop_font8.h \
   ../proto/sloop_state.h ../proto/sloop_cmd.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(PT)/t.h
-$(HOST)/test_tracks: tests/test_tracks.c $(SCREEN_DEP)
+$(HOST)/test_tracks: tests/test_tracks.c cards.c cards.h keys.h screens.c screens.h $(PNC)/kbd.h $(SCREEN_DEP)
 	@mkdir -p $(HOST)
-	$(HOSTCC_APP) -o $@ tests/test_tracks.c tracks.c names.c tests/scr_host.c
+	$(HOSTCC_APP) -o $@ tests/test_tracks.c tracks.c cards.c names.c shared.c screens.c tests/scr_host.c
 
 $(HOST)/test_cards: tests/test_cards.c cards.c cards.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
 	@mkdir -p $(HOST)
-	$(HOSTCC_APP) -o $@ tests/test_cards.c cards.c tracks.c names.c tests/scr_host.c
+	$(HOSTCC_APP) -o $@ tests/test_cards.c cards.c names.c shared.c tests/scr_host.c
 
 $(HOST)/test_mouse: tests/test_mouse.c mouse.c mouse.h layout.h cards.h keys.h model.h $(PNC)/kbd.h ../proto/sloop_state.h $(PT)/t.h
 	@mkdir -p $(HOST)

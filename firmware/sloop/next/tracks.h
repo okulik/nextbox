@@ -10,7 +10,9 @@
  *
  * Tiles from TL_COUNT up are this screen own: tracks_draw defines them on each full draw (the dials, the BPM
  * digits, the transport, the track numbers and section letters on their DIM boxes), as another screen (cards.h)
- * uses them while it shows. */
+ * uses them while it shows. The dial cells stay blank until a state has drawn the rings.
+ *
+ * The code and rodata are in the screen bank SB_TRACKS (screens.h): main maps it before every call here. */
 #ifndef SLOOP_TRACKS_H
 #define SLOOP_TRACKS_H
 #include <stdint.h>
@@ -33,12 +35,6 @@ void tracks_status(const char *msg);
 /* Another screen takes over: tracks_help and tracks_status keep their message without drawing it (the status
  * shows again with the next full draw; a tracks_help message is dropped). */
 void tracks_leave(void);
-
-/* Shared with the other screens: v in decimal into b (at least 7 bytes), returning the start; and s in large
- * characters of 2 x 2 cells at (x, y) (rows y and y + 1), drawn in the tiles from tile on (4 per character, defined
- * here) in text style pal, then blank to w cells. */
-char *tracks_int(char *b, int16_t v);
-void tracks_big(uint8_t x, uint8_t y, const char *s, uint8_t w, uint8_t tile, uint8_t pal);
 
 #define TRACKS_HELP_FRAMES 75   /* 1.5 s at 50 frames per second */
 

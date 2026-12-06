@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import io
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import mapcheck  # noqa: E402
+
+# Lines as z88dk writes them in nextbox-sloop.map (the section symbols, and two that are not checked).
+MAP = """\
+_tracks_draw                    = $30D9AF ; addr, public, , tracks_c, BANK_24, tracks.c:4905
+__BANK_24_head                  = $30C000 ; const, public, def, , BANK_24,
+__BANK_24_size                  = $1BA4 ; const, public, def, , BANK_24,
+__BANK_24_tail                  = $30DBA4 ; const, public, def, , BANK_24,
+__BANK_25_head                  = $32C000 ; const, public, def, , BANK_25,
+__BANK_25_size                  = $1000 ; const, public, def, , BANK_25,
+__BANK_25_tail                  = $32D000 ; const, public, def, , BANK_25,
+__BANK_26_size                  = $0000 ; const, public, def, , BANK_26,
+__BANK_27_size                  = $0000 ; const, public, def, , BANK_27,
+__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,
+__PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
+__PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
+__PAGE_56_tail                  = $380A00 ; const, public, def, , PAGE_56,
+CRT_ORG_PAGE_56                 = $380000 ; const, local, , zxn_crt_asm_m4, , zxn_crt.asm.m4:2384
+"""
+
+
+def run(text):
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "app.map")
+        with open(path, "w") as f:
+            f.write(text)
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = mapcheck.main(["mapcheck.py", path])
+    return rc, out.getvalue(), err.getvalue()
+
+
+class MapcheckTest(unittest.TestCase):
+    def test_under_budget(self):
+        rc, out, err = run(MAP)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("resident 0x8000-0xB6A0: 2144 bytes free", out)     # 0xBF00 - 0xB6A0
+        self.assertIn("BANK_24: 7076 bytes, 9308 free", out)               # 16384 - 0x1BA4
+        self.assertIn("BANK_25: 4096 bytes, 12288 free", out)
+        self.assertIn("BANK_26: 0 bytes, 16384 free", out)
+        self.assertIn("BANK_27: 0 bytes, 16384 free", out)
+        self.assertIn("PAGE_56 0x0000-0x0A00: 1536 bytes free", out)      # 0x1000 - 0x0A00
+
+    def test_resident_over(self):
+        rc, _, err = run(MAP.replace("$B6A0", "$C010"))
+        self.assertEqual(rc, 1)
+        self.assertIn("resident", err)
+
+    def test_resident_at_limit_passes(self):
+        rc, out, _ = run(MAP.replace("$B6A0", "$BF00"))
+        self.assertEqual(rc, 0)
+        self.assertIn("0 bytes free", out)
+
+    def test_bank_over(self):
+        size = "__BANK_25_size                  = "
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$4010"))   # 16,400 bytes
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_25", err)
+
+    def test_page_over(self):
+        rc, _, err = run(MAP.replace("$380A00", "$381010"))
+        self.assertEqual(rc, 1)
+        self.assertIn("PAGE_56", err)
+
+    def test_page_not_at_org_0(self):
+        # CRT_ORG_PAGE_56 left at the z88dk default (0xC000): the page would not run in MMU slot 0
+        text = MAP.replace("$380000 ; const, public", "$38C000 ; const, public").replace("$380A00", "$38CA00")
+        rc, _, err = run(text)
+        self.assertEqual(rc, 1)
+        self.assertIn("PAGE_56", err)
+
+    def test_missing_symbol(self):
+        rc, _, err = run("\n".join(line for line in MAP.splitlines() if "__BSS_END_tail" not in line))
+        self.assertEqual(rc, 1)
+        self.assertIn("__BSS_END_tail", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

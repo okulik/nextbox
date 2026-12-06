@@ -8,7 +8,10 @@
  * with tests/scr_host.c). No apostrophes in this file (z88dk pragma pre-pass).
  *
  * Tiles from TL_COUNT up are this screen own while it shows (cards_draw defines them on a full draw); TRACKS
- * defines its own again when it comes back. */
+ * defines its own again when it comes back.
+ *
+ * The code and rodata are in the screen bank SB_CARDS (screens.h): main maps it before every call here. The
+ * variables (app_screen, cards_btn) are resident. */
 #ifndef SLOOP_CARDS_H
 #define SLOOP_CARDS_H
 #include <stdint.h>

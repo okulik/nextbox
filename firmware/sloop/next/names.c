@@ -1,7 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* names: see names.h. No apostrophes in this file (z88dk pragma pre-pass). */
+/* names: see names.h. In the shared page (shared.h), so every screen bank reaches the tables. No apostrophes in
+ * this file (z88dk pragma pre-pass). */
 #include <stdint.h>
 #include "names.h"
+
+#ifdef __SDCC
+#pragma codeseg PAGE_56
+#pragma constseg PAGE_56
+#endif
 #include "../proto/sloop_cmd.h"
 #define SLB_NO_ENGINE             /* the engine of a bank row comes in the state */
 #include "sloop_bank.h"

@@ -11,7 +11,14 @@
 #include "layout.h"
 #include "tracks.h"
 #include "names.h"
+#include "shared.h"
 #include "../proto/sloop_cmd.h"
+
+/* The screen bank (screens.h SB_TRACKS): code and rodata; the data and BSS stay resident */
+#ifdef __SDCC
+#pragma codeseg BANK_24
+#pragma constseg BANK_24
+#endif
 
 /* The tiles of this screen (TL_COUNT and up) */
 #define TL_NUM_DIM   163          /* + k: the number of track k in ART_FULL on ART_DIM (a track not selected) */
@@ -21,8 +28,6 @@
 #define TL_DIAL(k)   (188 + 16 * (k))   /* 16 per dial: its 6 x 3 cells but the two at the bottom middle */
 #define TL_END       252          /* 252..255 are free */
 
-#define CH_0      48
-#define CH_MINUS  45
 #define CH_DOT    46
 #define CH_PCT    37
 #define CH_B      66
@@ -45,28 +50,13 @@ static uint8_t help_t, shown;     /* shown: the screen is TRACKS (from a full dr
 
 /* ---- numbers ---- */
 
-char *tracks_int(char *b, int16_t v)
-{
-    uint8_t i = 6;
-    uint16_t u = v < 0 ? (uint16_t)0 - (uint16_t)v : (uint16_t)v;
-
-    b[6] = 0;
-    do {
-        b[--i] = (char)(CH_0 + u % 10);
-        u /= 10;
-    } while (u);
-    if (v < 0)
-        b[--i] = CH_MINUS;
-    return b + i;
-}
-
 /* label then v, at (x, y) */
 static void labelled(uint8_t x, uint8_t y, const char *label, int16_t v)
 {
     char b[7];
 
     scr_text(x, y, label, PAL_G3);
-    scr_text(x + 4, y, tracks_int(b, v), PAL_G3);
+    scr_text(x + 4, y, sh_int(b, v), PAL_G3);
 }
 
 static int16_t clamp(int16_t v, int16_t lo, int16_t hi)
@@ -297,11 +287,13 @@ static void draw_dials(const sl_view_t *v)
         }
         if (fill != c_fill[k]) {
             dial_art(k, fill);                   /* from c_fill, the fill on the screen */
+            if (c_fill[k] == NONE)
+                dial_place(k);                   /* the tiles go on the screen once their art is drawn */
             c_fill[k] = fill;
         }
         if (val != c_val[k]) {
             c_val[k] = val;
-            s = tracks_int(b, val);
+            s = sh_int(b, val);
             if (k == DIAL_SWING) {
                 n = (uint8_t)strlen(s);
                 s[n] = CH_PCT;
@@ -339,23 +331,11 @@ static void draw_frame(uint8_t k, uint8_t on)
 
 /* ---- the header ---- */
 
-void tracks_big(uint8_t x, uint8_t y, const char *s, uint8_t w, uint8_t tile, uint8_t pal)
-{
-    for (; *s && w >= 2; s++, x += 2, w -= 2, tile += 4) {
-        scr_glyph_big(tile, (uint8_t)*s, ART_INK, ART_BG);
-        scr_tile(x, y, tile, pal);
-        scr_tile(x + 1, y, (uint8_t)(tile + 1), pal);
-        scr_tile(x, y + 1, (uint8_t)(tile + 2), pal);
-        scr_tile(x + 1, y + 1, (uint8_t)(tile + 3), pal);
-    }
-    scr_fill(x, y, w, 2, CH_SPACE, PAL_WHITE);
-}
-
 static void draw_bpm(int16_t bpm)
 {
     char b[7];
 
-    tracks_big(LY_BPM_X, LY_BPM_Y, tracks_int(b, clamp(bpm, 0, 999)), LY_BPM_W, TL_BIG, PAL_G4);
+    sh_big(LY_BPM_X, LY_BPM_Y, sh_int(b, clamp(bpm, 0, 999)), LY_BPM_W, TL_BIG, PAL_G4);
 }
 
 /* The transport, 24 x 16 pixels: a white triangle when playing, a G3 square when stopped (inventory W5). Each
@@ -392,7 +372,7 @@ static void draw_barbeat(int8_t pos)
     if (pos < 0) {
         scr_text(LY_BARBEAT_X, LY_BARBEAT_Y, "LOOP", PAL_G3);
     } else {
-        s = tracks_int(b, (int16_t)(pos >> 4) + 1);
+        s = sh_int(b, (int16_t)(pos >> 4) + 1);
         scr_text(LY_BARBEAT_X, LY_BARBEAT_Y, s, PAL_WHITE);
         k = LY_BARBEAT_X + (uint8_t)strlen(s);
         scr_put(k, LY_BARBEAT_Y, CH_DOT, PAL_WHITE);
@@ -574,7 +554,9 @@ void tracks_leave(void)
 /* ---- the whole screen ---- */
 
 /* What needs no state: the labels, the rules, the section badges, the dial labels, the key-help line; and the
- * tiles of this screen that never change (another screen may have used them) */
+ * tiles of this screen that never change (another screen may have used them). The dial cells stay blank: their
+ * tiles may still hold what another screen defined there (the cards), so draw_dials places them only once it
+ * has drawn the rings, which needs a state (the debris of Plan 2, carried). */
 static void draw_static(void)
 {
     uint8_t k, x;
@@ -599,10 +581,8 @@ static void draw_static(void)
         scr_tile(x, LY_RULE_Y, TL_RULE, PAL_WHITE);
         scr_tile(x, LY_DRULE_Y, TL_RULE, PAL_WHITE);
     }
-    for (k = 0; k < DIAL_N; k++) {
-        dial_place(k);
+    for (k = 0; k < DIAL_N; k++)
         centred(LY_DIAL_CX(k), LY_DLABEL_Y, DIAL_NAME[k], PAL_G3);
-    }
     draw_help();
 }
 

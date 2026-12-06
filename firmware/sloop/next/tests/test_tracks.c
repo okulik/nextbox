@@ -1,12 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host test of tracks.c through the host screen (scr_host.c): what the TRACKS screen puts where (layout.h), in
- * which tile and text style, and that a partial redraw leaves the rest of the screen alone. */
+ * which tile and text style, and that a partial redraw leaves the rest of the screen alone. Built with cards.c,
+ * for the screen switch (test_dials_after_cards_no_debris). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
 #include "scr_host.h"
 #include "../tracks.h"
+#include "../cards.h"
 #include "../layout.h"
+#include "../screens.h"
+
+/* What kbd.asm owns on the Next: the octave the status bar of cards.c shows */
+uint8_t kbd_track, kbd_base = 48;
 
 /* A new project, as the engine reports it: 90 BPM, the four default sounds, stopped, track 1 (index 0) selected */
 static sl_view_t fresh(void)
@@ -311,6 +317,55 @@ static void test_dial_incremental(void)
     CHECK(has(LY_DVALUE_Y, 9, "37%"));
 }
 
+/* The card tiles in the dial rows (TL_COUNT..249: the frame, the quadrants and the 2 x characters of cards.c) */
+static unsigned card_tiles_in_dial_rows(void)
+{
+    unsigned n = 0;
+    uint8_t x, y;
+
+    for (y = LY_DIAL_Y; y < LY_DIAL_Y + LY_DIAL_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            n += host_ch[y][x] >= TL_COUNT && host_ch[y][x] <= 249;
+    return n;
+}
+
+/* Plan 2 carried item: a card screen visited before any state, then BREAK. TRACKS draws itself in full with no
+ * state, so it has no ring to draw yet; its dial cells must not show the tiles the cards defined (debris). The
+ * first state then draws the rings over clean definitions. */
+static void test_dials_after_cards_no_debris(void)
+{
+    sl_view_t v = fresh();
+    unsigned ink = 0, placed = 0;
+    uint8_t k, i, t, b;
+
+    scr_init();
+    memset(&dl, 0, sizeof dl);
+    screen_bank(SB_TRACKS);                          /* as main.c maps them (nothing on the host) */
+    tracks_draw(NULL, &dl, 0, 1);                    /* the start: no state yet */
+    tracks_leave();                                  /* C+G, as main.c draw does it */
+    screen_bank(SB_CARDS);
+    cards_open(LET_G);
+    cards_draw(NULL, 1);
+    /* the host draws no glyph pixels: stand in for them, ink 1 in every definition the cards may have used */
+    memset(host_tdef[TL_COUNT], (ART_INK << 4) | ART_INK, (size_t)(256 - TL_COUNT) * 32);
+    screen_bank(SB_TRACKS);
+    tracks_draw(NULL, &dl, 0, 1);                    /* BREAK: TRACKS again, still no state */
+    CHECK(card_tiles_in_dial_rows() == 0);
+    CHECK(has(LY_DLABEL_Y, 8, "SWING"));             /* the labels need no state */
+    tracks_draw(&v, &dl, SLD_ALL, 1);                /* the first state (main.c draws it in full) */
+    for (k = 0; k < DIAL_N; k++)
+        for (i = 0; i < LY_DIAL_W * LY_DIAL_H; i++) {
+            t = host_ch[LY_DIAL_Y + i / LY_DIAL_W][LY_DIAL_X(k) + i % LY_DIAL_W];
+            if (t < TL_COUNT)
+                continue;
+            placed++;
+            for (b = 0; b < 32; b++)
+                ink += (host_tdef[t][b] >> 4) == ART_INK || (host_tdef[t][b] & 15) == ART_INK;
+        }
+    CHECK(placed == 16 * DIAL_N);                    /* the rings are on the screen */
+    CHECK(ink == 0);                                 /* and none of the card pixels is left in them */
+}
+
 int main(void)
 {
     RUN(test_names);
@@ -323,5 +378,6 @@ int main(void)
     RUN(test_not_yet);
     RUN(test_dial_art);
     RUN(test_dial_incremental);
+    RUN(test_dials_after_cards_no_debris);
     T_DONE();
 }

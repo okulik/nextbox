@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Check the memory budget of the SLOOP Next app from its z88dk map (docs/next-memory.md).
+
+    mapcheck.py MAP
+
+- Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
+  of margin below the screen window at 0xC000.
+- The screen banks BANK_24..BANK_27 (MMU slots 6-7): each section at most 16,384 bytes.
+- The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
+  pattern copies start (shared.h PAT).
+
+It prints the free bytes of each and exits 1 if any limit is broken, or a symbol is missing from the map.
+"""
+import re
+import sys
+
+RESIDENT_START = 0x8000
+RESIDENT_END = 0xBF00
+BANKS = (24, 25, 26, 27)
+BANK_SIZE = 16384
+PAGE = 56
+PAGE_END = 0x1000
+# "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"
+LINE = re.compile(r"^(\S+)\s*=\s*\$([0-9A-Fa-f]+)\s*;")
+
+
+def parse(text):
+    """The symbols of the map, name to value (the first definition of a name)."""
+    syms = {}
+    for line in text.splitlines():
+        m = LINE.match(line)
+        if m and m.group(1) not in syms:
+            syms[m.group(1)] = int(m.group(2), 16)
+    return syms
+
+
+def check(syms):
+    """Return (report lines, error lines)."""
+    out, err = [], []
+
+    def need(name):
+        if name not in syms:
+            err.append(f"{name} is not in the map")
+            return None
+        return syms[name]
+
+    end = need("__BSS_END_tail")
+    if end is not None:
+        out.append(f"resident 0x{RESIDENT_START:04X}-0x{end:04X}: {RESIDENT_END - end} bytes free "
+                   f"(limit 0x{RESIDENT_END:04X})")
+        if end > RESIDENT_END:
+            err.append(f"resident: __BSS_END_tail 0x{end:04X} is over 0x{RESIDENT_END:04X}")
+    for b in BANKS:
+        size = need(f"__BANK_{b}_size")
+        if size is None:
+            continue
+        out.append(f"BANK_{b}: {size} bytes, {BANK_SIZE - size} free")
+        if size > BANK_SIZE:
+            err.append(f"BANK_{b}: {size} bytes is over {BANK_SIZE}")
+    head, tail = need(f"__PAGE_{PAGE}_head"), need(f"__PAGE_{PAGE}_tail")
+    if head is not None and tail is not None:
+        # the values carry the page in bits 16 and up (0x380A00: page 56, 0x0A00)
+        h, t = head & 0xFFFF, tail & 0xFFFF
+        out.append(f"PAGE_{PAGE} 0x{h:04X}-0x{t:04X}: {PAGE_END - t} bytes free (the pattern copies at "
+                   f"0x{PAGE_END:04X})")
+        if h != 0:
+            err.append(f"PAGE_{PAGE}: org 0x{h:04X}, not 0x0000 (CRT_ORG_PAGE_{PAGE} in main.c)")
+        elif t > PAGE_END:
+            err.append(f"PAGE_{PAGE}: ends at 0x{t:04X}, past 0x{PAGE_END - 1:04X}")
+    return out, err
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: mapcheck.py MAP", file=sys.stderr)
+        return 2
+    with open(argv[1]) as f:
+        out, err = check(parse(f.read()))
+    for line in out:
+        print(f"mapcheck: {line}")
+    for line in err:
+        print(f"mapcheck: FAIL {line}", file=sys.stderr)
+    return 1 if err else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

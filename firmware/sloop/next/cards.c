@@ -15,13 +15,20 @@
 #include "scr.h"
 #include "layout.h"
 #include "cards.h"
-#include "tracks.h"
+#include "tracks.h"                /* TRACKS_HELP_FRAMES */
 #include "names.h"
+#include "shared.h"
 #include "kbd.h"
 #include "../proto/sloop_cmd.h"
 #define SL_IDS_NO_NAMES           /* the ids only: the names come through names.h */
 #define SL_IDS_NO_LANES
 #include "sloop_ids.h"
+
+/* The screen bank (screens.h SB_CARDS): code and rodata; the data and BSS stay resident */
+#ifdef __SDCC
+#pragma codeseg BANK_25
+#pragma constseg BANK_25
+#endif
 
 /* The tiles of this screen (TL_COUNT and up), defined by each full draw. uint8_t: zsdcc warns (158) when an int
  * constant above 127 goes to a uint8_t parameter. */
@@ -107,7 +114,7 @@ static void draw_bar(const sl_view_t *v)
     if (v->bpm != c_bpm) {
         c_bpm = v->bpm;
         scr_fill(LC_BPM_X + 4, LC_BAR_Y, 4, 1, CH_SPACE, PAL_WHITE);
-        scr_text(LC_BPM_X + 4, LC_BAR_Y, tracks_int(b, v->bpm), PAL_G4);
+        scr_text(LC_BPM_X + 4, LC_BAR_Y, sh_int(b, v->bpm), PAL_G4);
     }
     if (oct != c_oct) {
         c_oct = oct;
@@ -241,11 +248,14 @@ static int16_t gval(const sl_view_t *v, uint8_t id)
 /* s at 2 x from the BIG2 tiles, 2 x 2 cells a character (each character of a label or a unit is in BIG2) */
 static void big2(uint8_t x, uint8_t y, const char *s, uint8_t pal)
 {
+    const char *c;
     uint8_t t, k;
 
+    /* a pointer walk: BIG2[t] made zsdcc take the high byte of the banked address (BIG2 / 256), out of the byte
+     * range of z80asm, which warns */
     for (; *s; s++, x += 2) {
-        for (t = 0; BIG2[t] && BIG2[t] != *s; t++)
-            ;
+        for (c = BIG2, t = 0; *c && *c != *s; c++)
+            t++;
         t = (uint8_t)(TC_BIG2 + 4 * t);
         for (k = 0; k < 4; k++)
             scr_tile(x + (k & 1), y + (k >> 1), t + k, pal);
@@ -284,7 +294,7 @@ static void draw_val(uint8_t i, int16_t val)
     if (f == FMT_CLICK)
         s = CLICK_NAME[val < 0 ? 0 : val > 2 ? 2 : val];
     else
-        s = tracks_int(b, val);
+        s = sh_int(b, val);
     n = (uint8_t)strlen(s);
     u = (f == FMT_PCT || f == FMT_CT) ? (uint8_t)(1 + 2 * strlen(us)) : 0;
     while (4 * n + u > LC_VAL_W)          /* never past the frame (no value of milestone 2 comes near) */
