@@ -1,0 +1,116 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REC screens on the Next</title>
+<style>body{background:#0b0b0e;color:#ddd;font-family:system-ui,sans-serif;margin:24px;max-width:1500px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:18px}.card{border:1px solid #333;border-radius:8px;overflow:hidden}
+.card-body{padding:8px 14px}.subtitle{color:#aaa}.refs{display:flex;gap:12px;flex-wrap:wrap}.refs figure{margin:0}.refs figcaption{color:#888;font-size:12px}
+code{color:#ffc618}
+</style></head><body>
+<p class="subtitle">Mockup from the milestone 3 design round, 2026-12-06 (spec 10.6-10.10). The owner approved it as drawn, hints naming the Next keys (SPACE, ENTER) instead of PLAY and REC. Screen 1 of 5: the REC screens (spec 10, inventory 2.4).</p>
+<h2>REC READY, COUNT-IN and FREE TAKE on the Next</h2>
+<p class="subtitle">SLOOP's three REC screens, laid out as on the FM-1 (header, the big symbol and three lines, the track rows, four dials), on the 80 x 32 tilemap. What the room adds: every track row shows all 64 steps instead of 16 folded cells, full names, and a key-help line.</p>
+
+<div class="refs">
+  <figure><img src="ref-recready.png" width="200"><figcaption>FM-1: REC READY</figcaption></figure>
+  <figure><img src="ref-countin.png" width="200"><figcaption>FM-1: COUNT-IN</figcaption></figure>
+  <figure><img src="ref-freetake.png" width="200"><figcaption>FM-1: FREE TAKE</figcaption></figure>
+</div>
+
+<div class="cards" style="margin-top:16px">
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c1" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>REC READY (stopped, Enter pressed)</h3>
+    <p>Track 2 is armed (red frame). The donut blinks. ↑↓ picks a dial, ←→ sets it: MODE (empty project only), LENGTH, START, QUANT. A dial that doesn't apply is blank, as on the FM-1. S+1..4 moves the arm to another track. The first note played starts the loop. Space starts transport and recording together. Enter again cancels (<code>REC OFF</code>).</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c2" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>COUNT-IN (START = COUNT, Space pressed)</h3>
+    <p>One bar of four clicks, the big digit counting 4-3-2-1, then the loop and the recording start together and the app goes back to the screen you came from. Notes played during the count only sound.</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c3" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>FREE TAKE (empty project, MODE = FREE, first note played)</h3>
+    <p>Play freely with no tempo. The seconds count up, and the right side shows the loop it would make (bars in the track colour, the BPM). Enter on the downbeat closes the loop and sets the tempo. Space drops the take. No dials, as on the FM-1.</p></div>
+  </div>
+  <div class="card">
+    <div class="card-body"><h3>While recording (not a new screen)</h3>
+    <p>Recording shows on TRACKS as already built for milestone 2 (<code>tracks.html</code>): a red REC and a disc in the header, a red REC badge on the recording track, and the steps filling in as you play. In SLOOP, recording while playing is always an overdub, quantised. There is one REC, not a separate overdub mode. A pass of the loop is one undo (EDIT).</p>
+    <p><b>The hints use the Next's key names</b> (my proposal): <code>SPACE: GO  ENTER: CANCEL</code> where SLOOP says <code>PLAY: GO  REC: CANCEL</code>, because the Next has no PLAY or REC key. Everything else keeps SLOOP's wording.</p></div>
+  </div>
+</div>
+
+<script>
+(function(){
+const COL=[["#287cff","#1a52aa","#0e2856"],["#1ecc70","#14884c","#0a4226"],["#ffc618","#aa8410","#564208"],["#ff621a","#aa4212","#562008"]];
+const G1="#1a1a1e",G2="#36363c",G3="#76767e",G4="#c4c4cc",RED="#ff2c34",DRED="#5a1a1a",W="#fff",LINE="#303038";
+function mk(id){const c=document.getElementById(id),x=c.getContext("2d");const cw=c.width/80,ch=c.height/32;
+ x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);x.textBaseline="top";
+ return {x,cw,ch,
+  r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  box(cx,cy,w,h,col){x.strokeStyle=col;x.lineWidth=2;x.strokeRect(cx*cw+1,cy*ch+1,w*cw-2,h*ch-2)},
+  disc(cx,cy,rp,col){x.fillStyle=col;x.beginPath();x.arc(cx*cw,cy*ch,rp,0,7);x.fill()},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "Terminus","DejaVu Sans Mono",Menlo,monospace`;
+    for(let i=0;i<s.length;i++){x.save();x.translate((cx+i*sc)*cw,cy*ch);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}},
+  dial(cx,cy,rad,k,v,blank){if(blank)return;const X=cx*cw,Y=cy*ch,R=rad;x.lineWidth=R*0.28;const a0=0.75*Math.PI,a1=a0+1.5*Math.PI*v;
+    x.strokeStyle=COL[k][2];x.beginPath();x.arc(X,Y,R,a0,2.25*Math.PI);x.stroke();
+    x.strokeStyle=COL[k][0];x.beginPath();x.arc(X,Y,R,a0,a1);x.stroke();
+    x.strokeStyle=W;x.lineWidth=2;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a1)*R,Y+Math.sin(a1)*R);x.stroke();
+    x.fillStyle=W;x.beginPath();x.arc(X,Y,3,0,7);x.fill();}};}
+// seven-segment digit in cells: w x h cells at (cx,cy)
+const SEG={0:"abcdef",1:"bc",2:"abdeg",3:"abcdg",4:"bcfg",5:"acdfg",6:"acdefg",7:"abc",8:"abcdefg",9:"abcdfg"};
+function seg(s,cx,cy,w,h,d,col){const t=1,hh=(h-t)/2;const on=SEG[d];
+ if(on.includes("a"))s.r(cx,cy,w,t,col); if(on.includes("g"))s.r(cx,cy+hh,w,t,col); if(on.includes("d"))s.r(cx,cy+h-t,w,t,col);
+ if(on.includes("f"))s.r(cx,cy,t*1.6,hh+t,col); if(on.includes("b"))s.r(cx+w-t*1.6,cy,t*1.6,hh+t,col);
+ if(on.includes("e"))s.r(cx,cy+hh,t*1.6,hh+t,col); if(on.includes("c"))s.r(cx+w-t*1.6,cy+hh,t*1.6,hh+t,col);}
+const tracks=[["HOUSE ORGN",[0,4,8,12,16,20,24,28,32,40,48,56,60],64],["M1 PIANO",[],64],["WARM PAD",[0,16,32,48],64],["HOUSE",[...Array(64).keys()].filter(i=>i%4==0||i%8==6),64]];
+const armed=1;
+function header(s,title,playing){
+ s.t(0,0,"124",G4,2);s.t(7,1,"BPM",G3);
+ if(playing){s.x.fillStyle=W;s.x.beginPath();s.x.moveTo(12*s.cw,0.3*s.ch);s.x.lineTo(14.5*s.cw,1*s.ch);s.x.lineTo(12*s.cw,1.7*s.ch);s.x.fill();s.t(16,0.4,"1.1",W);}
+ else{s.r(12,0.35,1.8,1.1,G3);s.t(15,0.4,"LOOP",G3);}
+ for(let k=0;k<4;k++)s.r(12+k*1.5,2.2,1.1,0.8,G2);
+ s.t(24,0.4,"SONG",G3);["A","B","C","D"].forEach((L,i)=>{s.r(29+i*3,0.2,2,1.4,COL[i][2]);s.t(29.5+i*3,0.4,L,"#000");});
+ s.t(79-title.length*2,0.2,title,RED,2);s.t(62,2.2,"CLICK",G3);
+ s.r(0,3.4,80,0.12,G1);}
+function rows(s,y0){tracks.forEach((t,i)=>{const y=y0+i*2,on=i==armed,k=i;
+ if(on)s.box(0,y-0.25,80,2,RED);
+ s.r(1,y+0.2,2,1.1,on?COL[k][0]:COL[k][2]);s.t(4,y+0.15,t[0],on?W:G3);
+ for(let j=0;j<64;j++){const x0=15+j+Math.floor(j/16)*0.6;const hit=t[1].includes(j);
+  s.r(x0,y+0.3,0.75,1,hit?(on?COL[k][0]:COL[k][2]):(on?G2:G1));}});}
+function dials(s,d,sel){s.r(0,24.2,80,0.08,G1);
+ d.forEach((q,k)=>{const cx=10+k*20;if(!q){return;}s.dial(cx,26.3,s.ch*1.1,k,q[2]);s.t(cx-q[0].length/2,28.2,q[0],G3);s.t(cx-q[1].length/2,29.3,q[1],k==sel?W:G4);
+  if(k==sel)s.box(cx-7,24.6,14,6,W);});}
+function help(s,txt){s.r(0,30.7,80,1.3,G1);s.t(1,30.85,txt,G3);}
+
+// 1. REC READY
+(function(){const s=mk("c1");header(s,"REC READY",false);
+ s.disc(8,9.3,44,DRED);s.disc(8,9.3,17,"#000");
+ s.t(18,5,"PLAY A NOTE",W,2);s.t(18,8,"IT STARTS THE LOOP",G4,2);s.t(18,11,"SPACE: GO  ENTER: CANCEL",G3,2);
+ rows(s,15.4);
+ dials(s,[["MODE","TEMPO",.2],["LENGTH","2 BARS",.5],["START","NOTE",.2],["QUANT","ON",1]],1);
+ help(s,"↑↓ DIAL  ←→ SET  S+1-4 ARM TRACK  KEYS: PLAY TO START  SPACE GO  ENTER CANCEL");})();
+// 2. COUNT-IN
+(function(){const s=mk("c2");header(s,"COUNT-IN",false);
+ s.disc(14,9.3,30,RED);
+ seg(s,24,4.4,9,10,4,W);
+ s.r(38,4.8,0.15,9.5,G2);
+ s.t(42,6,"COUNT-IN",G4,2);s.t(42,10,"ENTER: CANCEL",G3,2);
+ rows(s,15.4);
+ dials(s,[["MODE","TEMPO",.2],["LENGTH","2 BARS",.5],["START","COUNT",.8],["QUANT","ON",1]],-1);
+ help(s,"NOTES SOUND BUT ARE NOT RECORDED UNTIL THE COUNT ENDS   ENTER CANCEL");
+ for(let k=0;k<4;k++)s.r(12+k*1.5,2.2,1.1,0.8,k==0?RED:G2);})();
+// 3. FREE TAKE
+(function(){const s=mk("c3");header(s,"FREE TAKE",false);
+ s.disc(7,8.6,26,RED);
+ seg(s,15,4.4,8,9,3,W);s.t(24.5,12,"S",G3,1);
+ s.r(29,4.6,0.15,9,G2);
+ s.t(32,4.6,"2",COL[armed][0],4);s.t(41,6.2,"BARS",G4,2);
+ s.t(32,10,"150",W,2);s.t(39,11,"BPM",G3);
+ s.t(40-20,14.3,"PRESS ENTER ON THE 1",RED,2);
+ rows(s,17);
+ s.r(0,25.4,80,0.08,G1);
+ s.t(1,26.5,"ENTER: CLOSE",G3,2);s.t(79-11*2,26.5,"SPACE: DROP",G3,2);
+ help(s,"PLAY FREELY: NO TEMPO, NO GRID   ENTER ON THE 1 CLOSES THE LOOP   SPACE DROPS THE TAKE");})();
+})();
+</script>
+</body></html>
