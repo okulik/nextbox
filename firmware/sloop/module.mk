@@ -9,7 +9,7 @@ SLOOP_SRC := $(SLOOP_MOD)/pi/src
 SLOOP_T   := $(SLOOP_MOD)/pi/tests
 SLOOP_PROTO := $(SLOOP_MOD)/proto
 GEN       := $(BUILD)/gen
-SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src
+SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PROTO))
 
 .PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross sloop-next sloop-font-force
 
@@ -98,7 +98,7 @@ NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
   -I$(NB_PLATFORM)/proto
 SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_PROTO)/sloop_cmd.h \
-  $(SLOOP_PROTO)/sloop_state.h $(NB_PLATFORM)/proto/slnx.h $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
+  $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(NB_PLATFORM)/proto/slnx.h $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
 $(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)
 	@mkdir -p $(HOSTDIR)
@@ -123,7 +123,14 @@ $(HOSTDIR)/test_sloop_cmd: $(SLOOP_T)/test_sloop_cmd.c $(NB_PT)/t.h $(SLOOP_T)/f
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
 
-SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd
+$(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
+  $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
+  $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_pattern.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
+	  -lm -lpthread
+
+SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_pattern
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the

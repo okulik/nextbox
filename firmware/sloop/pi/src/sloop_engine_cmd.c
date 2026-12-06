@@ -4,6 +4,7 @@
 #include "slnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
+#include "sloop_pattern.h"
 #include "sloop_ids.h"
 #include "sloop_bank.h"
 #include "sloop_core.h"
@@ -149,3 +150,28 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver)
     *ver = SLS_VER;
     return SLS_LEN;
 }
+
+/* The digests of the images last reported dirty. A first call has none: every track is dirty. */
+static uint32_t g_digest[SLC_NTRACKS];
+static int g_digest_valid;
+
+uint8_t sloop_bulk_dirty(void)
+{
+    uint8_t dirty = 0;
+    for (uint32_t k = 0; k < SLC_NTRACKS; k++) {
+        uint32_t d = core_track_digest(k);
+        if (!g_digest_valid || d != g_digest[k]) dirty |= (uint8_t)(1u << k);
+        g_digest[k] = d;
+    }
+    g_digest_valid = 1;
+    return dirty;
+}
+
+uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver)
+{
+    if (slot >= SLC_NTRACKS) return 0;
+    *ver = SLP_VER;
+    return core_pattern_image(slot, buf, max);
+}
+
+void sloop_detached(void) { core_play(0); }

@@ -17,11 +17,11 @@ static demo_t g_demo;
 static int sloop_init(void)
 {
     core_init();
-    core_new_project();
     if (sloop_cmd_init() < 0) {
         fprintf(stderr, NB_DAEMON ": sloop: a preset bank row names no preset (sloop_bank.h and SLOOP disagree)\n");
         return -1;
     }
+    core_new_project();   /* nothing wipes the project on an attach, so a fresh process starts with this (row 66) */
     return 0;
 }
 
@@ -65,4 +65,5 @@ const engine_t sloop_engine = {
     .check_options = sloop_check_options, .attach_setup = sloop_attach_setup, .describe = sloop_describe,
     .demo_init = sloop_demo_init, .demo_tick = sloop_demo_tick,
     .fwid = "sloop", .command = sloop_command, .state = sloop_state,
+    .bulk_dirty = sloop_bulk_dirty, .bulk = sloop_bulk, .detached = sloop_detached,
 };

@@ -61,6 +61,11 @@ void     core_steps(uint32_t k, uint8_t occ[8]);              /* bit j (occ[j / 
 /* FNV-1a over song.g, every trk[k].p, the steps, the drum kit, drum_tune, drum_dec and drum_mute */
 uint32_t core_state_digest(void);
 
+/* Track k's pattern as the image of proto/sloop_pattern.h (SLP_IMAGE_LEN bytes) into buf: the length, or 0 if k > 3 or
+ * max is too small. core_track_digest: FNV-1a over that image, 0 for k > 3. */
+uint16_t core_pattern_image(uint32_t k, uint8_t *buf, uint16_t max);
+uint32_t core_track_digest(uint32_t k);
+
 /* test hooks */
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
 uint32_t core_panic_req(void);

@@ -4,7 +4,9 @@
 #include <string.h>
 #define __attribute__(x)
 #include "sloopfw/host/preview.c"   /* the generated mirror (module.mk): SLOOP's tree, REC_LAT from the build */
+#include <stddef.h>
 #include "sloop_core.h"
+#include "sloop_pattern.h"
 
 _Static_assert(CORE_FRAMES == CTL, "CORE_FRAMES must equal SLOOP CTL");
 _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
@@ -221,6 +223,66 @@ uint32_t core_state_digest(void)
     h = fnv1a(h, drum_tune, sizeof drum_tune);
     h = fnv1a(h, drum_dec, sizeof drum_dec);
     return fnv1a(h, &mute, sizeof mute);
+}
+
+/* The pattern image (proto/sloop_pattern.h): SLOOP's arrays by their track_t offsets. The image holds them as they
+ * lie in memory (little-endian, so the lock values are LE), the asserts fail the build if SLOOP changes them. */
+_Static_assert(sizeof(((track_t *)0)->step) == SLP_NSTEP * SLP_STEP_LEN && sizeof(step_t) == SLP_STEP_LEN, "SLP_STEPS");
+_Static_assert(sizeof(((track_t *)0)->micro) == SLP_NSTEP, "SLP_MICRO");
+_Static_assert(sizeof(plock_t) == 4 && offsetof(plock_t, step) == 0 && offsetof(plock_t, param) == 1 &&
+               offsetof(plock_t, val) == 2 && sizeof(((track_t *)0)->lock) == SLP_NLOCK * 4 && NLOCK == SLP_NLOCK &&
+               LOCK_FREE == SLP_LOCK_FREE, "SLP_LOCKS");
+_Static_assert(sizeof(((track_t *)0)->fill) == 16, "SLP_FILL");
+_Static_assert(NSTEP == SLP_NSTEP && DRUM_LANES == 16, "SLP sizes");
+_Static_assert(SLP_STEPS == SLP_HDR_LEN && SLP_MICRO == SLP_STEPS + SLP_NSTEP * SLP_STEP_LEN &&
+               SLP_LOCKS == SLP_MICRO + SLP_NSTEP && SLP_FILL == SLP_LOCKS + SLP_NLOCK * 4 &&
+               SLP_TUNE == SLP_FILL + 16 && SLP_DECAY == SLP_TUNE + 16 && SLP_IMAGE_LEN == SLP_DECAY + 16 &&
+               SLP_IMAGE_LEN <= SLP_IMAGE_MAX, "SLP offsets");
+_Static_assert(sizeof(drum_tune) == 16 && sizeof(drum_dec) == 16 && sizeof(drum_mute) == 2, "SLP drum values");
+_Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the image copies i16 values as they lie");
+_Static_assert(offsetof(step_t, note) == SLP_S_NOTE && offsetof(step_t, n) == SLP_S_N &&
+               offsetof(step_t, time) == SLP_S_TIME && offsetof(step_t, flags) == SLP_S_FLAGS &&
+               offsetof(step_t, vel) == SLP_S_VEL && offsetof(step_t, lvl) == SLP_S_LVL &&
+               offsetof(step_t, rat) == SLP_S_RAT, "SLP step_t");
+_Static_assert(offsetof(dstep_t, on) == SLP_D_ON && offsetof(dstep_t, lvl) == SLP_D_LVL &&
+               offsetof(dstep_t, rat) == SLP_D_RAT, "SLP dstep_t");
+
+uint16_t core_pattern_image(uint32_t k, uint8_t *buf, uint16_t max)
+{
+    if (k >= NTRK || max < SLP_IMAGE_LEN) return 0;
+    const track_t *t = &trk[k];
+    int drums = k == TRK_DRUM;
+    uint32_t last = 0;
+    memset(buf, 0, SLP_IMAGE_LEN);
+    buf[SLP_TRACK] = (uint8_t)k;
+    buf[SLP_FLAGS] = drums ? SLP_F_DRUMS : 0;
+    buf[SLP_LEN] = (uint8_t)t->p[P_SLEN];
+    buf[SLP_DIV] = (uint8_t)t->p[P_SDIV];
+    buf[SLP_SWING] = (uint8_t)t->p[P_SSWING];
+    buf[SLP_GATE] = (uint8_t)t->p[P_SGATE];
+    buf[SLP_POLY] = t->p[P_VOICE] == V_POLY;
+    if (!drums)
+        for (uint32_t j = 0; j < NSTEP; j++)
+            if (t->step[j].time == ST_NOTE && t->step[j].n) last = t->step[j].note[0];
+    buf[SLP_LASTNOTE] = (uint8_t)last;
+    if (drums) {
+        buf[SLP_DMUTE] = (uint8_t)(drum_mute & 0xFF);
+        buf[SLP_DMUTE + 1] = (uint8_t)(drum_mute >> 8);
+        memcpy(buf + SLP_TUNE, drum_tune, 16);
+        memcpy(buf + SLP_DECAY, drum_dec, 16);
+    }
+    memcpy(buf + SLP_STEPS, t->step, sizeof t->step);
+    memcpy(buf + SLP_MICRO, t->micro, sizeof t->micro);
+    memcpy(buf + SLP_LOCKS, t->lock, sizeof t->lock);
+    memcpy(buf + SLP_FILL, t->fill, sizeof t->fill);
+    return SLP_IMAGE_LEN;
+}
+
+uint32_t core_track_digest(uint32_t k)
+{
+    uint8_t img[SLP_IMAGE_LEN];
+    uint16_t n = core_pattern_image(k, img, sizeof img);
+    return n ? fnv1a(2166136261u, img, n) : 0;
 }
 
 uint32_t core_panic_req(void) { return panic_req; }

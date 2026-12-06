@@ -12,6 +12,12 @@ int      sloop_cmd_init(void);
 uint8_t  sloop_command(const uint8_t cmd[8]);
 /* The state block into buf, its version into *ver: SLS_LEN, or 0 if max < SLS_LEN. */
 uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver);
+/* The bulk hooks (engine.h). sloop_bulk_dirty: bit k = track k when its pattern digest differs from the last call
+ * (the first call: all four). sloop_bulk: slots 0..3 give the pattern image (proto/sloop_pattern.h, SLP_VER), 0 if max
+ * is too small; slots 4..7 give 0. sloop_detached: stops the transport (the song is not left playing unheard). */
+uint8_t  sloop_bulk_dirty(void);
+uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver);
+void     sloop_detached(void);
 /* Bank row idx to its (engine, preset): 0 ok, -1 out of range or unresolved. */
 int      sloop_bank_resolve(uint32_t idx, uint32_t *engine, uint32_t *preset);
 /* The first bank row of (engine, preset), or SLS_SOUND_NONE. */
