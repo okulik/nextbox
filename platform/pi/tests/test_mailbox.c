@@ -31,6 +31,9 @@ static uint32_t ph(int page) { return 0x040000u + (uint32_t)page * 0x2000u; }
 static uint8_t *pg(int page) { return sram + ph(page); }
 static unsigned u16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
+static unsigned hdr_session;                 /* what header() publishes in SESSION, BULK0 and BULK1 */
+static uint8_t hdr_b0 = 0xFF, hdr_b1 = 0xFF;
+
 static void header(int page, unsigned hb)
 {
     uint8_t *p = pg(page);
@@ -38,6 +41,8 @@ static void header(int page, unsigned hb)
     p[SLNX_OFF_VERSION] = SLNX_VERSION;
     p[SLNX_OFF_FLAGS] = 0;
     p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
+    p[SLNX_OFF_SESSION] = (uint8_t)hdr_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(hdr_session >> 8);
+    p[SLNX_OFF_BULK0] = hdr_b0; p[SLNX_OFF_BULK1] = hdr_b1;
 }
 static void bump_hb(int page)            /* only APP_HB: the rest of the header is left as it is */
 {
@@ -79,10 +84,32 @@ static void push_ev(int page, uint8_t st, uint8_t d1, uint8_t d2, uint8_t tick)
 enum { HK_NONE, HK_HEAD_RACE, HK_STATE, HK_STEAL };
 static int hk_mode, hk_reads10, hk_ops, hk_steal_at, hk_fd2 = -1;
 static int hk_data_writes, hk_data_n, hk_data_odd;    /* HK_STATE: writes into the state data, bytes of the last */
+/* Bulk pages 100 and 101: every transaction that touches them is counted per tick; writes are logged. */
+#define BP0 100
+#define BP1 101
+typedef struct { int slot; unsigned off, n; uint8_t seq_before; } bw_t;
+static bw_t bw[256];
+static int bw_n, bulk_ops_tick, bulk_ops_max;
+static uint8_t *slot_p(int k) { return pg(k < 4 ? BP0 : BP1) + (k & 3) * SLNX_BULK_SLOT; }
+static void hk_bulk(int write, uint32_t phys, uint16_t n)
+{
+    if (phys < ph(BP0) || phys >= ph(BP1) + 0x2000u) return;
+    bulk_ops_tick++;
+    if (!write) return;
+    uint32_t o = phys - ph(BP0);
+    int k = (int)(o / SLNX_BULK_SLOT);
+    if (k > 7) return;
+    if (bw_n < 256) {
+        bw[bw_n].slot = k; bw[bw_n].off = o % SLNX_BULK_SLOT; bw[bw_n].n = n;
+        bw[bw_n].seq_before = slot_p(k)[0];
+        bw_n++;
+    }
+}
 static void hk(void *ctx, int write, uint32_t phys, uint16_t n)
 {
     (void)ctx;
-    if (hk_mode == HK_HEAD_RACE && !write && phys == ph(120) + SLNX_OFF_EV_HEAD && ++hk_reads10 == 2) {
+    hk_bulk(write, phys, n);
+    if (hk_mode == HK_HEAD_RACE && !write && phys == ph(120) + SLNX_OFF_EV_HEAD && ++hk_reads10 == 1) {   /* the poll reads from TICK; the re-read is the first read at EV_HEAD */
         push_ev(120, SLNX_EV_ON, 99, 100, 0);          /* the Z80 moves EV_HEAD between the poll and the re-read */
         hk_mode = HK_NONE;
     }
@@ -114,6 +141,7 @@ static void fx_init(void)
     nr[0x7F] = 0xFF;
     status = ST_RUNNING;
     lk = link_loopback_open(sram, nr, &status);
+    hdr_session = 0; hdr_b0 = hdr_b1 = 0xFF; bw_n = 0; bulk_ops_tick = bulk_ops_max = 0;
     hk_mode = HK_NONE; hk_reads10 = 0; hk_ops = 0; hk_data_writes = 0; hk_data_n = 0; hk_data_odd = 1;
     link_loopback_hook(lk, hk, NULL);
     mb = mb_open(lk, NULL);
@@ -127,7 +155,14 @@ static void fx_free(void)
     unlink(lock_path);
 }
 
-static int tick(void) { now += 1000; return mb_tick(mb, now, ev, 256); }
+static int tick(void)
+{
+    now += 1000;
+    bulk_ops_tick = 0;
+    int n = mb_tick(mb, now, ev, 256);
+    if (bulk_ops_tick > bulk_ops_max) bulk_ops_max = bulk_ops_tick;
+    return n;
+}
 
 /* Run `ms` 1 ms ticks; if `hb_page` >= 0, the Z80 bumps APP_HB every 20 ms. Returns the ms at which mb_tick
  * returned -1, or -1 if it never did. */
@@ -661,7 +696,7 @@ static void test_head_reread_mismatch_skips_tick(void)
     push_ev(120, SLNX_EV_ON, 67, 100, 0);
     hk_mode = HK_HEAD_RACE;
     CHECK(tick() == 0);
-    CHECK(hk_reads10 == 2);                    /* the head moved since the attach: read again */
+    CHECK(hk_reads10 == 1);                    /* the head moved since the attach: read again */
     CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 0);
     int n = tick();
     CHECK(n == 4);
@@ -828,6 +863,223 @@ static void test_busy_link_keeps_everything(void)
     }
 }
 
+/* ---- v3 ---- */
+
+static void test_v2_refused(void)
+{
+    fx_init();
+    header(120, 1);
+    pg(120)[SLNX_OFF_VERSION] = 2;
+    nr[0x7F] = 120;
+    run(1000, 120);
+    CHECK(mb_state(mb) == MB_IDLE);
+    CHECK(strcmp(mb_reason(mb), "version") == 0);
+    fx_free();
+}
+
+/* Attach with `session`, detach, queue two commands, attach again with `session2`. */
+static void reattach_with_commands(unsigned session, unsigned session2)
+{
+    hdr_session = session;
+    CHECK(attach(120) >= 0);
+    mb_detach(mb, "test");
+    push_cmd(120, 1, 0x10, 0, 1);
+    push_cmd(120, 2, 0x10, 0, 1);
+    pg(120)[SLNX_OFF_REPLY_ST] = 0xEE; pg(120)[SLNX_OFF_REPLY_SEQ] = 0xEE;
+    hdr_session = session2;
+    CHECK(attach(120) >= 0);
+}
+
+static void test_same_session_keeps_commands(void)
+{
+    fx_init();
+    reattach_with_commands(0x1234, 0x1234);
+    CHECK(mb_same_session(mb) == 1);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(mb_commands(mb, cmds, 64) == 2);
+    CHECK(cmds[0].b[0] == 1 && cmds[1].b[0] == 2);
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == 0xEE && pg(120)[SLNX_OFF_REPLY_SEQ] == 0xEE);   /* no RS_DROPPED */
+    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 2);
+    fx_free();
+}
+
+static void test_new_session_drops_commands(void)
+{
+    fx_init();
+    reattach_with_commands(0x1234, 0x4321);
+    CHECK(mb_same_session(mb) == 0);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(mb_commands(mb, cmds, 64) == 0);
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_DROPPED && pg(120)[SLNX_OFF_REPLY_SEQ] == 2);
+    fx_free();
+}
+
+static void test_session_zero_is_new(void)
+{
+    fx_init();
+    reattach_with_commands(0, 0);
+    CHECK(mb_same_session(mb) == 0);
+    for (int i = 0; i < 5; i++) tick();
+    CHECK(mb_commands(mb, cmds, 64) == 0);
+    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_DROPPED);
+    fx_free();
+}
+
+static void test_event_key_time(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    pg(120)[SLNX_OFF_TICK] = 1000 & 0xFF; pg(120)[SLNX_OFF_TICK + 1] = 1000 >> 8;
+    push_ev(120, SLNX_EV_ON, 60, 100, (1000 - 7) & 0xFF);
+    CHECK(tick() == 1);
+    CHECK(ev[0].key_us == now - 7000);
+    push_ev(120, SLNX_EV_OFF, 60, 0, (1000 + 3) & 0xFF);   /* a tick ahead of the header's wraps: old */
+    CHECK(tick() == 1);
+    CHECK(now - ev[0].key_us == 253000);
+    fx_free();
+}
+
+static void bulk_setup(void)
+{
+    fx_init();
+    hdr_b0 = BP0; hdr_b1 = BP1;
+    hdr_session = 7;
+    CHECK(attach(120) >= 0);
+    bw_n = 0;
+}
+static uint8_t img[2044];
+static void fill(uint8_t base, unsigned n) { for (unsigned i = 0; i < n; i++) img[i] = (uint8_t)(base + i * 7); }
+
+static void test_slot_written_in_chunks(void)
+{
+    bulk_setup();
+    fill(1, 300);
+    mb_put_slot(mb, 0, img, 300, 9);
+    run(30, 120);
+    /* (read seq: no write), odd, 128, 128, 44, ver+len, even */
+    CHECK(bw_n == 6);
+    CHECK(bw[0].off == 0 && bw[0].n == 1);
+    CHECK(bw[1].off == 4 && bw[1].n == 128);
+    CHECK(bw[2].off == 132 && bw[2].n == 128);
+    CHECK(bw[3].off == 260 && bw[3].n == 44);
+    CHECK(bw[4].off == 1 && bw[4].n == 3);
+    CHECK(bw[5].off == 0 && bw[5].n == 1);
+    uint8_t *s = slot_p(0);
+    CHECK(s[SLNX_SLOT_SEQ] == 2 && s[SLNX_SLOT_VER] == 9 && u16(s + SLNX_SLOT_LEN) == 300);
+    CHECK(memcmp(s + SLNX_BULK_HDR, img, 300) == 0);
+    CHECK(mb_slot_writes(mb) == 1);
+    CHECK(bulk_ops_max <= 1);
+    fx_free();
+}
+
+static void test_slot_seq_odd_while_data(void)
+{
+    bulk_setup();
+    fill(3, 300);
+    mb_put_slot(mb, 1, img, 300, 1);
+    run(30, 120);
+    CHECK(bw_n == 6);
+    for (int i = 1; i < bw_n; i++) CHECK(bw[i].seq_before & 1);   /* odd until the last write, which makes it even */
+    CHECK(bw[0].seq_before == 0);
+    CHECK(!(slot_p(1)[0] & 1));
+    fx_free();
+}
+
+static void test_slot_put_mid_write_restarts(void)
+{
+    bulk_setup();
+    fill(0x10, 300);
+    mb_put_slot(mb, 0, img, 300, 1);
+    for (int i = 0; i < 10 && bw_n < 2; i++) tick();   /* odd seq and the first data piece are out */
+    CHECK(bw_n == 2);
+    uint8_t img2[200];
+    memset(img2, 0xBB, sizeof img2);
+    mb_put_slot(mb, 0, img2, 200, 2);
+    run(30, 120);
+    uint8_t *s = slot_p(0);
+    CHECK(memcmp(s + SLNX_BULK_HDR, img2, 200) == 0);
+    CHECK(u16(s + SLNX_SLOT_LEN) == 200 && s[SLNX_SLOT_VER] == 2 && !(s[0] & 1));
+    for (int i = 1; i < bw_n; i++) CHECK(bw[i].seq_before & 1);   /* never even in between */
+    CHECK(mb_slot_writes(mb) == 1);
+    fx_free();
+}
+
+static void test_slot_seq_continues_from_page(void)
+{
+    fx_init();
+    hdr_b0 = BP0; hdr_b1 = BP1; hdr_session = 7;
+    slot_p(0)[0] = 6; slot_p(1)[0] = 255; slot_p(2)[0] = 254; slot_p(3)[0] = 7;
+    CHECK(attach(120) >= 0);
+    bw_n = 0;
+    fill(1, 10);
+    for (int k = 0; k < 4; k++) mb_put_slot(mb, (uint8_t)k, img, 10, 1);
+    run(60, 120);
+    CHECK(slot_p(0)[0] == 8 && slot_p(1)[0] == 2 && slot_p(2)[0] == 2 && slot_p(3)[0] == 10);
+    for (int i = 0; i < bw_n; i++) {            /* the odd value the first write left: seen by the write after it */
+        if (bw[i].slot == 0 && bw[i].off == 4) CHECK(bw[i].seq_before == 7);
+        if (bw[i].slot == 1 && bw[i].off == 4) CHECK(bw[i].seq_before == 1);
+        if (bw[i].slot == 2 && bw[i].off == 4) CHECK(bw[i].seq_before == 1);
+        if (bw[i].slot == 3 && bw[i].off == 4) CHECK(bw[i].seq_before == 9);
+    }
+    mb_put_slot(mb, 0, img, 10, 1);             /* the next write goes on from what this process wrote */
+    run(30, 120);
+    CHECK(slot_p(0)[0] == 10);
+    fx_free();
+}
+
+static void test_reattach_rewrites_slots(void)
+{
+    bulk_setup();
+    fill(5, 100);
+    mb_put_slot(mb, 0, img, 100, 3);
+    mb_put_slot(mb, 5, img, 100, 3);
+    run(60, 120);
+    CHECK(mb_slot_writes(mb) == 2 && slot_p(0)[0] == 2 && slot_p(5)[0] == 2);
+    mb_detach(mb, "test");
+    memset(slot_p(0) + SLNX_BULK_HDR, 0, 100); memset(slot_p(5) + SLNX_BULK_HDR, 0, 100);
+    CHECK(attach(120) >= 0);
+    CHECK(mb_slot_writes(mb) == 0 && mb_same_session(mb) == 1);
+    run(60, 120);
+    CHECK(mb_slot_writes(mb) == 2);
+    CHECK(slot_p(0)[0] == 4 && slot_p(5)[0] == 4);
+    CHECK(memcmp(slot_p(0) + SLNX_BULK_HDR, img, 100) == 0 && memcmp(slot_p(5) + SLNX_BULK_HDR, img, 100) == 0);
+    fx_free();
+}
+
+static void test_no_bulk_page_no_write(void)
+{
+    fx_init();
+    hdr_b0 = BP0; hdr_b1 = 0xFF; hdr_session = 7;
+    CHECK(attach(120) >= 0);
+    bw_n = 0;
+    fill(1, 20);
+    mb_put_slot(mb, 4, img, 20, 1);
+    mb_put_slot(mb, 7, img, 20, 1);
+    mb_put_slot(mb, 3, img, 20, 1);
+    run(100, 120);
+    CHECK(mb_slot_writes(mb) == 1);
+    CHECK(slot_p(3)[0] == 2 && memcmp(slot_p(3) + SLNX_BULK_HDR, img, 20) == 0);
+    CHECK(bw_n > 0);
+    for (int i = 0; i < bw_n; i++) CHECK(bw[i].slot == 3);
+    fx_free();
+}
+
+static void test_slots_in_order(void)
+{
+    bulk_setup();
+    fill(1, 20);
+    mb_put_slot(mb, 5, img, 20, 1);
+    mb_put_slot(mb, 2, img, 20, 1);
+    run(60, 120);
+    CHECK(mb_slot_writes(mb) == 2);
+    CHECK(bw[0].slot == 2 && bw[bw_n - 1].slot == 5);
+    int swap = 0;
+    for (int i = 1; i < bw_n; i++) if (bw[i].slot < bw[i - 1].slot) swap = 1;
+    CHECK(!swap);
+    CHECK(bulk_ops_max <= 1);
+    fx_free();
+}
+
 int main(void)
 {
     RUN(attaches_on_valid_magic);
@@ -869,5 +1121,17 @@ int main(void)
     RUN(test_state_rate_and_diff);
     RUN(test_state_rewritten_after_reattach);
     RUN(test_busy_link_keeps_everything);
+    RUN(test_v2_refused);
+    RUN(test_same_session_keeps_commands);
+    RUN(test_new_session_drops_commands);
+    RUN(test_session_zero_is_new);
+    RUN(test_event_key_time);
+    RUN(test_slot_written_in_chunks);
+    RUN(test_slot_seq_odd_while_data);
+    RUN(test_slot_put_mid_write_restarts);
+    RUN(test_slot_seq_continues_from_page);
+    RUN(test_reattach_rewrites_slots);
+    RUN(test_no_bulk_page_no_write);
+    RUN(test_slots_in_order);
     T_DONE();
 }

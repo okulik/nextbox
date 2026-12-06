@@ -50,6 +50,17 @@ struct mailbox {
     int last_op_err;            /* the latest link op failed (an error, not busy) */
     uint32_t dropped;
     char reason[48];
+    /* session and bulk */
+    uint16_t last_session; int have_session, same_session;
+    uint8_t bulk_page[2];       /* BULK0, BULK1 as read at the attach */
+    uint32_t slot_writes;
+    struct slot {
+        uint8_t img[SLNX_BULK_SLOT - SLNX_BULK_HDR];
+        uint16_t len, pos;
+        uint8_t ver, seq, odd;  /* seq: the last even value (or the page's); odd: the value of the write going on */
+        int have, seq_known;
+        enum { SL_IDLE, SL_READ, SL_ODD, SL_DATA, SL_VL, SL_EVEN } stage;
+    } slot[SLNX_BULK_SLOTS];
 };
 
 int mb_page_ok(int page)
@@ -65,6 +76,14 @@ static int magic_ok(const uint8_t *h)
 {
     return h[0] == SLNX_MAGIC0 && h[1] == SLNX_MAGIC1 && h[2] == SLNX_MAGIC2 && h[3] == SLNX_MAGIC3;
 }
+/* The odd seq for a write on top of s: s + 1 or s + 2, whichever is odd; never one whose even partner would be 0. */
+static uint8_t next_odd(uint8_t s)
+{
+    uint8_t o = (uint8_t)(s + 1);
+    if (!(o & 1)) o = (uint8_t)(o + 1);
+    return o == 0xFF ? 1 : o;
+}
+
 static int header_ok(const uint8_t *h) { return magic_ok(h) && h[SLNX_OFF_VERSION] == SLNX_VERSION; }
 static int fwid_ok(const mailbox_t *m, const uint8_t *h)
 {
@@ -122,6 +141,22 @@ void mb_put_state(mailbox_t *m, const uint8_t *buf, uint16_t len, uint8_t ver)
     m->cur_len = len; m->cur_ver = ver;
     m->have_cur = 1; m->dirty = 1;
 }
+
+void mb_put_slot(mailbox_t *m, uint8_t k, const uint8_t *buf, uint16_t len, uint8_t ver)
+{
+    if (k >= SLNX_BULK_SLOTS) return;
+    struct slot *s = &m->slot[k];
+    if (len > sizeof s->img) len = sizeof s->img;
+    memcpy(s->img, buf, len);
+    s->len = len; s->ver = ver; s->have = 1; s->pos = 0;
+    if (s->stage == SL_DATA || s->stage == SL_VL || s->stage == SL_EVEN) s->stage = SL_ODD;   /* seq stays odd */
+    else if (s->stage == SL_IDLE) {
+        if (s->seq_known) { s->odd = next_odd(s->seq); s->stage = SL_ODD; }
+        else s->stage = SL_READ;
+    }
+}
+uint32_t mb_slot_writes(const mailbox_t *m) { return m->slot_writes; }
+int      mb_same_session(const mailbox_t *m) { return m->same_session; }
 
 void mb_detach(mailbox_t *m, const char *reason)
 {
@@ -184,23 +219,34 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     /* attach: STATUS for the had_reset baseline, the ring indexes and STATE_SEQ, the newest dropped command's
      * seq if any, then EV_TAIL = EV_HEAD and last CMD_TAIL = CMD_HEAD (with the DROPPED reply): when that write
      * has gone through, the attach is done. Busy or an error on the way: the next tick does it all again. */
-    uint8_t st, ring[5], sseq, cw[3];          /* ring: EV_HEAD, EV_TAIL, EV_DROP, CMD_HEAD, CMD_TAIL */
-    if (bad(m, r = link_status(m->l, &st)) || bad(m, r = link_read(m->l, phys + SLNX_OFF_EV_HEAD, ring, 5)) ||
+    uint8_t st, ab[11], *ring = ab + 6, sseq, cw[3];   /* ab: SESSION(2), BULK0, BULK1, TICK(2), then the ring:
+                                                           EV_HEAD, EV_TAIL, EV_DROP, CMD_HEAD, CMD_TAIL */
+    if (bad(m, r = link_status(m->l, &st)) || bad(m, r = link_read(m->l, phys + SLNX_OFF_SESSION, ab, 11)) ||
         bad(m, r = link_read(m->l, phys + SLNX_OFF_STATE_SEQ, &sseq, 1))) goto retry;
+    uint16_t session = (uint16_t)(ab[0] | ab[1] << 8);
+    int same = session != 0 && m->have_session && session == m->last_session;
     uint8_t ch = ring[3] & (SLNX_CMD_N - 1);
-    int dropped = ch != (ring[4] & (SLNX_CMD_N - 1));
+    int dropped = !same && ch != (ring[4] & (SLNX_CMD_N - 1));
     cw[0] = ch; cw[1] = SLNX_RS_DROPPED;
     if (dropped && bad(m, r = link_read(m->l, phys + SLNX_OFF_CMDRING + ((ch - 1u) & (SLNX_CMD_N - 1)) * SLNX_CMD_LEN,
                                         &cw[2], 1))) goto retry;
     if (bad(m, r = link_write(m->l, phys + SLNX_OFF_EV_TAIL, &ring[0], 1)) ||
-        ((dropped || ring[4] != ch) && bad(m, r = link_write(m->l, phys + SLNX_OFF_CMD_TAIL, cw, dropped ? 3 : 1))))
+        (!same && (dropped || ring[4] != ch) &&
+         bad(m, r = link_write(m->l, phys + SLNX_OFF_CMD_TAIL, cw, dropped ? 3 : 1))))
         goto retry;
     m->st = MB_ATTACHED; m->page = page; m->phys = phys;
     m->tail = ring[0]; m->drop_prev = ring[2]; m->dropped = 0; m->hb_polls = 0;
-    m->ctail = ch; m->evh_seen = ring[0]; m->cmdh_seen = ring[3];
+    m->ctail = same ? (uint8_t)(ring[4] & (SLNX_CMD_N - 1)) : ch; m->evh_seen = ring[0]; m->cmdh_seen = ring[3];
     m->cmd_r = m->cmd_n = 0; m->bad = m->cmds = m->state_writes = 0; m->reply_due = 0;
     m->sseq = sseq & 0xFE; m->sh_ok = 0; m->dirty = m->have_cur; m->state_due_us = now;
     m->foreign_page = -1;
+    m->last_session = session; m->have_session = 1; m->same_session = same;
+    m->bulk_page[0] = ab[2]; m->bulk_page[1] = ab[3]; m->slot_writes = 0;
+    for (int k = 0; k < SLNX_BULK_SLOTS; k++) {     /* every slot put is written again, from the page's seq */
+        struct slot *sl = &m->slot[k];
+        sl->seq_known = 0; sl->pos = 0;
+        sl->stage = sl->have ? SL_READ : SL_IDLE;
+    }
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
     m->app_hb = hb; m->hb_seen_us = now; m->last_check_us = now;
     m->next_check_us = now + MB_CHECK_US;
@@ -287,10 +333,62 @@ static int state_write(mailbox_t *m, uint64_t now)
     return 0;
 }
 
+/* The Pi-clock time of a key: the event tick against the Z80 tick low byte read in the same poll. */
+static uint64_t age_us(uint64_t now, uint8_t tick_lo, uint8_t ev_tick)
+{
+    uint64_t age = (uint64_t)(uint8_t)(tick_lo - ev_tick) * 1000u;
+    return now > age ? now - age : 0;
+}
+
+/* One bulk transaction for the lowest slot with work left: 0 done or nothing to do, 1 busy or error. */
+static int slot_step(mailbox_t *m)
+{
+    for (int k = 0; k < SLNX_BULK_SLOTS; k++) {
+        struct slot *s = &m->slot[k];
+        uint8_t page = m->bulk_page[k >> 2];
+        if (s->stage == SL_IDLE || !mb_page_ok(page)) continue;
+        uint32_t base = PIDBG_PAGE_PHYS(page) + (uint32_t)(k & 3) * SLNX_BULK_SLOT;
+        switch (s->stage) {
+        case SL_READ: {
+            uint8_t v;
+            if (bad(m, link_read(m->l, base + SLNX_SLOT_SEQ, &v, 1))) return 1;
+            s->seq = v; s->seq_known = 1; s->odd = next_odd(v); s->stage = SL_ODD;
+            return 0;
+        }
+        case SL_ODD:
+            if (bad(m, link_write(m->l, base + SLNX_SLOT_SEQ, &s->odd, 1))) return 1;
+            s->pos = 0; s->stage = s->len ? SL_DATA : SL_VL;
+            return 0;
+        case SL_DATA: {
+            unsigned n = s->len - s->pos;
+            if (n > SLNX_BULK_CHUNK) n = SLNX_BULK_CHUNK;
+            if (bad(m, link_write(m->l, base + SLNX_BULK_HDR + s->pos, s->img + s->pos, (uint16_t)n))) return 1;
+            s->pos = (uint16_t)(s->pos + n);
+            if (s->pos >= s->len) s->stage = SL_VL;
+            return 0;
+        }
+        case SL_VL: {
+            uint8_t vl[3] = { s->ver, (uint8_t)s->len, (uint8_t)(s->len >> 8) };
+            if (bad(m, link_write(m->l, base + SLNX_SLOT_VER, vl, 3))) return 1;
+            s->stage = SL_EVEN;
+            return 0;
+        }
+        case SL_EVEN: {
+            uint8_t even = (uint8_t)(s->odd + 1);
+            if (bad(m, link_write(m->l, base + SLNX_SLOT_SEQ, &even, 1))) return 1;
+            s->seq = even; s->stage = SL_IDLE; m->slot_writes++;
+            return 0;
+        }
+        default: return 0;
+        }
+    }
+    return 0;
+}
+
 static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
 {
-    uint8_t ring[5];                             /* EV_HEAD, EV_TAIL (ours), EV_DROP, CMD_HEAD, CMD_TAIL (ours) */
-    if (bad(m, link_read(m->l, m->phys + SLNX_OFF_EV_HEAD, ring, 5))) return 0;
+    uint8_t rb[7], *ring = rb + 2;               /* TICK(2), EV_HEAD, EV_TAIL (ours), EV_DROP, CMD_HEAD, CMD_TAIL (ours) */
+    if (bad(m, link_read(m->l, m->phys + SLNX_OFF_TICK, rb, 7))) return 0;
     m->dropped += (uint8_t)(ring[2] - m->drop_prev);
     m->drop_prev = ring[2];
     if (ring[0] != m->evh_seen || ring[3] != m->cmdh_seen) {
@@ -318,6 +416,7 @@ static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
             const uint8_t *e = buf + i * 4;
             if (!ev_ok(e)) { m->bad++; continue; }
             out[nev].status = e[0]; out[nev].data1 = e[1]; out[nev].data2 = e[2]; out[nev].tick = e[3];
+            out[nev].key_us = age_us(now, rb[0], e[3]);
             nev++;
         }
     }
@@ -344,6 +443,7 @@ static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
         if (bad(m, link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2))) return nev;   /* due again next poll */
         m->pi_hb = hb; m->hb_polls = 0;
     }
+    if (slot_step(m)) return nev;
     if (now >= m->next_check_us && check(m, now) < 0) return -1;
     return nev;
 }

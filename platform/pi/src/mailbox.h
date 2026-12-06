@@ -1,19 +1,22 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v2 (proto/slnx.h), the Pi side: find the Next app's page, attach, read the event and command
+/* SLNX mailbox v3 (proto/slnx.h), the Pi side: find the Next app's page, attach, read the event and command
  * rings, write the reply and the state block, detect when the app has gone. Not thread-safe: one polling thread
  * calls everything. Time comes from the caller (now_us, monotonic), so the tests can run a fake clock.
  *
  * Idle: every MB_IDLE_US, read NR 0x7F, refuse reserved pages, read the SLNX_HDR_LEN header bytes, check the
- * magic, the version (not 2: refused, reason "version") and the firmware id (FWID all zero, or equal to the
+ * magic, the version (not 3: refused, reason "version") and the firmware id (FWID all zero, or equal to the
  * fwid given to mb_open, NUL-padded; otherwise refused, reason "firmware", see mb_foreign). A refused page is
  * never written to. Then wait for APP_HB to move between two checks MB_LIVE_US apart: SRAM and NR 0x7F survive
  * a soft reset, so a header left by an app that is gone can still look valid (at start-up too). Attaching reads
- * STATUS (had_reset baseline), the ring indexes and STATE_SEQ, then sets EV_TAIL = EV_HEAD and CMD_TAIL =
- * CMD_HEAD: events and commands from before the attach are dropped. Dropped commands are answered with
- * REPLY_ST = SLNX_RS_DROPPED and REPLY_SEQ = the newest dropped seq (in the CMD_TAIL write). The attach also
- * forgets what the state block holds, so the next state write is a full one, and clears the counters, the
- * pending reply and the unpopped commands.
- * Attached (call every 1 ms): one read of [EV_HEAD..CMD_TAIL]; if a head differs from the last value seen,
+ * STATUS (had_reset baseline), SESSION, BULK0, BULK1 and the ring indexes (one read), and STATE_SEQ, then sets
+ * EV_TAIL = EV_HEAD. Events from before the attach are dropped. Commands: when SESSION is nonzero and equals the
+ * SESSION of the last attach of this process (mb_same_session), CMD_TAIL is left as it is, so the commands queued
+ * during the stall come out on the next ticks and nothing is answered SLNX_RS_DROPPED. Otherwise CMD_TAIL =
+ * CMD_HEAD, and the dropped commands are answered with REPLY_ST = SLNX_RS_DROPPED and REPLY_SEQ = the newest
+ * dropped seq (in the CMD_TAIL write). Either way the attach forgets what the state block holds, so the next state
+ * write is a full one, marks every slot put so far for rewrite (its seq is read from the page again), and clears
+ * the counters, the pending reply and the unpopped commands.
+ * Attached (call every 1 ms): one read of [TICK..CMD_TAIL] (7 bytes); if a head differs from the last value seen,
  * read the heads again and skip the tick if they disagree (a byte caught mid-write); read [tail, head) of each
  * ring that has entries; validate (events: status 0x80-0x83 or 0x90-0x93, data bytes below 0x80; commands:
  * the sum) and count bad ones (mb_bad), answering a bad command SLNX_RS_BADSUM; one tail write per ring that
@@ -23,6 +26,11 @@
  * State block: mb_put_state keeps a copy; it is written at most every MB_STATE_US, only when it differs from
  * what the page holds: STATE_SEQ odd with LEN and VER (one write, SEQ first), the changed data span, then
  * STATE_SEQ even. STATE_SEQ goes on from the value the page held at the attach.
+ * Bulk slots: mb_put_slot keeps an image per slot. After the poll's own work, a tick does at most ONE bulk
+ * transaction, for the lowest-numbered slot with work left: read the slot seq (first write after an attach),
+ * write seq odd, write a data piece (at most SLNX_BULK_CHUNK bytes), write ver and len, write seq even (a
+ * write of its own, so the even seq is the last byte to land). A put during a write restarts that slot at the
+ * odd seq write, and seq stays odd. A slot whose bulk page is not usable (0xFF) is never written.
  * Detach on: magic or version gone ("magic"), STATUS had_reset going 0 -> 1 ("had_reset"),
  * APP_HB unchanged for MB_HB_TIMEOUT_US while the CPU is not paused by the debugger ("heartbeat": timed from the
  * check before the one that saw APP_HB move, so it comes 400-500 ms after the app's last bump), or link
@@ -51,7 +59,9 @@
 #define MB_CMD_BUF        64u      /* commands read but not yet popped by mb_commands */
 
 typedef enum { MB_IDLE, MB_ATTACHED } mb_state_t;
-typedef struct { uint8_t status, data1, data2, tick; } mb_event_t;
+/* key_us: the Pi-clock time of the key, now_us - ((header tick low byte - tick) & 0xFF) ms. An event older than
+ * 255 ms wraps: the caller treats now_us - key_us over 200000 as unknown. */
+typedef struct { uint8_t status, data1, data2, tick; uint64_t key_us; } mb_event_t;
 typedef struct { uint8_t b[SLNX_CMD_LEN]; } mb_cmd_t;   /* seq, op, a0..a4, sum */
 typedef struct mailbox mailbox_t;
 
@@ -80,6 +90,12 @@ void mb_reply(mailbox_t *m, uint8_t seq, uint8_t status);
 /* The state block to show (len clamped to SLNX_STATE_MAX). Copied; written by the ticks (see above). Kept
  * while idle and written in full after the attach. */
 void mb_put_state(mailbox_t *m, const uint8_t *buf, uint16_t len, uint8_t ver);
+
+/* The image of a bulk slot (0..7; len clamped to SLNX_BULK_SLOT - SLNX_BULK_HDR), copied and written by the ticks
+ * (see above). The latest put replaces an older one, also one half written. Kept while idle. */
+void        mb_put_slot(mailbox_t *m, uint8_t slot, const uint8_t *buf, uint16_t len, uint8_t ver);
+uint32_t    mb_slot_writes(const mailbox_t *m);    /* complete slot writes since the attach */
+int         mb_same_session(const mailbox_t *m);   /* 1 if the last attach had the same nonzero session as the one before */
 
 uint32_t    mb_bad(const mailbox_t *m);            /* bad events plus bad commands since the attach */
 uint32_t    mb_cmds(const mailbox_t *m);           /* valid commands since the attach */
