@@ -216,6 +216,31 @@ static uint64_t lock_set_and_text_body(void)
 }
 static void test_lock_set_and_text(void) { CHECK_FRESH(lock_set_and_text_body); }
 
+/* (carry from Task 7) a huge LOCKPAR ADD walks as far as that many ADDs of one, in bounded work: synth and drums */
+static uint64_t lockpar_add_bounded_body(void)
+{
+    setup();
+    for (int k = 0; k < 4; k += 3) {
+        CHECK(slc(SLC_SELECT, (uint8_t)k, 0, 0, 0, 0) == OK);
+        CHECK(VIEW(SLV_STEPS) == OK && STEP(0, 1) == OK);
+        CHECK(EDIT_ADD(SLE_H_LOCKPAR, 1) == OK);                /* (onto one this track can lock) */
+        int start = val(4), one, big, back, bad = 0;
+        for (int i = 0; i < 32767; i++) bad += EDIT_ADD(SLE_H_LOCKPAR, 1) != OK;
+        one = val(4);
+        CHECK(bad == 0);
+        CHECK(EDIT_SET(SLE_H_LOCKPAR, start) == OK);
+        CHECK(EDIT_ADD(SLE_H_LOCKPAR, 32767) == OK);
+        big = val(4);
+        CHECK(EDIT_ADD(SLE_H_LOCKPAR, -32767) == OK);
+        back = val(4);
+        CHECK(big == one && back == start);
+        CHECK(EDIT_ADD(SLE_H_LOCKPAR, -32768) == OK);         /* (the most negative i16) */
+        CHECK(STEP(0, 0) == OK);
+    }
+    return fresh_ok();
+}
+static void test_lockpar_add_bounded(void) { CHECK_FRESH(lockpar_add_bounded_body); }
+
 static uint64_t lock_full_msg_body(void)
 {
     setup();
@@ -435,6 +460,7 @@ int main(void)
     RUN(test_two_held_edit_both);
     RUN(test_lock_set_and_text);
     RUN(test_lock_full_msg);
+    RUN(test_lockpar_add_bounded);
     RUN(test_fill_cycle);
     RUN(test_held_clear);
     RUN(test_view_change_releases_held_keeps_step);

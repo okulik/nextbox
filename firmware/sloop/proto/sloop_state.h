@@ -85,7 +85,13 @@
  *              the step (0 empty), 3 PITCH, 4 LEN (steps), 5 FORCE (0 GHOST, 1 SOFT, 2 NORM, 3 HARD, 4 ACC), the
  *              sheet: 6 SLIDE 0/1, 7 NUDGE, 8 FILL 0..2; PATTERN: 9 LEN, 10 DIV, 11 SWG, 12 GATE. 3..5 are zero on
  *              an empty step. TXT 0 the pitch name (C4, -- when empty), TXT 1 the DIV name (1/16)
- *   SLV_DRUMS, SLV_ERASE: filled as their edits come (zero until then) */
+ *   SLV_DRUMS  every group at once, on the drum track; the hit is the pen lane on the cursor step. GRID: 0 SOUND (the
+ *              pen lane 0..15), 1 STEP (the grid cursor, 0..length-1), 2 HIT 0/1, 3 LEVEL (0 GHOST, 1 SOFT, 2 NORM,
+ *              3 HARD; 0 when no hit); SOUND: 4 TUNE -8..7, 5 DECAY -4..3 (of the pen lane); KIT: 6 the kit
+ *              (0..SL_NKITS-1), 7 LEVEL (G_DRLVL 0..127), 8 REVERB (G_DRREV 0..127), 9 PAN (track 3, -64..63); the
+ *              sheet: 10 RATCHET 0..3 (0 when no hit), 11 NUDGE of the step, 12 FILL 0..2. TXT 0 the lane short name
+ *              (KICK), TXT 1 the level name (NORM, GHOST, SOFT, HARD; -- when no hit)
+ *   SLV_ERASE  0 LENGTH (steps) */
 
 #define SLS_ENGINE_DRUMS 0xFF
 #define SLS_SOUND_NONE   0xFFFF   /* the loaded preset is in no bank row */

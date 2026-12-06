@@ -125,6 +125,10 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return rs(edit_clear(a[0]));
     case SLC_STEP:
         return rs(edit_step(a[0], a[1]));
+    case SLC_GRID:
+        return rs(edit_grid(a[0]));
+    case SLC_ERASE:
+        return rs(edit_erase(a[0], a[1], a[2]));
     default:
         return SLNX_RS_BADOP;
     }
@@ -192,4 +196,8 @@ uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver)
     return core_pattern_image(slot, buf, max);
 }
 
-void sloop_detached(void) { core_play(0); }
+void sloop_detached(void)
+{
+    core_play(0);
+    edit_detached();   /* (no held step or erase key outlives the app) */
+}

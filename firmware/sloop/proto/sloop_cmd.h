@@ -19,13 +19,14 @@
  *   SLC_SOLO       a0: the soloed tracks, bit k = track k (bits 4..7 zero).
  *   SLC_VIEW       a0: the screen the app shows (SLV_*); a1: the DRUMS group (SLV_D_*, 0 on the other screens).
  *                  Another screen lets go of the held steps and erase keys and opens a new undo session for the
- *                  layer edits (one opening of a layer is one undo). The state block echoes it (SLS_VIEW).
+ *                  layer edits (one opening of a layer is one undo); another DRUMS group alone does neither (the
+ *                  GRID keys hold nothing). The state block echoes it (SLS_VIEW).
  *   SLC_REC        a0: SLR_TOGGLE (the REC key: arm when stopped, record at once when playing, off again),
  *                  SLR_CLOSE (close the free take: the loop and its tempo), SLR_DROP (drop the free take).
  *                  SLR_CLOSE and SLR_DROP do nothing while no free take runs; SLR_TOGGLE does nothing while one runs.
  *   SLC_EDIT       a0: a field (SLE_*); a1: mode; a2..a3: i16 value. On the selected track. A field that does not
- *                  apply now (the REC fields while REC is not armed and waiting, the NOTES fields off
- *                  SLV_NOTES) changes nothing.
+ *                  apply now (the REC fields while REC is not armed and waiting, the NOTES, DRUMS and ERASE
+ *                  fields off SLV_NOTES, SLV_DRUMS and SLV_ERASE) changes nothing.
  *   SLC_UNDO       a0: 0 undo, 1 redo (one level, as SLOOP has).
  *   SLC_CLEAR      a0: track 0..3. Clears its pattern; undo brings it back.
  *   SLC_STEP       a0: step 0..63 of the selected track; a1: 1 down, 0 up (a step key of the SEQ layer, SLOOP
@@ -34,6 +35,14 @@
  *                  edit touches it while held. Up to 4 steps are held at once (a fifth down does nothing). A step
  *                  at or past the track length is answered SLNX_RS_BADARG. Only on SLV_STEPS: on another screen
  *                  it does nothing.
+ *   SLC_GRID       a0: step 0..63 of the drum track (a key of the DRUMS GRID, SLOOP grid_key): the pen lane at the step
+ *                  goes on (NORM) or off; a step left empty loses its locks, nudge and fill condition. The grid cursor
+ *                  moves to the step. Each key is one undo. Only on SLV_DRUMS with the group SLV_D_GRID and the drum
+ *                  track selected, and inside its length: else SLNX_RS_BADARG.
+ *   SLC_ERASE      a0: the kind (SLX_*); a1: a note 0..127 (SLX_NOTE) or a lane 0..15 (the others); a2: 1 down, 0 up.
+ *                  On the selected track: SLX_NOTE on a synth track only, the other kinds on the drum track only (else
+ *                  SLNX_RS_BADARG, as a note or lane out of range). Only on SLV_ERASE: on another screen a key down
+ *                  does nothing. ERASED says a key took something out.
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H
@@ -51,6 +60,8 @@
 #define SLC_UNDO      0x1A
 #define SLC_CLEAR     0x1B
 #define SLC_STEP      0x1C
+#define SLC_GRID      0x1D
+#define SLC_ERASE     0x1E
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -72,6 +83,19 @@
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1
 #define SLV_D_SOUND   2
+
+/* SLC_ERASE kinds (SLOOP seq.c key_down, LY_ERASE; editor_live.c ERASE)
+ *   SLX_NOTE      a note key: down takes the note out of the pattern (stopped: every step; playing: the step playing
+ *                 and each step the sequencer enters while it is down); up lets it go. The keys down together are one
+ *                 erase, one undo. Another screen or track lets go of them all.
+ *   SLX_LANE      a drum sound (pad) key: as SLX_NOTE, for the lane.
+ *   SLX_MUTEMODE  down: the drum MUTE mode on or off (er_mute, SLS_ER_MUTE). Up does nothing.
+ *   SLX_MUTE      down: the lane muted or back (drum_mute, SLS_DMUTE): the sequencer skips it, the pads still play
+ *                 it. The app sends it for a pad in MUTE mode. Up does nothing. */
+#define SLX_NOTE      0
+#define SLX_LANE      1
+#define SLX_MUTEMODE  2
+#define SLX_MUTE      3
 
 /* SLC_REC */
 #define SLR_TOGGLE    0
@@ -140,6 +164,47 @@
 #define SLE_N_MOVE    20
 #define SLE_N_COPY    21
 #define SLE_N_DELETE  22
+/* SLC_EDIT fields of DRUMS (SLOOP ui_studio.c drum_screen_input, the GRID knobs and sheet, SOUND), on the drum track:
+ * on a synth track each is answered SLNX_RS_BADARG. A value out of range is SLNX_RS_BADARG too; otherwise, while the
+ * applied view is not SLV_DRUMS, they change nothing. The hit is the pen lane on the grid cursor step. The KIT values
+ * are SLC_SOUND (the kit), SLC_GLOBAL SL_G_DRLVL and SL_G_DRREV, and SLC_PARAM track 3 SL_P_PAN.
+ *   SLE_D_SOUND    the pen lane 0..15 (the SEQ layer and the grid share it; ADD clamps).
+ *   SLE_D_STEP     the grid cursor 0..length-1 (ADD clamps).
+ *   SLE_D_HIT      1 on (NORM, no ratchet), 0 off; ADD: on by a plus, off by a minus. One undo each.
+ *   SLE_D_LEVEL    the level of the hit 0 GHOST, 1 SOFT, 2 NORM, 3 HARD; ADD one level by the sign. One undo each.
+ *   SLE_D_TUNE     the pen lane tune -8..7 (heard at once when stopped); ADD clamps.
+ *   SLE_D_DECAY    the pen lane decay -4..3, as SLE_D_TUNE.
+ * The sheet, each op one undo:
+ *   SLE_D_RAT      the ratchet of the hit 0..3 (x1..x4).
+ *   SLE_D_NUDGE    the nudge of the cursor step -32..31 (every sound in it).
+ *   SLE_D_FILL     its fill condition 0 NORMAL, 1 FILL ONLY, 2 NO FILL (ADD by the sign, no wrap).
+ *   SLE_D_MOVE     the value -1 or 1 (else SLNX_RS_BADARG): the hit a step back or on, the cursor with it. Messages
+ *                  NO ROOM, NO HIT.
+ *   SLE_D_COPY     the mode and value are ignored: the hit copied to the next step, the cursor on it (COPIED, NO ROOM,
+ *                  NO HIT).
+ *   SLE_D_DELETE   the mode and value are ignored: the hit deleted (HIT DELETED). */
+#define SLE_D_SOUND   23
+#define SLE_D_STEP    24
+#define SLE_D_HIT     25
+#define SLE_D_LEVEL   26
+#define SLE_D_TUNE    27
+#define SLE_D_DECAY   28
+#define SLE_D_RAT     29
+#define SLE_D_NUDGE   30
+#define SLE_D_FILL    31
+#define SLE_D_MOVE    32
+#define SLE_D_COPY    33
+#define SLE_D_DELETE  34
+/* SLC_EDIT fields of the ERASE layer (SLOOP ui_layers.c, the pattern tools), on the selected track. The value is -1
+ * or 1 in either mode (else SLNX_RS_BADARG); while the applied view is not SLV_ERASE they change nothing. The edits of
+ * one opening of the layer are one undo.
+ *   SLE_E_SHIFT    every step one later (1) or earlier (-1), round the pattern.
+ *   SLE_E_LENGTH   1: the pattern again after itself (twice as long, up to 64 steps); -1: half as long (down to 1).
+ *                  Message STEPS n.
+ *   SLE_E_TRANSP   every note a semitone up or down. Synth tracks only: SLNX_RS_BADARG on the drum track. */
+#define SLE_E_SHIFT   35
+#define SLE_E_LENGTH  36
+#define SLE_E_TRANSP  37
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

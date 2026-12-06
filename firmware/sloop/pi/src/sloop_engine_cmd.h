@@ -14,7 +14,8 @@ uint8_t  sloop_command(const uint8_t cmd[8]);
 uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver);
 /* The bulk hooks (engine.h). sloop_bulk_dirty: bit k = track k when its pattern digest differs from the last call
  * (the first call: all four). sloop_bulk: slots 0..3 give the pattern image (proto/sloop_pattern.h, SLP_VER), 0 if max
- * is too small; slots 4..7 give 0. sloop_detached: stops the transport (the song is not left playing unheard). */
+ * is too small; slots 4..7 give 0. sloop_detached: stops the transport (the song is not left playing unheard) and
+ * lets go of the held steps and erase keys (edit_detached). */
 uint8_t  sloop_bulk_dirty(void);
 uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver);
 void     sloop_detached(void);

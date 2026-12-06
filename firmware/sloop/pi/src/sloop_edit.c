@@ -5,7 +5,7 @@
  * source. What the FM-1's panel gave (buttons, knobs, its ms timers, the screen) comes as the ops and goes out as
  * the state block; SLOOP's ui struct is the part of it in ed below.
  *
- * One section per area; Task 9 adds its own (drums and erase) before "fields":
+ * One section per area:
  *   messages     edit_msg, and the one-shot flags that become messages (ui_draw)
  *   helpers      SLOOP UI helpers the sections share (step_on, step_clear, step_vel_shown, LV_UP, lvl_rank,
  *                accel, layer_undo_mark, note_name)
@@ -14,6 +14,8 @@
  *   undo, clear  undo_swap, the clear of holds_input
  *   steps        the SEQ layer: step keys, held steps and their edits, locks, fill (ui_layers.c), the pen
  *   notes        SEQ > NOTES: the note under edit, PITCH LEN FORCE, the sheet, the step entry (ui.c, ui_input.c)
+ *   drums        DRUMS: the grid keys and knobs, the sheet, SOUND TUNE and DECAY (ui_studio.c)
+ *   erase        the ERASE layer: the erase keys, MUTE mode (seq.c, editor_live.c), SHIFT LENGTH TRANSP (ui_layers.c)
  *   fields       edit_field: the SLC_EDIT dispatch
  *   state        edit_state: the version 2 fields of the state block */
 #include <stdio.h>
@@ -36,6 +38,8 @@ static struct {
     uint8_t cursor, note_k;     /* ui.cursor, ui.note_k: NOTES, the note under edit (its step, its note of a chord) */
     uint8_t entry_open;         /* ui.entry_open: the step entry has written the cursor step since its first note */
     uint32_t ent_held[4];       /* the notes the entry took, still held (ui_input.c mi_held; fm1_in.notes) */
+    uint8_t dcursor;            /* ui_studio.c drum_cursor: the DRUMS grid cursor, a step of the drum track */
+    uint32_t msg_blk;           /* ed.blocks + 1 when the last message was set, 0 none (ui.msg_t, for ERASED) */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
 
 /* ------------------------------------------------------------------------------------------------- messages --- */
@@ -68,9 +72,17 @@ void edit_msg(const char *s)
     out[o] = 0;
     strncpy(ed.msg, out, sizeof ed.msg);       /* (pads with NUL) */
     ed.msg_seq++;
+    ed.msg_blk = ed.blocks + 1u;
 }
 
-/* ported from ui_draw.c:1055 ui_draw: SLOOP's one-shot flags (rec_go, ft_bars) said once, then cleared */
+/* ui.c:119 ui.msg_t = 40: a message is on screen for 40 frames (the FM-1 draws ~60 a second at most, ui main.c) */
+#define ED_MSG_MS 600u
+static int ed_msg_shown(void)
+{
+    return ed.msg_blk && (uint64_t)(ed.blocks + 1u - ed.msg_blk) * CTL * 1000u / FS < ED_MSG_MS;
+}
+
+/* ported from ui_draw.c:1055 ui_draw: SLOOP's one-shot flags (rec_go, ft_bars, er_flash) said once, then cleared */
 static void ed_oneshots(void)
 {
     if (rec_go) {                               /* the take started: say so */
@@ -88,6 +100,11 @@ static void ed_oneshots(void)
                      (int)song.g[G_BPM]);
             edit_msg(m);
         }
+    }
+    if (er_flash) {                             /* EDIT + key took something out */
+        er_flash = 0;
+        if (!ed_msg_shown())
+            edit_msg("ERASED");
     }
 }
 
@@ -153,17 +170,26 @@ static void note_name(char *b, uint32_t n)
 }
 
 /* ------------------------------------------------------------------------------------------------- the view --- */
-/* The hook every change of context calls (another screen, another track): the held steps, the notes of a step entry
- * and the erase keys (Task 9) are let go here, their edits kept. A held step goes up as its key would, but never
- * clears: a tap clears only when its own key goes up on the screen and track it went down on (spec Review Focus 3).
- * A step entry ends where it is (ui.c:139 and :1040 entry_open = 0; midi_entry drops mi_held off the page). */
+/* The hook every change of context calls (another screen, another track, the app detached): the held steps, the notes
+ * of a step entry and the erase keys are let go here, their edits kept. A held step goes up as its key would, but
+ * never clears: a tap clears only when its own key goes up on the screen and track it went down on (spec Review Focus
+ * 3). A step entry ends where it is (ui.c:139 and :1040 entry_open = 0; midi_entry drops mi_held off the page). The
+ * erase keys all go up (seq.c key_up KS_ERASE), so nothing more is erased as the song plays; MUTE mode stays (seq.c
+ * er_mute: it stays when EDIT is let go). A DRUMS group change alone is no change of context: the GRID keys toggle on
+ * their down and hold nothing (seq.c KB_GRID: grid_key on the down only), and no step or erase key can be held there. */
 static void ed_release(void)
 {
     ed.step_held = 0;
     ed.step_pend_off = 0;
     ed.entry_open = 0;
     memset(ed.ent_held, 0, sizeof ed.ent_held);
+    fm1_irq_off();
+    er_lanes = 0;
+    memset(er_notes, 0, sizeof er_notes);
+    fm1_irq_on();
 }
+
+void edit_detached(void) { ed_release(); }
 
 int edit_view(uint32_t view, uint32_t group)
 {
@@ -174,8 +200,7 @@ int edit_view(uint32_t view, uint32_t group)
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
     }
-    ed.group = (uint8_t)(view == SLV_DRUMS ? group : 0u);
-    /* DRUMS with GRID: the keys are the grid's (kb_grid, Task 9) */
+    ed.group = (uint8_t)(view == SLV_DRUMS ? group : 0u);   /* (DRUMS with GRID: the keys are the grid's, SLC_GRID) */
     return 0;
 }
 
@@ -661,9 +686,13 @@ static int ed_seq_field(uint32_t field, uint32_t mode, int32_t v)
     case SLE_H_LOCKPAR:                                 /* ALGORITHM: a lockable parameter a unit */
         if (set) {
             ed.lock_par = (uint8_t)v;
-        } else {
-            int32_t n = v < 0 ? -v : v;
-            while (n-- > 0)
+        } else {                                        /* (|v| walks, at most one round: bounded work) */
+            uint32_t n = (uint32_t)(v < 0 ? -v : v), c = 0, id;
+            for (id = 0; id < P_COUNT; id++)
+                c += (uint32_t)lock_par_ok(t, id);
+            if (c && n > c)
+                n = (n - 1u) % c + 1u;                  /* (a round of c walks comes back; the first one lands on one) */
+            while (c && n--)
                 lock_par_step(v);
         }
         break;
@@ -1114,6 +1143,335 @@ static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
     last_note = (uint8_t)note;
 }
 
+/* ---------------------------------------------------------------------------------------------------- drums --- */
+/* DRUMS (SLOOP 2.7, ui_studio.c "DRUMS"): the drum track as one screen, its groups GRID, KIT and SOUND (drum_page, the
+ * app sends it as the SLC_VIEW group). The sound picked everywhere is the pen lane (ui_studio.c:10: drum_lane is
+ * pen_lane); the grid cursor is ed.dcursor. The GRID knobs (SOUND, STEP, HIT, LEVEL), its sheet (OCT+ held: RATCHET,
+ * NUDGE, FILL, MOVE, COPY, DELETE) and SOUND's TUNE and DECAY come as SLC_EDIT fields; the Next shows the sheet always,
+ * so the field names the row (no ui.sheet). KIT's knobs are SLC_SOUND, SLC_GLOBAL and SLC_PARAM. On the FM-1 a GRID
+ * edit with no layer held is one undo a frame (ui_input.c:920 ui.step_sess = 0 each frame no layer is held): here each
+ * op is one undo. The arranger check (STOP THE SONG FIRST) is not in the headless build; sync_reload is the FM-1
+ * editor's; DRUM PREVIEW (drum_hear, audition_step) is an FM-1 menu not in the headless build. */
+
+/* ported from ui_studio.c:324 LV_NAME, by LV_* */
+static const char *const LV_NAME[4] = {"norm", "ghost", "soft", "hard"};
+
+/* ported from ui_studio.c:370 (drum_screen_draw): the cursor inside the length (SLOOP runs it every frame; here before
+ * each DRUMS op and state written) */
+static void dcursor_fix(void)
+{
+    uint32_t len = trk_len(TDRUM);
+    if (ed.dcursor >= len)
+        ed.dcursor = (uint8_t)(len - 1u);
+}
+
+/* ported from ui_studio.c:519 grid_key: a GRID key, its step (the Next sends the step itself: no page, no black key):
+ * the pen lane on (NORM) or off; an empty step keeps no lock, no nudge, no condition. The cursor follows. */
+static void grid_key(uint32_t idx)
+{
+    dstep_t *st = &TDRUM->dstep[idx];
+    ed.dcursor = (uint8_t)idx;
+    undo_mark(TDRUM, (undo_sess += 4u) | 3u);
+    fm1_irq_off();
+    if (dstep_has(st, pen_lane)) {
+        dstep_clr(st, pen_lane);
+        if (!dstep_mask(st)) {
+            lock_del(TDRUM, idx, P_COUNT);
+            TDRUM->micro[idx] = 0;
+            step_fill_set(TDRUM, idx, FC_NORM);
+        }
+    } else {
+        dstep_set(st, pen_lane, LV_NORM, 0);
+        TDRUM->seq_active = 1;
+    }
+    fm1_irq_on();
+}
+
+/* SLC_GRID: only on DRUMS with GRID shown and the drum track selected (ui_studio.c:516 grid_keys_on), in its length */
+int edit_grid(uint32_t idx)
+{
+    if (ed.view != SLV_DRUMS || ed.group != SLV_D_GRID || song.sel != TRK_DRUM || idx >= trk_len(TDRUM))
+        return -1;
+    grid_key(idx);
+    return 0;
+}
+
+/* ported from ui_studio.c:697-722 (drum_screen_input, GRID, no sheet): KNOB 1 SOUND (the pen lane), 2 STEP (the
+ * cursor), 3 HIT (a plus sets it at NORM, a minus clears it), 4 LEVEL (one level a turn). SET (the Next): the lane,
+ * the step, HIT 1 / 0, the level rank. */
+static void drum_grid_knob(uint32_t k, int set, int32_t s)
+{
+    dstep_t *st = &TDRUM->dstep[ed.dcursor];
+    if (k == 0u) {
+        pen_lane_move(set, s);
+        return;
+    }
+    if (k == 1u) {
+        ed.dcursor = (uint8_t)clamp(set ? s : ed.dcursor + s, 0, (int32_t)trk_len(TDRUM) - 1);
+        return;
+    }
+    undo_mark(TDRUM, (undo_sess += 4u) | 3u);
+    fm1_irq_off();
+    if (k == 2u) {
+        if (set ? s != 0 : s > 0)
+            dstep_set(st, pen_lane, LV_NORM, 0);
+        else
+            dstep_clr(st, pen_lane);
+    } else if (dstep_has(st, pen_lane)) {
+        uint32_t r = (uint32_t)(set ? s : clamp((int32_t)lvl_rank(dstep_lvl(st, pen_lane)) + (s > 0 ? 1 : -1), 0, 3));
+        dstep_set(st, pen_lane, LV_UP[r & 3u], dstep_rat(st, pen_lane));
+    }
+    fm1_irq_on();
+}
+
+/* ported from ui_studio.c:723-737 (drum_screen_input, SOUND): KNOB 2 TUNE, KNOB 3 DECAY of the pen lane; the next hit
+ * has them, heard at once when stopped. KNOB 1 is drum_grid_knob 0, KNOB 4 (the drums level) SLC_GLOBAL. */
+static void drum_sound_knob(int decay, int set, int32_t s)
+{
+    int8_t *p = decay ? &drum_dec[pen_lane % DRUM_LANES] : &drum_tune[pen_lane % DRUM_LANES];
+    int32_t lo = decay ? DRUM_DEC_MIN : DRUM_TUNE_MIN, hi = decay ? DRUM_DEC_MAX : DRUM_TUNE_MAX;
+    int8_t nv = (int8_t)clamp(set ? s : *p + s, lo, hi);
+    if (nv != *p) {
+        *p = nv;
+        if (!song.playing)
+            audition_lane(pen_lane);
+    }
+}
+
+/* ported from ui_studio.c:558 drum_hit_shift: the hit a step on or back (copy: to the next step); 0 when no room */
+static int drum_hit_shift(int32_t dir, int copy)
+{
+    uint32_t len = trk_len(TDRUM), to = (uint32_t)((int32_t)ed.dcursor + (copy ? 1 : dir));
+    dstep_t *st = &TDRUM->dstep[ed.dcursor];
+    if (!dstep_has(st, pen_lane) || (!copy && dir < 0 && !ed.dcursor) || to >= len ||
+        dstep_has(&TDRUM->dstep[to], pen_lane))
+        return 0;
+    fm1_irq_off();
+    dstep_set(&TDRUM->dstep[to], pen_lane, dstep_lvl(st, pen_lane), dstep_rat(st, pen_lane));
+    if (!copy)
+        dstep_clr(st, pen_lane);
+    fm1_irq_on();
+    ed.dcursor = (uint8_t)to;
+    return 1;
+}
+
+/* ported from ui_studio.c:573 drum_sheet_knob, KNOB 2 on a row of the sheet: 0 RATCHET, 1 NUDGE, 2 FILL, 3 MOVE (KNOB 1
+ * picking the row is the app's). SET (the Next): the ratchet, the nudge, the fill condition; MOVE comes as -1 or 1. */
+static void drum_sheet_knob(uint32_t row, int set, int32_t s)
+{
+    dstep_t *st = &TDRUM->dstep[ed.dcursor];
+    undo_mark(TDRUM, (undo_sess += 4u) | 3u);
+    fm1_irq_off();
+    if (row == 0u && dstep_has(st, pen_lane))
+        dstep_set(st, pen_lane, dstep_lvl(st, pen_lane),
+                  (uint32_t)clamp(set ? s : (int32_t)dstep_rat(st, pen_lane) + s, 0, 3));
+    else if (row == 1u)
+        TDRUM->micro[ed.dcursor] = (int8_t)clamp(set ? s : TDRUM->micro[ed.dcursor] + s, MICRO_MIN, MICRO_MAX);
+    else if (row == 2u)
+        step_fill_set(TDRUM, ed.dcursor, set ? (uint32_t)s
+                                             : (uint32_t)clamp((int32_t)step_fill(TDRUM, ed.dcursor) % 3 + (s > 0 ? 1 : -1),
+                                                               0, 2));
+    fm1_irq_on();
+    if (row == 3u)
+        for (; s; s += s > 0 ? -1 : 1)
+            if (!drum_hit_shift(s > 0 ? 1 : -1, 0)) {
+                edit_msg(dstep_has(&TDRUM->dstep[ed.dcursor], pen_lane) ? "NO ROOM" : "NO HIT");
+                break;
+            }
+}
+
+/* ported from ui_studio.c:601 drum_sheet_do, OCT+ tapped on the sheet: row COPY (the hit to the next step, the cursor
+ * on it; SLOOP then frames MOVE, ui.sheet = 4: the app's frame here) or row DELETE (the hit goes; ui.sheet = 0 closes
+ * the FM-1 sheet) */
+static void drum_sheet_do(int del)
+{
+    undo_mark(TDRUM, (undo_sess += 4u) | 3u);
+    if (!del) {
+        if (drum_hit_shift(1, 1))
+            edit_msg("COPIED");
+        else
+            edit_msg(dstep_has(&TDRUM->dstep[ed.dcursor], pen_lane) ? "NO ROOM" : "NO HIT");
+    } else {
+        fm1_irq_off();
+        dstep_clr(&TDRUM->dstep[ed.dcursor], pen_lane);
+        fm1_irq_on();
+        edit_msg("HIT DELETED");
+    }
+}
+
+/* SLC_EDIT on DRUMS (the drum track; a synth track: -1). SET takes a value in range (else -1), MOVE -1 or 1; ADD 0
+ * changes nothing. Off the DRUMS screen a field changes nothing (a stale op of a screen gone). The group is the app's
+ * frame: SLOOP's knobs act on the group shown, and the Next names the knob by its field. */
+static int ed_drum_field(uint32_t field, uint32_t mode, int32_t v)
+{
+    int set = mode == SLC_MODE_SET;
+    int32_t lo = 0, hi = 0;
+    if (!is_drum(TSEL))
+        return -1;
+    switch (field) {
+    case SLE_D_SOUND: hi = DRUM_LANES - 1; break;
+    case SLE_D_STEP:  hi = (int32_t)trk_len(TDRUM) - 1; break;
+    case SLE_D_HIT:   hi = 1; break;
+    case SLE_D_LEVEL: hi = 3; break;
+    case SLE_D_TUNE:  lo = DRUM_TUNE_MIN; hi = DRUM_TUNE_MAX; break;
+    case SLE_D_DECAY: lo = DRUM_DEC_MIN; hi = DRUM_DEC_MAX; break;
+    case SLE_D_RAT:   hi = 3; break;
+    case SLE_D_NUDGE: lo = MICRO_MIN; hi = MICRO_MAX; break;
+    case SLE_D_FILL:  hi = 2; break;
+    case SLE_D_MOVE:
+        if (v != 1 && v != -1)
+            return -1;
+        break;
+    default:                                            /* COPY, DELETE: the value is ignored */
+        break;
+    }
+    if (set && field < SLE_D_MOVE && (v < lo || v > hi))
+        return -1;
+    if (ed.view != SLV_DRUMS || (!set && !v && field < SLE_D_MOVE))
+        return 0;
+    dcursor_fix();
+    switch (field) {
+    case SLE_D_SOUND: drum_grid_knob(0, set, v); break;
+    case SLE_D_STEP:  drum_grid_knob(1, set, v); break;
+    case SLE_D_HIT:   drum_grid_knob(2, set, v); break;
+    case SLE_D_LEVEL: drum_grid_knob(3, set, v); break;
+    case SLE_D_TUNE:  drum_sound_knob(0, set, v); break;
+    case SLE_D_DECAY: drum_sound_knob(1, set, v); break;
+    case SLE_D_RAT:   drum_sheet_knob(0, set, v); break;
+    case SLE_D_NUDGE: drum_sheet_knob(1, set, v); break;
+    case SLE_D_FILL:  drum_sheet_knob(2, set, v); break;
+    case SLE_D_MOVE:  drum_sheet_knob(3, 0, v); break;
+    case SLE_D_COPY:  drum_sheet_do(0); break;
+    default:          drum_sheet_do(1); break;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------------------------------------------- erase --- */
+/* The ERASE layer (EDIT held, seq.c "erase"): a key held takes its note (synth) or sound (drums) out of the selected
+ * pattern, stopped from every step, playing from the step playing and each step the sequencer enters while it is held
+ * (seq.c:2860, MPC style); seq.c keeps the keys in er_notes / er_lanes, here as the Next sends them. On the drum track
+ * MUTE mode turns the pads into mutes (er_mute, drum_mute). The knobs are the pattern tools (ui_layers.c "tools"). */
+
+/* SLC_ERASE: ported from editor_live.c:72-96 (the editor ERASE, on the selected track: a new erase session per first
+ * key, seq.c:2230) and seq.c:2222-2229 (a black key: MUTE mode; a white key in MUTE mode: its sound muted). The kind
+ * names the key: the app sends SLX_MUTE for a pad in MUTE mode, as seq.c key_down picks by er_mute. A chord mode key
+ * erases its note only, as the editor does (the Next keys are not SLOOP keys: kb_nt has no chord for them). */
+int edit_erase(uint32_t kind, uint32_t n, uint32_t down)
+{
+    track_t *t = TSEL;
+    uint32_t sel = song.sel, drum = (uint32_t)is_drum(t);
+    if (kind > SLX_MUTE || down > 1u || n > (kind == SLX_NOTE ? 127u : DRUM_LANES - 1u) || (kind == SLX_NOTE) == drum)
+        return -1;
+    if (kind == SLX_MUTEMODE || kind == SLX_MUTE) {     /* (the key down only; its up does nothing) */
+        if (down && ed.view == SLV_ERASE) {
+            if (kind == SLX_MUTEMODE)
+                er_mute = (uint8_t)!er_mute;
+            else
+                drum_mute ^= (uint16_t)(1u << n);
+        }
+        return 0;
+    }
+    fm1_irq_off();
+    if (!down) {
+        if (er_trk == sel) {
+            if (drum)
+                er_lanes &= (uint16_t)~(1u << n);
+            else
+                er_notes[n >> 5] &= ~(1u << (n & 31u));
+        }
+    } else if (ed.view == SLV_ERASE) {
+        if (!erasing(t) || er_trk != sel)
+            undo_erase_sess = (undo_sess += 4u) | 2u;   /* a new erase: one undo */
+        if (er_trk != sel) {
+            er_lanes = 0;
+            memset(er_notes, 0, sizeof er_notes);
+            er_trk = (uint8_t)sel;
+        }
+        if (drum)
+            er_lanes |= (uint16_t)(1u << n);
+        else
+            er_notes[n >> 5] |= 1u << (n & 31u);
+        erase_now(t);
+    }
+    fm1_irq_on();
+    return 0;
+}
+
+/* ported from ui_layers.c:61 pattern_rotate: every step one later (d > 0) or earlier, round the pattern (the drum
+ * track too: dstep[] is the same memory as step[]) */
+static void pattern_rotate(track_t *t, int32_t d)
+{
+    uint32_t len = trk_len(t), i;
+    step_t keep;
+    layer_undo_mark(t);
+    fm1_irq_off();
+    if (d > 0) {
+        keep = t->step[len - 1u];
+        for (i = len - 1u; i > 0; i--)
+            t->step[i] = t->step[i - 1u];
+        t->step[0] = keep;
+    } else {
+        keep = t->step[0];
+        for (i = 0; i + 1u < len; i++)
+            t->step[i] = t->step[i + 1u];
+        t->step[len - 1u] = keep;
+    }
+    fm1_irq_on();
+}
+
+/* ported from ui_layers.c:80 pattern_length: x2 (the pattern again after itself), or half; says STEPS n */
+static void pattern_length(track_t *t, int32_t d)
+{
+    char b[24];
+    uint32_t len = trk_len(t), i;
+    layer_undo_mark(t);
+    fm1_irq_off();
+    if (d > 0 && len * 2u <= NSTEP) {
+        for (i = 0; i < len; i++)
+            t->step[len + i] = t->step[i];
+        t->p[P_SLEN] = (int16_t)(len * 2u);
+    } else if (d < 0 && len >= 2u) {
+        t->p[P_SLEN] = (int16_t)(len / 2u);
+    }
+    fm1_irq_on();
+    snprintf(b, sizeof b, "STEPS %d", (int)t->p[P_SLEN]);
+    edit_msg(b);
+}
+
+/* ported from ui_layers.c:99 pattern_transpose: every note a semitone up or down (synth parts) */
+static void pattern_transpose(track_t *t, int32_t d)
+{
+    uint32_t i, j;
+    if (is_drum(t))
+        return;
+    layer_undo_mark(t);
+    fm1_irq_off();
+    for (i = 0; i < NSTEP; i++)
+        for (j = 0; j < t->step[i].n && j < 4u; j++)
+            t->step[i].note[j] = (uint8_t)clamp(t->step[i].note[j] + (d > 0 ? 1 : -1), 0, 127);
+    fm1_irq_on();
+}
+
+/* SLC_EDIT on the ERASE layer: layer_knobs (ui_layers.c:513) LY_ERASE, KNOB 1 SHIFT, 2 LENGTH, 3 TRANSP; SLOOP moves
+ * one step a turn by its sign, the Next sends -1 or 1 (else -1). TRANSP on the drum track: -1 (SLOOP shows no knob).
+ * Off the ERASE screen a field changes nothing. One opening of the layer is one undo (layer_undo_mark). */
+static int ed_erase_field(uint32_t field, int32_t v)
+{
+    track_t *t = TSEL;
+    if ((v != 1 && v != -1) || (field == SLE_E_TRANSP && is_drum(t)))
+        return -1;
+    if (ed.view != SLV_ERASE)
+        return 0;
+    if (field == SLE_E_SHIFT)
+        pattern_rotate(t, v);
+    else if (field == SLE_E_LENGTH)
+        pattern_length(t, v);
+    else
+        pattern_transpose(t, v);
+    return 0;
+}
+
 /* --------------------------------------------------------------------------------------------------- fields --- */
 int edit_field(uint32_t field, uint32_t mode, int32_t v)
 {
@@ -1146,6 +1504,23 @@ int edit_field(uint32_t field, uint32_t mode, int32_t v)
     case SLE_N_COPY:
     case SLE_N_DELETE:
         return ed_notes_field(field, mode, v);
+    case SLE_D_SOUND:
+    case SLE_D_STEP:
+    case SLE_D_HIT:
+    case SLE_D_LEVEL:
+    case SLE_D_TUNE:
+    case SLE_D_DECAY:
+    case SLE_D_RAT:
+    case SLE_D_NUDGE:
+    case SLE_D_FILL:
+    case SLE_D_MOVE:
+    case SLE_D_COPY:
+    case SLE_D_DELETE:
+        return ed_drum_field(field, mode, v);
+    case SLE_E_SHIFT:
+    case SLE_E_LENGTH:
+    case SLE_E_TRANSP:
+        return ed_erase_field(field, v);
     default:
         return -1;
     }
@@ -1265,10 +1640,43 @@ static void ed_vals_notes(uint8_t *b)
     ed_txt(b, 1, N_SDIV[(uint32_t)t->p[P_SDIV] % NDIV_STEP]);
 }
 
-/* SLS_VAL by screen (sloop_state.h); the screens of Task 9 add theirs here */
+/* ported from ui_studio.c:470-505 (the DRUMS dials: GRID sound step hit level, KIT kit level reverb pan, SOUND sound
+ * tune decay level) and ui_studio.c:439-445 (the sheet: ratchet, nudge, fill), as values: every group at once */
+static void ed_vals_drums(uint8_t *b)
+{
+    const track_t *t = TDRUM;
+    const dstep_t *s;
+    int has;
+    dcursor_fix();
+    s = &t->dstep[ed.dcursor];
+    has = dstep_has(s, pen_lane);
+    ed_put16(b + SLS_VAL(0), pen_lane);
+    ed_put16(b + SLS_VAL(1), ed.dcursor);
+    ed_put16(b + SLS_VAL(2), has);
+    ed_put16(b + SLS_VAL(3), has ? (int32_t)lvl_rank(dstep_lvl(s, pen_lane)) : 0);
+    ed_put16(b + SLS_VAL(4), drum_tune[pen_lane % DRUM_LANES]);
+    ed_put16(b + SLS_VAL(5), drum_dec[pen_lane % DRUM_LANES]);
+    ed_put16(b + SLS_VAL(6), (int32_t)drum_kit());
+    ed_put16(b + SLS_VAL(7), song.g[G_DRLVL]);
+    ed_put16(b + SLS_VAL(8), song.g[G_DRREV]);
+    ed_put16(b + SLS_VAL(9), t->p[P_PAN]);
+    ed_put16(b + SLS_VAL(10), has ? (int32_t)dstep_rat(s, pen_lane) : 0);
+    ed_put16(b + SLS_VAL(11), t->micro[ed.dcursor]);
+    ed_put16(b + SLS_VAL(12), (int32_t)step_fill(t, ed.dcursor));
+    ed_txt(b, 0, LANE_SHORT[pen_lane % DRUM_LANES]);
+    ed_txt(b, 1, has ? LV_NAME[dstep_lvl(s, pen_lane) & 3u] : "--");
+}
+
+/* SLS_VAL by screen (sloop_state.h) */
 static void ed_vals(uint8_t *b)
 {
     switch (ed.view) {
+    case SLV_DRUMS:
+        ed_vals_drums(b);
+        break;
+    case SLV_ERASE:                             /* ui_layers.c:797-800, the dials: LENGTH (SHIFT and TRANSP show none) */
+        ed_put16(b + SLS_VAL(0), TSEL->p[P_SLEN]);
+        break;
     case SLV_STEPS:
         ed_vals_steps(b);
         break;
