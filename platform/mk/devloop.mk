@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke kbdcheck welcome
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke kbdcheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -144,3 +144,10 @@ kbdcheck:
 welcome:
 	$(NXDEV_RSYNC)
 	ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py welcome $(if $(filter 1,$(RESET)),--reset)
+
+# latency (Plan 3 task 4): the key-to-sound figures nextboxd keeps (k2s_us_max, k2s_us_avg), read over ssh for
+# SECONDS (default 120) while someone plays notes on the Next. Prints the figures and the budget; always exit 0.
+SECONDS ?= 120
+
+latency:
+	python3 $(NB_TOOLS)/latency.py --seconds $(SECONDS)

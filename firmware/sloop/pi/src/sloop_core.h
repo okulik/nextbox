@@ -62,6 +62,7 @@ void     core_steps(uint32_t k, uint8_t occ[8]);              /* bit j (occ[j / 
 uint32_t core_state_digest(void);
 
 /* test hooks */
+void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
 uint32_t core_panic_req(void);
 uint32_t core_midi_drum_lane(uint32_t note);
 

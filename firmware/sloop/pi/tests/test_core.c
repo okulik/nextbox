@@ -283,6 +283,58 @@ static uint64_t set_global_clamps_body(void)
 }
 static void test_set_global_clamps(void) { CHECK_FRESH(set_global_clamps_body); }
 
+/* REC_LAT: a note played "late" lands on the step the player heard it in. At 120 BPM in 1/16 a step is about 5512
+ * samples; a note LAT_PLAY samples past the middle of a step is past the middle by more than 512 (REC_LAT as
+ * built) and by less than 1024, so it goes to the NEXT step when REC_LAT is 512 and stays in the playing one when
+ * SLOOP_REC_LAT=1024. SLOOP_REC_LAT is the build's value (module.mk passes it). */
+#ifndef SLOOP_REC_LAT
+#define SLOOP_REC_LAT 512
+#endif
+#define LAT_PLAY 768
+static int32_t pos_after(int32_t from, uint32_t *frames)    /* render until core_pos != from; frames counted */
+{
+    int16_t b[CORE_FRAMES * 2];
+    for (int i = 0; i < 2000; i++) {
+        core_render(b);
+        *frames += CORE_FRAMES;
+        if (core_pos(0) != from) break;
+    }
+    return core_pos(0);
+}
+static uint64_t rec_late_body(void)      /* 1 + the step the note went into minus the step playing, or 0 */
+{
+    uint32_t n = 0, step_len;
+    int32_t p;
+    int16_t b[CORE_FRAMES * 2];
+    uint8_t occ[8];
+    core_init();
+    core_set_global(G_BPM, 120);
+    core_rec(0);
+    core_play(1);
+    core_render(b);
+    p = core_pos(0);
+    if (p < 0) return 0;
+    p = pos_after(p, &n);               /* a step boundary */
+    n = 0;
+    p = pos_after(p, &n);               /* the next one: n frames is the step */
+    step_len = n;
+    p = pos_after(p, &n);               /* another boundary: the note goes LAT_PLAY past the middle of this step */
+    for (uint32_t i = 0; i < (step_len / 2 + LAT_PLAY) / CORE_FRAMES; i++) { core_render(b); }
+    if (core_pos(0) != p) return 0;
+    core_note(0, 60, 1);
+    core_steps(0, occ);
+    for (int j = 0; j < 16; j++)
+        if (occ[j / 8] >> (j % 8) & 1) return 1u + (uint64_t)(((j - p) + 16) % 16);
+    return 0;
+}
+static void test_rec_lat(void)
+{
+    uint64_t r = in_fresh_process(rec_late_body);
+    printf("rec_lat %d: a note %d samples past the middle of the step went into the %s\n", SLOOP_REC_LAT, LAT_PLAY,
+           r == 2 ? "next step" : r == 1 ? "playing step" : "?");
+    CHECK(r == (SLOOP_REC_LAT < LAT_PLAY ? 2u : 1u));
+}
+
 int main(void)
 {
     RUN(silent_after_init);
@@ -299,5 +351,6 @@ int main(void)
     RUN(test_lane_notes_round_trip);
     RUN(test_steps);
     RUN(test_set_global_clamps);
+    RUN(test_rec_lat);
     T_DONE();
 }

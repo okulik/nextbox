@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #define __attribute__(x)
-#include "../../third_party/sloop-fm1/firmware/host/preview.c"
+#include "sloopfw/host/preview.c"   /* the generated mirror (module.mk): SLOOP's tree, REC_LAT from the build */
 #include "sloop_core.h"
 
 _Static_assert(CORE_FRAMES == CTL, "CORE_FRAMES must equal SLOOP CTL");
@@ -191,6 +191,7 @@ int core_playing(void) { return song.playing != 0; }
 uint32_t core_selected(void) { return song.sel; }
 uint32_t core_solo(void) { return song.solo; }
 void core_select(uint32_t k, uint32_t solo) { preview_select(k, solo); }
+void core_rec(uint32_t k) { song.rec = k < NTRK ? (uint8_t)(1u << k) : 0; }
 /* a synth step holds a note as ui.c step_on has it (a NOTE step with notes); a drum step, any lane on */
 void core_steps(uint32_t k, uint8_t occ[8])
 {

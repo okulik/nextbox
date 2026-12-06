@@ -15,7 +15,7 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
-gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
+gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
 
 $(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
 $(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
@@ -47,7 +47,39 @@ SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.
 SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
-SLOOP_CORE_DEP := $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS) $(SLOOP_FW)
+SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOPFW_DONE)
+
+# REC_LAT from the build. SLOOP's firmware/src/seq.c has `#define REC_LAT 512u`, the lateness of a note as heard
+# (key to ear, in samples). The submodule is never edited: the build makes $(GEN)/sloopfw/, a mirror of SLOOP's
+# firmware/ tree (tools/mirror_fw.py: relative symlinks, so it also works in the pi-build container) except
+# src/seq.c, a sed copy with the value of SLOOP_REC_LAT. sloop_core.c includes sloopfw/host/preview.c through
+# -I$(GEN), and preview.c reaches the rest by its ../src/ paths, so it gets the copy. The checks fail the build
+# unless SLOOP still has exactly one REC_LAT line (512u) and the copy has at most one line changed (none at 512).
+# $(GEN)/sloopfw.reclat holds the value the tree was made with: another value makes the tree again.
+SLOOP_REC_LAT ?= 512
+SLOOPFW      := $(GEN)/sloopfw
+SLOOPFW_DONE := $(SLOOPFW)/.done
+SLOOPFW_VAL  := $(GEN)/sloopfw.reclat
+SLOOP_SEQ_C  := $(SLOOP)/firmware/src/seq.c
+
+$(SLOOPFW_VAL): FORCE
+	@mkdir -p $(GEN)
+	@echo $(SLOOP_REC_LAT) | cmp -s - $@ || echo $(SLOOP_REC_LAT) > $@
+
+$(SLOOPFW_DONE): $(SLOOPFW_VAL) $(SLOOP_FW) $(SLOOP_MOD)/tools/mirror_fw.py
+	@echo $(SLOOP_REC_LAT) | grep -Eq '^[0-9]+$$' || { echo "SLOOP_REC_LAT must be a number: $(SLOOP_REC_LAT)"; exit 1; }
+	python3 $(SLOOP_MOD)/tools/mirror_fw.py $(SLOOP)/firmware $(SLOOPFW) --skip src/seq.c
+	sed 's|^#define REC_LAT 512u$$|#define REC_LAT $(SLOOP_REC_LAT)u|' $(SLOOP_SEQ_C) > $(SLOOPFW)/src/seq.c
+	@test "$$(grep -c '^#define REC_LAT 512u$$' $(SLOOP_SEQ_C))" = 1 || \
+	  { echo "sloopfw: SLOOP's seq.c has not exactly one '#define REC_LAT 512u' line (did seq.c change?)"; exit 1; }
+	@test "$$(grep -c '^#define REC_LAT $(SLOOP_REC_LAT)u$$' $(SLOOPFW)/src/seq.c)" = 1 || \
+	  { echo "sloopfw: the sed did not set REC_LAT $(SLOOP_REC_LAT)u"; exit 1; }
+	@test "$$(diff $(SLOOP_SEQ_C) $(SLOOPFW)/src/seq.c | grep -c '^>')" -le 1 || \
+	  { echo "sloopfw: the sed changed more than one line of seq.c"; exit 1; }
+	touch $@
+
+.PHONY: FORCE
+FORCE:
 
 $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
@@ -63,12 +95,12 @@ HOSTDIR     := $(BUILD)/host
 HOSTCORE    := $(HOSTDIR)/sloop_core.o
 NB_PSRC     := $(NB_PLATFORM)/pi/src
 NB_PT       := $(NB_PLATFORM)/pi/tests
-SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
+SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
   -I$(NB_PLATFORM)/proto
 SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_PROTO)/sloop_cmd.h \
   $(SLOOP_PROTO)/sloop_state.h $(NB_PLATFORM)/proto/slnx.h $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
-$(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
+$(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_core.c $(HOSTCORE) -lm
 
