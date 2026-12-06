@@ -22,12 +22,15 @@
 
     SECTION code_user
 
-    PUBLIC _kbd_start, _kbd_stop, _nr_read, _nr_write16, _kbd_decode, _kbd_ui_pop
+    PUBLIC _kbd_tick_out, _kbd_start, _kbd_stop, _nr_read, _nr_write16, _kbd_decode, _kbd_ui_pop
     PUBLIC _kbd_st, _kbd_ticks, _kbd_base, _kbd_fe, _kbd_map, _kbd_track, _kbd_flags, _kbd_keymap, _kbd_ui_drop
     EXTERN _evr_push
 
-    defc IM2_TABLE = 0xFE00         ; 257 bytes up to 0xFF00, in bank 0 (page 1, MMU slot 7)
-    defc IM2_JP    = 0xFDFD         ; JP kbd_isr
+IFNDEF KBD_IM2_I
+    defc KBD_IM2_I = 0xFE           ; kbd.h KBD_IM2_I (zcc -DKBD_IM2_I=n moves the table)
+ENDIF
+    defc IM2_TABLE = KBD_IM2_I * 256    ; 257 bytes, default 0xFE00 up to 0xFF00 (bank 0, MMU slot 7)
+    defc IM2_JP    = (KBD_IM2_I - 1) * 0x101   ; JP kbd_isr, default 0xFDFD
     defc CTC0      = 0x183B
     defc CTC_TC    = 109
     defc KBD_VEL   = 100            ; kbd.h KBD_VEL
@@ -47,6 +50,15 @@ kbd_isr:
     ld hl, (_kbd_ticks)
     inc hl
     ld (_kbd_ticks), hl
+    ld de, (_kbd_tick_out)
+    ld a, d
+    or e
+    jr z, isr_nt
+    ex de, hl                       ; HL -> the tick field in the mailbox header, DE = the tick
+    ld (hl), e
+    inc hl
+    ld (hl), d
+isr_nt:
     ld hl, _kbd_st
     ld bc, 0xFEFE                   ; B walks FE FD FB F7 EF DF BF 7F
 isr_row:
@@ -335,7 +347,7 @@ ks_clear:
     ld (IM2_JP), a
     ld hl, kbd_isr
     ld (IM2_JP + 1), hl
-    ld a, IM2_TABLE >> 8
+    ld a, KBD_IM2_I
     ld i, a
     im 2
     ld bc, 0x243B
@@ -452,6 +464,8 @@ _kbd_flags:
     defb F_NOTES | F_CLICK
 _kbd_keymap:
     defw _kbd_map
+_kbd_tick_out:
+    defw 0
 
     SECTION bss_user
 

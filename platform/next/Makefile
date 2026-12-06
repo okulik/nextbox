@@ -66,11 +66,16 @@ $(BUILD)/host/test_pages: tests/test_pages.c common/pages.c common/pages.h ../pi
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_pages.c
 
-test: $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages
+$(BUILD)/host/test_bulk: tests/test_bulk.c common/bulk.c common/bulk.h ../proto/slnx.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_bulk.c
+
+test: $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
 	$(BUILD)/host/test_evring
 	$(BUILD)/host/test_cmdring
 	$(BUILD)/host/test_stread
 	$(BUILD)/host/test_pages
+	$(BUILD)/host/test_bulk
 
 clean:
 	rm -rf $(OUT)

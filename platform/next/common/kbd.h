@@ -14,6 +14,10 @@
 #define KBD_H
 #include <stdint.h>
 
+/* The IM2 table page (257 bytes from KBD_IM2_I << 8); an app builds every file with -DKBD_IM2_I=n to move it. */
+#ifndef KBD_IM2_I
+#define KBD_IM2_I 0xFE
+#endif
 #define KBD_ROWS 10
 #define KBD_ROW_B0 8
 #define KBD_ROW_B1 9
@@ -21,6 +25,9 @@ extern volatile uint8_t kbd_st[2 * KBD_ROWS];
 #define kbd_held(r) (kbd_st[2 * (r) + 1])
 
 extern volatile uint16_t kbd_ticks;   /* +1 per interrupt (about 1003 Hz) */
+/* When nonzero, the ISR writes kbd_ticks there each tick, low byte then high byte (mb_open points it at the
+ * SLNX_OFF_TICK field of the header). */
+extern volatile uint8_t *kbd_tick_out;
 extern uint8_t kbd_fe;                /* port 0xFE as the ISR writes it: border in bits 0-2, beeper bit 4 */
 
 /* Notes. A key going down sends a note on (status 0x90 | kbd_track, note, KBD_VEL) only when KBD_F_NOTES is set,
@@ -50,7 +57,7 @@ uint8_t kbd_ui_pop(void);
  * itself (kbdtest does). */
 void kbd_decode(void);
 
-/* IM2 table at 0xFE00 (vector 0xFDFD), pulse mode, ULA and line interrupts off, CTC 0 at
+/* IM2 table at KBD_IM2_I << 8 (default 0xFE: 0xFE00; the jump at (KBD_IM2_I - 1) * 0x101, 0xFDFD), pulse mode, ULA and line interrupts off, CTC 0 at
  * 28 MHz / 256 / 109 = 1003.4 Hz, NR 0x68 bit 4 (extended keys only in NR 0xB0/0xB1). Ends with interrupts on.
  * Call it after the last NextZXOS call (mb_open): its handler and table live outside what NextZXOS expects. */
 void kbd_start(void);

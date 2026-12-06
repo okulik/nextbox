@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v2, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
+/* SLNX mailbox v3, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
 #include <arch/zxn.h>
 #include <arch/zxn/esxdos.h>
 #include "mailbox.h"
@@ -28,37 +28,87 @@ static void mb_iy_sysvars(void) __naked
 #define MB_MAP2(s, p) ZXN_WRITE_MMU##s(p)
 #define MB_MAP1(s, p) MB_MAP2(s, p)
 
-uint8_t mb_open(const char *fwid)
+uint8_t mb_bulk[2] = {0xFF, 0xFF};
+uint16_t mb_session;
+static uint8_t mb_dev = 0xFF;
+static const uint8_t *mb_banks;
+
+/* the Z80 R register: it moves with every instruction, so it differs from run to run */
+static uint8_t mb_rreg(void) __naked
+{
+    __asm
+    ld a, r
+    ld l, a
+    ret
+    __endasm;
+}
+
+/* a refused page stays allocated while we ask again, so NextZXOS cannot hand it back; then it is freed */
+static uint8_t mb_alloc(void)
 {
     uint8_t rej[8];
-    uint8_t n = 0, p = 0xFF, i, dev;
-    unsigned int k;
-    const uint8_t *banks;
+    uint8_t n = 0, p = 0xFF, i;
 
-    dev = nr_read(NR_USER_7F);
-    banks = pg_dev_banks(dev);
-    mb_iy_sysvars();
-    /* a refused page stays allocated while we ask again, so NextZXOS cannot hand it back; then it is freed */
     while (n < sizeof(rej)) {
         p = esx_ide_bank_alloc(ESX_BANKTYPE_RAM);
-        if (p == 0xFF || pg_ok(p, dev, banks))
+        if (p == 0xFF || pg_ok(p, mb_dev, mb_banks))
             break;
         rej[n++] = p;
         p = 0xFF;
     }
     for (i = 0; i < n; i++)
         esx_ide_bank_free(ESX_BANKTYPE_RAM, rej[i]);
+    return p;
+}
+
+uint8_t mb_alloc_page(void)
+{
+    mb_iy_sysvars();
+    return mb_alloc();
+}
+
+uint8_t mb_open(const char *fwid)
+{
+    uint8_t n, p, i, j;
+    unsigned int k;
+    uint16_t s;
+
+    mb_dev = nr_read(NR_USER_7F);
+    mb_banks = pg_dev_banks(mb_dev);
+    mb_iy_sysvars();
+    p = mb_alloc();
     if (p == 0xFF)
         return 0xFF;
+    mb_bulk[0] = mb_alloc();
+    mb_bulk[1] = mb_alloc();
 
 #if MB_SLOT < 2
     intrinsic_di();                   /* the page hides the ROM: no IM1 handler from here on (see mailbox.h) */
 #endif
+    /* the slot headers of the bulk pages: seq 0 until the Pi writes (the page may hold what an app left) */
+    for (n = 0; n < 2; n++) {
+        if (mb_bulk[n] == 0xFF)
+            continue;
+        MB_MAP1(MB_SLOT, mb_bulk[n]);
+        for (j = 0; j < SLNX_BULK_SLOTS / 2; j++)
+            for (i = 0; i < SLNX_BULK_HDR; i++)
+                MB[(unsigned int)j * SLNX_BULK_SLOT + i] = 0;
+    }
     MB_MAP1(MB_SLOT, p);
     for (k = 0; k < SLNX_OFF_EVRING; k++)
         MB[k] = 0;
     MB[SLNX_OFF_VERSION] = SLNX_VERSION;
     MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;
+    do {
+        s = (uint16_t)nr_read(0x1E) << 8 | nr_read(0x1F);
+        s ^= (uint16_t)mb_rreg() << 8 | p;
+    } while (s == 0);
+    mb_session = s;
+    MB[SLNX_OFF_SESSION] = (uint8_t)s;
+    MB[SLNX_OFF_SESSION + 1] = (uint8_t)(s >> 8);
+    MB[SLNX_OFF_BULK0] = mb_bulk[0];
+    MB[SLNX_OFF_BULK1] = mb_bulk[1];
+    kbd_tick_out = MB + SLNX_OFF_TICK;
     if (fwid != 0)
         for (i = 0; i < SLNX_FWID_LEN && fwid[i] != 0; i++)
             MB[SLNX_OFF_FWID + i] = (uint8_t)fwid[i];   /* the rest stays NUL from the clear above */

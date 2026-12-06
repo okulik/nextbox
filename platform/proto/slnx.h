@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v2: the page the Next app shares with nextboxd (spec 5.3). Plain C99 macros, no apostrophes and
+/* SLNX mailbox v3: the page the Next app shares with nextboxd (spec 5.3). Plain C99 macros, no apostrophes and
  * no includes, so both z88dk (the Next app) and gcc (nextboxd) can include it.
  *
  * The app writes the header (magic last), then puts the page number in NR 0x7F. Offsets are from the start of
@@ -18,11 +18,15 @@
 #define SLNX_MAGIC1 'L'
 #define SLNX_MAGIC2 'N'
 #define SLNX_MAGIC3 'X'
-#define SLNX_VERSION     2
+#define SLNX_VERSION     3
 #define SLNX_OFF_VERSION 0x04   /* u8 */
 #define SLNX_OFF_FLAGS   0x05   /* u8: bit0 = dev build (skip upload) */
 #define SLNX_OFF_APP_HB  0x06   /* u16 LE, Z80 increments every frame */
 #define SLNX_OFF_PI_HB   0x08   /* u16 LE, Pi increments every 10 ms (every 10th poll) */
+#define SLNX_OFF_SESSION 0x0A   /* u16 LE, nonzero id the app picks at start; 0 = no session (every attach is new) */
+#define SLNX_OFF_BULK0   0x0C   /* u8, first bulk page number, 0xFF = none */
+#define SLNX_OFF_BULK1   0x0D   /* u8, second bulk page number, 0xFF = none */
+#define SLNX_OFF_TICK    0x0E   /* u16 LE, the Z80 1 ms tick, written by the keyboard ISR */
 #define SLNX_OFF_EV_HEAD 0x10   /* u8, written by Z80 only */
 #define SLNX_OFF_EV_TAIL 0x11   /* u8, written by Pi only */
 #define SLNX_OFF_EV_DROP 0x12   /* u8, Z80 overflow counter (wraps) */
@@ -55,6 +59,17 @@
 #define SLNX_OFF_STATE_VER 0x703 /* u8, the module layout version */
 #define SLNX_OFF_STATE     0x710
 #define SLNX_STATE_MAX     2048
+
+/* Bulk area: the two bulk pages, 16 KB, as 8 slots of SLNX_BULK_SLOT bytes. Slot k is at byte k * 2048: page BULK0
+ * for slots 0-3, BULK1 for slots 4-7. Slot header: seq u8 (odd while the Pi writes), ver u8, len u16 LE; the data
+ * follows, up to SLNX_BULK_SLOT - SLNX_BULK_HDR bytes. The Pi writes at most SLNX_BULK_CHUNK data bytes per poll. */
+#define SLNX_BULK_SLOT   2048
+#define SLNX_BULK_HDR    4
+#define SLNX_BULK_SLOTS  8
+#define SLNX_BULK_CHUNK  128
+#define SLNX_SLOT_SEQ    0
+#define SLNX_SLOT_VER    1
+#define SLNX_SLOT_LEN    2
 
 #define SLNX_FLAG_DEV    0x01
 

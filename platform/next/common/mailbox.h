@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v2, Next side (proto/slnx.h). No apostrophes in this file (z88dk pragma pre-pass). */
+/* SLNX mailbox v3, Next side (proto/slnx.h). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef MAILBOX_H
 #define MAILBOX_H
 #include <stdint.h>
@@ -15,11 +15,18 @@
 #define MB ((volatile uint8_t *)((uint16_t)(MB_SLOT) << 13))   /* the mailbox page, mapped at MB_SLOT by mb_open */
 #endif
 
-/* One 8 KB page from NextZXOS, mapped at MB; header written (version 2, fwid, magic last), the event ring, command
+/* One 8 KB page from NextZXOS, mapped at MB; header written (version 3, a nonzero session id, fwid, the two bulk pages, magic last), the event ring, command
  * ring and state reader pointed at it, Pi SPI slave and Pi I2S on, the page in NR 0x7F. fwid is the firmware id
  * (NULL for a generic app; at most 8 chars, NUL padded). It avoids the pages of pages.h, including the banks of
- * the NEX the app was loaded from. Returns the page, or 0xFF if NextZXOS has none to give. Call it before kbd_start. */
+ * the NEX the app was loaded from. Returns the page, or 0xFF if NextZXOS has none to give. Call it before kbd_start.
+ * The session id (mb_session) is the low bytes of the video line (NR 0x1E/0x1F) mixed with the Z80 R register and
+ * the page number, retried while zero. Two more pages, under the same rules, go to BULK0 and BULK1 (mb_bulk; 0xFF
+ * if NextZXOS has none: the app still runs); the slot headers in them are cleared. mb_open sets kbd_tick_out. */
 uint8_t mb_open(const char *fwid);
+/* One more 8 KB page under the same rules as the mailbox page, 0xFF if none. Only before kbd_start. */
+uint8_t mb_alloc_page(void);
+extern uint8_t  mb_bulk[2];    /* the two bulk pages (0xFF = none) */
+extern uint16_t mb_session;    /* the session id in the header */
 /* Clears the magic and NR 0x7F (nextboxd detaches: "magic"). The page stays allocated: callers reset next. */
 void    mb_close(void);
 
