@@ -90,6 +90,25 @@ class GenNextFontTest(unittest.TestCase):
             self.assertEqual(table[0], [0] * 8, method)    # the space is blank
         self.assertEqual(gen_nextfont.table(glyphs, "or")[127 - 32], [0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0])
 
+    def test_or_s_and_b_hand_drawn(self):
+        """OR merged S into a 6 and B into an 8: the or method has S and B drawn by hand (rows 1-5), the other
+        methods keep the reduced glyphs."""
+        with open(REAL_BDF) as f:
+            glyphs = gen_nextfont.parse_bdf(f.read())
+        tab = gen_nextfont.table(glyphs, "or")
+        s, b = tab[ord("S") - 32], tab[ord("B") - 32]
+        self.assertEqual(s, [0, 0x7E, 0xC0, 0x7C, 0x06, 0xFC, 0, 0])
+        self.assertEqual(b, [0, 0xFC, 0xC6, 0xFC, 0xC6, 0xFC, 0, 0])
+        self.assertNotEqual(s, tab[ord("5") - 32])
+        self.assertNotEqual(s, tab[ord("6") - 32])
+        self.assertNotEqual(b, tab[ord("8") - 32])
+        for method in ("even", "odd"):
+            even = gen_nextfont.table(glyphs, method)
+            self.assertEqual(even[ord("S") - 32], gen_nextfont.reduce(glyphs[ord("S")], method), method)
+            self.assertEqual(even[ord("B") - 32], gen_nextfont.reduce(glyphs[ord("B")], method), method)
+        # the fixture font has no S or B: the hand-drawn ones go in all the same
+        self.assertEqual(gen_nextfont.table(gen_nextfont.parse_bdf(FIXTURE), "or")[ord("S") - 32], s)
+
 
 if __name__ == "__main__":
     unittest.main()

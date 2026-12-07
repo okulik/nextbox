@@ -117,10 +117,12 @@ static const uint8_t EXP[16][4] = {
 /* What is on the screen */
 #define P_N    (256 - TRK_POOL0)
 #define GH_N   128                /* the hash of the text cells: a power of 2, over P_N */
-/* The tiles of the lines of REC READY, the most of the three texts: COUNT takes 25, NOTE 19, FREE 17. With the
- * discs and frame (29) and the title (18) from tile 172, the numbers have 244..255: 12, a BPM of 3 digits of 4
- * cells even when none is a tile of the text (tests/test_rec.c test_pool_fits, test_relook) */
-#define P_LINES 25
+/* The tiles of the lines of REC READY, the most of the three texts: COUNT takes 26, NOTE 20, FREE 18 (one more
+ * each since the S drawn by hand, task 13 fix round 2: 25 left a cell of ENTER: CANCEL blank). With the discs and
+ * frame (29) and the title (18) from tile 172, the numbers have 245..255: 11, the most a BPM of 3 digits takes
+ * (none takes 12: each shares a cell with REC READY or with itself; tests/test_rec.c test_pool_fits, which tries
+ * every BPM, and test_relook) */
+#define P_LINES 26
 static uint8_t pool_n;            /* the next tile of the pool, 0 when it has run out */
 static uint8_t p_txt, p_lin, p_var; /* the first tile of text, of the lines of REC READY, of the numbers */
 static uint8_t p_end;             /* new tiles stop here (0: at 255) */

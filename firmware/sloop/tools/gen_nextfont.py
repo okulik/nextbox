@@ -9,7 +9,8 @@ Each 8 x 16 glyph becomes 8 rows of 8 pixels (1 bit per pixel, MSB left) by one 
   even  rows 0, 2, 4, ... ;
   odd   rows 1, 3, 5, ... .
 The table holds ASCII 32..127 (sl_font8[ch - 32]); a code the BDF lacks is blank, but 127 (DEL, which Terminus
-lacks) is U+25A0, the solid square, when the BDF has it: the fill of the DELETE ring (next/hold.h). --name renames
+lacks) is U+25A0, the solid square, when the BDF has it: the fill of the DELETE ring (next/hold.h). With the or
+method S and B are drawn by hand (OR_HAND: OR read S as 6 and B as 8). --name renames
 the table (and its include guard and method macro), so the tilemap spike can include all three methods at once.
 The output has no apostrophes (z88dk).
 """
@@ -21,6 +22,12 @@ METHODS = ("or", "even", "odd")
 FIRST, COUNT = 32, 96
 ROWS = 16
 SQUARE = 0x25A0       # U+25A0 BLACK SQUARE, shown as code 127
+# The or method merged the strokes of S into a 6 and of B into an 8 (the owner, on the KS3): drawn by hand for it,
+# rows 1-5 (rows 0, 6 and 7 blank), MSB left
+OR_HAND = {
+    ord("S"): [0, 0x7E, 0xC0, 0x7C, 0x06, 0xFC, 0, 0],    # .######. ##...... .#####.. .....##. ######..
+    ord("B"): [0, 0xFC, 0xC6, 0xFC, 0xC6, 0xFC, 0, 0],    # ######.. ##...##. ######.. ##...##. ######..
+}
 
 
 class FontError(Exception):
@@ -71,7 +78,11 @@ def table(glyphs, method):
     glyphs = dict(glyphs)
     if 127 not in glyphs and SQUARE in glyphs:
         glyphs[127] = glyphs[SQUARE]
-    return [reduce(glyphs[c], method) if c in glyphs else [0] * 8 for c in range(FIRST, FIRST + COUNT)]
+    tab = [reduce(glyphs[c], method) if c in glyphs else [0] * 8 for c in range(FIRST, FIRST + COUNT)]
+    if method == "or":
+        for c, rows in OR_HAND.items():
+            tab[c - FIRST] = list(rows)
+    return tab
 
 
 def render(tab, method, source, name="sl_font8"):

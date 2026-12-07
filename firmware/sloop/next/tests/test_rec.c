@@ -456,7 +456,7 @@ static void test_full_draw_work(void)
         CHECK(rec_work.fulls == 1 && !rec_pool_out);
         CHECK(rec_work.text <= 300);                         /* text cells looked up by their font bits */
         CHECK(rec_work.glyphs <= 62);                        /* of those, drawn into a new tile */
-        CHECK(rec_work.probes <= 150);                       /* hash steps */
+        CHECK(rec_work.probes <= 188);                       /* hash steps: 163 most since the S and B drawn by hand */
         CHECK(rec_work.keeps <= 34 && rec_work.cmps <= 14);  /* disc cells looked up by their pixels */
         CHECK(host_calls <= 140);                            /* calls of scr.h */
         CHECK(host_cells <= 4900);                           /* cells written, a clear screen of 2,560 among them */

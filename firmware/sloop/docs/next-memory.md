@@ -218,6 +218,9 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     MODE on an empty project) blanks the old lines and draws the new ones into that part, 0.45 to 0.50 M
     T-states; the numbers do not look up those tiles, nor the lines the numbers, so no cell on screen changes
     its tile while it is drawn again. Only another REC screen (and the switch to REC) draws in full.
+  - Since the S and B of the font were drawn by hand (task 13 fix round 2), each text takes one tile more (COUNT
+    26, NOTE 20, FREE 18): the lines have 26 tiles and the numbers 245..255, 11, the most any BPM of 3 digits
+    takes (each shares a cell with REC READY or with itself; test_pool_fits tries all 1,000).
 - After the third task 12 fix round (O1: the DELETE ring came only at 0.7 s): `__BSS_END_tail` = 0xBC3F, **705
   bytes free** (17 bytes: `hold_line`, what an event shows, moved out of `main.c` `del` so the host test covers it;
   `hold_tick` is 10 bytes smaller). The ring shows from the press and fills in solid squares (code 127).
