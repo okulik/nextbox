@@ -276,7 +276,7 @@ static void test_slot_torn_clears_ok(void)
 static void test_delete_tap_steps(void)
 {
     al_t s;
-    uint16_t hb = 0;
+    uint16_t hb = 0, t;
 
     fresh(&s);
     live(&s, &hb, 2, 1);
@@ -286,14 +286,21 @@ static void test_delete_tap_steps(void)
     al_delete(&s, 0, 50, 1);
     CHECK(n_ops == 0);
     s.held = 1;
-    al_delete(&s, 1, 100, 1);
-    al_delete(&s, 1, 900, 1);                 /* past 0.7 s: no undo of it */
-    al_delete(&s, 0, 1000, 1);
+    al_delete(&s, 1, 100, 1);                 /* a tap: the clear at the press, no undo */
+    al_delete(&s, 0, 300, 1);
     CHECK(n_ops == 1 && ops[0] == SLC_EDIT && args[0][0] == SLE_H_CLEAR);
+    n_ops = 0;
+    al_delete(&s, 1, 1000, 1);
+    CHECK(n_ops == 1 && ops[0] == SLC_EDIT && args[0][0] == SLE_H_CLEAR);
+    for (t = 1020; t <= 1800; t += 20)        /* past 0.7 s: the step comes back (as on NOTES); a frame each */
+        al_delete(&s, 1, t, 1);               /* 20 ms, one event a call (hold.h) */
+    CHECK(n_ops == 2 && ops[1] == SLC_UNDO && args[1][0] == 0);
+    al_delete(&s, 0, 1900, 1);                /* let go before 2 s: nothing more */
+    CHECK(n_ops == 2);
     al_view(&s, SLV_TRACKS, 0);               /* off the layer: nothing */
     n_ops = 0;
-    al_delete(&s, 1, 2000, 1);
-    al_delete(&s, 0, 2050, 1);
+    al_delete(&s, 1, 3000, 1);
+    al_delete(&s, 0, 3050, 1);
     CHECK(n_ops == 0);
 }
 

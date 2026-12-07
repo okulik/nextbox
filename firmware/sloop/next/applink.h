@@ -72,10 +72,11 @@ uint8_t al_slots(al_t *s, const volatile uint8_t *bulk);
 /* DELETE: down 1 while held (from its UI codes, and once a frame from kbd_held), now the 1 ms tick, track the
  * selected track. Sends, through s->send:
  *   HOLD_TAP   the tap action of the screen shown: on NOTES SLC_EDIT SLE_N_DELETE (the note under edit); in the
- *              SEQ layer, while held is set (a step key down), SLC_EDIT SLE_H_CLEAR (its nudge, locks and fill go);
- *              on the other screens nothing;
- *   HOLD_HELD  SLC_UNDO 0 when the tap was on NOTES: held past a tap, the note comes back before the clear (spec
- *              10.8; on an empty step the undo swaps two equal snapshots, harmless);
+ *              SEQ layer, while held is set (a step key down), SLC_EDIT SLE_H_CLEAR (its nudge, locks and fill go;
+ *              undone at HELD as the NOTES delete); on the other screens nothing;
+ *   HOLD_HELD  SLC_UNDO 0 when the tap sent its edit (NOTES, or STEPS with a step held): held past a tap, the
+ *              note or the step comes back before the clear (spec 10.8; with nothing deleted the undo swaps two
+ *              equal snapshots, harmless);
  *   HOLD_DONE  SLC_CLEAR, the track selected at the press.
  * Returns the event, for the ring on the screen (main.c). */
 uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track);

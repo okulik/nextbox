@@ -356,6 +356,12 @@ static void test_delete_held_clear(void)
     for (i = 0; i < n_ops; i++)
         clears += ops[i] == SLC_EDIT && args[i][0] == SLE_H_CLEAR;
     CHECK(clears == 1 && n_ops == 2 && ops[0] == SLC_STEP);
+    /* held past 0.7 s (and let go before the 2 s clear): SLC_UNDO, so the step keeps its nudge, locks and fill */
+    n_ops = 0;
+    for (i = 2000; i <= 3800; i += 20)        /* a frame each 20 ms: one event a call (hold.h) */
+        al_delete(&link, 1, (uint16_t)i, 1);
+    al_delete(&link, 0, 3820, 1);
+    CHECK(n_ops == 2 && ops[0] == SLC_EDIT && args[0][0] == SLE_H_CLEAR && ops[1] == SLC_UNDO && args[1][0] == 0);
 }
 
 static void test_drum_track_sound_dial(void)

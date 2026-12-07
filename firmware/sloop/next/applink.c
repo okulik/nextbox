@@ -99,13 +99,11 @@ uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track)
     if (e == HOLD_TAP) {
         w.del_trk = track;
         w.del_undo = 0;
-        if (w.view == SLV_NOTES) {        /* the undo only if the delete went: else it would undo something else */
-            a[0] = SLE_N_DELETE;
+        /* NOTES: the note under edit; STEPS with a step key down: its nudge, locks and fill. The undo at HELD only
+         * if the edit went: else it would undo something else */
+        a[0] = w.view == SLV_NOTES ? SLE_N_DELETE : SLE_H_CLEAR;
+        if (w.view == SLV_NOTES || (w.view == SLV_STEPS && w.held))
             w.del_undo = w.send(SLC_EDIT, a) != 0;
-        } else if (w.view == SLV_STEPS && w.held) {
-            a[0] = SLE_H_CLEAR;               /* (no undo of it when held on: the track clear follows anyway) */
-            w.send(SLC_EDIT, a);
-        }
     } else if (e == HOLD_HELD && w.del_undo) {
         w.send(SLC_UNDO, a);              /* a0 0: undo */
     } else if (e == HOLD_DONE) {
