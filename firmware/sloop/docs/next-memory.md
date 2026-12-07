@@ -267,7 +267,7 @@ needs moved to a shared page.
 - **The NEX** holds banks 2, 24, 25 and 28 (appmake prints "Bank 24, 9649 tail bytes free" and so on).
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-28 (48-57). NR 0x7F after loading the NEX through
-  `.nexload` on the KS3: **TODO (controller, hardware check): NR 0x7F = ?? (must not be 48-57)**.
+  `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-57 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27` section is over 16,384
   bytes, or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
