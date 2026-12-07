@@ -58,6 +58,7 @@
 #include "tracks.h"
 #include "cards.h"
 #include "rec.h"
+#include "steps.h"
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
@@ -160,6 +161,9 @@ static void help(const char *msg)
     if (app_screen == SCREEN_CARDS) {
         screen_bank(SB_CARDS);
         cards_help(msg);
+    } else if (app_screen == SCREEN_STEPS) {
+        screen_bank(SB_LAYERS);
+        steps_help(msg);
     } else {
         screen_bank(SB_TRACKS);
         tracks_help(msg);
@@ -197,6 +201,10 @@ static void act(act_t a, uint8_t rep)
         screen_bank(SB_TRACKS);
         if (rec_key(a, &app_view, &app_vals, kbd_track, send))
             return;
+    } else if (app_screen == SCREEN_STEPS) {
+        screen_bank(SB_LAYERS);
+        if (steps_key(a, &app_view, &app_vals, kbd_track, send))
+            return;
     }
     if (!keys_ready(a)) {
         help(NOTYET);
@@ -219,6 +227,7 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
     case ACT_PAGES:       screen_bank(SB_CARDS); cards_open((uint8_t)a.arg); break;   /* G or P (keys_ready) */
+    case ACT_LAYER:       screen_bank(SB_LAYERS); steps_open(); break;              /* S (keys_ready) */
     default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }
 }
@@ -226,10 +235,24 @@ static void act(act_t a, uint8_t rep)
 /* DELETE down (1) or up (0): al_delete sends, this shows the ring (on the key-help line or the status bar) */
 static void del(uint8_t down, uint16_t now)
 {
-    uint8_t e = al_delete(&app_link, down, now, kbd_track);
+    uint8_t e;
+
+    app_link.held = steps_down != 0;  /* a step key of the SEQ layer down: a tap clears its step */
+    e = al_delete(&app_link, down, now, kbd_track);
 
     if ((e = hold_line(ring_buf, e, app_link.del_trk)) != 0)
         help(e == HOLD_LINE_SHOW ? ring_buf : 0);
+}
+
+/* After a key or rec_follow: on a switch the layer keys of the new screen, its value table cleared (vals.h: the
+ * screen sets its own), and SLC_VIEW at once (al_view), before the next key */
+static void switched(void)
+{
+    if (app_screen != app_link.view) {
+        app_vals.tab = 0;
+        keys_layer(app_screen == SCREEN_STEPS ? KL_TILES : KL_NONE);
+    }
+    al_view(&app_link, app_screen, 0);
 }
 
 static void keys(void)
@@ -245,7 +268,7 @@ static void keys(void)
             del((k & KC_REL) ? 0 : 1, now);
         else
             act(a, 0);
-        al_view(&app_link, app_screen, 0);   /* a key that switched the screen: SLC_VIEW before the next key */
+        switched();                   /* a key that switched the screen: SLC_VIEW before the next key */
     }
     /* DELETE as held now: the time of the ring, and a release code the full ring dropped */
     del((kbd_held(KC_DELETE >> 3) >> (KC_DELETE & 7)) & 1, now);
@@ -292,7 +315,7 @@ static void mouse(void)
     int8_t wheel, drag;
 
     mouse_poll(m);
-    hit = app_screen == SCREEN_REC ? HIT_NONE : layout_hit(app_screen, m->cx, m->cy);   /* REC: keys only */
+    hit = app_screen >= SCREEN_REC ? HIT_NONE : layout_hit(app_screen, m->cx, m->cy);   /* REC, STEPS: keys */
     wheel = mouse_wheel(m);
     drag = mouse_drag(m);
     if (!m->live || !(m->btn & MB_LEFT) || app_screen != app_shown)
@@ -342,7 +365,7 @@ static sl_diff_t read_state(uint8_t *full)
 /* The bank of the screen shown */
 static void map_shown(void)
 {
-    screen_bank(app_shown == SCREEN_CARDS ? SB_CARDS : SB_TRACKS);
+    screen_bank(app_shown == SCREEN_CARDS ? SB_CARDS : app_shown == SCREEN_STEPS ? SB_LAYERS : SB_TRACKS);
 }
 
 /* The pattern images that changed, copied into PAT(k): page BULK0 (bulk slots 0..3, 8 KB) in slot 6 for al_slots,
@@ -368,9 +391,11 @@ static void draw(sl_diff_t diff, uint8_t full)
     const sl_view_t *v = app_link.have ? &app_view : 0;
 
     if (app_screen != app_shown) {    /* SLC_VIEW went at the switch (al_view) */
+        if (app_shown == SCREEN_STEPS)
+            scr_styles(scr_styles_m2);    /* the layer loaded its own (steps.h) */
         app_shown = app_screen;
         full = 1;
-        if (app_shown == SCREEN_CARDS) {
+        if (app_shown == SCREEN_CARDS || app_shown == SCREEN_STEPS) {
             screen_bank(SB_TRACKS);
             tracks_leave();
         }
@@ -378,6 +403,9 @@ static void draw(sl_diff_t diff, uint8_t full)
     if (app_shown == SCREEN_CARDS) {
         screen_bank(SB_CARDS);
         cards_draw(v, full);
+    } else if (app_shown == SCREEN_STEPS) {
+        screen_bank(SB_LAYERS);
+        steps_draw(v, &app_vals, diff, full, app_link.pat_ok);
     } else if (app_shown == SCREEN_REC) {
         screen_bank(SB_TRACKS);
         rec_draw(v, &app_vals, diff, full);
@@ -410,6 +438,7 @@ int main(void)
 {
     uint8_t nopi, full;
     sl_diff_t diff;
+    const char *st;
 
     app_page = mb_open(FWID);
     if (app_page == 0xFF) {
@@ -445,7 +474,7 @@ int main(void)
         if (diff & SLD_REC) {         /* the REC screens follow the state; SLC_VIEW at the switch */
             screen_bank(SB_TRACKS);
             if (rec_follow(app_view.rec))
-                al_view(&app_link, app_screen, 0);
+                switched();
         }
         al_frame(&app_link, MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
         diff |= slots();
@@ -459,10 +488,13 @@ int main(void)
         nopi = app_link.nopi;
         if (nopi != app_nopi) {
             app_nopi = nopi;
+            st = nopi ? NOPI : 0;
             screen_bank(SB_TRACKS);
-            tracks_status(nopi ? NOPI : 0);
+            tracks_status(st);
             screen_bank(SB_CARDS);
-            cards_status(nopi ? NOPI : 0);
+            cards_status(st);
+            screen_bank(SB_LAYERS);
+            steps_status(st);
         }
         draw(diff, full);
         send_select();

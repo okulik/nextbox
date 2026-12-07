@@ -3,6 +3,8 @@
  * into host_ch and host_pal. The font and the art tiles of scr.c are not drawn: a test checks which tile went
  * where (scr_font8 gives the real font, for a screen that draws glyphs from it). Tiles a screen defines itself go to host_tdef (scr_tiledef). */
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include "scr_host.h"
 #include "sloop_font8.h"
 
@@ -107,6 +109,25 @@ void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pa
     for (i = 0; i < n; i++)
         scr_tile(x + i, y, tiles[i], tiles[i] ? pal : PAL_WHITE);
     host_calls -= n;
+}
+
+/* host_cells counts only the cells it wrote: those that differed. The Z80 one does not clip: a row off the screen
+ * stops the test. */
+void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal)
+{
+    uint8_t i;
+
+    if (y >= SCR_H || x + n > SCR_W) {
+        fprintf(stderr, "scr_tiles_diff off the screen: %u %u %u\n", x, y, n);
+        abort();
+    }
+    host_calls++;
+    for (i = 0; i < n; i++)
+        if (host_ch[y][x + i] != tiles[i] || host_pal[y][x + i] != pal) {
+            host_ch[y][x + i] = tiles[i];
+            host_pal[y][x + i] = pal;
+            host_cells++;
+        }
 }
 
 void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t pal)

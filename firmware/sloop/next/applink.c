@@ -71,15 +71,21 @@ void al_view(al_t *s, uint8_t view, uint8_t group)
 
 uint8_t al_slots(al_t *s, const volatile uint8_t *bulk)
 {
-    uint8_t k, bits = 0, seq;
+    uint8_t k, b, bits = 0, seq;
     uint16_t len;
 
     IN(s);
-    for (k = 0; k < 4; k++, bulk += SLNX_BULK_SLOT)
+    for (k = 0, b = 1; k < 4; k++, b <<= 1, bulk += SLNX_BULK_SLOT) {
+        seq = bulk[SLNX_SLOT_SEQ];
+        if (!seq || (seq & 1) || seq == w.seq[k])
+            continue;                 /* bk_copy would not take it: PAT(k) stays as it is */
+        w.pat_ok &= (uint8_t)~b;      /* it may write PAT(k) now: whole again only if the copy is */
         if (bk_copy(bulk, PAT(k), SLP_IMAGE_MAX, w.seq[k], &seq, &len)) {
             w.seq[k] = seq;
-            bits |= (uint8_t)(1 << k);
+            w.pat_ok |= b;
+            bits |= b;
         }
+    }
     OUT(s);
     return bits;
 }
@@ -96,6 +102,9 @@ uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track)
         if (w.view == SLV_NOTES) {        /* the undo only if the delete went: else it would undo something else */
             a[0] = SLE_N_DELETE;
             w.del_undo = w.send(SLC_EDIT, a) != 0;
+        } else if (w.view == SLV_STEPS && w.held) {
+            a[0] = SLE_H_CLEAR;               /* (no undo of it when held on: the track clear follows anyway) */
+            w.send(SLC_EDIT, a);
         }
     } else if (e == HOLD_HELD && w.del_undo) {
         w.send(SLC_UNDO, a);              /* a0 0: undo */

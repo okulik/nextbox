@@ -190,5 +190,10 @@ void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal);   /* a non-glyph
  * one tile. A row in one call, where a call per cell was much of the time of a full draw (plan 3 task 12). */
 void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal);
 void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t pal);
+/* n tiles from (x, y) across, all in text style pal (a 0 too: the space in that style), each cell written only if
+ * its tile or style differs from what it shows. A screen that draws a part again from its state then writes only
+ * the cells that changed (O1, plan 3 task 13: a small change must not redraw what stays). No clipping, unlike the
+ * calls above (resident bytes): the n cells must be on the screen, on row y. */
+void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal);
 
 #endif

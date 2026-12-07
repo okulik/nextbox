@@ -870,6 +870,7 @@ uint8_t rec_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, rec_send
             vals_walk(vl, a.k == ACT_DIAL_PREV ? -1 : 1);
         return 1;
     case ACT_PAGES:
+    case ACT_LAYER:
     case ACT_HOME:
         return 1;                 /* REC stays while armed (SLOOP: it is drawn over the other screens) */
     default:

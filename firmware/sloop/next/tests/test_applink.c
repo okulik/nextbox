@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
+#include "bulk.h"
 #include "../applink.h"
 #include "../shared.h"
 #include "../../proto/sloop_cmd.h"
@@ -237,6 +238,65 @@ static void test_slot_odd_not_copied(void)
     CHECK(al_slots(&s, bulk) == 0);
 }
 
+/* T13 ruling: PAT(k) is drawn only after a good copy. bk_copy writes into PAT(k) only for a slot it takes (seq
+ * even, nonzero, not the one copied last); a copy torn by the Pi writing meanwhile leaves PAT(k) mixed, so pat_ok
+ * bit k goes until a later copy is whole. A slot it does not take (the same seq, odd) leaves the bit as it was. */
+static uint8_t tear_k;
+
+static void tear(void)
+{
+    bulk[tear_k * SLNX_BULK_SLOT + SLNX_SLOT_SEQ] |= 1;   /* the Pi started writing it again */
+}
+
+static void test_slot_torn_clears_ok(void)
+{
+    al_t s;
+
+    fresh(&s);
+    memset(bulk, 0, sizeof bulk);
+    CHECK(al_slots(&s, bulk) == 0 && s.pat_ok == 0);         /* nothing copied yet: nothing to draw */
+    put_slot(1, 2, SLP_IMAGE_LEN, 0x11);
+    put_slot(2, 2, SLP_IMAGE_LEN, 0x22);
+    CHECK(al_slots(&s, bulk) == 0x06 && s.pat_ok == 0x06);
+    put_slot(1, 3, SLP_IMAGE_LEN, 0x33);                     /* the Pi writing: nothing taken, still whole */
+    CHECK(al_slots(&s, bulk) == 0 && s.pat_ok == 0x06);
+    put_slot(1, 4, SLP_IMAGE_LEN, 0x44);                     /* done, but it tears during the copy */
+    tear_k = 1;
+    bk_test_mid = tear;
+    CHECK(al_slots(&s, bulk) == 0 && s.pat_ok == 0x04);
+    bk_test_mid = 0;
+    CHECK(al_slots(&s, bulk) == 0 && s.pat_ok == 0x04);      /* odd now: waits */
+    put_slot(1, 6, SLP_IMAGE_LEN, 0x55);
+    CHECK(al_slots(&s, bulk) == 0x02 && s.pat_ok == 0x06 && PAT(1)[0] == 0x55);
+    CHECK(al_slots(&s, bulk) == 0 && s.pat_ok == 0x06);      /* the same seq: still whole */
+}
+
+/* T13: DELETE tapped in the SEQ layer with a step key down (held, from main: steps.h steps_down) sends SLE_H_CLEAR
+ * at the press, once; without one nothing (DELETE held still clears the track at 2 s) */
+static void test_delete_tap_steps(void)
+{
+    al_t s;
+    uint16_t hb = 0;
+
+    fresh(&s);
+    live(&s, &hb, 2, 1);
+    al_view(&s, SLV_STEPS, 0);
+    n_ops = 0;
+    al_delete(&s, 1, 0, 1);
+    al_delete(&s, 0, 50, 1);
+    CHECK(n_ops == 0);
+    s.held = 1;
+    al_delete(&s, 1, 100, 1);
+    al_delete(&s, 1, 900, 1);                 /* past 0.7 s: no undo of it */
+    al_delete(&s, 0, 1000, 1);
+    CHECK(n_ops == 1 && ops[0] == SLC_EDIT && args[0][0] == SLE_H_CLEAR);
+    al_view(&s, SLV_TRACKS, 0);               /* off the layer: nothing */
+    n_ops = 0;
+    al_delete(&s, 1, 2000, 1);
+    al_delete(&s, 0, 2050, 1);
+    CHECK(n_ops == 0);
+}
+
 int main(void)
 {
     RUN(test_no_new_on_attach);
@@ -246,5 +306,7 @@ int main(void)
     RUN(test_view_sent_at_switch);
     RUN(test_slots_copied_once);
     RUN(test_slot_odd_not_copied);
+    RUN(test_slot_torn_clears_ok);
+    RUN(test_delete_tap_steps);
     T_DONE();
 }

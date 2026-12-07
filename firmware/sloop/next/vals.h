@@ -39,7 +39,11 @@ typedef struct {
     int16_t pend;                 /* the steps not sent yet */
 } vals_t;
 
-/* The table of the screen about to show (n values, at least 1): the frame on the first. A sum still pending goes
+/* The rule (plan 3 T13): every screen with values sets app_vals.tab to its own table on entry, and on any key
+ * before its first draw (rec.c, steps.c use_vals); main clears tab at each switch (main.c switched), so a table
+ * of the screen before is never stepped on another, even one of another bank.
+ *
+ * The table of the screen about to show (n values, at least 1): the frame on the first. A sum still pending goes
  * out as made (it keeps its kind and id). */
 void vals_set(vals_t *v, const val_t *tab, uint8_t n);
 

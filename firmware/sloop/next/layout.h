@@ -201,4 +201,59 @@
 #define LR_FRAME_X1     79
 /* the dials: as the TRACKS dials (LY_DIAL_CX, LY_DLABEL_Y, LY_DVALUE_Y and the white frame), label and value */
 
+/* ==== the SEQ layer, STEPS (spec 10.7, docs/mockups/m3-seq.html): steps.c ==== */
+/* the header, rows 0..1, its rule on row LS_RULE_Y: STEPS at 2 x in the track colour, the sub line, the transport,
+ * bar.beat and the tempo on row 0, TRACK and the track number (black on its colour, 3 cells) on row 1 */
+#define LS_TITLE_X      0
+#define LS_SUB_X        12      /* TRACK n  PAGE k/n, or LOCK <param> <value> */
+#define LS_SUB_Y        1
+#define LS_SUB_W        40
+#define LS_PLAY_X       60      /* the transport, 2 cells */
+#define LS_BARBEAT_X    63
+#define LS_BPM_X        68
+#define LS_TRACK_X      68
+#define LS_TRACK_Y      1
+#define LS_TTILE_X      74
+#define LS_RULE_Y       2
+/* the four blocks of 16 steps: block b from column LS_BLK_X(b), 4 x 4 tiles of LS_TILE_W x LS_TILE_H cells (the
+ * last column and row of a tile hold its 2-pixel black edge, the gap to the next); 1-16 and KEY 5 over each on
+ * row LS_BLABEL_Y; the white frame of the page on columns LS_BLK_X(b) - 1 and LS_BLK_X(b) + LS_BLK_W, rows
+ * LS_FRAME_Y0 and LS_FRAME_Y1. A tile: the band row (the playhead, a held step; the dot of a nudge or a lock in
+ * its third cell), the key letter, the label, the bottom row. */
+#define LS_BLK_X(b)     (2 + 20 * (b))
+#define LS_BLK_W        16
+#define LS_BLABEL_Y     3
+#define LS_FRAME_Y0     4
+#define LS_FRAME_Y1     21
+#define LS_TILE_W       4
+#define LS_TILE_H       4
+#define LS_TILE_X(b, i) (LS_BLK_X(b) + LS_TILE_W * ((i) & 3))
+#define LS_TILE_Y(i)    (5 + LS_TILE_H * ((i) >> 2))
+#define LS_KEY_DY       1
+#define LS_LABEL_DY     2
+/* the four dials, label and value (no ring, as on REC), the white frame on columns LS_DIAL_CX(k) - 7 .. + 6, rows
+ * LS_DFRAME_Y0 .. LS_DFRAME_Y1, under the rule on row LS_DRULE_Y */
+#define LS_DRULE_Y      22
+#define LS_DIAL_CX(k)   (7 + 14 * (k))
+#define LS_DFRAME_Y0    23
+#define LS_DLABEL_Y     25
+#define LS_DVALUE_Y     26
+#define LS_DFRAME_Y1    28
+/* the panel at the right, beyond the rule on column LS_PRULE_X: no step held, LOCKS, FILL STEPS and NUDGED on rows
+ * LS_PANEL_Y(0..2), each value at + LS_PANEL_VDX; a step held, LOCK on row LS_PANEL_Y(0) with its parameter at
+ * + LS_LPAR_DX and its value at + LS_LVAL_DX, FILL on row LS_FILL_Y with its value at + LS_LPAR_DX (each framed
+ * in white when it is the value in the frame), then STEP n and LOCKS ON IT n on the two rows after */
+#define LS_PRULE_X      57
+#define LS_PANEL_X      59
+#define LS_PANEL_W      21
+#define LS_PANEL_Y(i)   (24 + 2 * (i))
+#define LS_PANEL_VDX    12
+#define LS_LPAR_DX      6
+#define LS_LPAR_W       5
+#define LS_LVAL_DX      13
+#define LS_LVAL_W       7
+#define LS_FILL_Y       27
+#define LS_FILL_W       10
+#define LS_HELP_Y       31
+
 #endif

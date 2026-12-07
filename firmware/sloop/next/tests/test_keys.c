@@ -137,6 +137,7 @@ static act_t act(act_kind_t k, int arg)
 static void test_not_yet(void)
 {
     CHECK(keys_ready(act(ACT_LAYER, LET_G)) == 0);
+    CHECK(keys_ready(act(ACT_LAYER, LET_S)) == 1);   /* S+S: the SEQ layer since plan 3 T13 */
     CHECK(keys_ready(act(ACT_SOUND, 1)) == 1);
     CHECK(keys_ready(act(ACT_REC, 0)) == 1);    /* ENTER: SLC_REC since plan 3 T12 */
     CHECK(keys_ready(act(ACT_UNDO, 0)) == 1);   /* EDIT, C+EDIT and DELETE since plan 3 T11 */

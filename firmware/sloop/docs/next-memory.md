@@ -225,6 +225,14 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   late): no change in size (705 bytes free resident). The fill steps each 143 ms (`HOLD_STEP_MS`, 2000 / 14
   rounded up), so the 13th square comes at 1859 ms and the bar is full on screen for seven frames before the clear
   at 2000 ms; a 14th step (2002 ms) never comes, so `hold_tick` needs no clamp.
+- After plan 3 task 13 (the SEQ layer, STEPS, `steps.c` in bank 26): `__BSS_END_tail` = 0xBDA3, **349 bytes
+  free** resident (356 bytes: 248 of `main.c` code for the layer, 95 of `scr_tiles_diff` in `scr.c`, 33 of
+  `steps.c` BSS; `steps.c` has its own `cat` so no library `strcat` goes resident). The shared page ends at
+  0x0F9B, **101 bytes free** (92: the `pat_ok` mask of `al_slots`, the SLE_H_CLEAR tap of `al_delete`). Bank 26
+  holds 8,328 bytes, **8,056 free** for the ERASE layer; bank 24 16,208 bytes, 176 free. A full draw of the layer
+  (64 notes, locks, nudges, a step held, playing) is 1.47 M T-states (z88dk-ticks): 55 ms at the TRACKS rate of
+  O1, 74 ms by the slowest REC rate. A pattern copy taken again is 0.55 M (the 64 tiles, each writing only the
+  cells that changed: `scr_tiles_diff`), a playhead step 0.04 M, a dial value 0.14 M.
 
 ## Banked screens (plan 3 task 10)
 
@@ -240,7 +248,7 @@ needs moved to a shared page.
   | --- | --- | --- | --- | --- | --- |
   | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
-  | 26 | 52, 53 | `SB_LAYERS` | the SEQ layer and the ERASE layer (later) | 0 | 16,384 |
+  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; the ERASE layer later | 8,328 | 8,056 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
 
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`

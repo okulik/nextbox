@@ -298,6 +298,23 @@ void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pa
     }
 }
 
+void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal)
+{
+    uint8_t *p, a = (uint8_t)(pal << 4);
+    uint16_t o = (uint16_t)y << 4;    /* y * SCR_W + x, by shifts: a multiply call was most of a short row */
+
+    p = TMAP + ((o + (o << 2) + x) << 1);
+    for (; n; n--) {
+        if (*p != *tiles)
+            *p = *tiles;
+        p++;
+        if (*p != a)
+            *p = a;
+        p++;
+        tiles++;
+    }
+}
+
 void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t t, uint8_t pal)
 {
     uint8_t *p, i, a = (uint8_t)(pal << 4);

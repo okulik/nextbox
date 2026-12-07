@@ -13,7 +13,9 @@
  *   - The screen shown goes as SLC_VIEW on every attach and at every switch (al_view), so the values of the state
  *     block (SLS_VALS) are those of the screen shown.
  *   - The pattern copies (al_slots): bulk slots 0..3, the pattern images of tracks 0..3 (sloop_pattern.h), into
- *     PAT(k) of the shared page, each when its seq moved, never half written (bulk.h bk_copy).
+ *     PAT(k) of the shared page, each when its seq moved, never accepted half written (bulk.h bk_copy). A copy the
+ *     Pi tore by writing meanwhile leaves PAT(k) mixed, so pat_ok says which copies are whole: a screen draws
+ *     PAT(k) only while bit k is set (plan 3 T13 ruling).
  *   - DELETE (al_delete): a tap does what the screen gives it at once; held, the ring, then SLC_CLEAR (hold.h).
  *
  * Code and rodata in the shared page (shared.h), not in a bank: al_slots runs with the bulk pages in slots 6 and 7,
@@ -41,6 +43,8 @@ typedef struct {
     uint8_t  view, vgroup;        /* the screen shown (SLV_*) and its DRUMS group (SLV_D_*) */
     uint8_t  view_pend;           /* SLC_VIEW still to go */
     uint8_t  seq[4];              /* the slot seq of each pattern copy, 0 none */
+    uint8_t  pat_ok;              /* bit k: PAT(k) is a whole copy (none yet, or one torn mid-way, clears it) */
+    uint8_t  held;                /* a step key of the SEQ layer is down (main sets it, steps.h steps_down) */
     hold_t   del;                 /* DELETE */
     uint8_t  del_undo;            /* the tap deleted a note on NOTES: SLC_UNDO at the ring */
     uint8_t  del_trk;             /* the track at the press */
@@ -59,14 +63,17 @@ void al_view(al_t *s, uint8_t view, uint8_t group);
 
 /* bulk: the bulk area as mapped (slot k at bulk + k * SLNX_BULK_SLOT; slots 0..3 are page BULK0). Copies each of
  * slots 0..3 whose seq moved (even, nonzero, not the one copied last) into PAT(k), and returns bit k for each
- * track copied (SLD_PAT(k) in the screen diff). A slot the Pi is writing waits for a later frame. On the Z80 the
- * caller maps the bulk pages into slots 6 and 7 around it, then maps the screen bank back. */
+ * track copied (SLD_PAT(k) in the screen diff). A slot the Pi is writing waits for a later frame. pat_ok bit k
+ * goes before a copy into PAT(k) starts and comes back only when that copy is whole, so a torn copy (the seq moved
+ * during it) is never drawn; the next whole copy sets it again. On the Z80 the caller maps the bulk pages into
+ * slots 6 and 7 around it, then maps the screen bank back. */
 uint8_t al_slots(al_t *s, const volatile uint8_t *bulk);
 
 /* DELETE: down 1 while held (from its UI codes, and once a frame from kbd_held), now the 1 ms tick, track the
  * selected track. Sends, through s->send:
- *   HOLD_TAP   the tap action of the screen shown: on NOTES SLC_EDIT SLE_N_DELETE (the note under edit); on the
- *              other screens nothing yet (the SEQ layer, T13: SLE_H_CLEAR with a step held);
+ *   HOLD_TAP   the tap action of the screen shown: on NOTES SLC_EDIT SLE_N_DELETE (the note under edit); in the
+ *              SEQ layer, while held is set (a step key down), SLC_EDIT SLE_H_CLEAR (its nudge, locks and fill go);
+ *              on the other screens nothing;
  *   HOLD_HELD  SLC_UNDO 0 when the tap was on NOTES: held past a tap, the note comes back before the clear (spec
  *              10.8; on an empty step the undo swaps two equal snapshots, harmless);
  *   HOLD_DONE  SLC_CLEAR, the track selected at the press.
