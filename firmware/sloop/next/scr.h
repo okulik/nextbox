@@ -3,7 +3,7 @@
  * Portable interface: the Z80 implementation is scr.c, the host one (for tests) is tests/scr_host.c.
  * No apostrophes in this file (z88dk pragma pre-pass).
  *
- * A cell holds a tile and a text style. Tiles 0..95 are the glyphs of ASCII 32..127 (the 8 x 8 Terminus font,
+ * A cell holds a tile and a text style. Tiles 0..95 are the glyphs of ASCII 32..127 (the 8 x 8 font, unscii-8,
  * ink in colour index 1 on index 0); tiles 96 and up are art (TL_*), drawn with the indices ART_*.
  *
  * Text styles. The cell attribute picks one of 16 palette offsets; each offset is a text style with its own

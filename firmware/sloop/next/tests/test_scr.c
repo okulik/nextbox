@@ -5,6 +5,7 @@
 #include <string.h>
 #include "t.h"
 #include "scr_host.h"
+#include "sloop_font8.h"
 
 static uint8_t snap_ch[SCR_H][SCR_W], snap_pal[SCR_H][SCR_W];
 
@@ -75,11 +76,25 @@ static void test_glyphs_fit(void)
     CHECK(SCR_GLYPHS_FIT(255, 255) == 1);
 }
 
+/* The app font is unscii-8 (the owner, at the font comparison of plan 3 task 13F): its A, its S (rows 0..6, where
+ * the OR font kept rows 1..5) and its own solid square at 127, 6 x 6, the fill of the DELETE ring */
+static void test_font_is_unscii(void)
+{
+    static const uint8_t a[8] = { 0x18, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x00 };
+    static const uint8_t sq[8] = { 0x00, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x00 };
+
+    CHECK(strcmp(SL_FONT8_METHOD, "unscii") == 0);
+    CHECK(memcmp(scr_font8(CH_A), a, 8) == 0);
+    CHECK(scr_font8(83)[0] != 0 && scr_font8(83)[6] != 0 && scr_font8(83)[7] == 0);
+    CHECK(memcmp(scr_font8(127), sq, 8) == 0);
+}
+
 int main(void)
 {
     RUN(test_init_clears);
     RUN(test_text_and_tiles);
     RUN(test_out_of_range_ignored);
     RUN(test_glyphs_fit);
+    RUN(test_font_is_unscii);
     T_DONE();
 }

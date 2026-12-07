@@ -16,9 +16,12 @@ REAL_BDF = os.path.join(HERE, "..", "..", "third_party", "sloop-fm1", "assets", 
 FONTS = os.path.join(HERE, "..", "fonts")
 UNSCII = os.path.join(FONTS, "unscii-8-ascii.hex")
 FONT8X8 = os.path.join(FONTS, "font8x8_basic.h.txt")
-# sha256 of the app default (sloop_font8.h) and of the spike OR table (sloop_font8_or.h) as gen_nextfont.py wrote
-# them before task 13F (commit 8b51fd9): the comparison spike must not change the app font by one byte
-SHA_DEFAULT = "3fc7516eae01297cc9f4aeae460486ff0b923c3c2ae850f6d1ef0a046717a2bf"
+MODULE_MK = os.path.join(HERE, "..", "..", "module.mk")
+# sha256 of the app font (sloop_font8.h): unscii-8, the owner choice at the font comparison (plan 3 task 13G)
+SHA_APP = "47f0ee53278a5c2e43e9772e51afec6afc5f80d427353f183559ba6cbe4dca1d"
+# sha256 of the Terminus OR table, the default of the terminus source (the app font until task 13G), and of the
+# spike OR table (sloop_font8_or.h), as gen_nextfont.py wrote them before task 13F (commit 8b51fd9)
+SHA_TERMINUS_OR = "3fc7516eae01297cc9f4aeae460486ff0b923c3c2ae850f6d1ef0a046717a2bf"
 SHA_OR_NAMED = "6df90d8f980107de9dc92d9c3e63bfa06cab4aea2e5de842349b8d419e928390"
 # the characters the app shows, which the hand-fixed OR set must keep apart
 APP_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-.,:;/#'\"=<>()[]_*"
@@ -132,14 +135,27 @@ class GenNextFontTest(unittest.TestCase):
         self.assertEqual(gen_nextfont.table(gen_nextfont.parse_bdf(FIXTURE), "or")[ord("S") - 32], s)
 
 
-    def test_default_output_unchanged(self):
-        """The app font and the spike OR table are byte for byte what they were before the comparison spike."""
+    def test_app_font_is_unscii(self):
+        """module.mk makes the app font (sloop_font8.h) from unscii-8 by default (FONT_METHOD unscii), and that
+        table is pinned byte for byte."""
+        with open(MODULE_MK) as f:
+            mk = f.read()
+        self.assertEqual(re.findall(r"^FONT_METHOD \?= *(\S+)", mk, re.M), ["unscii"])
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "sloop_font8.h")
+            self.assertEqual(gen_nextfont.main([UNSCII, out, "--source", "unscii"]), 0)
+            with open(out, "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), SHA_APP)
+
+    def test_terminus_output_unchanged(self):
+        """The Terminus OR table (the default of the terminus source) and the spike OR table are byte for byte what
+        they were before the comparison spike."""
         with tempfile.TemporaryDirectory() as d:
             out, named = os.path.join(d, "sloop_font8.h"), os.path.join(d, "sloop_font8_or.h")
             self.assertEqual(gen_nextfont.main([REAL_BDF, out]), 0)
             self.assertEqual(gen_nextfont.main([REAL_BDF, named, "--method", "or", "--name", "sl_font8_or"]), 0)
             with open(out, "rb") as f:
-                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), SHA_DEFAULT)
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), SHA_TERMINUS_OR)
             with open(named, "rb") as f:
                 self.assertEqual(hashlib.sha256(f.read()).hexdigest(), SHA_OR_NAMED)
 

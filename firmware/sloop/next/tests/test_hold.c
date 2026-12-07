@@ -109,7 +109,7 @@ static void test_hold_clears_once(void)
 /* The ring as text: SLOOP words, the track, the fill in solid squares (owner O1: not =) */
 static void test_hold_text(void)
 {
-    static const uint8_t square[8] = { 0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0 };   /* U+25A0, Terminus, OR */
+    static const uint8_t square[8] = { 0, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0 };  /* U+25A0 of unscii, 6 x 6 */
     char b[HOLD_TEXT_LEN + 1];
 
     memset(b, 0x55, sizeof b);

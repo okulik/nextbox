@@ -217,22 +217,27 @@ $(GEN)/sloop_ids.h: $(HOSTDIR)/gen_ids
 	@mkdir -p $(GEN)
 	$(HOSTDIR)/gen_ids $@
 
-# The 8 x 8 font of the Next app (tools/gen_nextfont.py) from SLOOP's Terminus Bold 8 x 16: sloop_font8.h by
-# FONT_METHOD (or, even or odd: docs/next-memory.md), made again when the header holds another method; and, under
-# their own names, the four candidates of the tilespike font comparison (plan 3 task 13F): the OR method, OR with
-# hand-fixed glyphs, and the native 8 x 8 fonts unscii-8 and font8x8 (tools/fonts/README.md). The pattern rule still
-# makes sloop_font8_even.h and sloop_font8_odd.h on demand.
-# The owner chose OR at O1 (2026-12-05).
-FONT_METHOD ?= or
+# The 8 x 8 font of the Next app (tools/gen_nextfont.py): sloop_font8.h by FONT_METHOD, made again when the header
+# holds another method. unscii or font8x8 is that native 8 x 8 font (tools/fonts/README.md); or, or-fixed, even or
+# odd reduce SLOOP Terminus Bold 8 x 16 (docs/next-memory.md). Under their own names, the four candidates of the
+# tilespike font comparison (plan 3 task 13F): the OR method, OR with hand-fixed glyphs, unscii-8 and font8x8; the
+# pattern rule still makes sloop_font8_even.h and sloop_font8_odd.h on demand. The app includes only sloop_font8.h.
+# The owner chose OR at O1 (2026-12-05), then unscii-8 at the 13F comparison (2026-12-07).
+FONT_METHOD ?= unscii
 SLOOP_BDF   := $(SLOOP)/assets/fonts/ter-u16b.bdf
 GEN_FONT    := $(SLOOP_MOD)/tools/gen_nextfont.py
 FONT_DIR    := $(SLOOP_MOD)/tools/fonts
+FONT_SRC_unscii  := $(FONT_DIR)/unscii-8-ascii.hex
+FONT_SRC_font8x8 := $(FONT_DIR)/font8x8_basic.h.txt
+FONT_NATIVE := $(filter $(FONT_METHOD),unscii font8x8)
+FONT_ARGS   := $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)) --source $(FONT_METHOD),$(SLOOP_BDF) --method $(FONT_METHOD))
 SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or orfixed unscii font8x8,$(GEN)/sloop_font8_$(m).h)
 FONT_HAVE   := $(shell sed -n 's/^.define SL_FONT8_METHOD "\(.*\)"/\1/p' $(GEN)/sloop_font8.h 2>/dev/null)
 
-$(GEN)/sloop_font8.h: $(GEN_FONT) $(SLOOP_BDF) $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),sloop-font-force)
+$(GEN)/sloop_font8.h: $(GEN_FONT) $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)),$(SLOOP_BDF)) \
+  $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),sloop-font-force)
 	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method $(FONT_METHOD)
+	python3 $(GEN_FONT) $(word 1,$(FONT_ARGS)) $@ $(wordlist 2,3,$(FONT_ARGS))
 
 $(GEN)/sloop_font8_%.h: $(GEN_FONT) $(SLOOP_BDF)
 	@mkdir -p $(GEN)

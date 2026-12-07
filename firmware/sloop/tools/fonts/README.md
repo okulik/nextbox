@@ -1,7 +1,8 @@
 # Native 8 x 8 fonts for the font comparison (plan 3 task 13F)
 
 `gen_nextfont.py` reads these files as data (it parses them; nothing here is compiled, included or run). They are
-the candidates C and D of the tilespike font screen, next to SLOOP's Terminus reduced to 8 x 8 (A and B).
+the candidates C and D of the tilespike font screen, next to SLOOP's Terminus reduced to 8 x 8 (A and B). The owner
+chose C at that comparison (2026-12-07): `unscii-8-ascii.hex` is the app font since task 13G (`sloop_font8.h`).
 
 ## unscii-8-ascii.hex
 

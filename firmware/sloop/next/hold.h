@@ -40,7 +40,7 @@ uint8_t hold_tick(hold_t *h, uint8_t down, uint16_t now);
  * KEEP HOLDING, and the fill as HOLD_STEPS cells, n of them filled (HOLD_CH_FULL, a solid square), the rest
  * HOLD_CH_TOGO. b: at least HOLD_TEXT_LEN + 1 bytes; track 0..3. Returns b. */
 #define HOLD_TEXT_LEN 45
-#define HOLD_CH_FULL  127         /* tile 95: U+25A0, the solid square of the font (tools/gen_nextfont.py) */
+#define HOLD_CH_FULL  127         /* tile 95: U+25A0, the solid square of unscii, 6 x 6 (tools/gen_nextfont.py) */
 #define HOLD_CH_TOGO  45          /* - */
 char *hold_text(char *b, uint8_t track, uint8_t n);
 

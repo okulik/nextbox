@@ -236,6 +236,17 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   (64 notes, locks, nudges, a step held, playing) is 1.47 M T-states (z88dk-ticks): 55 ms at the TRACKS rate of
   O1, 74 ms by the slowest REC rate. A pattern copy taken again is 0.55 M (the 64 tiles, each writing only the
   cells that changed: `scr_tiles_diff`), a playhead step 0.04 M, a dial value 0.14 M.
+- Plan 3 task 13G (the app font is unscii-8, "The font" below): its glyphs use rows 0..6, so the REC pool texts
+  take other tile counts: the title REC READY 21 (18 in OR), the lines START COUNT 23, NOTE 18, FREE 20 (26, 20,
+  18), COUNT-IN 31 (32), FREE TAKE 40 (38).
+  - REC READY: a BPM of 1, 4 and 5 (145, 154, ...) takes 12 tiles beside REC READY, one more than the 11 left, so
+    the numbers now look up the tiles of the lines too (at most 9 then). Another text blanks the lines and the
+    BPM, draws the lines (looking up the title only), then the numbers (`renew`); `s0` and `sn` are gone.
+    `P_LINES` is 23, the numbers keep 245..255.
+  - FREE TAKE: the numbers have 21 tiles (84 - 23 discs and frame - 40 text) where the three numbers can take 25
+    (23 within the tempos of SLOOP, about 1 combination in 350 over 21): those show the last cells, of the tempo
+    of the take, blank until a number changes. An open question to the owner (tests/test_rec.c bounds it).
+  - The full draws do the same work as before (the same calls and cells, the glyphs within 5, fewer hash steps).
 
 ## Banked screens (plan 3 task 10)
 
@@ -398,16 +409,22 @@ needs moved to a shared page.
 
 ## The font
 
-- `tools/gen_nextfont.py` reduces SLOOP's Terminus Bold 8 x 16 (`ter-u16b.bdf`) to 8 x 8 by one of three
-  methods:
-  - `or`: each row is the OR of a row pair;
+- **The app font is unscii-8** by viznut (public domain, `tools/fonts/unscii-8-ascii.hex`), since plan 3 task 13G.
+  `tools/gen_nextfont.py` writes `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, ASCII 32..127) for `FONT_METHOD`,
+  which defaults to `unscii` in `module.mk`: `unscii` and `font8x8` are native 8 x 8 fonts (`--source`); `or`,
+  `or-fixed`, `even` and `odd` reduce SLOOP's Terminus Bold 8 x 16 (`ter-u16b.bdf`):
+  - `or`: each row is the OR of a row pair (`or-fixed`: with hand-drawn glyphs, below);
   - `even`: rows 0, 2, 4, ...;
   - `odd`: rows 1, 3, 5, ....
-- It writes `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, ASCII 32..127) for `FONT_METHOD`, which defaults to `or`.
-  It also writes the methods and the candidates of the font comparison under their own names for the spike.
-- Code 127 (DEL, absent from Terminus) is U+25A0, Terminus' solid square (OR: 5 x 4 pixels, rows 2..5), tile 95
-  on every screen: the fill of the DELETE ring (`hold.h` `HOLD_CH_FULL`, owner O1 2026-12-07). It costs no memory:
-  the table always held 96 glyphs.
+  It also writes the candidates of the font comparison under their own names, for the spike only: the app
+  includes `sloop_font8.h` alone (one 768-byte table in its rodata, in `scr.c`).
+- unscii glyphs use rows 0..6, with row 7 blank but for the descenders (`,` `;` `_` and lower case); the OR font
+  used rows 1..5. Text on the row under other text has one blank pixel row between them; a badge (black on a
+  colour) has its ink up to the top edge of the cell.
+- Code 127 (DEL) is U+25A0, the solid square of the font, tile 95 on every screen: the fill of the DELETE ring
+  (`hold.h` `HOLD_CH_FULL`, owner O1 2026-12-07). In unscii it is 6 x 6 pixels (rows 1..6), unscii's own square,
+  where Terminus OR had 5 x 4 (rows 2..5): the owner chose it with the font (2026-12-07). It costs no memory: the
+  table always held 96 glyphs.
 - **The font comparison (plan 3 task 13F).** The owner found G, 8 and 0 hard to read in OR. `gen_nextfont.py`
   also writes four candidates of the same shape for tilespike screen 1 (A-D) and 4 (the 2 x title):
   - A, `sloop_font8_or.h`: OR as the app has it;
@@ -415,11 +432,14 @@ needs moved to a shared page.
     (`OR_FIXED`);
   - C, `sloop_font8_unscii.h` (`--source unscii`): unscii-8 by viznut, public domain;
   - D, `sloop_font8_font8x8.h` (`--source font8x8`): font8x8_basic by Daniel Hepper, public domain.
-  The two native fonts are vendored as data in `tools/fonts/` (its `README.md`: sources and licences). The app
-  font stays OR until the owner picks.
-- **The method: OR (owner O1, 2026-12-05).** The owner compared the three on the TV (tilespike screen 1) and chose
-  OR. `FONT_METHOD` defaults to `or` in `module.mk`. At the same checkpoint the owner confirmed that the whole
-  80 x 32 screen fits with nothing cut off, and that the colours of screens 2 and 3 look right.
+  The two native fonts are vendored as data in `tools/fonts/` (its `README.md`: sources and licences).
+- **The history.**
+  - OR (owner O1, 2026-12-05): the owner compared OR, EVEN and ODD on the TV (tilespike screen 1) and chose OR. At
+    the same checkpoint the owner confirmed that the whole 80 x 32 screen fits with nothing cut off, and that the
+    colours of screens 2 and 3 look right.
+  - S and B drawn by hand (task 13 fix round 2): OR read S as 6 and B as 8 (`OR_HAND`).
+  - **unscii-8 (owner, 2026-12-07)**: at the 13F comparison the owner chose C over A, B and D, with unscii's own
+    6 x 6 square at code 127 as the DELETE ring fill. `FONT_METHOD` defaults to `unscii` (task 13G).
 
 ## Open items
 
