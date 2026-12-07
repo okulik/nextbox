@@ -18,7 +18,8 @@
  *
  * Text styles: the layer loads its own table (scr_styles) for the track shown, the milestone 2 table but for
  * PS_GHOST, PS_SOFT, PS_NORM (black on the three shades of the track colour), PS_KEY (G2 on G1) and PS_TK (the
- * track colour on black); main loads scr_styles_m2 again when the layer goes. Tiles TS_* (from TL_COUNT) are
+ * track colour on black): right after the clear of its full draw, before any cell. steps_leave clears the screen
+ * and loads scr_styles_m2 again when the layer goes. Tiles TS_* (from TL_COUNT) are
  * this screen own while it shows, defined by each full draw.
  *
  * Drawing: every part is drawn from the state through scr_tiles_diff, so a frame writes only the cells that
@@ -94,8 +95,13 @@ uint8_t steps_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, steps_
  * tables of the layer here), the white frame on vl->sel. */
 void steps_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, uint8_t ok);
 
+/* The layer goes (main, on the switch away, before the next screen draws): the screen cleared while the colours
+ * of the layer are still loaded, then scr_styles_m2 again, so no cell shows in the wrong colours (O1). */
+void steps_leave(void);
+
 /* A message on the key-help line for 1.5 s (NOT YET, a SLOOP message, the clear ring); 0 takes it away. And one
- * that stays until steps_status(0) (NO PI), drawn only while the layer shows. */
+ * that stays until steps_status(0) (NO PI). Drawn only while the layer is on the screen (from its full draw to
+ * steps_leave), never over the screen before or after it: it shows at the full draw. */
 void steps_help(const char *msg);
 void steps_status(const char *msg);
 

@@ -391,8 +391,10 @@ static void draw(sl_diff_t diff, uint8_t full)
     const sl_view_t *v = app_link.have ? &app_view : 0;
 
     if (app_screen != app_shown) {    /* SLC_VIEW went at the switch (al_view) */
-        if (app_shown == SCREEN_STEPS)
-            scr_styles(scr_styles_m2);    /* the layer loaded its own (steps.h) */
+        if (app_shown == SCREEN_STEPS) {  /* the clear in its colours, then scr_styles_m2 (steps.h, O1) */
+            screen_bank(SB_LAYERS);
+            steps_leave();
+        }
         app_shown = app_screen;
         full = 1;
         if (app_shown == SCREEN_CARDS || app_shown == SCREEN_STEPS) {

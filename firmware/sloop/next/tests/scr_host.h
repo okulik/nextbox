@@ -17,6 +17,8 @@ extern uint8_t host_glyph[256];          /* the character of the last scr_glyph_
 /* The drawing calls (scr_put, scr_text, scr_fill, scr_tile, scr_tiles, scr_tfill, scr_tiles_diff) and the cells
  * they wrote, since a test cleared them (scr_tiles_diff counts only the cells that differed) */
 extern uint32_t host_calls, host_cells;
+/* host_cells when scr_styles was called last: a test sees which cells were drawn before the styles came */
+extern uint32_t host_styles_cells;
 
 /* Row y as text, SCR_W characters: glyph tiles as their ASCII character, art tiles as HOST_ART. */
 #define HOST_ART 0x7E   /* a tilde */

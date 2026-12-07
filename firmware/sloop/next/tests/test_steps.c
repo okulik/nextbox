@@ -521,11 +521,71 @@ static void test_help_line(void)
     v.held_step = 4;
     again(&v, SLD_VALS);
     CHECK(has(LS_HELP_Y, 1, "HOLDING Q:"));
-    app_screen = SCREEN_TRACKS;               /* not shown: a status waits */
-    memset(host_ch[LS_HELP_Y], 0, SCR_W);
+    steps_leave();                            /* gone: a status waits for the next full draw */
+    app_screen = SCREEN_TRACKS;
     steps_status("NO PI");
+    steps_help("NOT YET");
     CHECK(host_ch[LS_HELP_Y][1] == 0);
+    app_screen = SCREEN_STEPS;
+    steps_draw(&v, &vl, SLD_ALL, 1, 0x0F);
+    CHECK(has(LS_HELP_Y, 1, "NOT YET "));
+    steps_help(0);
     steps_status(0);
+}
+
+/* Fix round 2 (owner O1: a red box flickered top left at the switch). Entering: the screen before is cleared in its
+ * own colours, then the styles of the layer load before any other cell is drawn, with no state too (no red slot);
+ * nothing of the layer, the help line included, goes on the screen before its full draw. Leaving: the clear while
+ * the colours of the layer are loaded, then scr_styles_m2. */
+static void test_switch_order(void)
+{
+    sl_view_t v = stepv(2, 64);
+    uint8_t x, y;
+    int n = 0;
+
+    steps_leave();                            /* main, when the layer went last */
+    scr_init();                               /* TRACKS on the screen: a cell in each row */
+    for (y = 0; y < SCR_H; y++)
+        scr_put(5, y, CH_A, PAL_INV_T(0));
+    memset(&vl, 0, sizeof vl);
+    app_screen = SCREEN_TRACKS;
+    steps_open();                             /* the key: nothing drawn until the full draw, not even a message */
+    steps_help("NOT YET");
+    steps_status("NO PI");
+    for (y = 0; y < SCR_H; y++)
+        n += host_ch[y][5] != CH_A - 32;
+    CHECK(n == 0);
+    steps_help(0);
+    steps_status(0);
+    host_cells = 0;
+    host_styles_cells = 99999;
+    steps_draw(&v, &vl, SLD_ALL, 1, 0x0F);
+    CHECK(host_styles_cells == SCR_W * SCR_H);    /* the styles right after the clear, before any other cell */
+    CHECK(host_styles[PS_TK].ink == C_T3 && host_styles[PS_TK].bg == C_BLACK);
+    CHECK(host_ch[0][LS_TITLE_X] >= TL_COUNT && host_pal[0][LS_TITLE_X] == PS_TK);
+    /* no state yet: the colours of track 1, and no slot white on red */
+    scr_init();
+    host_cells = 0;
+    steps_draw(0, &vl, 0, 1, 0x0F);
+    CHECK(host_styles_cells == SCR_W * SCR_H);
+    CHECK(host_styles[PS_TK].ink == C_T1);
+    for (n = 0, x = 0; x < 16; x++)
+        n += host_styles[x].bg == C_RED;
+    CHECK(n == 0);
+    CHECK(has(LS_HELP_Y, 1, "TAP: SET/CLEAR"));
+    /* the state comes: the styles of its track, no full draw */
+    memset(&steps_work, 0, sizeof steps_work);
+    steps_draw(&v, &vl, SLD_ALL, 0, 0x0F);
+    CHECK(host_styles[PS_TK].ink == C_T3 && steps_work.fulls == 0);
+    /* leaving: the screen clear first, then the milestone 2 table */
+    host_cells = 0;
+    steps_leave();
+    CHECK(host_styles == scr_styles_m2 && host_styles_cells == SCR_W * SCR_H);
+    for (n = 0, y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            n += host_ch[y][x] != 0 || host_pal[y][x] != PAL_WHITE;
+    CHECK(n == 0);
+    app_screen = SCREEN_STEPS;
 }
 
 /* What each cell shows */
@@ -688,6 +748,7 @@ int main(void)
     RUN(test_dials_and_panel);
     RUN(test_open_close);
     RUN(test_help_line);
+    RUN(test_switch_order);
     RUN(test_partial_redraws);
     RUN(test_full_draw_work);
     T_DONE();

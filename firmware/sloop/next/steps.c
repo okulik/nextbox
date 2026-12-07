@@ -47,8 +47,8 @@ static uint8_t c_trk = NONE, c_page, c_pos, c_held, c_len, c_ok, c_drum, c_lane,
 static uint16_t c_down;
 static uint8_t lk[8];             /* bit j % 8 of lk[j / 8]: step j has a lock (from the copy of the last tiles) */
 static const uint8_t *c_pat;      /* the steps of the copy of the track shown */
-/* The key-help line */
-static uint8_t help_t, help_dirty;
+/* The key-help line, drawn only while the layer is on the screen (c_shown: from its full draw to steps_leave) */
+static uint8_t help_t, help_dirty, c_shown;
 static const char *help_msg;
 static const char *status_msg;
 
@@ -562,7 +562,7 @@ static void help(void)
     uint8_t pal = PAL_MSG;
 
     help_dirty = 0;
-    if (app_screen != SCREEN_STEPS)
+    if (!c_shown)                     /* not drawn yet, or gone: nothing over another screen (it waits) */
         return;
     if (help_t) {
         s = help_msg;
@@ -616,12 +616,18 @@ static void use_vals(const sl_view_t *v, vals_t *vl)
         use(vl, V_HELD, 7);
 }
 
-static void draw_full(void)
+/* The switch to the layer (task 13 fix round 2, owner O1: a red box flickered in the top left): first the clear,
+ * so the screen before goes at once in its own colours; then the styles of the layer for track k, before any
+ * cell is drawn in them (slot 13, PS_TK, is white on red in the milestone 2 table); then what never changes */
+static void draw_full(uint8_t k)
 {
     uint8_t r[2][10], i;
 
     WORK(fulls);
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
+    styles(k);
+    c_trk = k;
+    c_shown = 1;
     art();
     for (i = 0; i < 20; i++)
         r[(i >> 1) & 1][2 * (i >> 2) + (i & 1)] = (uint8_t)(TS_TITLE + i);
@@ -631,9 +637,18 @@ static void draw_full(void)
     scr_tfill(0, LS_DRULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
     scr_tfill(LS_PRULE_X, LS_DRULE_Y + 1, 1, LS_HELP_Y - LS_DRULE_Y - 1, TS_VRULE, PAL_WHITE);
     scr_text(LS_TRACK_X, LS_TRACK_Y, "TRACK", PAL_G3);
-    c_trk = c_page = c_fsel = c_play = c_hk = NONE;
+    c_page = c_fsel = c_play = NONE;
     c_pos = c_held = c_lane = NONE;
+    c_hk = 0;                         /* the help of no step held (help_dirty draws it), also with no state */
     help_dirty = 1;
+}
+
+void steps_leave(void)
+{
+    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
+    scr_styles(scr_styles_m2);
+    c_shown = 0;
+    c_trk = NONE;
 }
 
 void steps_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, uint8_t ok)
@@ -642,7 +657,7 @@ void steps_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, ui
     uint16_t dn;
 
     if (full) {
-        draw_full();
+        draw_full(v ? v->sel & 3 : 0);    /* no state yet: the colours of track 1, no red slot */
         diff = SLD_ALL;
     }
     if (help_t && !--help_t)

@@ -23,9 +23,12 @@ void scr_init(void)
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
 }
 
+uint32_t host_styles_cells;
+
 void scr_styles(const scr_style_t *t)
 {
     host_styles = t;
+    host_styles_cells = host_cells;
 }
 
 void scr_font(void)
