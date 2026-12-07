@@ -186,5 +186,9 @@ void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal);
 void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal);
 void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal);
 void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal);   /* a non-glyph tile, 96 and up */
+/* n tiles from (x, y) across, each in text style pal but a 0 (the space), which is in PAL_WHITE; and w x h cells of
+ * one tile. A row in one call, where a call per cell was much of the time of a full draw (plan 3 task 12). */
+void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal);
+void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t pal);
 
 #endif

@@ -74,8 +74,9 @@ static int16_t pct(int16_t level)
 
 /* Cell (x, y) of a ring round (cx, cy) pixels, radii ri..ro pixels across, in colour c, into the 32 bytes of d.
  * The geometry is in half pixels across and quarter pixels down, as the dial (below), so the ring is round on
- * the screen. Cells away from the ring are empty (the sums stay in 16 bits). For rec.c too. */
-void trk_ring_cell(uint8_t *d, uint8_t x, uint8_t y, int16_t cx, int16_t cy, uint8_t ro, uint8_t ri, uint8_t c)
+ * the screen. Cells away from the ring are empty (the sums stay in 16 bits). The disc of the REC mark; rec.c
+ * draws its discs a row of pixels at a time instead (ring), to the same pixels. */
+static void ring_cell(uint8_t *d, uint8_t x, uint8_t y, int16_t cx, int16_t cy, uint8_t ro, uint8_t ri, uint8_t c)
 {
     uint8_t px, py;
     int16_t X, Y;
@@ -628,8 +629,7 @@ void trk_head_static(void)
         scr_tile(LY_SECT_X + LY_SECT_DX * k, LY_SECT_Y, (uint8_t)(TL_SOLID + ART_DIM), PAL_T(k));
         scr_tile(LY_SECT_X + LY_SECT_DX * k + 1, LY_SECT_Y, (uint8_t)(TL_SECT_DIM + k - 1), PAL_T(k));
     }
-    for (k = 0; k < SCR_W; k++)
-        scr_tile(k, LY_RULE_Y, TL_RULE, PAL_WHITE);
+    scr_tfill(0, LY_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
 }
 
 /* What needs no state: the labels, the rules, the section badges, the dial labels, the key-help line; and the
@@ -643,13 +643,12 @@ static void draw_static(void)
     for (k = 0; k < SL_NTRACKS; k++)
         scr_glyph_art((uint8_t)(TL_NUM_DIM + k), (uint8_t)(CH_1 + k), ART_FULL, ART_DIM);
     for (k = 0; k < 2; k++)                      /* the recording disc, 7 pixels round the left edge of its 2nd cell */
-        trk_ring_cell(scr_tiledef((uint8_t)(TL_RECDISC + k)), (uint8_t)(LY_RECDISC_X + k), LY_REC_Y,
-                      8 * (LY_RECDISC_X + 1), 8 * LY_REC_Y + 4, 7, 0, ART_RED);
+        ring_cell(scr_tiledef((uint8_t)(TL_RECDISC + k)), (uint8_t)(LY_RECDISC_X + k), LY_REC_Y,
+                  8 * (LY_RECDISC_X + 1), 8 * LY_REC_Y + 4, 7, 0, ART_RED);
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     trk_head_static();
     scr_text(LY_TITLE_X, LY_TITLE_Y, "TRACKS", PAL_G3);
-    for (k = 0; k < SCR_W; k++)
-        scr_tile(k, LY_DRULE_Y, TL_RULE, PAL_WHITE);
+    scr_tfill(0, LY_DRULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
     for (k = 0; k < DIAL_N; k++)
         trk_centred(LY_DIAL_CX(k), LY_DLABEL_Y, DIAL_NAME[k], PAL_G3);
     trk_help_on(HELP);

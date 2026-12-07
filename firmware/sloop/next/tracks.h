@@ -54,9 +54,6 @@ void trk_barbeat(int8_t pos);
 void trk_frame(uint8_t k, uint8_t on);
 /* s centred on the left edge of column x */
 void trk_centred(uint8_t x, uint8_t y, const char *s, uint8_t pal);
-/* Cell (x, y) of a ring round (cx, cy) pixels (across 0..639, down 0..255), radii ri..ro pixels across (half as
- * many rows down: ri 0 is a disc), in colour index c, into the 32 bytes of d (a tile definition) */
-void trk_ring_cell(uint8_t *d, uint8_t x, uint8_t y, int16_t cx, int16_t cy, uint8_t ro, uint8_t ri, uint8_t c);
 /* The key-help line is drawn by this bank with dflt as its text when no message shows (REC: its own help) */
 void trk_help_on(const char *dflt);
 /* Once per frame: the 1.5 s of a tracks_help message (tracks_draw calls it itself) */

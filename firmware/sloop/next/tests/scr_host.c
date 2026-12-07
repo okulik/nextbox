@@ -11,6 +11,7 @@ uint8_t host_pal[SCR_H][SCR_W];
 const scr_style_t *host_styles;
 uint8_t host_tdef[256][32];
 uint8_t host_glyph[256];
+uint32_t host_calls, host_cells;
 
 const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
 
@@ -65,6 +66,8 @@ void scr_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
 
 void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal)
 {
+    host_calls++;
+    host_cells++;
     if (x >= SCR_W || y >= SCR_H)
         return;
     host_ch[y][x] = tile;
@@ -78,17 +81,43 @@ void scr_put(uint8_t x, uint8_t y, uint8_t ch, uint8_t pal)
 
 void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal)
 {
-    while (*s)
+    host_calls++;
+    while (*s) {
         scr_put(x++, y, (uint8_t)*s++, pal);
+        host_calls--;
+    }
 }
 
 void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal)
 {
     uint8_t i, j;
 
+    host_calls++;
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             scr_put(x + i, y + j, ch, pal);
+    host_calls -= (uint32_t)w * h;
+}
+
+void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal)
+{
+    uint8_t i;
+
+    host_calls++;
+    for (i = 0; i < n; i++)
+        scr_tile(x + i, y, tiles[i], tiles[i] ? pal : PAL_WHITE);
+    host_calls -= n;
+}
+
+void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t pal)
+{
+    uint8_t i, j;
+
+    host_calls++;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            scr_tile(x + i, y + j, tile, pal);
+    host_calls -= (uint32_t)w * h;
 }
 
 const char *host_row(uint8_t y)

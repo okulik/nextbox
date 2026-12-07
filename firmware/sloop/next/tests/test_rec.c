@@ -10,6 +10,7 @@
 #include "../tracks.h"
 #include "../cards.h"
 #include "../layout.h"
+#include "../shared.h"
 #include "../../proto/sloop_cmd.h"
 
 /* What kbd.asm owns on the Next */
@@ -370,30 +371,96 @@ static void test_donut_blinks(void)
     CHECK(dim);
 }
 
-/* Every screen fits the pool in its fullest form; a pool run out draws again in full */
-static void test_pool_fits(void)
+/* The five looks: REC READY with START NOTE, START COUNT and an empty project in MODE FREE, COUNT-IN, FREE TAKE */
+static sl_view_t look(int l)
 {
     sl_view_t v = armed(1);
-    int b;
 
-    v.bpm = 108;
-    v.rec_start = 1;                                 /* the most tiles of REC READY */
-    show(&v);
-    CHECK(!rec_pool_out);
-    v.rec = SLS_R_FREE | SLS_R_EMPTY;
-    v.ft_secs = 38;
-    v.ft_bars = 4;
-    v.ft_bpm = 179;
-    show(&v);
-    CHECK(!rec_pool_out);
-    for (b = 60; b < 240; b++) {                     /* the free take tempo running through every digit */
-        v.ft_bpm = (int16_t)b;
-        rec_draw(&v, &vl, SLD_REC, 0);
-        if (rec_pool_out)
-            rec_draw(&v, &vl, 0, 0);                 /* drawn again in full: it fits */
-        CHECK(!rec_pool_out);
+    if (l == 1)
+        v.rec_start = 1;
+    if (l == 2) {
+        v.rec |= SLS_R_EMPTY;
+        v.rec_mode = 0;
     }
-    CHECK(big_is(LR_FT_BARS_X, LR_FT_BPM_Y, "239", 1, PAL_WHITE));
+    if (l == 3) {
+        v.rec = SLS_R_COUNT;
+        v.rec_beat = 3;
+    }
+    if (l == 4) {
+        v.rec = SLS_R_FREE | SLS_R_EMPTY;
+        v.ft_secs = 38;
+        v.ft_bars = 4;
+        v.ft_bpm = 179;
+    }
+    return v;
+}
+
+/* Every look fits the pool, and a number that changes never draws in full: the BPM of the header through every
+ * value on each look (the reviewer found 6 full draws in 33 tempo steps on REC READY), and on FREE TAKE the bars
+ * and tempo of the take with it. The end of the pool is emptied and the numbers drawn again instead (renews). */
+static void test_pool_fits(void)
+{
+    sl_view_t v;
+    char b[7];
+    int l, n, bad, title;
+
+    for (l = 0; l < 5; l++) {
+        v = look(l);
+        show(&v);
+        CHECK(!rec_pool_out);
+        memset(&rec_work, 0, sizeof rec_work);
+        for (n = 0, bad = 0; n < 1000; n++) {
+            v.bpm = (int16_t)((n * 7) % 1000);               /* every value, in steps that change each digit */
+            if (l == 4) {
+                v.ft_bpm = (int16_t)((n * 13) % 1000);
+                v.ft_bars = (uint8_t)((n * 3) % 10);         /* 10 and up runs into BARS (layout.h) */
+            }
+            rec_draw(&v, &vl, SLD_HEAD | SLD_REC, 0);
+            bad += rec_pool_out || !big_is(LY_BPM_X, LY_BPM_Y, sh_int(b, v.bpm), 1, PAL_G4);
+            if (l == 4 && v.ft_bars)                         /* no bars: the dash, no tempo */
+                bad += !big_is(LR_FT_BARS_X, LR_FT_BPM_Y, sh_int(b, v.ft_bpm), 1, PAL_WHITE) ||
+                       !big_is(LR_FT_BARS_X, LR_FT_BARS_Y, sh_int(b, v.ft_bars), 2, PAL_T(1));
+        }
+        CHECK(bad == 0);
+        CHECK(rec_work.fulls == 0);
+        CHECK(l > 1 || rec_work.renews > 0);                 /* REC READY: the end of the pool did run out */
+        title = l == 3 ? big_is(LR_TITLE_END - 16, 0, "COUNT-IN", 1, PAL_RED)
+                       : big_is(LR_TITLE_END - 18, 0, l == 4 ? "FREE TAKE" : "REC READY", 1, PAL_RED);
+        CHECK(title);                                        /* what stays was not touched */
+    }
+    v = look(4);                                             /* no take yet: the dash, at 4 x */
+    v.ft_bars = 0;
+    rec_draw(&v, &vl, SLD_REC, 0);
+    CHECK(big_is(LR_FT_BARS_X, LR_FT_BARS_Y, "-", 2, PAL_G3) && !rec_pool_out);
+}
+
+/* The work of a full draw, bounded for the 100 ms of the KS3 (O1: a REC full draw of 521 ms stopped the heartbeat
+ * for longer than MB_HB_TIMEOUT_US, and nextboxd detached). z88dk-ticks times the full draws of the zsdcc build
+ * (-SO3, z80n) at 1.46 to 1.59 M T-states (FREE TAKE the most), against 2.42 M for the TRACKS full draw that took
+ * 91 ms at O1 (26.6 T-states a microsecond) and 10.4 to 11.8 M for the REC frame of 521 ms (20 to 22.6): 60 to
+ * 80 ms. Each bound is some 15 % over the most any look takes now, so a draw within them stays under 92 ms by the
+ * slowest rate. The draw of 521 ms looked up every text and disc cell by its pixels (some 300 a draw, each a
+ * checksum and a scan of the pool) and wrote a cell a call (some 600 calls). */
+static void test_full_draw_work(void)
+{
+    sl_view_t v;
+    int l;
+
+    for (l = 0; l < 5; l++) {
+        v = look(l);
+        scr_init();
+        memset(&vl, 0, sizeof vl);
+        memset(&rec_work, 0, sizeof rec_work);
+        host_calls = host_cells = 0;
+        rec_draw(&v, &vl, SLD_ALL, 1);
+        CHECK(rec_work.fulls == 1 && !rec_pool_out);
+        CHECK(rec_work.text <= 300);                         /* text cells looked up by their font bits */
+        CHECK(rec_work.glyphs <= 62);                        /* of those, drawn into a new tile */
+        CHECK(rec_work.probes <= 150);                       /* hash steps */
+        CHECK(rec_work.keeps <= 34 && rec_work.cmps <= 14);  /* disc cells looked up by their pixels */
+        CHECK(host_calls <= 140);                            /* calls of scr.h */
+        CHECK(host_cells <= 4900);                           /* cells written, a clear screen of 2,560 among them */
+    }
 }
 
 int main(void)
@@ -408,5 +475,6 @@ int main(void)
     RUN(test_armed_track_frame);
     RUN(test_donut_blinks);
     RUN(test_pool_fits);
+    RUN(test_full_draw_work);
     T_DONE();
 }

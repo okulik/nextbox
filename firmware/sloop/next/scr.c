@@ -279,7 +279,28 @@ void scr_text(uint8_t x, uint8_t y, const char *s, uint8_t pal)
 
 void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pal)
 {
-    uint8_t *p, i, t = (ch < 32 || ch > 127) ? 0 : (uint8_t)(ch - 32), a = (uint8_t)(pal << 4);
+    scr_tfill(x, y, w, h, (ch < 32 || ch > 127) ? 0 : (uint8_t)(ch - 32), pal);
+}
+
+void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal)
+{
+    uint8_t *p, t, a = (uint8_t)(pal << 4);
+
+    if (x >= SCR_W || y >= SCR_H)
+        return;
+    if (n > SCR_W - x)
+        n = SCR_W - x;
+    p = TMAP + ((uint16_t)y * SCR_W + x) * 2;
+    for (; n; n--) {
+        t = *tiles++;
+        *p++ = t;
+        *p++ = t ? a : 0;
+    }
+}
+
+void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t t, uint8_t pal)
+{
+    uint8_t *p, i, a = (uint8_t)(pal << 4);
 
     if (x >= SCR_W || y >= SCR_H)
         return;
@@ -289,6 +310,10 @@ void scr_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t ch, uint8_t pa
         h = SCR_H - y;
     for (; h; h--, y++) {
         p = TMAP + ((uint16_t)y * SCR_W + x) * 2;
+        if (!(t | a)) {           /* spaces in PAL_WHITE, the clear screen: all zero, LDIR (plan 3 task 12) */
+            memset(p, 0, (uint16_t)w * 2);
+            continue;
+        }
         for (i = w; i; i--) {
             *p++ = t;
             *p++ = a;

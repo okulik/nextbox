@@ -194,6 +194,22 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     (REC READY with START COUNT) takes 77, COUNT-IN 64, FREE TAKE 73 (with the tempo running through every
     digit it runs out, and the next frame draws in full from an empty pool). There was no room left for the dial
     rings (16 tiles each): the REC dials are their label and value, with the white frame.
+- After the task 12 fix round (O1: the REC full draw took 521 ms, the heartbeat stood still past
+  `MB_HB_TIMEOUT_US` and nextboxd detached): `__BSS_END_tail` = 0xBC2A, so **726 bytes free** under the limit; the
+  shared page is unchanged (**194 free**). Bank 24 holds 15,910 bytes, **474 free**.
+  - A REC full draw is now 1.46 to 1.59 M T-states in z88dk-ticks (the zsdcc build, z80n), 60 to 80 ms on the KS3
+    by the rates of O1 (TRACKS: 2.42 M in 91 ms; the REC frame: 10.4 to 11.8 M in 521 ms). The text is looked up by
+    its font bits before it is drawn, the discs a row of pixels at a time, and a row of cells is one call.
+  - Resident, 470 bytes more: `scr_tiles` and `scr_tfill` (a row, a block of one tile; `scr_fill` calls
+    `scr_tfill`, with an LDIR fill for a clear screen), 211 bytes of code and 45 of `memset_callee`; in `rec.c`
+    the hash of the text tiles (`gh`, 128) and the high byte of their font bits (`gkh`, 84; the low byte shares
+    the array of the disc checksums), the frame tiles (7).
+  - Bank 24, 1,702 bytes more: `rec.c` `ring` (the discs by rows, 991 bytes, against 195 that called
+    `trk_ring_cell`, now `tracks.c` `ring_cell` again, static), the text cells (`big`, `glyph`, `glyph_new`, the
+    table `EXP`) and `renew`. Bank 26 is still empty, for a later move.
+  - **Tiles**: a full draw takes 68 (COUNT-IN) to 77 (REC READY with START COUNT, FREE TAKE) of the 84. The
+    numbers that change (the BPM, the bars and tempo of a free take) take the end of the pool; when it runs out,
+    that end alone is emptied and the numbers drawn again, so a tempo change never draws in full.
 
 ## Banked screens (plan 3 task 10)
 
@@ -207,7 +223,7 @@ needs moved to a shared page.
 
   | Bank | Pages | `screens.h` | What | Bytes | Free |
   | --- | --- | --- | --- | --- | --- |
-  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 14,208 bytes, 2,176 free | 6,735 | 9,649 |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 15,910 bytes, 474 free | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
   | 26 | 52, 53 | `SB_LAYERS` | the SEQ layer and the ERASE layer (later) | 0 | 16,384 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |

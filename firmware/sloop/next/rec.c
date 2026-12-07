@@ -5,10 +5,23 @@
  * pre-pass).
  *
  * What is on the screen is remembered here (the c_* copies), as in tracks.c, so a frame draws again only what
- * changed. Each large character cell, disc cell and frame cell is a tile of the pool (rec.h): drawing the same
- * text again finds the same tiles, so only new pixels take new tiles. The donut and the free take disc are made
- * first on a full draw, so their tiles are the run d0..d1, which blink recolours in place: ART_RED and ART_DIM (in
- * PAL_T4 the dim orange, SLOOP TE_DIM[3]) differ in all four bits, so a blink is an exclusive or. */
+ * changed. Each large character cell, disc cell and frame cell is a tile of the pool (rec.h). The donut and the
+ * free take disc are made first on a full draw, so their tiles are the run d0..d1, which blink recolours in place:
+ * ART_RED and ART_DIM (in PAL_T4 the dim orange, SLOOP TE_DIM[3]) differ in all four bits, so a blink is an
+ * exclusive or.
+ *
+ * Time (plan 3 task 12, O1: a full draw of 521 ms let the heartbeat stop and nextboxd detach). A full draw must
+ * stay under 100 ms on the KS3, so the pool is looked up by what a cell is made of, before it is drawn: a cell of
+ * text at 2 x is the 4 x 4 font bits under it, 16 bits (a cell at 4 x is the same, each bit doubled), and gh
+ * finds the tile of those bits; only bits not seen yet are drawn, from a table (EXP). The disc cells (at most 40 a
+ * draw) are drawn a row of pixels at a time and compared by their pixels, a checksum first (keep); the 8 tiles of
+ * the frames are all different, made without a look-up. A row of cells goes to the screen in one call (scr_tiles,
+ * scr_tfill). tests/test_rec.c test_full_draw_work bounds the work of a full draw.
+ *
+ * The pool has two parts. A full draw fills the first with what stays (the titles, the lines, the discs, the
+ * frame); the numbers that change (the BPM of the header, the bars and tempo of the free take) take tiles after
+ * it, from p_var on. When those run out, that part alone is emptied and the numbers drawn again (renew): a tempo
+ * change never draws the screen in full. */
 #include <stdint.h>
 #include <string.h>
 #include "scr.h"
@@ -38,6 +51,12 @@
 
 uint8_t rec_from;
 uint8_t rec_pool_out;
+#ifndef __SDCC
+rec_work_t rec_work;
+#define WORK(f) (rec_work.f++)
+#else
+#define WORK(f)
+#endif
 
 static const char *const TITLE[3] = { "REC READY", "COUNT-IN", "FREE TAKE" };
 /* SLOOP three lines (rec_screen_draw L1..L3) for FREE, NOTE and COUNT, with the keys of the Next (spec row 56) */
@@ -85,11 +104,23 @@ static const uint8_t FRAME[7][8] = {
     { 0, 1, 4, 1, 3, 0, 4, 1 },
 };
 
+/* A nibble of font bits (the left bit first) as the 4 bytes of a row of a cell at 2 x: each bit 2 pixels */
+#define X2(n) { ((n) & 8) ? INK2 : 0, ((n) & 4) ? INK2 : 0, ((n) & 2) ? INK2 : 0, ((n) & 1) ? INK2 : 0 }
+static const uint8_t EXP[16][4] = {
+    X2(0), X2(1), X2(2), X2(3), X2(4), X2(5), X2(6), X2(7),
+    X2(8), X2(9), X2(10), X2(11), X2(12), X2(13), X2(14), X2(15),
+};
+
 /* What is on the screen */
+#define P_N    (256 - TRK_POOL0)
+#define GH_N   128                /* the hash of the text cells: a power of 2, over P_N */
 static uint8_t pool_n;            /* the next tile of the pool, 0 when it has run out */
-static uint8_t sums[256 - TRK_POOL0];   /* a checksum of each pool tile: a full draw looks up some 300 cells */
+static uint8_t p_txt, p_var;      /* the first tile of text, and of the numbers that change */
+static uint8_t gkh[P_N], gkl[P_N]; /* a text tile: its font bits (high, low); a disc tile: gkl is its checksum */
+static uint8_t gh[GH_N];          /* pool tiles of text by their font bits, 0 where none */
+static uint8_t fr[7];             /* the tiles of the red frame (FRAME) */
 static uint8_t d0, d1;            /* the blinking tiles */
-static uint8_t blink_t, c_over;
+static uint8_t blink_t;
 static uint8_t c_mode = NONE, c_look, c_trk, c_beat, c_secs, c_bars, c_btrk, c_play, c_click, c_solo, c_dpos;
 static int8_t c_hpos;
 static int16_t c_bpm, c_ftbpm;
@@ -105,36 +136,76 @@ static uint8_t *slot(void)
     return 0;
 }
 
-/* The tile for what slot() was given: a pool tile with the same pixels, else that one; 0 (a space) when it has
- * no pixels or the pool has run out. Only the tiles with the same checksum are compared. */
-static uint8_t keep(void)
+/* The tile for what slot() was given, a disc or ring cell of checksum sum: a pool tile with the same pixels, else
+ * that one. Called while a full draw makes the discs, before any other pool tile, so every tile before pool_n is
+ * one of these. */
+static uint8_t keep(uint8_t sum)
 {
-    uint8_t *d, t, i, sum = 0, any = 0;
+    uint8_t *d = scr_tiledef(pool_n), *u = gkl, t;
 
-    if (!pool_n)
-        return 0;
-    d = scr_tiledef(pool_n);
-    for (i = 0; i < 32; i++) {
-        any |= d[i];
-        sum = (uint8_t)((uint8_t)(sum << 1 | sum >> 7) ^ d[i]);
-    }
-    if (!any)
-        return 0;
-    for (t = TRK_POOL0; t != pool_n; t++)
-        if (sums[t - TRK_POOL0] == sum && !memcmp(scr_tiledef(t), d, 32))
-            return t;
-    sums[pool_n - TRK_POOL0] = sum;
+    WORK(keeps);
+    for (t = TRK_POOL0; t != pool_n; t++, u++)
+        if (*u == sum) {
+            WORK(cmps);
+            if (!memcmp(scr_tiledef(t), d, 32))
+                return t;
+        }
+    *u = sum;
     return pool_n++;              /* past 255 it is 0: run out */
 }
 
-static void put(uint8_t x, uint8_t y, uint8_t pal)
+/* Two rows of a cell at 2 x from the nibble n */
+static void rows2(uint8_t *d, uint8_t n)
 {
-    uint8_t t = keep();
+    const uint8_t *e = EXP[n];
 
-    if (t)
-        scr_tile(x, y, t, pal);
-    else
-        scr_put(x, y, CH_SPACE, PAL_WHITE);
+    d[0] = d[4] = e[0];
+    d[1] = d[5] = e[1];
+    d[2] = d[6] = e[2];
+    d[3] = d[7] = e[3];
+}
+
+/* A new tile for the text cell of font bits hi, lo (not 0), into slot h of gh; 0 (a space) when the pool has run
+ * out */
+static uint8_t glyph_new(uint8_t hi, uint8_t lo, uint8_t h)
+{
+    uint8_t *d, i;
+
+    if (!pool_n) {
+        rec_pool_out = 1;
+        return 0;
+    }
+    WORK(glyphs);
+    d = scr_tiledef(pool_n);
+    rows2(d, hi >> 4);
+    rows2(d + 8, hi & 0x0F);
+    rows2(d + 16, lo >> 4);
+    rows2(d + 24, lo & 0x0F);
+    gh[h] = pool_n;
+    i = pool_n - TRK_POOL0;
+    gkh[i] = hi;
+    gkl[i] = lo;
+    return pool_n++;              /* past 255 it is 0: run out */
+}
+
+/* The tile of a text cell of font bits hi, lo (4 nibbles, the top row first): 0 (a space) when they are 0 or the
+ * pool has run out. gh finds it (open addressing), else glyph_new makes it. */
+static uint8_t glyph(uint8_t hi, uint8_t lo)
+{
+    uint8_t h, t;
+
+    WORK(text);
+    if (!(hi | lo))
+        return 0;
+    h = (hi ^ (uint8_t)(lo << 1) ^ (lo >> 3)) & (GH_N - 1);
+    while ((t = gh[h]) != 0) {
+        t -= TRK_POOL0;
+        if (gkl[t] == lo && gkh[t] == hi)
+            return gh[h];
+        WORK(probes);
+        h = (h + 1) & (GH_N - 1);
+    }
+    return glyph_new(hi, lo, h);
 }
 
 /* Pixels r[0]..r[2] across, r[1]..r[3] down of d in colour c */
@@ -147,56 +218,129 @@ static void rect(uint8_t *d, const uint8_t *r, uint8_t c)
             d[y * 4 + (x >> 1)] |= (x & 1) ? c : (uint8_t)(c << 4);
 }
 
-/* A tile of up to two rectangles (FRAME), colour c */
+/* A new pool tile of up to two rectangles (FRAME), colour c, or 0 when the pool has run out: these are all
+ * different, and made after the discs and before the text, so not looked up */
 static uint8_t rect_tile(const uint8_t *r, uint8_t c)
 {
     uint8_t *d = slot();
 
-    if (d) {
-        memset(d, 0, 32);
-        rect(d, r, c);
-        rect(d, r + 4, c);
-    }
-    return keep();
+    if (!d)
+        return 0;
+    memset(d, 0, 32);
+    rect(d, r, c);
+    rect(d, r + 4, c);
+    return pool_n++;
+}
+
+/* The top 2 bits of b, each doubled, as the two equal nibbles of a font row at 2 x (a cell at 4 x) */
+static uint8_t dbl(uint8_t b)
+{
+    return (uint8_t)(((b & 0x80) ? 0xCC : 0) | ((b & 0x40) ? 0x33 : 0));
 }
 
 /* s from (x, y) at 2 x (sh 1: 2 x 2 cells a character) or 4 x (sh 2: 4 x 4 cells), in text style pal: each
- * glyph pixel 2 or 4 pixels across and down */
+ * glyph pixel 2 or 4 pixels across and down, a row of cells at a time (scr_tiles). A cell at 2 x is a nibble of
+ * 4 font rows; at 4 x, 2 bits of 2 rows, each doubled (dbl) into the nibbles of 2 x, which has them twice. */
 static void big(uint8_t x, uint8_t y, const char *s, uint8_t sh, uint8_t pal)
 {
-    const uint8_t *g;
-    uint8_t *d, n = (uint8_t)(1 << sh), w = (uint8_t)(8 >> sh), cx, cy, px, py, b;
+    const uint8_t *r;
+    const char *c;
+    uint8_t row[SCR_W], n = sh == 1 ? 2 : 4, cx, cy, i;
 
-    for (; *s; s++, x += n) {
-        g = scr_font8((uint8_t)*s);
-        for (cy = 0; cy < n; cy++)
-            for (cx = 0; cx < n; cx++) {
-                d = slot();
-                if (d)
-                    for (py = 0; py < 8; py++) {
-                        b = (uint8_t)(g[cy * w + (py >> sh)] << (cx * w));
-                        for (px = 0; px < 8; px += 2)
-                            *d++ = ((uint8_t)(b << (px >> sh)) & 0x80) ? INK2 : 0;
-                    }
-                put(x + cx, y + cy, pal);
+    for (cy = 0; cy < n; cy++) {
+        for (c = s, i = 0; *c && i <= SCR_W - n; c++) {
+            r = scr_font8((uint8_t)*c);
+            if (sh == 1) {
+                r += cy * 4;
+                row[i++] = glyph((r[0] & 0xF0) | (r[1] >> 4), (r[2] & 0xF0) | (r[3] >> 4));
+                row[i++] = glyph((uint8_t)(r[0] << 4) | (r[1] & 0x0F), (uint8_t)(r[2] << 4) | (r[3] & 0x0F));
+            } else {
+                r += cy * 2;
+                for (cx = 0; cx < 8; cx += 2)
+                    row[i++] = glyph(dbl((uint8_t)(r[0] << cx)), dbl((uint8_t)(r[1] << cx)));
             }
+        }
+        scr_tiles(x, y + cy, row, i, pal);
     }
 }
 
-/* A ring round (cx, cy) pixels, radii ri..ro (ri 0: a disc), colour index c, its cells in text style pal */
+/* The pixels of a cell row of a ring at 1 bit each, the left one in bit 7, as 2 pixels a byte in colour c (pix) */
+#define RING_W 10                 /* cells across a ring, at most: 2 ro / 8 + 2 for ro up to 31 */
+#if LR_DONUT_RO > 31 || LR_CI_DISC_R > 31 || LR_FT_DISC_R > 31
+#error "a disc wider than RING_W cells"
+#endif
+/* Pixels s0..s1 of a row of bits (masks by shifts: a table indexed in a byte made zsdcc take the high byte of the
+ * banked address, next-memory.md) */
+static void bits_on(uint8_t *row, uint8_t s0, uint8_t s1)
+{
+    uint8_t i = s0 >> 3, j = s1 >> 3, l = (uint8_t)(0xFF >> (s0 & 7)), r = (uint8_t)(0xFF << (7 - (s1 & 7)));
+
+    if (i == j) {
+        row[i] |= l & r;
+        return;
+    }
+    row[i] |= l;
+    for (i++; i < j; i++)
+        row[i] = 0xFF;
+    row[j] |= r;
+}
+
+/* A ring round (cx, cy) pixels, radii ri..ro (ri 0: a disc, ro at most 31), colour index c, its cells in text
+ * style pal; the pixels of tracks.c ring_cell. Pixel px of the row Y = 4 (py - cy) + 2 is in when the odd square
+ * (2 k + 1)^2 lies within i2 - Y^2 .. o2 - Y^2, k = px - cx right of the centre, cx - 1 - px left of it: so a row
+ * is two spans, from the inner k (b) to the outer (a), found from those of the row before by adding or taking odd
+ * squares (qa, qb). Y stays within 180 (as ring_cell asks) for ro up to 31. A row of cells at a time: the bits of
+ * its 8 rows, then each cell from them. */
 static void ring(int16_t cx, int16_t cy, uint8_t ro, uint8_t ri, uint8_t c, uint8_t pal)
 {
-    uint8_t x, y, *d;
+    uint8_t bits[8][RING_W], pix[4], row[RING_W], x, y, py, a = 0, b = 0, m, sum, *d, *p;
     uint8_t x0 = (uint8_t)((cx - ro) >> 3), x1 = (uint8_t)((cx + ro) >> 3);
     uint8_t y0 = (uint8_t)((cy - (ro >> 1) - 1) >> 3), y1 = (uint8_t)((cy + (ro >> 1) + 1) >> 3);
+    uint16_t o2 = (uint16_t)(4 * ro * ro), i2 = (uint16_t)(4 * ri * ri), y2, lim, qa = 1, qb = 1;
+    int16_t Y, l = (int16_t)(cx - 8 * x0);    /* the centre in the bits */
 
-    for (y = y0; y <= y1; y++)
-        for (x = x0; x <= x1; x++) {
-            d = slot();
-            if (d)
-                trk_ring_cell(d, x, y, cx, cy, ro, ri, c);
-            put(x, y, pal);
+    pix[0] = 0;
+    pix[1] = c;
+    pix[2] = (uint8_t)(c << 4);
+    pix[3] = (uint8_t)(c << 4 | c);
+    for (y = y0; y <= y1; y++) {
+        memset(bits, 0, sizeof bits);
+        for (py = 0, Y = (int16_t)(4 * (8 * y - cy) + 2); py < 8; py++, Y += 4) {
+            m = (uint8_t)(Y < 0 ? -Y : Y);
+            y2 = (uint16_t)m * m;
+            if (y2 >= o2)
+                continue;         /* not even k = 0 */
+            for (lim = o2 - y2; qa > lim; a--)
+                qa -= 8 * a;
+            for (; qa + 8 * a + 8 <= lim; a++)
+                qa += 8 * a + 8;
+            lim = i2 > y2 ? i2 - y2 : 0;
+            for (; b && qb - 8 * b >= lim; b--)
+                qb -= 8 * b;
+            for (; qb < lim; b++)
+                qb += 8 * b + 8;
+            if (b <= a) {
+                bits_on(bits[py], (uint8_t)(l - a - 1), (uint8_t)(l - b - 1));
+                bits_on(bits[py], (uint8_t)(l + b), (uint8_t)(l + a));
+            }
         }
+        for (x = 0; x <= x1 - x0; x++) {
+            row[x] = 0;
+            if ((d = slot()) == 0)
+                continue;
+            for (py = 0, p = &bits[0][x], m = sum = 0; py < 8; py++, p += RING_W) {
+                m |= *p;
+                sum = (uint8_t)((uint8_t)(sum << 1 | sum >> 7) ^ *p);
+                *d++ = pix[*p >> 6];
+                *d++ = pix[(*p >> 4) & 3];
+                *d++ = pix[(*p >> 2) & 3];
+                *d++ = pix[*p & 3];
+            }
+            if (m)
+                row[x] = keep(sum);   /* no pixels: a space */
+        }
+        scr_tiles(x0, y, row, x, pal);
+    }
 }
 
 /* The tiles that blink, red and dim in turn */
@@ -220,15 +364,6 @@ static void blink(void)
 
 /* ---- cells ---- */
 
-static void cells(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t pal)
-{
-    uint8_t i;
-
-    for (; h; h--, y++)
-        for (i = 0; i < w; i++)
-            scr_tile(x + i, y, tile, pal);
-}
-
 /* The digit dig (0..9; NONE blank) in seven segments of white cells, w x LR_DIG_H from (x, LR_DIG_Y), the sides
  * two cells wide (as tall on the screen as a row) */
 static void digit(uint8_t x, uint8_t w, uint8_t dig)
@@ -237,19 +372,19 @@ static void digit(uint8_t x, uint8_t w, uint8_t dig)
 
     scr_fill(x, y, w, LR_DIG_H, CH_SPACE, PAL_WHITE);
     if (m & 0x01)
-        cells(x, y, w, 1, SEG_CELL, PAL_WHITE);                  /* a */
+        scr_tfill(x, y, w, 1, SEG_CELL, PAL_WHITE);                  /* a */
     if (m & 0x02)
-        cells(x + w - 2, y, 2, h + 1, SEG_CELL, PAL_WHITE);      /* b */
+        scr_tfill(x + w - 2, y, 2, h + 1, SEG_CELL, PAL_WHITE);      /* b */
     if (m & 0x04)
-        cells(x + w - 2, y + h, 2, h + 1, SEG_CELL, PAL_WHITE);  /* c */
+        scr_tfill(x + w - 2, y + h, 2, h + 1, SEG_CELL, PAL_WHITE);  /* c */
     if (m & 0x08)
-        cells(x, y + 2 * h, w, 1, SEG_CELL, PAL_WHITE);          /* d */
+        scr_tfill(x, y + 2 * h, w, 1, SEG_CELL, PAL_WHITE);          /* d */
     if (m & 0x10)
-        cells(x, y + h, 2, h + 1, SEG_CELL, PAL_WHITE);          /* e */
+        scr_tfill(x, y + h, 2, h + 1, SEG_CELL, PAL_WHITE);          /* e */
     if (m & 0x20)
-        cells(x, y, 2, h + 1, SEG_CELL, PAL_WHITE);              /* f */
+        scr_tfill(x, y, 2, h + 1, SEG_CELL, PAL_WHITE);              /* f */
     if (m & 0x40)
-        cells(x, y + h, w, 1, SEG_CELL, PAL_WHITE);              /* g */
+        scr_tfill(x, y + h, w, 1, SEG_CELL, PAL_WHITE);              /* g */
 }
 
 /* A rule down column x, LR_DIG_H rows from LR_DIG_Y, in ART_G2 */
@@ -257,7 +392,8 @@ static void vrule(uint8_t x)
 {
     uint8_t t = rect_tile(FRAME[FR_SIDE], ART_G2);
 
-    cells(x, LR_DIG_Y, 1, LR_DIG_H, t, PAL_WHITE);
+    if (t)
+        scr_tfill(x, LR_DIG_Y, 1, LR_DIG_H, t, PAL_WHITE);
 }
 
 /* ---- the state ---- */
@@ -315,17 +451,24 @@ static void use_vals(const sl_view_t *v, vals_t *vl)
 
 /* ---- the header ---- */
 
+/* The BPM, at 2 x in the tiles of the numbers */
+static void bpm(const sl_view_t *v)
+{
+    char b[7];
+
+    if (v->bpm == c_bpm)
+        return;
+    c_bpm = v->bpm;
+    scr_fill(LY_BPM_X, LY_BPM_Y, LY_BPM_W, 2, CH_SPACE, PAL_WHITE);
+    big(LY_BPM_X, LY_BPM_Y, sh_int(b, v->bpm < 0 ? 0 : v->bpm > 999 ? 999 : v->bpm), 1, PAL_G4);
+}
+
 static void head(const sl_view_t *v, uint8_t m)
 {
     uint8_t play = v->flags & SLS_F_PLAYING, k;
     int8_t h;
-    char b[7];
 
-    if (v->bpm != c_bpm) {
-        c_bpm = v->bpm;
-        scr_fill(LY_BPM_X, LY_BPM_Y, LY_BPM_W, 2, CH_SPACE, PAL_WHITE);
-        big(LY_BPM_X, LY_BPM_Y, sh_int(b, v->bpm < 0 ? 0 : v->bpm > 999 ? 999 : v->bpm), 1, PAL_G4);
-    }
+    bpm(v);
     if (play != c_play) {
         c_play = play;
         trk_transport(play);
@@ -360,11 +503,10 @@ static void head(const sl_view_t *v, uint8_t m)
 
 /* ---- the track rows ---- */
 
-/* The red frame round the track row y (on), or nothing there again (off) */
+/* The red frame round the track row y (on), or nothing there again (off), in the tiles fr */
 static void frame(uint8_t y, uint8_t on)
 {
-    const uint8_t *r = FRAME[0];
-    uint8_t t[7], i;
+    const uint8_t *t = fr;
 
     if (!on) {
         scr_fill(0, y - 1, SCR_W, 1, CH_SPACE, PAL_WHITE);
@@ -373,10 +515,8 @@ static void frame(uint8_t y, uint8_t on)
         scr_put(LR_FRAME_X1, y, CH_SPACE, PAL_WHITE);
         return;
     }
-    for (i = 0; i < 7; i++, r += 8)
-        t[i] = rect_tile(r, ART_INK);
-    cells(1, y - 1, LR_FRAME_X1 - 1, 1, t[FR_TOP], PAL_RED);
-    cells(1, y + 1, LR_FRAME_X1 - 1, 1, t[FR_BOT], PAL_RED);
+    scr_tfill(1, y - 1, LR_FRAME_X1 - 1, 1, t[FR_TOP], PAL_RED);
+    scr_tfill(1, y + 1, LR_FRAME_X1 - 1, 1, t[FR_BOT], PAL_RED);
     scr_tile(0, y - 1, t[FR_TL], PAL_RED);
     scr_tile(LR_FRAME_X1, y - 1, t[FR_TR], PAL_RED);
     scr_tile(0, y, t[FR_SIDE], PAL_RED);
@@ -392,23 +532,22 @@ static void row(const sl_view_t *v, uint8_t k, uint8_t y, uint8_t on)
     const sl_track_t *t = &v->trk[k];
     const char *s = nm_sound(k, t->sound);
     uint8_t j, bits = 0, pal = PAL_T(k), up = on ? TL_STEP_ON : TL_STEP_MID;
-    uint8_t len = t->slen < 0 ? 0 : t->slen > 64 ? 64 : (uint8_t)t->slen;
+    uint8_t len = t->slen < 0 ? 0 : t->slen > 64 ? 64 : (uint8_t)t->slen, st[64];
     char b[LR_NAME_W + 1];
 
-    cells(LR_BOX_X, y, 2, 1, (uint8_t)(TL_SOLID + (on ? ART_FULL : ART_DIM)), pal);
+    scr_tfill(LR_BOX_X, y, 2, 1, (uint8_t)(TL_SOLID + (on ? ART_FULL : ART_DIM)), pal);
     for (j = 0; j < LR_NAME_W && s[j]; j++)
         b[j] = s[j];
     b[j] = 0;
     scr_fill(LR_NAME_X, y, LR_NAME_W, 1, CH_SPACE, PAL_WHITE);
     scr_text(LR_NAME_X, y, b, on ? PAL_WHITE : PAL_G3);
-    for (j = 0; j < 64; j++, bits >>= 1) {
+    for (j = 0; j < len; j++, bits >>= 1) {
         if ((j & 7) == 0)
             bits = t->occ[j >> 3];
-        if (j >= len)
-            scr_put(LR_STEP_X(j), y, CH_SPACE, PAL_WHITE);
-        else
-            scr_tile(LR_STEP_X(j), y, (bits & 1) ? up : TL_STEP_OFF, pal);
+        st[j] = (bits & 1) ? up : TL_STEP_OFF;
     }
+    scr_tiles(LR_STEP_X(0), y, st, len, pal);
+    scr_fill(LR_STEP_X(len), y, 64 - len, 1, CH_SPACE, PAL_WHITE);
 }
 
 /* The rows that changed; the frame follows the armed track */
@@ -501,7 +640,8 @@ static uint8_t look(const sl_view_t *v, uint8_t m)
     return ((v->rec & SLS_R_EMPTY) && !v->rec_mode) ? 3 : v->rec_start ? 9 : 6;
 }
 
-/* FREE TAKE: the seconds, and the bars and tempo the loop would make (a dash while there is none) */
+/* FREE TAKE: the seconds, and the bars and tempo the loop would make (a dash while there is none), these in the
+ * tiles of the numbers */
 static void free_take(const sl_view_t *v)
 {
     uint8_t s = v->ft_secs > 99 ? 99 : v->ft_secs, rt = v->rec_trk & 3, n;
@@ -529,6 +669,31 @@ static void free_take(const sl_view_t *v)
     scr_text(LR_FT_BARS_X + 2 * n + 1, LR_FT_BPM_Y + 1, "BPM", PAL_G3);
 }
 
+/* The tiles of the numbers ran out: that part of the pool is emptied (gh keeps the text p_txt..p_var), and the
+ * numbers are drawn again into it. What does not fit even so shows blank, rec_pool_out still set. */
+static void renew(const sl_view_t *v, uint8_t m)
+{
+    uint8_t t, h, i;
+
+    WORK(renews);
+    memset(gh, 0, sizeof gh);
+    for (t = p_txt; t != p_var; t++) {
+        i = t - TRK_POOL0;
+        h = (gkh[i] ^ (uint8_t)(gkl[i] << 1) ^ (gkl[i] >> 3)) & (GH_N - 1);
+        while (gh[h])
+            h = (h + 1) & (GH_N - 1);
+        gh[h] = t;
+    }
+    pool_n = p_var;
+    rec_pool_out = 0;
+    c_bpm = -1;
+    bpm(v);
+    if (m == REC_FREE) {
+        c_ftbpm = -1;
+        free_take(v);
+    }
+}
+
 /* ---- the whole screen ---- */
 
 static void draw_full(uint8_t m, uint8_t l)
@@ -536,9 +701,11 @@ static void draw_full(uint8_t m, uint8_t l)
     const char *title = TITLE[m];
     uint8_t i;
 
+    WORK(fulls);
     c_mode = m;
     c_look = l;
     pool_n = TRK_POOL0;
+    memset(gh, 0, sizeof gh);
     blink_t = 0;
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     d0 = pool_n;                  /* the blinking discs first: their tiles are d0..d1 */
@@ -547,6 +714,15 @@ static void draw_full(uint8_t m, uint8_t l)
     else if (m == REC_FREE)
         ring(LR_FT_DISC_X, LR_FT_DISC_Y, LR_FT_DISC_R, 0, ART_RED, PAL_T4);
     d1 = pool_n;
+    if (m == REC_COUNT)
+        ring(LR_CI_DISC_X, LR_CI_DISC_Y, LR_CI_DISC_R, 0, ART_RED, PAL_WHITE);
+    for (i = 0; i < 7; i++)           /* the red frame, drawn by rows */
+        fr[i] = rect_tile(FRAME[i], ART_INK);
+    if (m == REC_COUNT)
+        vrule(LR_CI_RULE_X);
+    if (m == REC_FREE)
+        vrule(LR_FT_RULE_X);
+    p_txt = pool_n;                   /* the text from here */
     trk_head_static();
     big((uint8_t)(LR_TITLE_END - 2 * strlen(title)), 0, title, 1, PAL_RED);
     c_bpm = c_ftbpm = -1;
@@ -556,21 +732,19 @@ static void draw_full(uint8_t m, uint8_t l)
         for (i = 0; i < 3; i++)
             big(LR_LINE_X, LR_LINE_Y(i), LINES[l - 3 + i], 1, LINE_PAL[i]);
     if (m == REC_COUNT) {
-        ring(LR_CI_DISC_X, LR_CI_DISC_Y, LR_CI_DISC_R, 0, ART_RED, PAL_WHITE);
-        vrule(LR_CI_RULE_X);
         big(LR_CI_TEXT_X, LR_CI_TEXT_Y(0), "COUNT-IN", 1, PAL_G4);
         big(LR_CI_TEXT_X, LR_CI_TEXT_Y(1), "ENTER: CANCEL", 1, PAL_G3);
     }
     if (m == REC_FREE) {
         scr_text(LR_FT_S_X, LR_FT_S_Y, "S", PAL_G3);
-        vrule(LR_FT_RULE_X);
         big(LR_FT_PRESS_X, LR_FT_PRESS_Y, "PRESS ENTER ON THE 1", 1, PAL_RED);
-        cells(0, LR_FT_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
+        scr_tfill(0, LR_FT_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
         big(LR_FT_CLOSE_X, LR_FT_FOOT_Y, "ENTER: CLOSE", 1, PAL_G3);
         big(LR_FT_DROP_X, LR_FT_FOOT_Y, "SPACE: DROP", 1, PAL_G3);
     } else {
-        cells(0, LY_DRULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
+        scr_tfill(0, LY_DRULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
     }
+    p_var = pool_n;                   /* the numbers from here, drawn by rec_draw */
     trk_help_on(HELP[m]);
 }
 
@@ -585,9 +759,8 @@ void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full)
     if (m == REC_NONE)            /* the last frame before the screen goes back: as it was */
         m = c_mode == NONE ? REC_READY : c_mode;
     l = look(v, m);
-    if (m != c_mode || l != c_look || c_over)
+    if (m != c_mode || l != c_look)
         full = 1;
-    c_over = 0;
     if (full) {
         draw_full(m, l);
         diff = SLD_ALL;
@@ -602,12 +775,12 @@ void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full)
     }
     if (m == REC_FREE && (diff & SLD_REC))
         free_take(v);
+    if (rec_pool_out)
+        renew(v, m);
     if (diff & (SLD_REC | SLD_ROWS))
         rows(v, diff, m);
     if (m != REC_FREE)
         dials(v, vl, m, (diff & (SLD_REC | SLD_HEAD | SLD_TRK(v->sel & 3))) != 0);
-    if (rec_pool_out && !full)
-        c_over = 1;               /* drawn again in full on the next frame, from an empty pool */
 }
 
 uint8_t rec_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, rec_send_t send)

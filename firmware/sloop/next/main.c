@@ -88,9 +88,9 @@ sl_view_t app_view;               /* the last state */
 vals_t app_vals;                  /* the values of the screen shown (vals.h): the frame and what is pending */
 dials_t app_dials;                /* the TRACKS dials, the sound and the tempo: what is pending */
 uint8_t app_sel_pend = SEL_NONE;  /* a SLC_SELECT still to go out (the track), or SEL_NONE */
-uint8_t app_draw_ms;              /* kbd_ticks (1 ms) the last tracks_draw of a new state took, */
+uint8_t app_draw_ms;              /* kbd_ticks (1 ms) the last draw of a new state took, */
 uint8_t app_draw_max;             /* the most one took since the last full draw, */
-uint8_t app_full_ms;              /* and the last full draw */
+uint8_t app_full_ms;              /* and the last full draw; 255: that long or longer */
 uint8_t app_shown;                /* the screen drawn (app_screen, cards.h, is the one to show) */
 mouse_t app_mouse;                /* the Kempston mouse: raw reads, the pointer, live */
 
@@ -361,10 +361,12 @@ static sl_diff_t slots(void)
     return (sl_diff_t)b << 16;    /* SLD_PAT(k): bit k of b */
 }
 
-/* The screen shown, in full when it changed; timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms */
+/* The screen shown, in full when it changed; timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms,
+ * which stop at 255 (they wrapped: a 521 ms draw, as REC at O1, read as 9) */
 static void draw(sl_diff_t diff, uint8_t full)
 {
-    uint8_t t0 = *(volatile uint8_t *)&kbd_ticks, dt;
+    uint16_t t0 = ticks(), t;
+    uint8_t dt;
     const sl_view_t *v = app_link.have ? &app_view : 0;
 
     if (app_screen != app_shown) {    /* SLC_VIEW went at the switch (al_view) */
@@ -385,7 +387,8 @@ static void draw(sl_diff_t diff, uint8_t full)
         screen_bank(SB_TRACKS);
         tracks_draw(v, &app_dials, diff, full);
     }
-    dt = (uint8_t)(*(volatile uint8_t *)&kbd_ticks - t0);
+    t = ticks() - t0;
+    dt = t > 255 ? 255 : (uint8_t)t;
     if (full) {
         app_full_ms = dt;
         app_draw_max = 0;
