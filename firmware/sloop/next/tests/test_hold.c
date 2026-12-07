@@ -64,7 +64,7 @@ static void test_hold_released_early(void)
     CHECK(n_held == 1);
     CHECK(n_cancel == 1);
     CHECK(n_done == 0);
-    CHECK(n_fill > 0 && last_fill < 13);
+    CHECK(n_fill == 10 && last_fill == 10);           /* 1480 ms: 10 cells; the bar never full */
 }
 
 static void test_hold_clears_once(void)
@@ -73,26 +73,32 @@ static void test_hold_clears_once(void)
 
     run(&h, 0xFFFF, 4000);
     CHECK(n_tap == 1 && n_held == 1 && n_done == 1 && n_cancel == 0);
-    CHECK(n_fill == 12 && last_fill == 12);           /* the fill climbs to 12, DONE is the 13th */
-    /* the timing: the fill over the whole hold, one step each 154 ms (2000 / 13, rounded up); held at 0.7 s;
-     * DONE, the 13th, at 2.0 s */
+    CHECK(n_fill == 13 && last_fill == 13);           /* the fill climbs to 13, full, before DONE */
+    /* the timing: one step each 143 ms (2000 / 14, rounded up), so the 13th, the full bar, lands at 1859 ms,
+     * 141 ms before DONE at 2.0 s, and a 14th (2002 ms) never comes; held at 0.7 s (owner O1: the bar must be seen
+     * full before the clear) */
+    CHECK(HOLD_STEP_MS == 143);
+    CHECK(HOLD_STEPS * HOLD_STEP_MS + 100 <= HOLD_DONE_MS);       /* full at least 100 ms before the clear */
+    CHECK((HOLD_STEPS + 1) * HOLD_STEP_MS >= HOLD_DONE_MS);       /* no fill past 13 */
     memset(&h, 0, sizeof h);
     CHECK(hold_tick(&h, 1, 0) == HOLD_TAP);
-    CHECK(hold_tick(&h, 1, 153) == HOLD_NONE);
-    CHECK(hold_tick(&h, 1, 154) == HOLD_FILL(1));
+    CHECK(hold_tick(&h, 1, 142) == HOLD_NONE);
+    CHECK(hold_tick(&h, 1, 143) == HOLD_FILL(1));
     CHECK(hold_tick(&h, 1, 699) == HOLD_FILL(4));
     CHECK(hold_tick(&h, 1, 700) == HOLD_HELD);
-    CHECK(hold_tick(&h, 1, 769) == HOLD_NONE);
-    CHECK(hold_tick(&h, 1, 770) == HOLD_FILL(5));
-    CHECK(hold_tick(&h, 1, 1847) == HOLD_FILL(11));
-    CHECK(hold_tick(&h, 1, 1848) == HOLD_FILL(12));
-    CHECK(hold_tick(&h, 1, 1999) == HOLD_NONE);
+    CHECK(hold_tick(&h, 1, 714) == HOLD_NONE);
+    CHECK(hold_tick(&h, 1, 715) == HOLD_FILL(5));
+    CHECK(hold_tick(&h, 1, 1715) == HOLD_FILL(11));
+    CHECK(hold_tick(&h, 1, 1716) == HOLD_FILL(12));
+    CHECK(hold_tick(&h, 1, 1858) == HOLD_NONE);
+    CHECK(hold_tick(&h, 1, 1859) == HOLD_FILL(13));   /* full */
+    CHECK(hold_tick(&h, 1, 1999) == HOLD_NONE);       /* no 14th */
     CHECK(hold_tick(&h, 1, 2000) == HOLD_DONE);
     CHECK(hold_tick(&h, 1, 2100) == HOLD_NONE);
     CHECK(hold_tick(&h, 0, 2200) == HOLD_NONE);       /* released after DONE: no cancel */
     CHECK(hold_tick(&h, 1, 3000) == HOLD_TAP);        /* a new press starts again */
     CHECK(hold_tick(&h, 1, 3100) == HOLD_NONE);       /* its fill from 0 */
-    CHECK(hold_tick(&h, 1, 3154) == HOLD_FILL(1));
+    CHECK(hold_tick(&h, 1, 3143) == HOLD_FILL(1));
     /* a late frame: held then done, in that order (the undo of a NOTES tap before the clear) */
     memset(&h, 0, sizeof h);
     CHECK(hold_tick(&h, 1, 65000) == HOLD_TAP);       /* the tick wraps */
@@ -130,10 +136,12 @@ static void test_hold_line(void)
     CHECK(strcmp(b, "CLEAR  TRACK 3  KEEP HOLDING  [-------------]") == 0);
     CHECK(hold_line(b, HOLD_FILL(3), 2) == HOLD_LINE_SHOW);
     CHECK(strcmp(b, "CLEAR  TRACK 3  KEEP HOLDING  [\x7F\x7F\x7F----------]") == 0);
+    CHECK(hold_line(b, HOLD_FILL(13), 2) == HOLD_LINE_SHOW);
+    CHECK(strcmp(b, "CLEAR  TRACK 3  KEEP HOLDING  [\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F]") == 0);
     CHECK(hold_line(b, HOLD_HELD, 2) == HOLD_LINE_KEEP);
     CHECK(hold_line(b, HOLD_DONE, 2) == HOLD_LINE_KEEP);
     CHECK(hold_line(b, HOLD_NONE, 2) == HOLD_LINE_KEEP);
-    CHECK(HOLD_IS_FILL(HOLD_FILL(12)) && !HOLD_IS_FILL(HOLD_TAP) && !HOLD_IS_FILL(HOLD_DONE));
+    CHECK(HOLD_IS_FILL(HOLD_FILL(13)) && !HOLD_IS_FILL(HOLD_TAP) && !HOLD_IS_FILL(HOLD_DONE));
     CHECK(hold_line(b, HOLD_CANCEL, 2) == HOLD_LINE_OFF);
 }
 
@@ -234,9 +242,10 @@ static void test_hold_notes_refused_no_undo(void)
 }
 
 /* As main.c del: al_delete then hold_line, every 20 ms, the line as the screen would show it. The key is down
- * from 0 to up; shown[t / 20] is the number of filled cells at t, -1 for no line. */
+ * from 0 to up; shown[t / 20] is the number of filled cells at t, -1 for no line; sent[t / 20] the ops sent by
+ * then. */
 static char line[HOLD_TEXT_LEN + 1];
-static int shown[160];
+static int shown[160], sent[160];
 
 static int squares(const char *b)
 {
@@ -261,24 +270,33 @@ static void frames(al_t *s, uint16_t up, uint16_t end)
         else if (r == HOLD_LINE_OFF)
             line[0] = 0;
         shown[t / 20] = line[0] ? squares(line) : -1;
+        sent[t / 20] = n_ops;
     }
 }
 
-/* Held to the end: the ring from the press (no wait of 0.7 s), filling over the whole hold, 12 cells just
- * before the clear at 2.0 s; let go at 1.5 s: the line goes, nothing cleared */
+/* Held to the end: the ring from the press (no wait of 0.7 s), filling over the whole hold, all 13 cells on screen
+ * from 1860 ms, seven frames before the clear at 2.0 s (owner O1: the bar never showed full, and read as late);
+ * let go at 1.5 s: the line goes, nothing cleared */
 static void test_hold_screen(void)
 {
     al_t s = linked(SLV_TRACKS);
+    uint16_t t;
 
     frames(&s, 0xFFFF, 2100);
     CHECK(shown[0] == 0);                             /* the press: the empty ring at once */
-    CHECK(strcmp(line, "CLEAR  TRACK 2  KEEP HOLDING  [\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F-]") == 0);
+    CHECK(strcmp(line, "CLEAR  TRACK 2  KEEP HOLDING  "
+                       "[\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F]") == 0);
     CHECK(shown[160 / 20] == 1 && shown[700 / 20] == 4 && shown[1000 / 20] == 6);
-    CHECK(shown[1980 / 20] == 12);
-    CHECK(n_ops == 1 && ops[0][0] == SLC_CLEAR && ops[0][1] == 1);   /* at 2.0 s */
+    for (t = 20; t <= 2100; t += 20)                  /* steady: never back, never more than a cell a frame */
+        CHECK(shown[t / 20] >= shown[t / 20 - 1] && shown[t / 20] <= shown[t / 20 - 1] + 1);
+    CHECK(shown[1840 / 20] == 12);
+    for (t = 1860; t <= 2100; t += 20)                /* full, and kept full through the clear */
+        CHECK(shown[t / 20] == HOLD_STEPS);
+    CHECK(sent[1980 / 20] == 0 && sent[2000 / 20] == 1);             /* the clear at 2.0 s, not before */
+    CHECK(n_ops == 1 && ops[0][0] == SLC_CLEAR && ops[0][1] == 1);
     s = linked(SLV_TRACKS);
     frames(&s, 1500, 3000);
-    CHECK(shown[1480 / 20] == 9 && shown[1500 / 20] == -1 && shown[3000 / 20] == -1);
+    CHECK(shown[1480 / 20] == 10 && shown[1500 / 20] == -1 && shown[3000 / 20] == -1);
     CHECK(n_ops == 0);
 }
 

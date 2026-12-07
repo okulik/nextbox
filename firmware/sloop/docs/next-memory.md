@@ -221,6 +221,10 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - After the third task 12 fix round (O1: the DELETE ring came only at 0.7 s): `__BSS_END_tail` = 0xBC3F, **705
   bytes free** (17 bytes: `hold_line`, what an event shows, moved out of `main.c` `del` so the host test covers it;
   `hold_tick` is 10 bytes smaller). The ring shows from the press and fills in solid squares (code 127).
+- After the fourth task 12 fix round (O1: the bar was replaced by `TRACK n CLEARED` one square short, and read as
+  late): no change in size (705 bytes free resident). The fill steps each 143 ms (`HOLD_STEP_MS`, 2000 / 14
+  rounded up), so the 13th square comes at 1859 ms and the bar is full on screen for seven frames before the clear
+  at 2000 ms; a 14th step (2002 ms) never comes, so `hold_tick` needs no clamp.
 
 ## Banked screens (plan 3 task 10)
 
