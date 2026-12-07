@@ -436,10 +436,10 @@ static void test_pool_fits(void)
 
 /* The work of a full draw, bounded for the 100 ms of the KS3 (O1: a REC full draw of 521 ms stopped the heartbeat
  * for longer than MB_HB_TIMEOUT_US, and nextboxd detached). z88dk-ticks times the full draws of the zsdcc build
- * (-SO3, z80n) at 1.46 to 1.59 M T-states (FREE TAKE the most), against 2.42 M for the TRACKS full draw that took
+ * (-SO3, z80n) at 1.5 to 1.6 M T-states (FREE TAKE the most), against 2.42 M for the TRACKS full draw that took
  * 91 ms at O1 (26.6 T-states a microsecond) and 10.4 to 11.8 M for the REC frame of 521 ms (20 to 22.6): 60 to
- * 80 ms. Each bound is some 15 % over the most any look takes now, so a draw within them stays under 92 ms by the
- * slowest rate. The draw of 521 ms looked up every text and disc cell by its pixels (some 300 a draw, each a
+ * 80 ms (the KS3 gave 59 to 60 ms at the second O1). Each bound is some 15 % over the most any look takes now, so
+ * a draw within them stays under 92 ms by the slowest rate. The draw of 521 ms looked up every text and disc cell by its pixels (some 300 a draw, each a
  * checksum and a scan of the pool) and wrote a cell a call (some 600 calls). */
 static void test_full_draw_work(void)
 {
@@ -463,6 +463,113 @@ static void test_full_draw_work(void)
     }
 }
 
+/* What each cell shows: its text style and its tile, or for a tile of the screen its pixels (and glyph) */
+typedef uint8_t snap_t[SCR_H][SCR_W][35];
+
+static void snap(snap_t sn)
+{
+    uint8_t x, y, t;
+
+    memset(sn, 0, sizeof(snap_t));
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            t = host_ch[y][x];
+            sn[y][x][0] = host_pal[y][x];
+            if (t < TL_COUNT) {
+                sn[y][x][1] = t;
+            } else {
+                sn[y][x][1] = 0xFF;
+                sn[y][x][2] = host_glyph[t];
+                memcpy(&sn[y][x][3], host_tdef[t], 32);
+            }
+        }
+}
+
+/* Cells that differ between a and b, but the lines of REC READY and the dials (rows LY_DRULE_Y..LY_FRAME_Y1) */
+static int changed(snap_t a, snap_t b)
+{
+    uint8_t x, y, i;
+    int n = 0;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            for (i = 0; i < 3; i++)
+                if (x >= LR_LINE_X && (y == LR_LINE_Y(i) || y == LR_LINE_Y(i) + 1))
+                    break;
+            if (i < 3 || (y >= LY_DRULE_Y && y <= LY_FRAME_Y1))
+                continue;
+            n += memcmp(a[y][x], b[y][x], 35) != 0;
+        }
+    return n;
+}
+
+/* REC READY, START COUNT -> NOTE -> COUNT -> NOTE, then an empty project MODE FREE -> TEMPO: another text, not a
+ * full draw (O1: the full draw flickered). Each step shows what a full draw of the same state shows, cell by cell;
+ * outside the lines and the dials nothing changed (a BPM of 144 has the 4 of 4 CLICKS: the numbers must not take
+ * the tiles of the lines, which are drawn again); the pool never ran out. */
+static void test_relook(void)
+{
+    static snap_t want[6], before, got;
+    static const char *const L0[6] = {
+        "PRESS SPACE", "PLAY A NOTE", "PRESS SPACE", "PLAY A NOTE", "PLAY FREELY", "PLAY A NOTE",
+    };
+    sl_view_t s[6];
+    int k;
+
+    s[0] = armed(1);
+    s[0].bpm = 144;
+    s[0].rec_start = 1;
+    s[1] = s[0];
+    s[1].rec_start = 0;
+    s[2] = s[0];
+    s[3] = s[1];
+    s[4] = s[1];
+    s[4].rec |= SLS_R_EMPTY;
+    s[4].rec_mode = 0;
+    s[5] = s[4];
+    s[5].rec_mode = 1;
+    for (k = 0; k < 6; k++) {                        /* what a full draw shows */
+        show(&s[k]);
+        snap(want[k]);
+    }
+    show(&s[0]);
+    memset(&rec_work, 0, sizeof rec_work);
+    for (k = 1; k < 6; k++) {
+        snap(before);
+        rec_draw(&s[k], &vl, SLD_REC, 0);
+        snap(got);
+        CHECK(!rec_pool_out);
+        CHECK(big_is(LR_LINE_X, LR_LINE_Y(0), L0[k], 1, PAL_WHITE));
+        CHECK(memcmp(got, want[k], sizeof got) == 0);
+        CHECK(changed(before, got) == 0);
+    }
+    CHECK(rec_work.fulls == 0);
+    CHECK(has(LY_DVALUE_Y, LY_DIAL_CX(0) - 2, "TEMPO"));     /* MODE shows on the empty project */
+    /* a project with notes: QUANT, MODE (not shown, the same text) and LENGTH of the armed track draw the dials
+     * (LENGTH the row of the track too: its steps end there) */
+    s[0] = armed(1);
+    s[0].bpm = 144;
+    show(&s[0]);
+    memset(&rec_work, 0, sizeof rec_work);
+    for (k = 0; k < 3; k++) {
+        snap(before);
+        if (k == 0)
+            s[0].rec_quant ^= 1;
+        if (k == 1)
+            s[0].rec_mode ^= 1;
+        if (k == 2)
+            s[0].trk[1].slen = 32;
+        rec_draw(&s[0], &vl, k == 2 ? SLD_TRK(1) : SLD_REC, 0);
+        snap(got);
+        if (k == 2) {
+            CHECK(memcmp(got[LR_TRK_Y(1)], before[LR_TRK_Y(1)], sizeof got[0]) != 0);
+            memcpy(got[LR_TRK_Y(1)], before[LR_TRK_Y(1)], sizeof got[0]);
+        }
+        CHECK(changed(before, got) == 0);
+    }
+    CHECK(rec_work.fulls == 0 && !rec_pool_out);
+}
+
 int main(void)
 {
     RUN(test_ready_title_red);
@@ -476,5 +583,6 @@ int main(void)
     RUN(test_donut_blinks);
     RUN(test_pool_fits);
     RUN(test_full_draw_work);
+    RUN(test_relook);
     T_DONE();
 }

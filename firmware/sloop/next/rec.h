@@ -16,7 +16,8 @@
  * cell made once and shared by every cell that looks the same (a pool, emptied by each full draw). The tiles of the
  * TRACKS header below TRK_POOL0 (the transport, the section letters) are drawn by tracks.c. The numbers that
  * change (the BPM, the bars and tempo of a free take) have the end of the pool, emptied and drawn again when it
- * runs out, so a number never draws the screen in full. A full draw takes under 100 ms on the KS3 (rec.c).
+ * runs out, so a number never draws the screen in full; the lines of REC READY have their own part too. A full
+ * draw takes under 100 ms on the KS3 (rec.c).
  *
  * The code and rodata are in the screen bank SB_TRACKS (screens.h), with tracks.c, whose helpers it calls (trk_*,
  * tracks.h): main maps it before every call here. The variables are resident. Portable C: built by z88dk for the
@@ -45,8 +46,9 @@ extern uint8_t rec_from;
 uint8_t rec_follow(uint8_t rec);
 
 /* Call it once per frame while app_screen is SCREEN_REC. full: drawn from scratch (main sets it on the switch);
- * another REC screen, or another text on REC READY, draws in full too. Otherwise diff (sl_diff) says what changed
- * in v. The dials are those of vl (the REC table, set here: vals.h), the white frame on vl->sel. */
+ * another REC screen draws in full too (another text on REC READY draws only its lines). Otherwise diff (sl_diff)
+ * says what changed in v. The dials are those of vl (the REC table, set here: vals.h), the white frame on
+ * vl->sel. */
 void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full);
 
 /* cr_send, or a test double: nonzero when the command went out */

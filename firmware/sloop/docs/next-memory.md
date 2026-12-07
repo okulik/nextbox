@@ -210,6 +210,14 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   - **Tiles**: a full draw takes 68 (COUNT-IN) to 77 (REC READY with START COUNT, FREE TAKE) of the 84. The
     numbers that change (the BPM, the bars and tempo of a free take) take the end of the pool; when it runs out,
     that end alone is emptied and the numbers drawn again, so a tempo change never draws in full.
+- After the second task 12 fix round (O1: on REC READY, START COUNT to NOTE flickered the whole screen, as another
+  text drew in full): `__BSS_END_tail` = 0xBC2E, **722 bytes free** (4 bytes: `p_lin`, `p_end`, `s0`, `sn`);
+  bank 24 holds 16,226 bytes, **158 free** (316 more: `relook`, `lines`, `rehash`).
+  - The pool has a third part, after the title: 25 tiles for the three lines of REC READY (START COUNT takes 25,
+    NOTE 19, FREE 17), so the numbers always have 244..255 (12, a BPM of 3 digits). Another text (START, or
+    MODE on an empty project) blanks the old lines and draws the new ones into that part, 0.45 to 0.50 M
+    T-states; the numbers do not look up those tiles, nor the lines the numbers, so no cell on screen changes
+    its tile while it is drawn again. Only another REC screen (and the switch to REC) draws in full.
 
 ## Banked screens (plan 3 task 10)
 
@@ -223,7 +231,7 @@ needs moved to a shared page.
 
   | Bank | Pages | `screens.h` | What | Bytes | Free |
   | --- | --- | --- | --- | --- | --- |
-  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 15,910 bytes, 474 free | 6,735 | 9,649 |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
   | 26 | 52, 53 | `SB_LAYERS` | the SEQ layer and the ERASE layer (later) | 0 | 16,384 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
