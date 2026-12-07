@@ -4,7 +4,7 @@
 # APP=nextbox-sloop`), which passes BUILD, NB_MOUNT (the repo root) and GEN (the generated headers). Output goes to
 # $(BUILD)/next like the platform apps, the host tests to $(BUILD)/host.
 #   nextbox-sloop  the SLOOP app (main.c)
-#   tilespike      the tilemap spike of T13 (tilespike.c)
+#   tilespike      the tilemap spike of T13 (tilespike.c), with the font comparison of plan 3 task 13F
 BUILD    ?= $(abspath ../../../build)
 NB_MOUNT ?= $(abspath ../../..)
 GEN      ?= $(BUILD)/gen
@@ -21,7 +21,8 @@ COMMON_SRC := $(PNC)/mailbox.c $(PNC)/pages.c $(PNC)/pages_next.c $(PNC)/cmdring
   $(PNC)/kbd.asm
 COMMON_DEP := $(COMMON_SRC) $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PNC)/stread.h \
   $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/slnx.h ../../../platform/next/Z88DK_IMAGE
-FONTS := $(addprefix $(GEN)/,sloop_font8.h sloop_font8_or.h sloop_font8_even.h sloop_font8_odd.h)
+FONTS := $(addprefix $(GEN)/,sloop_font8.h sloop_font8_or.h sloop_font8_orfixed.h sloop_font8_unscii.h \
+  sloop_font8_font8x8.h)
 
 APPS := nextbox-sloop tilespike
 .PHONY: all test $(APPS) clean

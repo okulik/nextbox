@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+import hashlib
 import io
 import os
 import re
@@ -12,6 +13,27 @@ import gen_nextfont  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REAL_BDF = os.path.join(HERE, "..", "..", "third_party", "sloop-fm1", "assets", "fonts", "ter-u16b.bdf")
+FONTS = os.path.join(HERE, "..", "fonts")
+UNSCII = os.path.join(FONTS, "unscii-8-ascii.hex")
+FONT8X8 = os.path.join(FONTS, "font8x8_basic.h.txt")
+# sha256 of the app default (sloop_font8.h) and of the spike OR table (sloop_font8_or.h) as gen_nextfont.py wrote
+# them before task 13F (commit 8b51fd9): the comparison spike must not change the app font by one byte
+SHA_DEFAULT = "3fc7516eae01297cc9f4aeae460486ff0b923c3c2ae850f6d1ef0a046717a2bf"
+SHA_OR_NAMED = "6df90d8f980107de9dc92d9c3e63bfa06cab4aea2e5de842349b8d419e928390"
+# the characters the app shows, which the hand-fixed OR set must keep apart
+APP_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-.,:;/#'\"=<>()[]_*"
+SQUARE_OR = [0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0]
+
+
+def _font8x8_text(entries):
+    """A font8x8_basic.h-like C table of the given 8-byte entries, with the comments the real file has."""
+    rows = ["/**", " * 8x8 monochrome bitmap fonts {for rendering}", " **/", "",
+            "// Constant: font8x8_basic", "char font8x8_basic[128][8] = {"]
+    for i, e in enumerate(entries):
+        sep = "," if i < len(entries) - 1 else ""
+        rows.append("    { " + ", ".join("0x%02X" % b for b in e) + "}" + sep + "   // U+%04X" % i)
+    rows.append("};")
+    return "\n".join(rows) + "\n"
 
 
 def _glyph(name, code, rows):
@@ -108,6 +130,127 @@ class GenNextFontTest(unittest.TestCase):
             self.assertEqual(even[ord("B") - 32], gen_nextfont.reduce(glyphs[ord("B")], method), method)
         # the fixture font has no S or B: the hand-drawn ones go in all the same
         self.assertEqual(gen_nextfont.table(gen_nextfont.parse_bdf(FIXTURE), "or")[ord("S") - 32], s)
+
+
+    def test_default_output_unchanged(self):
+        """The app font and the spike OR table are byte for byte what they were before the comparison spike."""
+        with tempfile.TemporaryDirectory() as d:
+            out, named = os.path.join(d, "sloop_font8.h"), os.path.join(d, "sloop_font8_or.h")
+            self.assertEqual(gen_nextfont.main([REAL_BDF, out]), 0)
+            self.assertEqual(gen_nextfont.main([REAL_BDF, named, "--method", "or", "--name", "sl_font8_or"]), 0)
+            with open(out, "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), SHA_DEFAULT)
+            with open(named, "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), SHA_OR_NAMED)
+
+    def test_parse_unscii(self):
+        """unscii hex: CODE:16 hex digits, the code in hex, 8 rows MSB left; wide glyphs (32 digits) are skipped."""
+        text = "00000:" + "0" * 32 + "\n00041:183C66667E666600\n025A0:007E7E7E7E7E7E00\n"
+        glyphs = gen_nextfont.parse_unscii(text)
+        self.assertEqual(sorted(glyphs), [0x41, 0x25A0])
+        self.assertEqual(glyphs[0x41], [0x18, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x00])
+        self.assertEqual(glyphs[0x25A0], [0, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0])
+        for bad in ("00041 183C66667E666600\n", "0004G:183C66667E666600\n", "00041:183C66667E6666\n"):
+            with self.assertRaises(gen_nextfont.FontError, msg=bad):
+                gen_nextfont.parse_unscii(bad)
+
+    def test_parse_font8x8_mirrors(self):
+        """font8x8: 128 entries of 8 bytes with the LSB as the leftmost pixel, mirrored to MSB left."""
+        entries = [[0] * 8 for _ in range(128)]
+        entries[65] = [0x0C, 0x1E, 0x33, 0x33, 0x3F, 0x33, 0x33, 0x00]    # the A of its README
+        entries[1] = [0x01, 0x80, 0x0F, 0xF0, 0x03, 0xC0, 0x55, 0xAA]
+        glyphs = gen_nextfont.parse_font8x8(_font8x8_text(entries))
+        self.assertEqual(len(glyphs), 128)
+        self.assertEqual(glyphs[65], [0x30, 0x78, 0xCC, 0xCC, 0xFC, 0xCC, 0xCC, 0x00])
+        self.assertEqual(glyphs[1], [0x80, 0x01, 0xF0, 0x0F, 0xC0, 0x03, 0xAA, 0x55])
+        with self.assertRaises(gen_nextfont.FontError):
+            gen_nextfont.parse_font8x8(_font8x8_text(entries[:127]))
+        with self.assertRaises(gen_nextfont.FontError):
+            gen_nextfont.parse_font8x8("char font8x8_basic[128][8] = { { 0x00, 0x01 } };")
+
+    def test_real_native_fonts(self):
+        """The vendored files: unscii-8 and font8x8 as 96-glyph tables, the space blank, A as each font draws it."""
+        tabs = self._candidates()
+        self.assertEqual(tabs["unscii"][ord("A") - 32], [0x18, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x00])
+        self.assertEqual(tabs["font8x8"][ord("A") - 32], [0x30, 0x78, 0xCC, 0xCC, 0xFC, 0xCC, 0xCC, 0x00])
+        for name, tab in tabs.items():
+            self.assertEqual(len(tab), 96, name)
+            self.assertTrue(all(len(g) == 8 for g in tab), name)
+            self.assertEqual(tab[0], [0] * 8, name)
+            for c in APP_CHARS:
+                self.assertNotEqual(tab[ord(c) - 32], [0] * 8, f"{name} {c}")
+        with tempfile.TemporaryDirectory() as d:
+            for source, path in (("unscii", UNSCII), ("font8x8", FONT8X8)):
+                out = os.path.join(d, source + ".h")
+                self.assertEqual(gen_nextfont.main([path, out, "--source", source, "--name", "sl_font8_" + source]),
+                                 0)
+                with open(out) as f:
+                    text = f.read()
+                self.assertIn(f"static const uint8_t sl_font8_{source}[96][8]", text)
+                self.assertNotIn("'", text)
+                self.assertEqual(len(re.findall(r"\{[^{}]*\}", text.split("[96][8] =")[1])), 96)
+                self.assertIn("public domain", text)
+
+    def test_square_in_every_candidate(self):
+        """Code 127 is a solid square in every candidate: the fill of the DELETE ring (hold.h)."""
+        tabs = self._candidates()
+        self.assertEqual(tabs["or"][95], SQUARE_OR)
+        self.assertEqual(tabs["or-fixed"][95], SQUARE_OR)
+        self.assertEqual(tabs["unscii"][95], [0, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0])   # its own U+25A0
+        self.assertEqual(tabs["font8x8"][95], SQUARE_OR)                                     # it has none
+        # unscii has a glyph of its own at 0x7F (a DEL picture): U+25A0 goes there all the same
+        with open(UNSCII) as f:
+            self.assertIn(0x7F, gen_nextfont.parse_unscii(f.read()))
+
+    def test_or_fixed(self):
+        """or-fixed: the OR table with S and B as today and the hand-fixed glyphs (at least G, 8 and 0), each in the
+        OR style (rows 1-5, 7 columns, MSB left; the tail of Q and of the comma-like signs in row 6) and each unlike
+        every other glyph of the set; the app characters all distinct."""
+        with open(REAL_BDF) as f:
+            glyphs = gen_nextfont.parse_bdf(f.read())
+        orig, fixed = gen_nextfont.table(glyphs, "or"), gen_nextfont.table(glyphs, "or-fixed")
+        hand = gen_nextfont.OR_FIXED
+        for c in "G80":
+            self.assertIn(ord(c), hand)
+        for c in "SB":
+            self.assertEqual(fixed[ord(c) - 32], orig[ord(c) - 32])
+            self.assertNotIn(ord(c), hand)
+        for i in range(96):
+            want = hand.get(32 + i, orig[i])
+            self.assertEqual(fixed[i], want, chr(32 + i))
+        for code, rows in hand.items():
+            ch = chr(code)
+            self.assertEqual(len(rows), 8, ch)
+            self.assertNotEqual(rows, orig[code - 32], f"{ch}: the same as OR")
+            self.assertEqual(rows[0] | rows[7], 0, f"{ch}: rows 0 and 7 blank")
+            self.assertFalse(any(r & 1 for r in rows), f"{ch}: 7 columns")
+            if ch.isalnum() and ch != "Q":
+                self.assertEqual(rows[6], 0, f"{ch}: rows 1-5")
+            for j, other in enumerate(fixed):
+                if j != code - 32:
+                    self.assertNotEqual(rows, other, f"{ch} is drawn like {chr(32 + j)}")
+        app = [tuple(fixed[ord(c) - 32]) for c in APP_CHARS]
+        self.assertEqual(len(set(app)), len(app))
+        self.assertEqual(fixed[0], [0] * 8)
+
+    def test_source_options(self):
+        """--method belongs to the Terminus source only; an unknown source is refused."""
+        for argv in (["x.hex", "y.h", "--source", "unscii", "--method", "even"],
+                     ["x.hex", "y.h", "--source", "vga"]):
+            err = io.StringIO()
+            with self.assertRaises(SystemExit), redirect_stderr(err):
+                gen_nextfont.main(argv)
+            self.assertTrue(err.getvalue(), argv)
+
+    def _candidates(self):
+        with open(REAL_BDF) as f:
+            glyphs = gen_nextfont.parse_bdf(f.read())
+        with open(UNSCII) as f:
+            unscii = gen_nextfont.native_table(gen_nextfont.parse_unscii(f.read()))
+        with open(FONT8X8) as f:
+            font8x8 = gen_nextfont.native_table(gen_nextfont.parse_font8x8(f.read()))
+        return {"or": gen_nextfont.table(glyphs, "or"), "or-fixed": gen_nextfont.table(glyphs, "or-fixed"),
+                "unscii": unscii, "font8x8": font8x8}
 
 
 if __name__ == "__main__":

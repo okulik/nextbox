@@ -335,9 +335,10 @@ needs moved to a shared page.
     8 x 8 glyph, so one tile per 2 x 2 pattern draws any 4 x text, in ink 1 on 0, coloured by the text style. And
     190..249: the 15 characters of the labels and the units at 2 x (`BIG2`, 4 tiles each, `scr_glyph_big`). The
     tile cost no longer depends on the values. 250..255 are free while it shows.
-  - The spike puts its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`, fixed at 139), over the newer art tiles;
-    its screens draw only tiles up to 138. Two `#error` checks in `tilespike.c` keep the fonts after that art and
-    below tile 256.
+  - The spike put its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`), over the newer art tiles. Since the font
+    comparison (plan 3 task 13F) its screen 1 puts four fonts in tiles 1..252 (codes 34..95 and 127 of each), and
+    its screen 4 the 2 x characters in 96..207, over all the art; screens 2 and 3 run `scr_init` again. `#error`
+    checks in `tilespike.c` keep both below tile 256.
   - `scr_glyphs` never defines a tile past 255 (`SCR_GLYPHS_FIT` cuts n): tile 256 would be 0x8000, slot 2, the
     code of the app. (In T16 the spike fonts followed `TL_COUNT` and 23 tiles went to 0x8000-0x82DF.)
   - The stack has about 2.8 KB to spare; since plan 3 task 10 the IM2 table (0x5800-0x5900) sits in it, which leaves
@@ -403,10 +404,19 @@ needs moved to a shared page.
   - `even`: rows 0, 2, 4, ...;
   - `odd`: rows 1, 3, 5, ....
 - It writes `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, ASCII 32..127) for `FONT_METHOD`, which defaults to `or`.
-  It also writes the three methods under their own names for the spike.
+  It also writes the methods and the candidates of the font comparison under their own names for the spike.
 - Code 127 (DEL, absent from Terminus) is U+25A0, Terminus' solid square (OR: 5 x 4 pixels, rows 2..5), tile 95
   on every screen: the fill of the DELETE ring (`hold.h` `HOLD_CH_FULL`, owner O1 2026-12-07). It costs no memory:
   the table always held 96 glyphs.
+- **The font comparison (plan 3 task 13F).** The owner found G, 8 and 0 hard to read in OR. `gen_nextfont.py`
+  also writes four candidates of the same shape for tilespike screen 1 (A-D) and 4 (the 2 x title):
+  - A, `sloop_font8_or.h`: OR as the app has it;
+  - B, `sloop_font8_orfixed.h` (`--method or-fixed`): OR with the glyphs that lose their identity drawn by hand
+    (`OR_FIXED`);
+  - C, `sloop_font8_unscii.h` (`--source unscii`): unscii-8 by viznut, public domain;
+  - D, `sloop_font8_font8x8.h` (`--source font8x8`): font8x8_basic by Daniel Hepper, public domain.
+  The two native fonts are vendored as data in `tools/fonts/` (its `README.md`: sources and licences). The app
+  font stays OR until the owner picks.
 - **The method: OR (owner O1, 2026-12-05).** The owner compared the three on the TV (tilespike screen 1) and chose
   OR. `FONT_METHOD` defaults to `or` in `module.mk`. At the same checkpoint the owner confirmed that the whole
   80 x 32 screen fits with nothing cut off, and that the colours of screens 2 and 3 look right.

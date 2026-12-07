@@ -4,15 +4,17 @@
  * Memory (docs/next-memory.md, candidate a): the mailbox in MMU slot 1 (-DMB_SLOT=1), all of bank 5 for the
  * screen (tilemap at 0x4000, tile definitions at 0x6000), the ULA off, the stack at 0x5400-0x5FFF between them.
  * mb_open(0), then kbd_start; no ROM call after that. Keys through kbd_ui_pop:
- *   1  the font, the three 8 x 16 to 8 x 8 methods one above the other (FONT OR, FONT EVEN, FONT ODD);
+ *   1  the font comparison (plan 3 task 13F): the four candidate 8 x 8 fonts one above the other, A OR (the app
+ *      font today), B OR FIXED, C UNSCII-8, D FONT8X8, each as the same block of text;
  *   2  a static TRACKS mock-up (docs/mockups/tracks.html);
- *   3  the 16 text styles and the art colour indices.
+ *   3  the 16 text styles and the art colour indices;
+ *   4  the 2 x title (STEPS G80, as scr_glyph_big draws it) in each of the four fonts.
  * BREAK runs mb_close and soft-resets. APP_HB moves every frame, so nextboxd attaches.
  *
- * Screen 1 needs three fonts at once: the OR font is the glyph tiles 0..95, the EVEN and ODD fonts (codes 33..90,
- * what SLOOP shows: it prints capitals only) go in tiles 139..254, over art of scr.c the spike never draws (its
- * screens use the tiles up to TL_SOLID + 14 = 138). Screens 2 and 3 put the default font (sloop_font8.h,
- * FONT_METHOD) back in 0..95 (scr_font).
+ * Screen 1 needs four fonts at once. Each takes codes 34..95 (every capital, digit and sign the app shows) and 127
+ * (the solid square of the DELETE ring), 63 tiles: font f in tiles 1 + 63 f .. 63 + 63 f, so 1..252, over the art
+ * tiles; tile 0 is the space. Screen 4 has the default font in 0..95 (scr_font) and the 2 x characters from tile
+ * 96. Screens 2 and 3 run scr_init again, which puts the default font and the art tiles back.
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #include <arch/zxn.h>
 #include <z80.h>
@@ -24,8 +26,9 @@
 #include "../../../platform/proto/slnx.h"
 #include "scr.h"
 #include "sloop_font8_or.h"
-#include "sloop_font8_even.h"
-#include "sloop_font8_odd.h"
+#include "sloop_font8_orfixed.h"
+#include "sloop_font8_unscii.h"
+#include "sloop_font8_font8x8.h"
 
 /* The stack: bank 5 between the tilemap (ends 0x53FF) and the tile definitions (0x6000). Below 0xC000, as the
  * NextZXOS calls in mb_open need; it only holds the BASIC area until then, which nothing uses any more. */
@@ -39,20 +42,21 @@
 #define K_1     0x18              /* UI codes (kbd.h): row 3 bits 0..2 */
 #define K_2     0x19
 #define K_3     0x1A
+#define K_4     0x1B
 #define K_BREAK 0x4D              /* row 9 (NR 0xB1) bit 5 */
 
-#define ALT_FIRST 33              /* the alternative fonts: codes 33..90 */
-#define ALT_N     58
-#define ALT_BASE  139             /* the EVEN font from this tile, then the ODD font: 139..254, all in bank 5 */
-#define ALT_EVEN  ((uint8_t)ALT_BASE)
-#define ALT_ODD   ((uint8_t)(ALT_BASE + ALT_N))
-#if ALT_BASE + 2 * ALT_N > 256
-#error the EVEN and ODD fonts must end at tile 255: beyond it is 0x8000, the code of the spike
+#define CF_FIRST 34               /* screen 1: each font as codes 34..95, then 127 */
+#define CF_N     62
+#define CF_SPAN  63
+#define CF_BASE(f) ((uint8_t)(1 + CF_SPAN * (f)))
+#if 1 + 4 * CF_SPAN > 256
+#error the four fonts of screen 1 must end at tile 255: beyond it is 0x8000, the code of the spike
 #endif
-#if ALT_BASE < TL_SOLID + 15
-#error the EVEN and ODD fonts must start after the art tiles the spike draws
+#define BIG_BASE 96               /* screen 4: the 2 x characters, 4 tiles each, after the default font */
+#define BIG_N    7                /* the characters of TITLE: S T E P G 8 0 */
+#if BIG_BASE + 4 * 4 * BIG_N > 256
+#error the 2 x characters of screen 4 must end at tile 255
 #endif
-#define FONT_OR   0xFF            /* text in the glyph tiles */
 
 #define STACK_LOW     0x5400      /* the stack area: 0x5400-0x5FFF, from the end of the tilemap to REGISTER_SP */
 #define STACK_PAINTED 0x0B00      /* painted up to 0x5EFF: main itself uses a few bytes below 0x6000 */
@@ -87,83 +91,87 @@ static void wait_frame(void)
         tick_wait();
 }
 
-/* text in one of the fonts of screen 1: base FONT_OR, ALT_EVEN or ALT_ODD */
-static void ftext(uint8_t x, uint8_t y, const char *s, uint8_t pal, uint8_t base)
-{
-    uint8_t c;
-
-    for (; *s; s++, x++) {
-        c = (uint8_t)*s;
-        if (base != FONT_OR && c >= ALT_FIRST && c < ALT_FIRST + ALT_N)
-            scr_tile(x, y, base + c - ALT_FIRST, pal);
-        else
-            scr_put(x, y, c, pal);
-    }
-}
-
 static void clear(void)
 {
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
 }
 
+static const char KEYS[] = "1 FONTS A-D   2 TRACKS   3 STYLES   4 TITLES 2X   BREAK QUIT";
+
 static void keys_line(void)
 {
     scr_fill(0, 31, SCR_W, 1, CH_SPACE, PAL_HELP);
-    scr_text(1, 31, "1 FONTS   2 TRACKS   3 STYLES   BREAK QUIT", PAL_HELP);
+    scr_text(1, 31, KEYS, PAL_HELP);
 }
 
-/* ---- screen 1: the fonts ---- */
+/* ---- screen 1: the font comparison (plan 3 task 13F) ---- */
 
-static const char *const METHOD_NAME[3] = { "FONT OR", "FONT EVEN", "FONT ODD" };
-static const char *const METHOD_HOW[3] = {
-    "EACH ROW IS THE OR OF A ROW PAIR",
-    "ROWS 0 2 4 .. 14 OF THE 8 X 16 GLYPH",
-    "ROWS 1 3 5 .. 15 OF THE 8 X 16 GLYPH",
+/* The four candidates, A..D: each a [96][8] table, ASCII 32..127, MSB left (tools/gen_nextfont.py) */
+static const uint8_t *const FONT[4] = {
+    (const uint8_t *)sl_font8_or, (const uint8_t *)sl_font8_orfixed, (const uint8_t *)sl_font8_unscii,
+    (const uint8_t *)sl_font8_font8x8,
 };
-static const char *const SAMPLE[5] = {
-    "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG  0123456789  SWING 50%  BPM 101",
-    "808 BOOM   ANALOG    LVL 70  PAN 0    LEN 64   ATTACK DECAY SUSTAIN RELEASE",
-    "RHODES     DIGITAL   LVL 81  PAN -12  LEN 64   SONG A A B C   CHAIN  1.1",
-    "LOFI FLUTE SAMPLE    LVL 64  PAN 8    LEN 16   CUTOFF RESO DRIVE  -24 +12",
-    "808        DRUMS     LVL 90  PAN 0    LEN 64   KICK SNARE CLAP HAT  GHOST HARD",
-};
-static const uint8_t SAMPLE_PAL[5] = { PAL_WHITE, PAL_T1, PAL_T2, PAL_T3, PAL_T4 };
+static const char *const FONT_NAME[4] = { "A OR", "B OR FIXED", "C UNSCII-8", "D FONT8X8" };
+
+static const char ALPHA[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ  0123456789";
+/* the signs and the square (code 127); 0x27 and 0x22 are the apostrophe and the double quote */
+static const char PUNCT[] = "+-.,:;/#\x27\x22=<>()[]_*\x7F";
+static const char ALL_G3[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ  0123456789  +-.,:;/#\x27\x22=<>()[]_*\x7F";
+static const char ALL_INV[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ  0123456789  +-.,:;/#\x27\x22=<>()[]_*\x7F ";
+static const char APP_1[] = "TRACKS  STEPS  REC READY  NOTHING TO UNDO";
+static const char APP_2[] = "TAP: SET/CLEAR  HOLD: EDIT  5-8 PAGE  ARROWS DIAL  S+S CLOSE";
+static const char APP_3[] = "BPM 120  G#4 C-1 D#3 B8 08 G6 S5 0O D0 Q";
+
+/* text in font f of screen 1: a code outside 34..95 and 127 is the space (tile 0) */
+static void ctext(uint8_t x, uint8_t y, const char *s, uint8_t pal, uint8_t f)
+{
+    uint8_t c, b = CF_BASE(f), t;
+
+    for (; *s; s++, x++) {
+        c = (uint8_t)*s;
+        if (c >= CF_FIRST && c < CF_FIRST + CF_N)
+            t = (uint8_t)(b + c - CF_FIRST);
+        else if (c == 127)
+            t = (uint8_t)(b + CF_N);
+        else
+            t = 0;
+        scr_tile(x, y, t, pal);
+    }
+}
 
 static void draw_fonts(void)
 {
-    static const uint8_t base[3] = { FONT_OR, ALT_EVEN, ALT_ODD };
-    char punct[64];
-    uint8_t m, i, n, c, y, b;
+    uint8_t f, y, k;
 
-    scr_glyphs(0, sl_font8_or[0], 96);
-    scr_glyphs(ALT_EVEN, sl_font8_even[ALT_FIRST - 32], ALT_N);
-    scr_glyphs(ALT_ODD, sl_font8_odd[ALT_FIRST - 32], ALT_N);
-    clear();
-    /* every sign the alternative fonts have (33..64), by code: 39 is among them */
-    n = 0;
-    for (c = ALT_FIRST; c < CH_A; c++)       /* the alternative fonts end at Z */
-        punct[n++] = (char)c;
-    punct[n] = 0;
-    for (m = 0; m < 3; m++) {
-        y = m * 10;
-        b = base[m];
-        ftext(0, y, METHOD_NAME[m], PAL_WHITE, b);
-        ftext(12, y, METHOD_HOW[m], PAL_G3, b);
-        for (i = 0; i < 5; i++)
-            ftext(0, y + 1 + i, SAMPLE[i], SAMPLE_PAL[i], b);
-        ftext(0, y + 6, "G4 TEXT: DIAL VALUES, NAMES NOT SELECTED   ", PAL_G4, b);
-        ftext(44, y + 6, punct, PAL_G4, b);
-        ftext(0, y + 7, "G3 LABELS  REC  CLICK  MUTE", PAL_G3, b);
-        ftext(29, y + 7, " 1 ", PAL_INV_T1, b);
-        ftext(33, y + 7, " 2 ", PAL_INV_T2, b);
-        ftext(37, y + 7, " A ", PAL_INV_T3, b);
-        ftext(41, y + 7, " B ", PAL_INV_T4, b);
-        ftext(45, y + 7, " REC ", PAL_REC, b);
-        ftext(51, y + 7, " SOLO ", PAL_INV_WHITE, b);
-        ftext(58, y + 7, " KEY HELP LINE ", PAL_HELP, b);
-        ftext(74, y + 7, "REC", PAL_RED, b);
+    scr_glyphs(0, FONT[0], 1);                               /* the space, blank in every font */
+    for (f = 0; f < 4; f++) {
+        scr_glyphs(CF_BASE(f), FONT[f] + (CF_FIRST - 32) * 8, CF_N);
+        scr_glyphs((uint8_t)(CF_BASE(f) + CF_N), FONT[f] + (127 - 32) * 8, 1);
     }
-    keys_line();
+    clear();
+    for (f = 0; f < 4; f++) {
+        y = f * 8;
+        ctext(0, y, FONT_NAME[f], PAL_WHITE, f);
+        ctext(12, y, ALPHA, PAL_WHITE, f);
+        ctext(52, y, PUNCT, PAL_WHITE, f);
+        ctext(0, y + 1, APP_1, PAL_WHITE, f);
+        ctext(43, y + 1, " REC ", PAL_REC, f);
+        ctext(49, y + 1, " SOLO ", PAL_INV_WHITE, f);
+        for (k = 0; k < 4; k++)
+            ctext(56 + 4 * k, y + 1, k == 0 ? " 1 " : k == 1 ? " 2 " : k == 2 ? " A " : " B ", PAL_INV_T(k), f);
+        ctext(0, y + 2, APP_2, PAL_WHITE, f);
+        ctext(0, y + 3, APP_3, PAL_WHITE, f);
+        /* G3 on black (the labels) and black on the track colour (the badges) */
+        ctext(0, y + 4, ALL_G3, PAL_G3, f);
+        ctext(62, y + 4, "REC READY  CLICK", PAL_G3, f);
+        ctext(0, y + 5, ALL_INV, PAL_INV_T(f), f);
+        ctext(64, y + 5, " REC READY ", PAL_INV_T(f), f);
+        /* the key-help line as the app draws it, G3 on G1 */
+        scr_tfill(0, y + 6, SCR_W, 1, 0, PAL_HELP);
+        ctext(1, y + 6, APP_2, PAL_HELP, f);
+    }
+    scr_tfill(0, 31, SCR_W, 1, 0, PAL_HELP);
+    ctext(1, 31, KEYS, PAL_HELP, 0);
 }
 
 /* ---- screen 2: TRACKS, after docs/mockups/tracks.html (B, 80 x 32) ---- */
@@ -224,7 +232,6 @@ static void draw_tracks(void)
     uint8_t t, j, y, x, on, k;
     const track_t *tr;
 
-    scr_font();
     clear();
     /* header */
     scr_text(0, 0, "101", PAL_G4);
@@ -325,7 +332,6 @@ static void draw_styles(void)
 {
     uint8_t n, i, x;
 
-    scr_font();
     clear();
     scr_text(0, 0, "STYLES (PALETTE OFFSETS): INDEX 0 BACKGROUND, 1 INK", PAL_WHITE);
     scr_text(44, 1, "COLOUR INDEX", PAL_G3);
@@ -368,15 +374,86 @@ static void draw_styles(void)
     keys_line();
 }
 
+/* ---- screen 4: the 2 x title in each font ---- */
+
+static const char TITLE[] = "STEPS G80";
+static const char BIG_CH[] = "STEPG80";      /* the characters of TITLE, BIG_N */
+
+/* The four tiles tile .. tile + 3 as glyph g scaled x2, ink on bg: scr_glyph_big for a glyph of any font
+ * (ported from scr.c scr_glyph_big) */
+static void big(uint8_t tile, const uint8_t *g, uint8_t ink, uint8_t bg)
+{
+    uint8_t *d = scr_tiledef(tile), *p;
+    uint8_t r, i, b, ii = (uint8_t)(ink << 4 | ink), bb = (uint8_t)(bg << 4 | bg);
+
+    for (r = 0; r < 16; r++) {
+        b = g[r >> 1];
+        p = d + ((r & 8) ? 64 : 0) + (r & 7) * 4;
+        for (i = 0; i < 4; i++) {
+            p[i] = (b & 0x80) ? ii : bb;
+            p[32 + i] = (b & 0x08) ? ii : bb;
+            b <<= 1;
+        }
+    }
+}
+
+/* TITLE at 2 x in font f from column x, rows y and y + 1 */
+static void big_title(uint8_t x, uint8_t y, uint8_t f, uint8_t pal)
+{
+    const char *s;
+    uint8_t k, t;
+
+    for (s = TITLE; *s; s++, x += 2) {
+        for (k = 0; k < BIG_N && BIG_CH[k] != *s; k++)
+            ;
+        if (k == BIG_N) {                        /* the space */
+            scr_fill(x, y, 2, 2, CH_SPACE, pal);
+            continue;
+        }
+        t = (uint8_t)(BIG_BASE + 4 * (f * BIG_N + k));
+        scr_tile(x, y, t, pal);
+        scr_tile(x + 1, y, t + 1, pal);
+        scr_tile(x, y + 1, t + 2, pal);
+        scr_tile(x + 1, y + 1, t + 3, pal);
+    }
+}
+
+static void draw_titles(void)
+{
+    uint8_t f, k, y;
+
+    scr_font();
+    for (f = 0; f < 4; f++)
+        for (k = 0; k < BIG_N; k++)
+            big((uint8_t)(BIG_BASE + 4 * (f * BIG_N + k)), FONT[f] + ((uint8_t)BIG_CH[k] - 32) * 8, ART_INK,
+                ART_BG);
+    clear();
+    scr_text(0, 0, "THE 2 X TITLE IN EACH FONT: WHITE, THE TRACK COLOUR, BLACK ON THE TRACK COLOUR", PAL_WHITE);
+    for (f = 0; f < 4; f++) {
+        y = 3 + f * 7;
+        scr_text(0, y, FONT_NAME[f], PAL_WHITE);
+        big_title(14, y, f, PAL_WHITE);
+        big_title(36, y, f, PAL_T(f));
+        scr_fill(57, y - 1, 20, 4, CH_SPACE, PAL_INV_T(f));
+        big_title(58, y, f, PAL_INV_T(f));
+    }
+    keys_line();
+}
+
 static void show(uint8_t s)
 {
     ts_screen = s;
     if (s == 1)
         draw_fonts();
-    else if (s == 2)
-        draw_tracks();
-    else
-        draw_styles();
+    else if (s == 4)
+        draw_titles();
+    else {
+        scr_init();               /* the default font and the art tiles again, after screen 1 or 4 */
+        if (s == 2)
+            draw_tracks();
+        else
+            draw_styles();
+    }
 }
 
 static void quit(void)
@@ -416,7 +493,7 @@ int main(void)
         MB[SLNX_OFF_APP_HB] = (uint8_t)ts_frames;
         MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(ts_frames >> 8);
         while ((k = kbd_ui_pop()) != 0xFF) {
-            if (k == K_1 || k == K_2 || k == K_3)
+            if (k >= K_1 && k <= K_4)
                 show(k - K_1 + 1);
             else if (k == K_BREAK)
                 quit();

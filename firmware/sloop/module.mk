@@ -218,13 +218,16 @@ $(GEN)/sloop_ids.h: $(HOSTDIR)/gen_ids
 	$(HOSTDIR)/gen_ids $@
 
 # The 8 x 8 font of the Next app (tools/gen_nextfont.py) from SLOOP's Terminus Bold 8 x 16: sloop_font8.h by
-# FONT_METHOD (or, even or odd: docs/next-memory.md), made again when the header holds another method; and all three
-# methods under their own names, for the tilemap spike.
+# FONT_METHOD (or, even or odd: docs/next-memory.md), made again when the header holds another method; and, under
+# their own names, the four candidates of the tilespike font comparison (plan 3 task 13F): the OR method, OR with
+# hand-fixed glyphs, and the native 8 x 8 fonts unscii-8 and font8x8 (tools/fonts/README.md). The pattern rule still
+# makes sloop_font8_even.h and sloop_font8_odd.h on demand.
 # The owner chose OR at O1 (2026-12-05).
 FONT_METHOD ?= or
 SLOOP_BDF   := $(SLOOP)/assets/fonts/ter-u16b.bdf
 GEN_FONT    := $(SLOOP_MOD)/tools/gen_nextfont.py
-SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or even odd,$(GEN)/sloop_font8_$(m).h)
+FONT_DIR    := $(SLOOP_MOD)/tools/fonts
+SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or orfixed unscii font8x8,$(GEN)/sloop_font8_$(m).h)
 FONT_HAVE   := $(shell sed -n 's/^.define SL_FONT8_METHOD "\(.*\)"/\1/p' $(GEN)/sloop_font8.h 2>/dev/null)
 
 $(GEN)/sloop_font8.h: $(GEN_FONT) $(SLOOP_BDF) $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),sloop-font-force)
@@ -234,6 +237,18 @@ $(GEN)/sloop_font8.h: $(GEN_FONT) $(SLOOP_BDF) $(if $(filter-out $(FONT_METHOD),
 $(GEN)/sloop_font8_%.h: $(GEN_FONT) $(SLOOP_BDF)
 	@mkdir -p $(GEN)
 	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method $* --name sl_font8_$*
+
+$(GEN)/sloop_font8_orfixed.h: $(GEN_FONT) $(SLOOP_BDF)
+	@mkdir -p $(GEN)
+	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method or-fixed --name sl_font8_orfixed
+
+$(GEN)/sloop_font8_unscii.h: $(GEN_FONT) $(FONT_DIR)/unscii-8-ascii.hex
+	@mkdir -p $(GEN)
+	python3 $(GEN_FONT) $(FONT_DIR)/unscii-8-ascii.hex $@ --source unscii --name sl_font8_unscii
+
+$(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
+	@mkdir -p $(GEN)
+	python3 $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt $@ --source font8x8 --name sl_font8_font8x8
 
 sloop-font-force:
 

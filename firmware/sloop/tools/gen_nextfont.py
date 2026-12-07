@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Generate sloop_font8.h (the 8 x 8 font of the Next app) from SLOOP's Terminus Bold 8 x 16 BDF.
 
-usage: gen_nextfont.py BDF OUT [--method or|even|odd] [--name C_NAME]
+usage: gen_nextfont.py SRC OUT [--source terminus|unscii|font8x8] [--method or|even|odd|or-fixed] [--name C_NAME]
 
 Each 8 x 16 glyph becomes 8 rows of 8 pixels (1 bit per pixel, MSB left) by one of three methods:
   or    each output row is the OR of a row pair (0|1, 2|3, ...): keeps every pixel, strokes may merge;
@@ -11,14 +11,22 @@ Each 8 x 16 glyph becomes 8 rows of 8 pixels (1 bit per pixel, MSB left) by one 
 The table holds ASCII 32..127 (sl_font8[ch - 32]); a code the BDF lacks is blank, but 127 (DEL, which Terminus
 lacks) is U+25A0, the solid square, when the BDF has it: the fill of the DELETE ring (next/hold.h). With the or
 method S and B are drawn by hand (OR_HAND: OR read S as 6 and B as 8). --name renames
-the table (and its include guard and method macro), so the tilemap spike can include all three methods at once.
+the table (and its include guard and method macro), so the tilemap spike can include several tables at once.
 The output has no apostrophes (z88dk).
+
+The font comparison (plan 3 task 13F) adds three candidates, each written as the same [96][8] table:
+  --method or-fixed   the or method with the glyphs that read badly in OR drawn by hand (OR_FIXED);
+  --source unscii     unscii-8 by viznut (fonts/unscii-8-ascii.hex, public domain), U+25A0 at 127;
+  --source font8x8    font8x8_basic by Daniel Hepper (fonts/font8x8_basic.h.txt, public domain), mirrored to MSB
+                      left; it has no square, so 127 is the square of the OR font.
+The two native fonts are read as data only (fonts/README.md). The default (Terminus, or) is unchanged.
 """
 import argparse
 import re
 import sys
 
-METHODS = ("or", "even", "odd")
+METHODS = ("or", "even", "odd", "or-fixed")
+SOURCES = ("terminus", "unscii", "font8x8")
 FIRST, COUNT = 32, 96
 ROWS = 16
 SQUARE = 0x25A0       # U+25A0 BLACK SQUARE, shown as code 127
@@ -27,6 +35,43 @@ SQUARE = 0x25A0       # U+25A0 BLACK SQUARE, shown as code 127
 OR_HAND = {
     ord("S"): [0, 0x7E, 0xC0, 0x7C, 0x06, 0xFC, 0, 0],    # .######. ##...... .#####.. .....##. ######..
     ord("B"): [0, 0xFC, 0xC6, 0xFC, 0xC6, 0xFC, 0, 0],    # ######.. ##...##. ######.. ##...##. ######..
+}
+SQUARE_OR = [0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0]          # the OR form of U+25A0: 5 x 4 pixels, rows 2..5
+
+
+def _art(*rows):
+    """A glyph from 5 (or 6) rows of 7 pixels, # ink, . paper, put at rows 1..5 (6) of 8, column 7 blank."""
+    out = [0] + [int(r.replace("#", "1").replace(".", "0") + "0", 2) for r in rows]
+    return out + [0] * (8 - len(out))
+
+
+# The or-fixed candidate (task 13F): the glyphs whose OR form loses its identity, drawn by hand in the OR style
+# (rows 1-5, rows 0, 6 and 7 blank but the tail of Q and of the semicolon, 7 columns, MSB left). On the 80 x 32
+# tilemap a pixel is about twice as tall as wide, so 5 rows read as a tall glyph. OR closed every round glyph into
+# a box (0, 8, 9, 6, 2, A, C, G, O, Q, P, R, U), made 3 a B and 5 an S: the round ones get cut corners, 0 a slash,
+# 8 a waist, C and G an open side, 3 an open left, 5 a square top corner; the colon dots and the angle brackets
+# become symmetric, and the star (a blob in OR) gets its six arms. S and B stay as OR_HAND draws them.
+OR_FIXED = {
+    ord("0"): _art(".#####.", "##..###", "##.#.##", "###..##", ".#####."),
+    ord("2"): _art(".#####.", "##...##", "...###.", ".###...", "#######"),
+    ord("3"): _art("######.", ".....##", "..####.", ".....##", "######."),
+    ord("5"): _art("#######", "##.....", "######.", ".....##", "######."),
+    ord("6"): _art("..####.", ".##....", "######.", "##...##", ".#####."),
+    ord("8"): _art(".#####.", "##...##", ".#####.", "##...##", ".#####."),
+    ord("9"): _art(".#####.", "##...##", ".######", "....##.", ".####.."),
+    ord("A"): _art(".#####.", "##...##", "#######", "##...##", "##...##"),
+    ord("C"): _art(".######", "##.....", "##.....", "##.....", ".######"),
+    ord("G"): _art(".######", "##.....", "##..###", "##...##", ".#####."),
+    ord("O"): _art(".#####.", "##...##", "##...##", "##...##", ".#####."),
+    ord("P"): _art("######.", "##...##", "######.", "##.....", "##....."),
+    ord("Q"): _art(".#####.", "##...##", "##...##", "##...##", ".#####.", "....##."),
+    ord("R"): _art("######.", "##...##", "######.", "##..##.", "##...##"),
+    ord("U"): _art("##...##", "##...##", "##...##", "##...##", ".#####."),
+    ord(":"): _art(".......", "...##..", ".......", ".......", "...##.."),
+    ord(";"): _art(".......", "...##..", ".......", ".......", "...##..", "..##..."),
+    ord("<"): _art("....##.", "..##...", "##.....", "..##...", "....##."),
+    ord(">"): _art(".##....", "...##..", ".....##", "...##..", ".##...."),
+    ord("*"): _art(".......", ".#.#.#.", "..###..", ".#.#.#.", "......."),
 }
 
 
@@ -62,9 +107,48 @@ def parse_bdf(text):
     return glyphs
 
 
+def parse_unscii(text):
+    """unscii .hex: `CODE:HEX` lines, the code in hex. Return {code: [8 row bytes]} for the 8 x 8 glyphs (16 hex
+    digits); wider glyphs (32 digits) are skipped. Data only: a line that is not hex is an error."""
+    glyphs = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        m = re.fullmatch(r"([0-9A-Fa-f]{4,6}):([0-9A-Fa-f]+)", line.strip())
+        if not m or len(m.group(2)) not in (16, 32):
+            raise FontError(f"unscii line {n}: not CODE:16 or 32 hex digits")
+        if len(m.group(2)) == 16:
+            glyphs[int(m.group(1), 16)] = list(bytes.fromhex(m.group(2)))
+    return glyphs
+
+
+def _mirror(b):
+    return int(f"{b:08b}"[::-1], 2)
+
+
+def parse_font8x8(text):
+    """font8x8_basic.h: the 128 entries of 8 bytes of its C table, LSB the leftmost pixel. Return {code: [8 row
+    bytes]} for codes 0..127, mirrored to MSB left. Data only: the text is searched, never compiled."""
+    body = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    body = re.sub(r"//[^\n]*", "", body)
+    start = body.find("= {")
+    if start < 0:
+        raise FontError("font8x8: no table")
+    entries = re.findall(r"\{([^{}]*)\}", body[start + 3:])
+    if len(entries) != 128:
+        raise FontError(f"font8x8: {len(entries)} entries, expected 128")
+    glyphs = {}
+    for code, e in enumerate(entries):
+        vals = [v.strip() for v in e.split(",") if v.strip()]
+        if len(vals) != 8 or not all(re.fullmatch(r"0[xX][0-9A-Fa-f]{1,2}", v) for v in vals):
+            raise FontError(f"font8x8: entry {code} is not 8 hex bytes")
+        glyphs[code] = [_mirror(int(v, 16)) for v in vals]
+    return glyphs
+
+
 def reduce(rows, method):
-    """8 rows from 16 by `method`."""
-    if method == "or":
+    """8 rows from 16 by `method` (or-fixed reduces as or)."""
+    if method in ("or", "or-fixed"):
         return [rows[2 * i] | rows[2 * i + 1] for i in range(8)]
     if method == "even":
         return rows[0::2]
@@ -79,16 +163,36 @@ def table(glyphs, method):
     if 127 not in glyphs and SQUARE in glyphs:
         glyphs[127] = glyphs[SQUARE]
     tab = [reduce(glyphs[c], method) if c in glyphs else [0] * 8 for c in range(FIRST, FIRST + COUNT)]
-    if method == "or":
+    if method in ("or", "or-fixed"):
         for c, rows in OR_HAND.items():
+            tab[c - FIRST] = list(rows)
+    if method == "or-fixed":
+        for c, rows in OR_FIXED.items():
             tab[c - FIRST] = list(rows)
     return tab
 
 
-def render(tab, method, source, name="sl_font8"):
+def native_table(glyphs):
+    """The 96 glyphs of ASCII 32..127 from a native 8 x 8 font; 127 is its U+25A0, else the OR square (a font
+    glyph of its own at 0x7F, such as a DEL picture, is not the fill of the DELETE ring)."""
+    tab = [list(glyphs.get(c, [0] * 8)) for c in range(FIRST, FIRST + COUNT)]
+    tab[127 - FIRST] = list(glyphs.get(SQUARE, SQUARE_OR))
+    return tab
+
+
+FONT_ABOUT = {
+    "terminus": "Terminus Bold 8 x 16, SIL OFL 1.1",
+    "unscii": "unscii-8 by viznut, public domain",
+    "font8x8": "font8x8_basic by Daniel Hepper, public domain",
+}
+
+
+def render(tab, method, source, name="sl_font8", font="terminus"):
+    """The C header. For a native font `method` is the font name (unscii, font8x8), in the method macro too."""
     up = name.upper()
+    how = f"method {method}" if font == "terminus" else "8 x 8 as drawn"
     out = ["/* SPDX-License-Identifier: GPL-3.0-only */",
-           f"/* Generated by gen_nextfont.py from {source} (Terminus Bold 8 x 16, SIL OFL 1.1), method {method}.",
+           f"/* Generated by gen_nextfont.py from {source} ({FONT_ABOUT[font]}), {how}.",
            f" * Do not edit. {name}[ch - 32]: ASCII 32..127, 8 rows, 1 bit per pixel, MSB left. */",
            f"#ifndef {up}_H", f"#define {up}_H", "#include <stdint.h>", "",
            f"#define {up}_METHOD \"{method}\"", "",
@@ -105,18 +209,27 @@ def render(tab, method, source, name="sl_font8"):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="8 x 8 font for the Next app from an 8 x 16 BDF")
-    ap.add_argument("bdf")
+    ap = argparse.ArgumentParser(description="8 x 8 font for the Next app from an 8 x 16 BDF or an 8 x 8 font")
+    ap.add_argument("src", help="the BDF (terminus), the .hex (unscii) or the C table (font8x8)")
     ap.add_argument("out")
-    ap.add_argument("--method", choices=METHODS, default="or")
+    ap.add_argument("--source", choices=SOURCES, default="terminus")
+    ap.add_argument("--method", choices=METHODS, help="terminus only (default or)")
     ap.add_argument("--name", default="sl_font8", help="the C name of the table (default sl_font8)")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"[a-z_][a-z0-9_]*", args.name):
         ap.error(f"--name {args.name}: not a lower-case C identifier")
+    if args.source != "terminus" and args.method is not None:
+        ap.error(f"--method is for the terminus source, not {args.source}")
     try:
-        with open(args.bdf) as f:
-            glyphs = parse_bdf(f.read())
-        text = render(table(glyphs, args.method), args.method, args.bdf.split("/")[-1], args.name)
+        with open(args.src) as f:
+            text = f.read()
+        if args.source == "terminus":
+            method = args.method or "or"
+            tab = table(parse_bdf(text), method)
+        else:
+            method = args.source
+            tab = native_table(parse_unscii(text) if args.source == "unscii" else parse_font8x8(text))
+        text = render(tab, method, args.src.split("/")[-1], args.name, args.source)
     except (OSError, ValueError, FontError) as e:
         print(f"gen_nextfont: {e}", file=sys.stderr)
         return 1
