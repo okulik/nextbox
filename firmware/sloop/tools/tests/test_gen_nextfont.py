@@ -69,6 +69,16 @@ class GenNextFontTest(unittest.TestCase):
             gen_nextfont.main(["x.bdf", "y.h", "--method", "and"])
         self.assertIn("invalid choice", err.getvalue())
 
+    def test_square_at_127(self):
+        """Code 127 (DEL, absent from the BDF) is U+25A0, the fill of the DELETE ring; a 127 in the BDF stays."""
+        square = [0] * 5 + [0x7C] * 6 + [0] * 5
+        fixture = FIXTURE.replace("ENDFONT", _glyph("uni25A0", 0x25A0, square) + "ENDFONT")
+        glyphs = gen_nextfont.parse_bdf(fixture)
+        self.assertEqual(gen_nextfont.table(glyphs, "or")[127 - 32], [0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0])
+        self.assertEqual(gen_nextfont.table(gen_nextfont.parse_bdf(FIXTURE), "or")[127 - 32], [0] * 8)
+        glyphs[127] = ROWS_A
+        self.assertEqual(gen_nextfont.table(glyphs, "even")[127 - 32], gen_nextfont.reduce(ROWS_A, "even"))
+
     def test_real_font(self):
         with open(REAL_BDF) as f:
             glyphs = gen_nextfont.parse_bdf(f.read())
@@ -78,6 +88,7 @@ class GenNextFontTest(unittest.TestCase):
             self.assertTrue(all(len(g) == 8 for g in table))
             self.assertNotEqual(table[ord("A") - 32], [0] * 8, method)
             self.assertEqual(table[0], [0] * 8, method)    # the space is blank
+        self.assertEqual(gen_nextfont.table(glyphs, "or")[127 - 32], [0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0])
 
 
 if __name__ == "__main__":

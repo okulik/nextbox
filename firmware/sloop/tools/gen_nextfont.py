@@ -8,9 +8,10 @@ Each 8 x 16 glyph becomes 8 rows of 8 pixels (1 bit per pixel, MSB left) by one 
   or    each output row is the OR of a row pair (0|1, 2|3, ...): keeps every pixel, strokes may merge;
   even  rows 0, 2, 4, ... ;
   odd   rows 1, 3, 5, ... .
-The table holds ASCII 32..127 (sl_font8[ch - 32]); a code the BDF lacks (127) is blank. --name renames the table
-(and its include guard and method macro), so the tilemap spike can include all three methods at once. The output
-has no apostrophes (z88dk).
+The table holds ASCII 32..127 (sl_font8[ch - 32]); a code the BDF lacks is blank, but 127 (DEL, which Terminus
+lacks) is U+25A0, the solid square, when the BDF has it: the fill of the DELETE ring (next/hold.h). --name renames
+the table (and its include guard and method macro), so the tilemap spike can include all three methods at once.
+The output has no apostrophes (z88dk).
 """
 import argparse
 import re
@@ -19,6 +20,7 @@ import sys
 METHODS = ("or", "even", "odd")
 FIRST, COUNT = 32, 96
 ROWS = 16
+SQUARE = 0x25A0       # U+25A0 BLACK SQUARE, shown as code 127
 
 
 class FontError(Exception):
@@ -26,7 +28,7 @@ class FontError(Exception):
 
 
 def parse_bdf(text):
-    """Return {code: [16 row bytes]} for every 8 x 16 glyph with an ENCODING in 0..255."""
+    """Return {code: [16 row bytes]} for every 8 x 16 glyph with an ENCODING in 0..255, and U+25A0."""
     glyphs = {}
     code, bitmap = None, None
     for line in text.splitlines():
@@ -45,7 +47,7 @@ def parse_bdf(text):
         elif word[0] == "ENDCHAR":
             if bitmap is None or len(bitmap) != ROWS:
                 raise FontError(f"glyph {code}: {0 if bitmap is None else len(bitmap)} rows, expected {ROWS}")
-            if code is not None and 0 <= code < 256:
+            if code is not None and (0 <= code < 256 or code == SQUARE):
                 glyphs[code] = bitmap
             code, bitmap = None, None
         elif bitmap is not None:
@@ -65,7 +67,10 @@ def reduce(rows, method):
 
 
 def table(glyphs, method):
-    """The 96 glyphs of ASCII 32..127, each 8 row bytes."""
+    """The 96 glyphs of ASCII 32..127, each 8 row bytes; 127 is U+25A0 when the font lacks it."""
+    glyphs = dict(glyphs)
+    if 127 not in glyphs and SQUARE in glyphs:
+        glyphs[127] = glyphs[SQUARE]
     return [reduce(glyphs[c], method) if c in glyphs else [0] * 8 for c in range(FIRST, FIRST + COUNT)]
 
 

@@ -1,29 +1,30 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* hold: the DELETE hold and its ring timing (spec 10.10, SLOOP holds_input: REC held). Tapped, DELETE acts at once;
- * held 0.7 s, the ring appears and fills over 1.3 s; let go before it is full and nothing more happens; full, at
+/* hold: the DELETE hold and its ring timing (spec 10.10, SLOOP holds_input: REC held). Tapped, DELETE acts at once
+ * and the ring appears, empty, filling over the whole hold (owner O1: it showed only at 0.7 s); held 0.7 s, the
+ * press is no longer a tap (HOLD_HELD); let go before the ring is full and it goes, nothing cleared; full, at
  * 2.0 s, the track is cleared, once, however long DELETE stays down. What the app sends for each event is
- * applink.h al_delete. Portable C: built by z88dk for the app and by cc for the host test (tests/test_hold.c).
- * Resident (the shared page has no room; only applink and main call it). No apostrophes in this file (z88dk pragma
- * pre-pass). */
+ * applink.h al_delete, what it shows hold_line. Portable C: built by z88dk for the app and by cc for the host
+ * test (tests/test_hold.c). Resident (the shared page has no room; only applink and main call it). No apostrophes
+ * in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_HOLD_H
 #define SLOOP_HOLD_H
 #include <stdint.h>
 
 #define HOLD_NONE    0
-#define HOLD_TAP     1            /* the press, at once */
-#define HOLD_RING    2            /* held HOLD_RING_MS: the ring appears (its fill 0) */
+#define HOLD_HELD    2            /* held HOLD_HELD_MS: no longer a tap (2 and 3: the stages of hold_t) */
 #define HOLD_DONE    3            /* held HOLD_DONE_MS: the ring is full, once */
-#define HOLD_CANCEL  4            /* let go after HOLD_RING, before HOLD_DONE */
+#define HOLD_CANCEL  4            /* let go before HOLD_DONE */
 #define HOLD_FILL(n) (0x10 + (n)) /* the ring fill moved to n (1..12; 13, full, is HOLD_DONE) */
-#define HOLD_IS_FILL(e) ((e) >= HOLD_FILL(0))
-#define HOLD_STEPS   13           /* the ring fill in steps, one per HOLD_STEP_MS */
+#define HOLD_IS_FILL(e) (((e) & 0xF0) == HOLD_FILL(0))
+#define HOLD_TAP     0x20         /* the press, at once: the ring appears; its fill (e & 15) 0 */
+#define HOLD_STEPS   13           /* the ring fill in steps, over HOLD_DONE_MS from the press */
 
-#define HOLD_RING_MS 700
+#define HOLD_HELD_MS 700
 #define HOLD_DONE_MS 2000
-#define HOLD_STEP_MS ((HOLD_DONE_MS - HOLD_RING_MS) / HOLD_STEPS)
+#define HOLD_STEP_MS (HOLD_DONE_MS / HOLD_STEPS + 1)  /* 154: step 12 at 1848 ms, 13 is DONE */
 
 typedef struct {
-    uint8_t  stage;               /* 0 up, 1 down, 2 the ring shows, 3 done (until let go) */
+    uint8_t  stage;               /* 0 up, 1 down, 2 held, 3 done (until let go) */
     uint8_t  fill;                /* the ring fill given last */
     uint16_t t0;                  /* now at the press */
 } hold_t;
@@ -34,9 +35,18 @@ typedef struct {
 uint8_t hold_tick(hold_t *h, uint8_t down, uint16_t now);
 
 /* The ring as a line of text (the key-help line, or the status bar of the cards), SLOOP words: CLEAR, TRACK n,
- * KEEP HOLDING, and the fill as HOLD_STEPS cells, n of them filled. b: at least HOLD_TEXT_LEN + 1 bytes; track
- * 0..3. Returns b. */
+ * KEEP HOLDING, and the fill as HOLD_STEPS cells, n of them filled (HOLD_CH_FULL, a solid square), the rest
+ * HOLD_CH_TOGO. b: at least HOLD_TEXT_LEN + 1 bytes; track 0..3. Returns b. */
 #define HOLD_TEXT_LEN 45
+#define HOLD_CH_FULL  127         /* tile 95: U+25A0, the solid square of the font (tools/gen_nextfont.py) */
+#define HOLD_CH_TOGO  45          /* - */
 char *hold_text(char *b, uint8_t track, uint8_t n);
+
+/* What event e shows: HOLD_LINE_SHOW (the ring, written to b by hold_text for the track), HOLD_LINE_OFF (the line
+ * goes: let go before full), or HOLD_LINE_KEEP (no change; at HOLD_DONE the message of the clear follows). */
+#define HOLD_LINE_KEEP 0
+#define HOLD_LINE_SHOW 1
+#define HOLD_LINE_OFF  2
+uint8_t hold_line(char *b, uint8_t e, uint8_t track);
 
 #endif

@@ -6,18 +6,19 @@
 #include "t.h"
 #include "../hold.h"
 #include "../applink.h"
+#include "../scr.h"
 #include "../../proto/sloop_cmd.h"
 
 /* The events of one key held from t = 0 to up (ms; 0xFFFF: never released), sampled every 20 ms as the app
  * frames do, with the press and the release at their own times */
-static int n_tap, n_ring, n_done, n_cancel, n_fill, last_fill;
+static int n_tap, n_held, n_done, n_cancel, n_fill, last_fill;
 
 static void count(uint8_t e)
 {
     if (e == HOLD_TAP)
         n_tap++;
-    else if (e == HOLD_RING)
-        n_ring++;
+    else if (e == HOLD_HELD)
+        n_held++;
     else if (e == HOLD_DONE)
         n_done++;
     else if (e == HOLD_CANCEL)
@@ -32,13 +33,14 @@ static void run(hold_t *h, uint16_t up, uint16_t end)
 {
     uint16_t t;
 
-    n_tap = n_ring = n_done = n_cancel = n_fill = 0;
+    n_tap = n_held = n_done = n_cancel = n_fill = 0;
     last_fill = -1;
     memset(h, 0, sizeof *h);
     for (t = 0; t <= end; t += 20)
         count(hold_tick(h, t < up, (uint16_t)(1000 + t)));   /* a tick count that does not start at 0 */
 }
 
+/* A tap: the press at once, and the ring goes again when it is let go (owner O1: the ring from the press) */
 static void test_hold_tap(void)
 {
     hold_t h;
@@ -46,11 +48,11 @@ static void test_hold_tap(void)
     memset(&h, 0, sizeof h);
     CHECK(hold_tick(&h, 0, 5) == HOLD_NONE);
     CHECK(hold_tick(&h, 1, 10) == HOLD_TAP);          /* at the press, at once */
-    CHECK(hold_tick(&h, 1, 200) == HOLD_NONE);
-    CHECK(hold_tick(&h, 0, 310) == HOLD_NONE);        /* released at 300 ms: nothing more */
+    CHECK(hold_tick(&h, 1, 100) == HOLD_NONE);
+    CHECK(hold_tick(&h, 0, 310) == HOLD_CANCEL);      /* released at 300 ms: the ring goes */
     CHECK(hold_tick(&h, 0, 2500) == HOLD_NONE);
     run(&h, 300, 3000);
-    CHECK(n_tap == 1 && n_ring == 0 && n_done == 0 && n_cancel == 0 && n_fill == 0);
+    CHECK(n_tap == 1 && n_held == 0 && n_done == 0 && n_cancel == 1 && n_fill == 1);
 }
 
 static void test_hold_released_early(void)
@@ -59,7 +61,7 @@ static void test_hold_released_early(void)
 
     run(&h, 1500, 3000);
     CHECK(n_tap == 1);
-    CHECK(n_ring == 1);
+    CHECK(n_held == 1);
     CHECK(n_cancel == 1);
     CHECK(n_done == 0);
     CHECK(n_fill > 0 && last_fill < 13);
@@ -70,34 +72,69 @@ static void test_hold_clears_once(void)
     hold_t h;
 
     run(&h, 0xFFFF, 4000);
-    CHECK(n_tap == 1 && n_ring == 1 && n_done == 1 && n_cancel == 0);
-    CHECK(last_fill == 12);                           /* the fill climbs to 12, DONE is the 13th */
-    /* the timing: the ring at 0.7 s, DONE at 2.0 s */
+    CHECK(n_tap == 1 && n_held == 1 && n_done == 1 && n_cancel == 0);
+    CHECK(n_fill == 12 && last_fill == 12);           /* the fill climbs to 12, DONE is the 13th */
+    /* the timing: the fill over the whole hold, one step each 154 ms (2000 / 13, rounded up); held at 0.7 s;
+     * DONE, the 13th, at 2.0 s */
     memset(&h, 0, sizeof h);
     CHECK(hold_tick(&h, 1, 0) == HOLD_TAP);
-    CHECK(hold_tick(&h, 1, 699) == HOLD_NONE);
-    CHECK(hold_tick(&h, 1, 700) == HOLD_RING);
-    CHECK(hold_tick(&h, 1, 799) == HOLD_NONE);
-    CHECK(hold_tick(&h, 1, 800) == HOLD_FILL(1));
-    CHECK(hold_tick(&h, 1, 1999) == HOLD_FILL(12));
+    CHECK(hold_tick(&h, 1, 153) == HOLD_NONE);
+    CHECK(hold_tick(&h, 1, 154) == HOLD_FILL(1));
+    CHECK(hold_tick(&h, 1, 699) == HOLD_FILL(4));
+    CHECK(hold_tick(&h, 1, 700) == HOLD_HELD);
+    CHECK(hold_tick(&h, 1, 769) == HOLD_NONE);
+    CHECK(hold_tick(&h, 1, 770) == HOLD_FILL(5));
+    CHECK(hold_tick(&h, 1, 1847) == HOLD_FILL(11));
+    CHECK(hold_tick(&h, 1, 1848) == HOLD_FILL(12));
+    CHECK(hold_tick(&h, 1, 1999) == HOLD_NONE);
     CHECK(hold_tick(&h, 1, 2000) == HOLD_DONE);
     CHECK(hold_tick(&h, 1, 2100) == HOLD_NONE);
     CHECK(hold_tick(&h, 0, 2200) == HOLD_NONE);       /* released after DONE: no cancel */
     CHECK(hold_tick(&h, 1, 3000) == HOLD_TAP);        /* a new press starts again */
+    CHECK(hold_tick(&h, 1, 3100) == HOLD_NONE);       /* its fill from 0 */
+    CHECK(hold_tick(&h, 1, 3154) == HOLD_FILL(1));
+    /* a late frame: held then done, in that order (the undo of a NOTES tap before the clear) */
+    memset(&h, 0, sizeof h);
+    CHECK(hold_tick(&h, 1, 65000) == HOLD_TAP);       /* the tick wraps */
+    CHECK(hold_tick(&h, 1, 1500) == HOLD_HELD);
+    CHECK(hold_tick(&h, 1, 1520) == HOLD_DONE);
 }
 
-/* The ring as text: SLOOP words, the track, the fill */
+/* The ring as text: SLOOP words, the track, the fill in solid squares (owner O1: not =) */
 static void test_hold_text(void)
 {
+    static const uint8_t square[8] = { 0, 0, 0x7C, 0x7C, 0x7C, 0x7C, 0, 0 };   /* U+25A0, Terminus, OR */
     char b[HOLD_TEXT_LEN + 1];
 
     memset(b, 0x55, sizeof b);
     CHECK(strcmp(hold_text(b, 0, 0), "CLEAR  TRACK 1  KEEP HOLDING  [-------------]") == 0);
     CHECK(strlen(b) == HOLD_TEXT_LEN);
-    CHECK(strcmp(hold_text(b, 1, 5), "CLEAR  TRACK 2  KEEP HOLDING  [=====--------]") == 0);
-    CHECK(strcmp(hold_text(b, 3, 12), "CLEAR  TRACK 4  KEEP HOLDING  [============-]") == 0);
-    CHECK(strcmp(hold_text(b, 3, 13), "CLEAR  TRACK 4  KEEP HOLDING  [=============]") == 0);
-    CHECK(strcmp(hold_text(b, 3, 200), "CLEAR  TRACK 4  KEEP HOLDING  [=============]") == 0);
+    CHECK(strcmp(hold_text(b, 1, 5), "CLEAR  TRACK 2  KEEP HOLDING  [\x7F\x7F\x7F\x7F\x7F--------]") == 0);
+    CHECK(strcmp(hold_text(b, 3, 12), "CLEAR  TRACK 4  KEEP HOLDING  "
+                                      "[\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F-]") == 0);
+    CHECK(strcmp(hold_text(b, 3, 13), "CLEAR  TRACK 4  KEEP HOLDING  "
+                                      "[\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F]") == 0);
+    CHECK(strcmp(hold_text(b, 3, 200), "CLEAR  TRACK 4  KEEP HOLDING  "
+                                       "[\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F]") == 0);
+    CHECK(HOLD_CH_FULL == 0x7F);
+    CHECK(memcmp(scr_font8(HOLD_CH_FULL), square, 8) == 0);  /* the glyph of the fill, on every screen */
+}
+
+/* What each event shows (main.c del): the ring at the press, its fill, gone when let go early, kept at DONE */
+static void test_hold_line(void)
+{
+    char b[HOLD_TEXT_LEN + 1];
+
+    memset(b, 0, sizeof b);
+    CHECK(hold_line(b, HOLD_TAP, 2) == HOLD_LINE_SHOW);
+    CHECK(strcmp(b, "CLEAR  TRACK 3  KEEP HOLDING  [-------------]") == 0);
+    CHECK(hold_line(b, HOLD_FILL(3), 2) == HOLD_LINE_SHOW);
+    CHECK(strcmp(b, "CLEAR  TRACK 3  KEEP HOLDING  [\x7F\x7F\x7F----------]") == 0);
+    CHECK(hold_line(b, HOLD_HELD, 2) == HOLD_LINE_KEEP);
+    CHECK(hold_line(b, HOLD_DONE, 2) == HOLD_LINE_KEEP);
+    CHECK(hold_line(b, HOLD_NONE, 2) == HOLD_LINE_KEEP);
+    CHECK(HOLD_IS_FILL(HOLD_FILL(12)) && !HOLD_IS_FILL(HOLD_TAP) && !HOLD_IS_FILL(HOLD_DONE));
+    CHECK(hold_line(b, HOLD_CANCEL, 2) == HOLD_LINE_OFF);
 }
 
 /* ---- what the app sends: applink.c al_delete with a fake send ---- */
@@ -146,12 +183,12 @@ static void test_hold_notes_undo_first(void)
     al_delete(&s, 0, 2120, 1);
     CHECK(n_ops == 3);
     CHECK(ops[0][0] == SLC_EDIT && ops[0][1] == SLE_N_DELETE);      /* the tap: the note under edit */
-    CHECK(ops[1][0] == SLC_UNDO && ops[1][1] == 0);                 /* the ring: the note comes back */
+    CHECK(ops[1][0] == SLC_UNDO && ops[1][1] == 0);                 /* held 0.7 s: the note comes back */
     CHECK(at_ring == 700);
     CHECK(ops[2][0] == SLC_CLEAR && ops[2][1] == 1);                /* then the track */
 }
 
-/* On TRACKS the tap does nothing, the ring sends no undo, the clear goes to the track of the press */
+/* On TRACKS the tap does nothing, the hold sends no undo, the clear goes to the track of the press */
 static void test_hold_tracks_clear_only(void)
 {
     al_t s = linked(SLV_TRACKS);
@@ -164,7 +201,7 @@ static void test_hold_tracks_clear_only(void)
     CHECK(ops[0][0] == SLC_CLEAR && ops[0][1] == 2);
 }
 
-/* Let go between the ring and the clear: the tap only, and on NOTES its undo; no clear */
+/* Let go between 0.7 s and the clear: the tap only, and on NOTES its undo; no clear */
 static void test_hold_cancel_sends_no_clear(void)
 {
     al_t s = linked(SLV_NOTES);
@@ -182,7 +219,7 @@ static void test_hold_cancel_sends_no_clear(void)
     CHECK(n_ops == 2);
 }
 
-/* The delete did not go (the ring full at the tap): no undo at the ring, it would undo the edit before */
+/* The delete did not go (the command ring full at the tap): no undo at 0.7 s, it would undo the edit before */
 static void test_hold_notes_refused_no_undo(void)
 {
     al_t s = linked(SLV_NOTES);
@@ -196,12 +233,78 @@ static void test_hold_notes_refused_no_undo(void)
     CHECK(n_ops == 1 && ops[0][0] == SLC_CLEAR);
 }
 
+/* As main.c del: al_delete then hold_line, every 20 ms, the line as the screen would show it. The key is down
+ * from 0 to up; shown[t / 20] is the number of filled cells at t, -1 for no line. */
+static char line[HOLD_TEXT_LEN + 1];
+static int shown[160];
+
+static int squares(const char *b)
+{
+    int n = 0;
+
+    while (*b)
+        n += *b++ == (char)HOLD_CH_FULL;
+    return n;
+}
+
+static void frames(al_t *s, uint16_t up, uint16_t end)
+{
+    char b[HOLD_TEXT_LEN + 1];
+    uint16_t t;
+    uint8_t r;
+
+    line[0] = 0;
+    for (t = 0; t <= end; t += 20) {
+        r = hold_line(b, al_delete(s, t < up, t, 1), s->del_trk);
+        if (r == HOLD_LINE_SHOW)
+            strcpy(line, b);
+        else if (r == HOLD_LINE_OFF)
+            line[0] = 0;
+        shown[t / 20] = line[0] ? squares(line) : -1;
+    }
+}
+
+/* Held to the end: the ring from the press (no wait of 0.7 s), filling over the whole hold, 12 cells just
+ * before the clear at 2.0 s; let go at 1.5 s: the line goes, nothing cleared */
+static void test_hold_screen(void)
+{
+    al_t s = linked(SLV_TRACKS);
+
+    frames(&s, 0xFFFF, 2100);
+    CHECK(shown[0] == 0);                             /* the press: the empty ring at once */
+    CHECK(strcmp(line, "CLEAR  TRACK 2  KEEP HOLDING  [\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F\x7F-]") == 0);
+    CHECK(shown[160 / 20] == 1 && shown[700 / 20] == 4 && shown[1000 / 20] == 6);
+    CHECK(shown[1980 / 20] == 12);
+    CHECK(n_ops == 1 && ops[0][0] == SLC_CLEAR && ops[0][1] == 1);   /* at 2.0 s */
+    s = linked(SLV_TRACKS);
+    frames(&s, 1500, 3000);
+    CHECK(shown[1480 / 20] == 9 && shown[1500 / 20] == -1 && shown[3000 / 20] == -1);
+    CHECK(n_ops == 0);
+}
+
+/* NOTES: a tap under 0.7 s deletes the note and sends no undo; the line shows while it is down, then goes */
+static void test_hold_notes_tap_no_undo(void)
+{
+    al_t s = linked(SLV_NOTES);
+
+    frames(&s, 680, 3000);
+    CHECK(n_ops == 1 && ops[0][0] == SLC_EDIT && ops[0][1] == SLE_N_DELETE);
+    CHECK(shown[0] == 0 && shown[660 / 20] == 4 && shown[680 / 20] == -1);
+    s = linked(SLV_NOTES);                            /* held to 0.72 s: past a tap, the undo goes */
+    frames(&s, 720, 3000);
+    CHECK(n_ops == 2 && ops[1][0] == SLC_UNDO && ops[1][1] == 0);
+    CHECK(shown[720 / 20] == -1);
+}
+
 int main(void)
 {
     RUN(test_hold_tap);
     RUN(test_hold_released_early);
     RUN(test_hold_clears_once);
     RUN(test_hold_text);
+    RUN(test_hold_line);
+    RUN(test_hold_screen);
+    RUN(test_hold_notes_tap_no_undo);
     RUN(test_hold_notes_undo_first);
     RUN(test_hold_tracks_clear_only);
     RUN(test_hold_cancel_sends_no_clear);

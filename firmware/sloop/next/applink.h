@@ -67,8 +67,8 @@ uint8_t al_slots(al_t *s, const volatile uint8_t *bulk);
  * selected track. Sends, through s->send:
  *   HOLD_TAP   the tap action of the screen shown: on NOTES SLC_EDIT SLE_N_DELETE (the note under edit); on the
  *              other screens nothing yet (the SEQ layer, T13: SLE_H_CLEAR with a step held);
- *   HOLD_RING  SLC_UNDO 0 when the tap was on NOTES: the note comes back before the clear (spec 10.8; on an empty
- *              step the undo swaps two equal snapshots, harmless);
+ *   HOLD_HELD  SLC_UNDO 0 when the tap was on NOTES: held past a tap, the note comes back before the clear (spec
+ *              10.8; on an empty step the undo swaps two equal snapshots, harmless);
  *   HOLD_DONE  SLC_CLEAR, the track selected at the press.
  * Returns the event, for the ring on the screen (main.c). */
 uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track);

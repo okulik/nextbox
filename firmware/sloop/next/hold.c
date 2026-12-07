@@ -6,46 +6,37 @@
 #include "hold.h"
 
 #define CH_1    49
-#define CH_FULL 61                /* = */
-#define CH_TOGO 45                /* - */
 #define TXT_TRK 13                /* the digit of TRACK n */
 #define TXT_BAR 31                /* the first fill cell */
 static const char TXT[HOLD_TEXT_LEN + 1] = "CLEAR  TRACK 1  KEEP HOLDING  [-------------]";
 
 uint8_t hold_tick(hold_t *h, uint8_t down, uint16_t now)
 {
-    uint16_t dt = (uint16_t)(now - h->t0);
-    uint8_t n;
+    uint8_t s = h->stage, n;
+    uint16_t dt;
 
-    if (!h->stage) {
-        if (!down)
-            return HOLD_NONE;
+    if (!down) {
+        h->stage = 0;
+        return (s == 0 || s == 3) ? HOLD_NONE : HOLD_CANCEL;
+    }
+    if (!s) {
         h->stage = 1;
+        h->fill = 0;
         h->t0 = now;
         return HOLD_TAP;
     }
-    if (!down) {
-        n = h->stage;
-        h->stage = 0;
-        return n == 2 ? HOLD_CANCEL : HOLD_NONE;
+    if (s == 3)
+        return HOLD_NONE;
+    dt = (uint16_t)(now - h->t0);
+    if ((s == 1 && dt >= HOLD_HELD_MS) || dt >= HOLD_DONE_MS) {
+        h->stage = ++s;           /* 2 HOLD_HELD, then 3 HOLD_DONE: held first, so the undo of a tap goes before
+                                   * the clear */
+        return s;
     }
-    if (h->stage == 1) {
-        if (dt < HOLD_RING_MS)
-            return HOLD_NONE;
-        h->stage = 2;
-        h->fill = 0;
-        return HOLD_RING;
-    }
-    if (h->stage == 2) {
-        if (dt >= HOLD_DONE_MS) {
-            h->stage = 3;
-            return HOLD_DONE;
-        }
-        n = (uint8_t)((dt - HOLD_RING_MS) / HOLD_STEP_MS);
-        if (n != h->fill) {
-            h->fill = n;
-            return (uint8_t)HOLD_FILL(n);
-        }
+    n = (uint8_t)(dt / HOLD_STEP_MS);
+    if (n != h->fill) {
+        h->fill = n;
+        return (uint8_t)HOLD_FILL(n);
     }
     return HOLD_NONE;
 }
@@ -57,6 +48,16 @@ char *hold_text(char *b, uint8_t track, uint8_t n)
     memcpy(b, TXT, sizeof TXT);
     b[TXT_TRK] = (char)(CH_1 + track);
     for (i = 0; i < n && i < HOLD_STEPS; i++)
-        b[TXT_BAR + i] = CH_FULL;
+        b[TXT_BAR + i] = HOLD_CH_FULL;
     return b;
+}
+
+uint8_t hold_line(char *b, uint8_t e, uint8_t track)
+{
+    if (e == HOLD_CANCEL)
+        return HOLD_LINE_OFF;
+    if (e < HOLD_FILL(0))         /* HOLD_TAP and HOLD_FILL(n) show, with the fill e & 15 */
+        return HOLD_LINE_KEEP;
+    hold_text(b, track, e & 15);
+    return HOLD_LINE_SHOW;
 }

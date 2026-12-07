@@ -97,7 +97,7 @@ uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track)
             a[0] = SLE_N_DELETE;
             w.del_undo = w.send(SLC_EDIT, a) != 0;
         }
-    } else if (e == HOLD_RING && w.del_undo) {
+    } else if (e == HOLD_HELD && w.del_undo) {
         w.send(SLC_UNDO, a);              /* a0 0: undo */
     } else if (e == HOLD_DONE) {
         a[0] = w.del_trk;

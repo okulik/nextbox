@@ -218,6 +218,9 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     MODE on an empty project) blanks the old lines and draws the new ones into that part, 0.45 to 0.50 M
     T-states; the numbers do not look up those tiles, nor the lines the numbers, so no cell on screen changes
     its tile while it is drawn again. Only another REC screen (and the switch to REC) draws in full.
+- After the third task 12 fix round (O1: the DELETE ring came only at 0.7 s): `__BSS_END_tail` = 0xBC3F, **705
+  bytes free** (17 bytes: `hold_line`, what an event shows, moved out of `main.c` `del` so the host test covers it;
+  `hold_tick` is 10 bytes smaller). The ring shows from the press and fills in solid squares (code 127).
 
 ## Banked screens (plan 3 task 10)
 
@@ -386,6 +389,9 @@ needs moved to a shared page.
   - `odd`: rows 1, 3, 5, ....
 - It writes `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, ASCII 32..127) for `FONT_METHOD`, which defaults to `or`.
   It also writes the three methods under their own names for the spike.
+- Code 127 (DEL, absent from Terminus) is U+25A0, Terminus' solid square (OR: 5 x 4 pixels, rows 2..5), tile 95
+  on every screen: the fill of the DELETE ring (`hold.h` `HOLD_CH_FULL`, owner O1 2026-12-07). It costs no memory:
+  the table always held 96 glyphs.
 - **The method: OR (owner O1, 2026-12-05).** The owner compared the three on the TV (tilespike screen 1) and chose
   OR. `FONT_METHOD` defaults to `or` in `module.mk`. At the same checkpoint the owner confirmed that the whole
   80 x 32 screen fits with nothing cut off, and that the colours of screens 2 and 3 look right.

@@ -228,10 +228,8 @@ static void del(uint8_t down, uint16_t now)
 {
     uint8_t e = al_delete(&app_link, down, now, kbd_track);
 
-    if (e == HOLD_CANCEL)
-        help(0);
-    else if (e == HOLD_RING || HOLD_IS_FILL(e))
-        help(hold_text(ring_buf, app_link.del_trk, e == HOLD_RING ? 0 : (uint8_t)(e - HOLD_FILL(0))));
+    if ((e = hold_line(ring_buf, e, app_link.del_trk)) != 0)
+        help(e == HOLD_LINE_SHOW ? ring_buf : 0);
 }
 
 static void keys(void)
