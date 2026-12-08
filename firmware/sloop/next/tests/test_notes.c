@@ -2,7 +2,7 @@
 /* Host test of notes.c (SEQ NOTES and PATTERN, spec 10.8) through the host screen (scr_host.c): the roll, the
  * values, the sheet and PATTERN from the state and the pattern copy PAT(sel), at the cells of layout.h (LN_*); its
  * keys; its tiles within the budget; that a small change writes only the cells that changed (O1); and the work of
- * a full draw. Built with cards.c (pages_open), vals.c, names.c and shared.c. */
+ * a full draw. Built with vals.c, names.c and shared.c. */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -25,6 +25,7 @@ uint8_t kbd_track, kbd_base = 48;
 sl_view_t app_view;
 vals_t app_vals;
 al_t app_link;
+uint8_t app_screen;                   /* cards.c in the app */
 
 static uint8_t ops[64], args[64][5];
 static int n_ops;
@@ -482,7 +483,7 @@ static void test_cs_cycle(void)
     memset(&vl, 0, sizeof vl);
     app_screen = SCREEN_TRACKS;
     notes_zoom = 2;
-    pages_open(LET_S);
+    notes_open();                         /* main, on C+S (ACT_PAGES LET_S) */
     CHECK(app_screen == SCREEN_NOTES && SCREEN_NOTES == SLV_NOTES && notes_zoom == 0);
     notes_draw(&v, &vl, SLD_ALL, 1, 0x0F);
     CHECK(vl.sel == NV_NOTE);
@@ -493,11 +494,8 @@ static void test_cs_cycle(void)
     CHECK(key(ACT_PAGES, LET_S) == 1);
     again(&v, 0);
     CHECK(vl.sel == NV_PLEN && has(0, 1, "NOT YET") && app_screen == SCREEN_NOTES);
-    /* C+G on NOTES: main opens GLO (pages_open) */
-    CHECK(key(ACT_PAGES, LET_G) == 0);
-    pages_open(LET_G);
-    CHECK(app_screen == SCREEN_CARDS && cards_btn == LET_G);
-    app_screen = SCREEN_NOTES;
+    /* C+G on NOTES: not taken, so main opens GLO (cards_open, in SB_CARDS) */
+    CHECK(key(ACT_PAGES, LET_G) == 0 && app_screen == SCREEN_NOTES);
 }
 
 /* ---- the screen ---- */
@@ -728,6 +726,63 @@ static void test_full_draw_work(void)
     CHECK(host_cells <= 5000);
 }
 
+/* Review I1: on the switch the state is still of the old view (SLC_VIEW goes out that frame): the roll is drawn
+ * rounded on the last note, not at a stale pitch (0 after boot), so the NOTES view applying does not draw it again */
+static void test_switch_from_old_view(void)
+{
+    sl_view_t v = notesv(1, 64);
+    uint8_t lo;
+
+    PAT(1)[SLP_LASTNOTE] = 72;
+    v.view = SLV_TRACKS;
+    v.vals[0] = 5;                        /* TRACKS values: not a cursor */
+    v.vals[2] = 1;
+    v.vals[3] = 30;
+    notes_lo = 0;                         /* as after boot */
+    show(&v);
+    lo = notes_lo;
+    CHECK(lo == (72 - 14) && notes_work.rolls >= 1);
+    /* the NOTES view applies, the cursor on an empty step: the last note frame, no second roll pass */
+    v.view = SLV_NOTES;
+    cursor(&v, 1, 0, "--", 1, 0);
+    memset(&notes_work, 0, sizeof notes_work);
+    again(&v, SLD_HEAD | SLD_VALS);
+    CHECK(notes_lo == lo && notes_work.rolls == 0 && notes_work.cols <= 2);
+    CHECK(rtile(72, 1) == shape(72, NH_W1));
+    /* again with the cursor on a note at the last note: the same */
+    note(1, 1, 72, SLP_LV_NORM, 1);
+    v.view = SLV_TRACKS;
+    show(&v);
+    v.view = SLV_NOTES;
+    cursor(&v, 1, 72, "C5", 1, 2);
+    memset(&notes_work, 0, sizeof notes_work);
+    again(&v, SLD_HEAD | SLD_VALS);
+    CHECK(notes_lo == lo && notes_work.rolls == 0);
+}
+
+/* Review I2: a chord with a semitone pair in one roll row (E4 below F4), the cursor on F4: E4 stays drawn under
+ * the whole length of the cursor (solid in both halves; the name above marks the note under edit) */
+static void test_chord_with_cursor(void)
+{
+    sl_view_t v = notesv(1, 64);
+    uint8_t t;
+
+    note(1, 4, 64, SLP_LV_NORM, 3);
+    note(1, 4, 65, SLP_LV_NORM, 3);
+    cursor(&v, 4, 65, "F4", 3, 2);
+    show(&v);
+    CHECK(prow(64) == prow(65) && phalf(65) == 0 && phalf(64) == 1);
+    CHECK(rtile(64, 4) == NT_DUAL(0, 0) && rtile(64, 5) == NT_DUAL(1, 1) && rtile(64, 6) == NT_DUAL(1, 1));
+    t = rtile(64, 5);
+    CHECK(pix(t, 3, 1) == ART_FULL && pix(t, 3, 5) == ART_FULL);   /* both notes */
+    CHECK(has(prow(65) - 1, LN_ROLL_X + 4, "F4"));
+    /* the cursor on E4: the same cells, the name with it */
+    cursor(&v, 4, 64, "E4", 3, 2);
+    again(&v, SLD_VALS);
+    CHECK(rtile(65, 4) == NT_DUAL(0, 0) && rtile(65, 6) == NT_DUAL(1, 1));
+    CHECK(has(prow(64) - 1, LN_ROLL_X + 4, "E4"));
+}
+
 int main(void)
 {
     RUN(test_roll_64_steps);
@@ -746,5 +801,7 @@ int main(void)
     RUN(test_partial_redraws);
     RUN(test_tiles_fit);
     RUN(test_full_draw_work);
+    RUN(test_switch_from_old_view);
+    RUN(test_chord_with_cursor);
     T_DONE();
 }

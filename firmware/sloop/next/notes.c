@@ -5,8 +5,8 @@
  *
  * As in steps.c, nothing of what is on the screen is copied here but a few bytes (the c_* below): each part is drawn
  * from the state into a row of tiles, and scr_tiles_diff writes the cells of it that differ from the screen. A roll
- * row is worked out from the pattern copy each time it is drawn (row below): the codes of its 64 cells (the shape of
- * the upper and of the lower semitone, NH_*), then their tiles and styles. */
+ * column is worked out from the pattern copy each time it is drawn (column below): the codes of its 15 cells (the
+ * shape of the upper and of the lower semitone, NH_*), then their tiles and styles, written by scr_col_diff. */
 #include <stdint.h>
 #include <string.h>
 #include "scr.h"
@@ -23,10 +23,10 @@
 #define SL_IDS_NO_LANES
 #include "sloop_ids.h"
 
-/* The screen bank SB_CARDS (screens.h), with cards.c: code and rodata; the data and BSS stay resident */
+/* The screen bank SB_NOTES (screens.h), its own: code and rodata; the data and BSS stay resident */
 #ifdef __SDCC
-#pragma codeseg BANK_25
-#pragma constseg BANK_25
+#pragma codeseg BANK_29
+#pragma constseg BANK_29
 #endif
 
 #define NONE  ((uint8_t)0xFF)
@@ -495,11 +495,11 @@ static uint8_t cell_tile(uint8_t u, uint8_t l, uint8_t b)
         return NT_E(b);
     if (b == 3)                               /* a note under the playhead: white (NS_RP), no line */
         b = 0;
-    if (!l || (u && (u >= NH_WS || l == NH_ST)))
+    if (!l || (u && l == NH_ST))          /* a stub only into an empty half */
         return single(0, u, b);
-    if (!u || l >= NH_WS || u == NH_ST)
+    if (!u || u == NH_ST)
         return single(1, l, b);
-    return NT_DUAL(body(u), body(l));
+    return NT_DUAL(body(u), body(l));     /* both halves: solid, the note under edit too (its name is above) */
 }
 
 /* The empty cells of the roll rows into c_rb: NT_E(0) in the style of the row by the pitch class of its lower half
@@ -1053,10 +1053,10 @@ void notes_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, ui
         ;
     v0 = cur == NONE ? 0 : (uint8_t)(cur & (uint8_t)~(nv - 1));
     lo = notes_lo;
-    if (cur != NONE) {
-        if (c_cur == NONE)                /* first applied: round the pitch */
-            lo = (uint8_t)(clamp((int16_t)cp - (LN_ROLL_H - 1), 0, LOMAX) & ~1);
-        else if (cp < lo)
+    if (c_cur == NONE) {                  /* nothing under edit yet: the view rounded on the pitch. On the switch */
+        lo = (uint8_t)(clamp((int16_t)cp - (LN_ROLL_H - 1), 0, LOMAX) & ~1);   /* the state is of the old view: */
+    } else if (cur != NONE) {             /* cp is the last note then, which the cursor usually shows once the */
+        if (cp < lo)                      /* NOTES view applies, so the roll is not drawn twice */
             lo = (uint8_t)(cp & ~1);
         else if (cp > lo + TOPP)
             lo = (uint8_t)((cp - TOPP + 1) & ~1);
@@ -1143,14 +1143,6 @@ void notes_open(void)
     notes_zoom = 0;
     notes_arm = 0;
     help_t = 0;
-}
-
-void pages_open(uint8_t button)
-{
-    if (button == LET_S)
-        notes_open();
-    else
-        cards_open(button);
 }
 
 uint8_t notes_key(act_t a, vals_t *vl, uint8_t track, notes_send_t send)

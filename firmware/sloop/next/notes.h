@@ -28,7 +28,7 @@
  * draw (a clear screen) is the switch to the screen, under 100 ms on the KS3 (tests/test_notes.c
  * test_full_draw_work, task-14-report.md).
  *
- * The code and rodata are in the screen bank SB_CARDS (screens.h), with the cards; the variables are resident.
+ * The code and rodata are in the screen bank SB_NOTES (screens.h), its own; the variables are resident.
  * Portable C: built by z88dk for the app and by cc for the host test (tests/test_notes.c). No apostrophes in this
  * file (z88dk pragma pre-pass). */
 #ifndef SLOOP_NOTES_H
@@ -106,11 +106,9 @@ extern uint8_t notes_zoom, notes_arm;
  * the view is first applied after the switch, then moved by whole rows to keep it in view */
 extern uint8_t notes_lo;
 
-/* C+S on a synth track (ACT_PAGES with LET_S): app_screen becomes SCREEN_NOTES, the zoom 64. Main sends SLC_VIEW
- * SLV_NOTES at the switch and draws the screen in full. */
+/* C+S on a synth track (ACT_PAGES with LET_S, main: the other letters cards_open in SB_CARDS): app_screen becomes
+ * SCREEN_NOTES, the zoom 64. Main sends SLC_VIEW SLV_NOTES at the switch and draws the screen in full. */
 void notes_open(void);
-/* ACT_PAGES on another screen (main): LET_S notes_open, the other letters cards_open (cards.h) */
-void pages_open(uint8_t button);
 
 /* cr_send, or a test double: nonzero when the command went out */
 typedef uint8_t (*notes_send_t)(uint8_t op, const uint8_t *a5);

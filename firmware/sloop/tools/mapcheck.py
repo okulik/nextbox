@@ -6,7 +6,8 @@
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
-- The screen banks BANK_24..BANK_27 (MMU slots 6-7): each section at most 16,384 bytes.
+- The screen banks BANK_24..BANK_27 and BANK_29 (MMU slots 6-7; bank 28 is the shared page): each section at most
+  16,384 bytes.
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
 
@@ -17,7 +18,7 @@ import sys
 
 RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
-BANKS = (24, 25, 26, 27)
+BANKS = (24, 25, 26, 27, 29)
 BANK_SIZE = 16384
 PAGE = 56
 PAGE_END = 0x1000

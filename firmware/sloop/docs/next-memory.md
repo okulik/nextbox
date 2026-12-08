@@ -261,8 +261,8 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   `tracks_draw` and `rec_draw` take the row arguments themselves and read `app_dials` / `app_vals`. Bank 24 holds
   16,174 bytes, **210 free** (34 bytes more); bank 25 4,791 (80 more), bank 26 8,495 (90 more). The shared page
   is unchanged (94 free).
-- After plan 3 task 14 (NOTES and PATTERN, `notes.c` in bank 25): `__BSS_END_tail` = 0xBD38, **456 bytes free**
-  resident (143 fewer than after 14A: the screen row, the NOTES state in BSS, about 60 bytes, `c_rb` the empty
+- After plan 3 task 14 (NOTES and PATTERN, `notes.c` in bank 25; bank 29 since its fix round 1, below):
+  `__BSS_END_tail` = 0xBD38, **456 bytes free** resident (143 fewer than after 14A: the screen row, the NOTES state in BSS, about 60 bytes, `c_rb` the empty
   roll column and `c_tr` its note rows among them; `scr_col_diff`, and `scr_tiles_diff` now in assembly, smaller
   than the C was). Bank 25 holds 16,314 bytes, **70 free**: `notes.c` is 11.5 KB (`notes_draw` 2.1 KB, `art`
   1.2 KB). Banks 24, 26, 27 and the shared page are unchanged.
@@ -275,6 +275,11 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     81 ms); scroll 0.87 M, zoom 0.93 M, the copy taken again 0.97 M (each the roll, 33 to 49 ms); a cursor move
     0.21 M (the columns of the two notes and their names), a playhead step 0.06 M (two columns and the cap), a
     sheet value 0.13 M, the frame walk 0.14 M, leaving 0.20 M, an idle frame 0.013 M.
+  - Fix round 1 of task 14: `notes.c` moved to its own bank, **29** (`SB_NOTES`, pages 58, 59; bank 28 is the
+    shared page), as bank 25 had 70 bytes free and GLO and PRESETS share it. Main maps it for C+S (`ACT_PAGES`:
+    `notes_open` in bank 29, the other letters `cards_open` in bank 25), so no call goes from one bank to the other.
+    After it: resident 0xBD4B, **437 bytes free** (19 fewer: the two branches in main); bank 25 4,791 bytes,
+    11,593 free (as after 14A); bank 29 11,410 bytes, **4,974 free**.
 
 ## Banked screens (plan 3 task 10)
 
@@ -289,9 +294,10 @@ needs moved to a shared page.
   | Bank | Pages | `screens.h` | What | Bytes | Free |
   | --- | --- | --- | --- | --- | --- |
   | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
-  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); `notes.c` (NOTES and PATTERN) since task 14: 16,314 bytes, 70 free | 4,711 | 11,673 |
+  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); `notes.c` in task 14 until its fix round 1 | 4,791 | 11,593 |
   | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; the ERASE layer later | 8,328 | 8,056 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
+  | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN) since task 14 fix round 1; bank 28 is the shared page | 11,410 | 4,974 |
 
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
@@ -320,13 +326,20 @@ needs moved to a shared page.
 - **The NMI**: with RAM in slot 0, an NMI (the NMI button) jumps to 0x0066 in the shared page, into the name
   tables of `names.c` (data run as code). Before, it went into the ROM, whose NMI handling needs the system
   variables the app has overwritten (above), and crashed there. So nothing is lost: an NMI was already fatal.
-- **The NEX** holds banks 2, 24, 25 and 28 (appmake prints "Bank 24, 9649 tail bytes free" and so on).
+- **The NEX** holds banks 2, 24 to 29 (appmake prints "Bank 24, 210 tail bytes free" and so on; the header bank
+  table, offset 18, has a 1 for each, checked on the task 14 fix round 1 build).
+- **The banks of the NEX against runtime pages**: the mailbox and the two bulk pages come from the NextZXOS
+  allocator (`mb_alloc`, `next/common/mailbox.c`), which refuses any page `pg_ok` rejects (`pages.c`): with the
+  dev launcher, the pages 2b, 2b + 1 of every bank b set in the bank table of the NEX header (`pg_dev_banks` reads
+  the launcher copy). And `nxdev push` (`platform/tools/nxdev/push.py` `check_banks`) refuses a NEX with a bank
+  over the dev page. Both take the bank list from the NEX itself, so a new bank (29) is covered with no change.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
-  NEX is loaded, so it must not be one of the pages of banks 24-28 (48-57). NR 0x7F after loading the NEX through
-  `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-57 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
+  NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
+  (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
+  `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-59 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
-  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27` section is over 16,384
-  bytes, or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
+  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27` or `BANK_29` section
+  is over 16,384 bytes, or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on

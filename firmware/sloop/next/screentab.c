@@ -18,7 +18,7 @@ const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw,  cards_tab_key,  cards_help,  cards_status,  0 },
     [SCREEN_REC]    = { SB_TRACKS, rec_draw,        rec_tab_key,    tracks_help, 0,             0 },
     [SCREEN_STEPS]  = { SB_LAYERS, steps_tab_draw,  steps_tab_key,  steps_help,  steps_status,  steps_leave },
-    [SCREEN_NOTES]  = { SB_CARDS,  notes_tab_draw,  notes_tab_key,  notes_help,  notes_status,  notes_leave },
+    [SCREEN_NOTES]  = { SB_NOTES,  notes_tab_draw,  notes_tab_key,  notes_help,  notes_status,  notes_leave },
 };
 
 const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall

@@ -73,7 +73,7 @@ static void show(uint8_t s, const sl_view_t *v)
     else if (s == SCREEN_STEPS)
         steps_open();
     else if (s == SCREEN_NOTES)
-        pages_open(LET_S);
+        notes_open();
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -86,7 +86,7 @@ static void test_rows(void)
 
     for (s = 0; s < SCREEN_N; s++) {
         b = screen_tab[s].bank;
-        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS);
+        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_NOTES);
         CHECK(screen_tab[s].draw != 0 && screen_tab[s].key != 0 && screen_tab[s].help != 0);
         CHECK(screen_map(s) == &screen_tab[s]);
     }
@@ -95,8 +95,8 @@ static void test_rows(void)
     CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);
     /* STEPS clears in its colours and loads scr_styles_m2 when it goes (steps.h) */
     CHECK(screen_tab[SCREEN_STEPS].leave == steps_leave);
-    /* NOTES is in the bank of the cards, and leaves as STEPS does (notes.h) */
-    CHECK(screen_tab[SCREEN_NOTES].bank == SB_CARDS && screen_tab[SCREEN_NOTES].leave == notes_leave);
+    /* NOTES is in its own bank, and leaves as STEPS does (notes.h) */
+    CHECK(screen_tab[SCREEN_NOTES].bank == SB_NOTES && screen_tab[SCREEN_NOTES].leave == notes_leave);
     CHECK(screen_tab[SCREEN_NOTES].status == notes_status && screen_tab[SCREEN_NOTES].help == notes_help);
 }
 

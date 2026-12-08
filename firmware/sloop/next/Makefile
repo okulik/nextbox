@@ -31,9 +31,9 @@ nextbox-sloop: $(OUT)/nextbox-sloop.nex
 tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
-# Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24, cards.c and notes.c to 25, steps.c to
-# 26; names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56), by the codeseg and constseg
-# pragmas of each file. bulk.c (the platform bk_copy) stays resident. The IM2 table moves to 0x5800 in bank 5
+# Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24, cards.c to 25, steps.c to 26, notes.c
+# to 29; names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56, bank 28), by the codeseg and
+# constseg pragmas of each file. bulk.c (the platform bk_copy) stays resident. The IM2 table moves to 0x5800 in bank 5
 # (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00), since slot 7 is now the
 # screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each bank 16 KB, the shared
 # page code under 0x1000) and fails the build past it.
@@ -100,10 +100,10 @@ $(HOST)/test_steps: tests/test_steps.c steps.c steps.h vals.c vals.h cards.h key
 	$(HOSTCC_APP) -o $@ tests/test_steps.c steps.c vals.c names.c shared.c applink.c hold.c tests/scr_host.c \
 	  $(PNC)/bulk.c
 
-$(HOST)/test_notes: tests/test_notes.c notes.c notes.h cards.c cards.h vals.c vals.h keys.h $(PNC)/kbd.h \
+$(HOST)/test_notes: tests/test_notes.c notes.c notes.h cards.h vals.c vals.h keys.h $(PNC)/kbd.h \
   ../proto/sloop_pattern.h $(SCREEN_DEP)
 	@mkdir -p $(HOST)
-	$(HOSTCC_APP) -o $@ tests/test_notes.c notes.c cards.c vals.c names.c shared.c tests/scr_host.c
+	$(HOSTCC_APP) -o $@ tests/test_notes.c notes.c vals.c names.c shared.c tests/scr_host.c
 
 $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c rec.h cards.c cards.h steps.c steps.h \
   notes.c notes.h vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP) $(LINK_DEP)

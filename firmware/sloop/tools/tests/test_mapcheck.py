@@ -20,6 +20,7 @@ __BANK_25_size                  = $1000 ; const, public, def, , BANK_25,
 __BANK_25_tail                  = $32D000 ; const, public, def, , BANK_25,
 __BANK_26_size                  = $0000 ; const, public, def, , BANK_26,
 __BANK_27_size                  = $0000 ; const, public, def, , BANK_27,
+__BANK_29_size                  = $2C00 ; const, public, def, , BANK_29,
 __BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,
 __PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
 __PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
@@ -48,6 +49,7 @@ class MapcheckTest(unittest.TestCase):
         self.assertIn("BANK_25: 4096 bytes, 12288 free", out)
         self.assertIn("BANK_26: 0 bytes, 16384 free", out)
         self.assertIn("BANK_27: 0 bytes, 16384 free", out)
+        self.assertIn("BANK_29: 11264 bytes, 5120 free", out)             # NOTES (screens.h SB_NOTES)
         self.assertIn("PAGE_56 0x0000-0x0A00: 1536 bytes free", out)      # 0x1000 - 0x0A00
 
     def test_resident_over(self):
@@ -65,6 +67,17 @@ class MapcheckTest(unittest.TestCase):
         rc, _, err = run(MAP.replace(size + "$1000", size + "$4010"))   # 16,400 bytes
         self.assertEqual(rc, 1)
         self.assertIn("BANK_25", err)
+
+    def test_bank_29_over(self):
+        size = "__BANK_29_size                  = "
+        rc, _, err = run(MAP.replace(size + "$2C00", size + "$4001"))
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_29", err)
+
+    def test_bank_29_missing(self):
+        rc, _, err = run(MAP.replace("__BANK_29_size", "__BANK_99_size"))
+        self.assertEqual(rc, 1)
+        self.assertIn("__BANK_29_size is not in the map", err)
 
     def test_page_over(self):
         rc, _, err = run(MAP.replace("$380A00", "$381010"))

@@ -60,7 +60,7 @@
 #include "cards.h"
 #include "rec.h"
 #include "steps.h"
-#include "notes.h"               /* pages_open: C+S NOTES, the others cards_open */
+#include "notes.h"               /* notes_open: C+S NOTES */
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
@@ -206,7 +206,15 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    case ACT_PAGES:       screen_bank(SB_CARDS); pages_open((uint8_t)a.arg); break;   /* G, P, S (keys_ready) */
+    case ACT_PAGES:                                                               /* G, P, S (keys_ready) */
+        if (a.arg == LET_S) {
+            screen_bank(SB_NOTES);
+            notes_open();
+        } else {
+            screen_bank(SB_CARDS);
+            cards_open((uint8_t)a.arg);
+        }
+        break;
     case ACT_LAYER:       screen_bank(SB_LAYERS); steps_open(); break;              /* S (keys_ready) */
     default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }

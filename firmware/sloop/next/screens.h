@@ -20,10 +20,11 @@
 #include "cards.h"
 
 #define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
-#define SB_CARDS  25      /* cards.c (GLO, PRESETS) and notes.c (the NOTES and PATTERN cards) */
+#define SB_CARDS  25      /* cards.c (GLO, PRESETS) */
 #define SB_LAYERS 26      /* the SEQ layer and the ERASE layer (later) */
 #define SB_DRUMS  27      /* DRUMS (later) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */
+#define SB_NOTES  29      /* notes.c (the NOTES and PATTERN cards); bank 28 is the shared page (PAGE_56) */
 
 /* Maps 16 KB bank into the window: NR 0x56 = 2 bank, NR 0x57 = 2 bank + 1 (nextreg instructions, so the ISR may
  * run at any point) */
