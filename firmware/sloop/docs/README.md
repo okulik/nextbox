@@ -2,9 +2,9 @@
 
 nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry
 Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
-Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v2). Milestone 2 is built: TRACKS, playing
-notes on four tracks, sounds, tempo, play/stop, the click, and the GLOBAL and PRESETS cards. Recording, patterns,
-song and files come in later milestones. Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
+Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v3). Milestone 3 is built: TRACKS,
+playing notes on four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, and now recording
+(REC), the steps (STEPS), NOTES and PATTERN, DRUMS, ERASE, undo and clear. Song and files come in later milestones. Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
 - [next-memory.md](next-memory.md): the Z80 memory map and the screen;
@@ -58,14 +58,22 @@ attaches again.
 | Left / Right | change it by 1; with C+ by 10 |
 | C+G | GLOBAL (GLO) page card, including the click |
 | C+P or S+P | PRESETS card (SAVE's first card): the sound list; Enter, Left or Right loads the framed sound |
-| BREAK | home (leaves a card screen) |
+| BREAK | home (leaves a card screen or a layer) |
+| Enter | REC: record, always an overdub. Stopped, it opens REC READY (Space or the first note starts it); playing, it records at once; again it stops. S+1 ... S+4 moves the arm. In a free take Enter closes the loop and Space drops it |
+| S+S | STEPS (the SEQ layer): all 64 steps as four 4 x 4 blocks. Tap a step key (1 2 3 4 / Q W E R / A S D F / Z X C V) to set or clear a step; hold one and use Left / Right for its values (note, velocity, ratchet, nudge, lock, fill); 5 6 7 8 pick the page of 16 steps. S+S again or BREAK closes it |
+| C+S | NOTES (SEQ's piano roll), on a synth track: Up / Down pick NOTE, PITCH, LEN, FORCE and the sheet; Left / Right change the value (on NOTE they move to the next note); the piano keys write the note under edit; `,` `.` zoom the roll. On COPY and DELETE, press Right twice (AGAIN) to do it. C+S again moves to PATTERN |
+| S+4, then C+S | DRUMS (the drum track): the grid, KIT and SOUND on one screen; 5 6 7 8 pick the page of 16 steps; C+S (or C+E) moves the white frame to the next group (GRID, KIT, SOUND); in KIT and SOUND the pads play the sounds |
+| S+E | ERASE: hold the key of a note (synth tracks: the 24 piano keys) or a pad (drum track) to erase it, while playing or stopped. On the drum track, any key of the double block (5 6 7 8 / T Y U I / G H J K / B N M, for example T) switches MUTE mode, where a pad mutes or unmutes its sound. S+E again or BREAK closes it |
+| EDIT / C+EDIT | undo / redo (one level, as SLOOP) |
+| DELETE | tapped: clears a held step's nudge, locks and fill in STEPS, deletes the note under edit in NOTES. Held for 2 s: clears the selected track, with a ring that fills while you hold |
 
 Held Up, Down, Left, Right, `;` and `"` repeat: the first repeat after 400 ms, then every 80 ms, with C+ kept. Left
 and Right do not repeat on PRESETS. No other key repeats.
 
 The Kempston mouse also works: click or hover a dial, a value or a track row, drag or use the wheel to change a
-value. It is built but not yet checked on the hardware.
+value. It is built but not yet checked on the hardware (the KS3 has no mouse). The mouse acts on TRACKS and the page
+cards; the REC and layer screens take keys only.
 
-**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: the layer keys S+F, S+E, S+A,
-S+S, S+K, S+G, S+O, Enter (record), EDIT and C+EDIT (undo and redo), DELETE (clear), GRAPH (visualiser), S+BREAK
-(menu), and the pages of every button but GLO and PRESETS (C+ the other letters, N, L).
+**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: the layer keys S+F, S+A, S+K,
+S+G, S+O, GRAPH (visualiser), S+BREAK (menu), SONG (C+S again on PATTERN), and the pages of every button but GLO,
+PRESETS, SEQ (NOTES, PATTERN, and DRUMS on the drum track) (C+F, C+A, C+K, C+O, C+N, C+L; C+E on a synth track).

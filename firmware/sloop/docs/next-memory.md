@@ -38,7 +38,7 @@ The SLOOP app since plan 3 task 10 (banked screens, below):
 | 0x6000-0x7FFF | 3 | 11 (bank 5) | **tile definitions**: 256 tiles x 32 bytes (4 bits per pixel) = 8 KB |
 | 0x8000-0xBEFF | 4, 5 | 4, 5 (bank 2) | **resident**: app code, rodata, data, BSS (z88dk ORG 0x8000); the build fails past 0xBF00 |
 | 0xBF00-0xBFFF | 5 | 5 (bank 2) | 256 bytes of margin |
-| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 (`screens.h`) |
+| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 and 29 (`screens.h`) |
 
 Before task 10 (plan 2) slots 6 and 7 held bank 0, the app continued there up to 0xFDFC, and the IM2 jump and
 table were at 0xFDFD and 0xFE00-0xFF00; slot 0 kept the ROM.
@@ -280,6 +280,10 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     `notes_open` in bank 29, the other letters `cards_open` in bank 25), so no call goes from one bank to the other.
     After it: resident 0xBD4B, **437 bytes free** (19 fewer: the two branches in main); bank 25 4,791 bytes,
     11,593 free (as after 14A); bank 29 11,410 bytes, **4,974 free**.
+- At plan 3 task 17 (milestone 3, df8dada, 2026-12-08), mapcheck's free bytes: **resident 242**, `PAGE_56` 94,
+  `BANK_24` 210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974 (table in "Banked screens").
+  DRUMS (task 15) went into bank 27 with `model.c`, ERASE (task 16) into bank 26 with `steps.c`, which has 68 bytes
+  left. The resident area has 242 bytes free, so a new screen costs its row and its keys there and nothing more.
 
 ## Banked screens (plan 3 task 10)
 
@@ -291,13 +295,21 @@ needs moved to a shared page.
   0xC000), placed by `#pragma codeseg BANK_n` and `#pragma constseg BANK_n` in its file (under `#ifdef __SDCC`).
   Only code and rodata move; the data and BSS of the screen files stay resident.
 
+  The table is as mapcheck printed it at milestone 3 (df8dada, 2026-12-08; the Free column is the 16,384-byte bank
+  less what the section holds):
+
   | Bank | Pages | `screens.h` | What | Bytes | Free |
   | --- | --- | --- | --- | --- | --- |
-  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
-  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); `notes.c` in task 14 until its fix round 1 | 4,791 | 11,593 |
-  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; `erase.c` and its variables (ERASE) since task 16 | 16,316 | 68 |
-  | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
-  | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN) since task 14 fix round 1; bank 28 is the shared page | 11,410 | 4,974 |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS) and `rec.c` (REC) | 16,174 | 210 |
+  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS) | 4,791 | 11,593 |
+  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer, STEPS) and `erase.c` with its variables (ERASE) | 16,316 | 68 |
+  | 27 | 54, 55 | `SB_DRUMS` | `drums.c` (DRUMS) and `model.c` (`SB_MODEL`) | 10,738 | 5,646 |
+  | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN); bank 28 is the shared page | 11,410 | 4,974 |
+
+  **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
+  210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),
+  `BANK_26` (68), `PAGE_56` (94) and `BANK_24` (210). Ruling: when ERASE or the next screen needs room in bank 26,
+  ERASE moves to its own bank, as NOTES went to bank 29.
 
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
