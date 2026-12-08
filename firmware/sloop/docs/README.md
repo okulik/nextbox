@@ -4,7 +4,8 @@ nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Sp
 Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
 Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v3). Milestone 3 is built: TRACKS,
 playing notes on four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, and now recording
-(REC), the steps (STEPS), NOTES and PATTERN, DRUMS, ERASE, undo and clear. Song and files come in later milestones. Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
+(REC), the steps (STEPS), NOTES and PATTERN, DRUMS, ERASE, undo and clear. Song and files come in later milestones.
+Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
 - [next-memory.md](next-memory.md): the Z80 memory map and the screen;

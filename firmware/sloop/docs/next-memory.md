@@ -94,8 +94,10 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - Until then the area is the BASIC workspace, which nothing uses again. The few bytes `mb_open` pushes stay in
   0x5F00-0x5FFF, clear of the system variables at 0x5C00-0x5CBF.
 - Measured: the spike paints 0x5400-0x5EFF after `kbd_start`. After all three screens had been drawn (keys 2, 3, 1,
-  3, 2, 1), with the 1 kHz ISR and `kbd_decode` running, the paint was intact. **The stack stayed above 0x5F00,
-  under 256 bytes deep.** SP is 0x5FFA in the main loop.
+  3, 2, 1), with the 1 kHz ISR and `kbd_decode` running, the paint was intact. SP is 0x5FFA in the main loop.
+- **Measured again with the SLOOP app (plan 3 T13, on the KS3): 0x5D00-0x5EFF painted, the lowest stack write was
+  at 0x5EFB after STEPS, about 260 bytes deep.** NOTES, DRUMS and ERASE were not painted. The margin to the IM2
+  table (which ends at 0x5900) is still about 1.5 KB (0x5900-0x5EFA, 1,531 bytes).
 - **This depends on NextZXOS IDE_BANK not touching 0x5F00-0x5FFF during `mb_open`.** It held on the KS3 with
   NextZXOS as installed on 2026-12-05.
 - **Fallback:** if a NextZXOS version does touch that area, go back to `REGISTER_SP = 0xBFE0`, as the platform
@@ -104,13 +106,14 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - **The stack and the tilemap touch, and neither is guarded by hardware.**
   - A stack overflow runs down into the last rows of the tilemap (0x53FF and below). It is not harmless: the next
     redraw of those rows overwrites live stack frames, return addresses included, and the app crashes. Keep the
-    stack shallow (measured: under 256 bytes).
+    stack shallow (measured: about 260 bytes after STEPS, plan 3 T13).
   - The other way round, a cell written past row 31 would land in the stack. `scr_tile`, which every drawing call
     goes through, ignores any cell outside 80 x 32 (T14; `tests/test_scr.c` checks the same clip in `scr_host.c`).
 - This leaves 0x8000-0xBEFF resident to the app, and the screen banks in the window at 0xC000 (plan 3 task 10).
   A stack at the old 0xBFE0 would leave no margin under the window.
 - The IM2 jump (0x5757) and table (0x5800-0x5900) are in this area too, since task 10: they are far below the
-  measured depth (the stack stays above 0x5F00), and the paint of the spike covered 0x5400-0x5EFF.
+  measured depth (the lowest stack write was 0x5EFB, after STEPS), and the paint of the spike covered
+  0x5400-0x5EFF.
 
 ## The app area and free memory
 
@@ -333,8 +336,8 @@ needs moved to a shared page.
 - **IM2**: `kbd_start` takes the table page from `KBD_IM2_I`. The SLOOP app builds with `-DKBD_IM2_I=0x58
   -Ca-DKBD_IM2_I=0x58` (the C flag and the assembler flag: with the C flag alone `kbd.asm` silently keeps 0xFE).
   The map shows `IM2_TABLE` = 0x5800 and `IM2_JP` = 0x5757, and the listing `ld a, 0x58` before `ld i, a`. Both
-  are in the stack area of bank 5, below the measured stack depth (0x5F00). The platform apps and the tilespike
-  keep 0xFE.
+  are in the stack area of bank 5, below the measured stack depth (0x5EFB, after STEPS). The platform apps and the
+  tilespike keep 0xFE.
 - **The NMI**: with RAM in slot 0, an NMI (the NMI button) jumps to 0x0066 in the shared page, into the name
   tables of `names.c` (data run as code). Before, it went into the ROM, whose NMI handling needs the system
   variables the app has overwritten (above), and crashed there. So nothing is lost: an NMI was already fatal.
@@ -417,7 +420,8 @@ needs moved to a shared page.
   - `scr_glyphs` never defines a tile past 255 (`SCR_GLYPHS_FIT` cuts n): tile 256 would be 0x8000, slot 2, the
     code of the app. (In T16 the spike fonts followed `TL_COUNT` and 23 tiles went to 0x8000-0x82DF.)
   - The stack has about 2.8 KB to spare; since plan 3 task 10 the IM2 table (0x5800-0x5900) sits in it, which leaves
-    0x5900-0x5EFF (1,536 bytes) between the table and the measured depth.
+    0x5900-0x5EFA (1,531 bytes) between the table and the measured depth (0x5EFB after STEPS, plan 3 T13; NOTES,
+    DRUMS and ERASE not painted).
 - More memory: 8 KB pages from NextZXOS through `mb_open`'s allocator (`pages.h` rules), before `kbd_start`. Bank
   7 is free.
 
