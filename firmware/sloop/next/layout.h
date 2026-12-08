@@ -256,4 +256,45 @@
 #define LS_FILL_W       10
 #define LS_HELP_Y       31
 
+/* ==== SEQ NOTES and PATTERN (spec 10.8, docs/mockups/m3-notes.html): notes.c ==== */
+/* The classic status bar and its rule, and the classic footer, as the page cards (LC_*). The NOTES card box on rows
+ * LN_BOX_Y0..LN_BOX_Y1, columns 0..79: the title on LN_LABEL_Y; value k (0..3) in the white frame of columns
+ * LN_VAL_X(k) .. + LN_VAL_W - 1, rows LN_BOX_Y0 (on the box edge) .. LN_VFRAME_Y1, its label on LN_LABEL_Y and its
+ * value and unit on LN_VALUE_Y from the column after the frame edge. The playhead cap on LN_CAP_Y, the roll on rows
+ * LN_ROLL_Y.., 64 cells from LN_ROLL_X (step j of the view: cell j at zoom 64), the C names in the gutter from
+ * LN_GUTTER_X, the range and the zoom on LN_RANGE_Y under it. The sheet beyond the rule on column LN_SRULE_X: item i
+ * framed on columns LN_SHEET_X .. + LN_SHEET_W - 1, rows LN_SFRAME_Y(i) .. + 3 (the frames of two items share a
+ * row; the last one is on the box edge), its label on + 1 and its value on + 2. */
+#define LN_BOX_Y0       2
+#define LN_TITLE_X      2
+#define LN_LABEL_Y      3
+#define LN_VALUE_Y      4
+#define LN_VFRAME_Y1    5
+#define LN_VAL_X(k)     (9 + 14 * (k))
+#define LN_VAL_W        14
+#define LN_CAP_Y        6
+#define LN_ROLL_X       4
+#define LN_ROLL_Y       7
+#define LN_ROLL_W       64
+#define LN_ROLL_H       15
+#define LN_GUTTER_X     1
+#define LN_RANGE_Y      22
+#define LN_BOX_Y1       23
+#define LN_SRULE_X      68
+#define LN_SHEET_X      69
+#define LN_SHEET_W      10
+#define LN_SFRAME_Y(i)  (5 + 3 * (i))
+/* The PATTERN card box on rows LN_PBOX_Y0..LN_PBOX_Y1: value k in the frame of columns LN_PVAL_X(k) .. + LN_PVAL_W
+ * - 1, rows LN_PBOX_Y0 (on the box edge) .. LN_PFRAME_Y1; the 64 steps as bars, two a cell, on 32 cells from
+ * LN_BARS_X: the upper part on LN_PLABEL_Y, the lower (a bar, or a dot for an empty step) on LN_PVALUE_Y, the
+ * playhead mark on LN_PFRAME_Y1 */
+#define LN_PBOX_Y0      24
+#define LN_PLABEL_Y     25
+#define LN_PVALUE_Y     26
+#define LN_PFRAME_Y1    27
+#define LN_PBOX_Y1      28
+#define LN_PVAL_X(k)    (10 + 9 * (k))
+#define LN_PVAL_W       9
+#define LN_BARS_X       47
+
 #endif

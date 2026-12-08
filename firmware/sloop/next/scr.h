@@ -196,5 +196,8 @@ void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t
  * the cells that changed (O1, plan 3 task 13: a small change must not redraw what stays). No clipping, unlike the
  * calls above (resident bytes): the n cells must be on the screen, on row y. */
 void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal);
+/* n cells from (x, y) down, cell i tile c[2i] in text style c[2i + 1], each written only if it differs from what
+ * it shows (the roll of NOTES, notes.c, a column at a time). No clipping, as scr_tiles_diff. */
+void scr_col_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
 
 #endif

@@ -31,8 +31,12 @@ typedef struct { const char *label; uint8_t is_global, id; uint8_t fmt; } card_v
 typedef struct { const char *title; uint8_t n; const card_val_t *vals; } card_t;
 
 /* The screen the app shows (main.c draws it; cards_open and cards_key change it, and rec_follow, rec.h). Each
- * value is the SLV_* of its view (sloop_cmd.h), so main sends it as it is (al_view). */
-typedef enum { SCREEN_TRACKS = 0, SCREEN_CARDS = 1, SCREEN_REC = 2, SCREEN_STEPS = 3 } app_screen_t;
+ * value is the SLV_* of its view (sloop_cmd.h), so main sends it as it is (al_view). SCREEN_N, the last, counts
+ * them: the rows of screen_tab (screens.h), one per screen, so a screen added here without its row is a row of
+ * zeros there, which tests/test_screens.c test_rows fails. */
+typedef enum {
+    SCREEN_TRACKS = 0, SCREEN_CARDS = 1, SCREEN_REC = 2, SCREEN_STEPS = 3, SCREEN_NOTES = 4, SCREEN_N
+} app_screen_t;
 extern uint8_t app_screen;
 /* The button of the page screen open or last open (LET_G, LET_P): main code repeats no load on PRESETS */
 extern uint8_t cards_btn;

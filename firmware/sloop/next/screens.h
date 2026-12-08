@@ -17,9 +17,10 @@
 #include "vals.h"
 #include "dials.h"
 #include "applink.h"
+#include "cards.h"
 
 #define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
-#define SB_CARDS  25      /* cards.c (GLO, PRESETS), later the NOTES and PATTERN cards */
+#define SB_CARDS  25      /* cards.c (GLO, PRESETS) and notes.c (the NOTES and PATTERN cards) */
 #define SB_LAYERS 26      /* the SEQ layer and the ERASE layer (later) */
 #define SB_DRUMS  27      /* DRUMS (later) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */
@@ -30,7 +31,7 @@ void screen_bank(uint8_t bank) __z88dk_fastcall;
 
 /* ---- the screen table (screentab.c, resident) ---- */
 
-#define SCREEN_N 4        /* its rows, one per app_screen_t (cards.h): TRACKS, CARDS, REC, STEPS */
+/* Its rows: SCREEN_N, one per app_screen_t (cards.h, whose last member it is) */
 
 /* One screen: its bank and its entries, each with the same arguments on every screen. Where a screen needs more
  * (the values, the dials, the pattern copies, the selected track, send), its entry is an adapter in its own bank

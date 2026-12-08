@@ -261,6 +261,20 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   `tracks_draw` and `rec_draw` take the row arguments themselves and read `app_dials` / `app_vals`. Bank 24 holds
   16,174 bytes, **210 free** (34 bytes more); bank 25 4,791 (80 more), bank 26 8,495 (90 more). The shared page
   is unchanged (94 free).
+- After plan 3 task 14 (NOTES and PATTERN, `notes.c` in bank 25): `__BSS_END_tail` = 0xBD38, **456 bytes free**
+  resident (143 fewer than after 14A: the screen row, the NOTES state in BSS, about 60 bytes, `c_rb` the empty
+  roll column and `c_tr` its note rows among them; `scr_col_diff`, and `scr_tiles_diff` now in assembly, smaller
+  than the C was). Bank 25 holds 16,314 bytes, **70 free**: `notes.c` is 11.5 KB (`notes_draw` 2.1 KB, `art`
+  1.2 KB). Banks 24, 26, 27 and the shared page are unchanged.
+  - The tiles of NOTES are 163..255 (`notes.h` `NT_*`), defined on each full draw (`art`, 0.42 M T-states).
+  - The roll is drawn a column at a time: the notes of a column are those of the note chain over its step, found by
+    walking back over the TIEs, so a column costs about 16 k T-states however busy the pattern is. A column goes
+    out through `scr_col_diff` (resident, assembly): 15 cells down, each written only if it changed.
+  - Times (z88dk-ticks, 64 steps of three notes, playing; ms at the TRACKS rate of 26.6 T-states a microsecond /
+    the slowest REC rate of 19.9): the full draw 2.14 M (80 / 107 ms), with an empty copy, stopped, 1.61 M (61 /
+    81 ms); scroll 0.87 M, zoom 0.93 M, the copy taken again 0.97 M (each the roll, 33 to 49 ms); a cursor move
+    0.21 M (the columns of the two notes and their names), a playhead step 0.06 M (two columns and the cap), a
+    sheet value 0.13 M, the frame walk 0.14 M, leaving 0.20 M, an idle frame 0.013 M.
 
 ## Banked screens (plan 3 task 10)
 
@@ -275,7 +289,7 @@ needs moved to a shared page.
   | Bank | Pages | `screens.h` | What | Bytes | Free |
   | --- | --- | --- | --- | --- | --- |
   | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
-  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); the NOTES and PATTERN cards later | 4,711 | 11,673 |
+  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); `notes.c` (NOTES and PATTERN) since task 14: 16,314 bytes, 70 free | 4,711 | 11,673 |
   | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; the ERASE layer later | 8,328 | 8,056 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
 

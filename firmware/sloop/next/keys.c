@@ -208,8 +208,8 @@ uint8_t keys_ready(act_t a)
     case ACT_VIS:
     case ACT_MENU:
         return 0;
-    case ACT_PAGES:                   /* GLO and PRESETS (T17) */
-        return a.arg == LET_G || a.arg == LET_P;
+    case ACT_PAGES:                   /* GLO and PRESETS (T17), SEQ NOTES on a synth track (plan 3 T14) */
+        return a.arg == LET_G || a.arg == LET_P || (a.arg == LET_S && kbd_track != SLC_DRUMS);
     default:
         return 1;
     }

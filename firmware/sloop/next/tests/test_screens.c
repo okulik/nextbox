@@ -2,7 +2,7 @@
 /* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
- * cards.c, steps.c) and what they use, through the host screen (scr_host.c). */
+ * cards.c, steps.c, notes.c) and what they use, through the host screen (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -13,6 +13,7 @@
 #include "../cards.h"
 #include "../rec.h"
 #include "../steps.h"
+#include "../notes.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
 
@@ -71,6 +72,8 @@ static void show(uint8_t s, const sl_view_t *v)
         rec_follow(v->rec);
     else if (s == SCREEN_STEPS)
         steps_open();
+    else if (s == SCREEN_NOTES)
+        pages_open(LET_S);
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -92,10 +95,13 @@ static void test_rows(void)
     CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);
     /* STEPS clears in its colours and loads scr_styles_m2 when it goes (steps.h) */
     CHECK(screen_tab[SCREEN_STEPS].leave == steps_leave);
+    /* NOTES is in the bank of the cards, and leaves as STEPS does (notes.h) */
+    CHECK(screen_tab[SCREEN_NOTES].bank == SB_CARDS && screen_tab[SCREEN_NOTES].leave == notes_leave);
+    CHECK(screen_tab[SCREEN_NOTES].status == notes_status && screen_tab[SCREEN_NOTES].help == notes_help);
 }
 
 /* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
-static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y };
+static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y };
 
 /* NO PI reaches every screen, the one shown and the others, and goes from every screen */
 static void test_status(void)
@@ -150,6 +156,12 @@ static void test_keys(void)
     screen_map(SCREEN_CARDS)->draw(&v, SLD_ALL, 1);
     sent_n = 0;
     CHECK(screen_map(SCREEN_CARDS)->key(act(ACT_DIAL_CHANGE, 1), 1) == 1 && sent_n == 1);
+    /* NOTES: comma and full stop zoom, no sound change; BREAK goes back to TRACKS */
+    show(SCREEN_NOTES, &v);
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_NOTES)->key(act(ACT_SOUND, 1), 0) == 1 && sent_n == 0 && notes_zoom == 1);
+    CHECK(screen_map(SCREEN_NOTES)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    notes_leave();
     app_screen = SCREEN_TRACKS;
 }
 

@@ -298,21 +298,132 @@ void scr_tiles(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pa
     }
 }
 
-void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal)
+/* scr_tiles_diff and scr_col_diff in assembly (plan 3 task 14): zsdcc kept the pointers in the frame, about 34
+ * instructions a cell; these take 60 to 80 T-states a cell. The arguments are on the stack (zsdcc, the caller
+ * pops them): x, y, the pointer, n, then pal for scr_tiles_diff. The cell of (x, y) is TMAP + (80 y + x) 2. */
+void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8_t pal) __naked
 {
-    uint8_t *p, a = (uint8_t)(pal << 4);
-    uint16_t o = (uint16_t)y << 4;    /* y * SCR_W + x, by shifts: a multiply call was most of a short row */
+    (void)x;
+    (void)y;
+    (void)tiles;
+    (void)n;
+    (void)pal;
+    __asm
+    ld hl, 7
+    add hl, sp
+    ld a, (hl)
+    add a, a
+    add a, a
+    add a, a
+    add a, a
+    push af
+    dec hl
+    ld b, (hl)
+    dec hl
+    ld d, (hl)
+    dec hl
+    ld e, (hl)
+    dec hl
+    ld a, (hl)
+    dec hl
+    ld c, (hl)
+    call scr_cell
+    pop af
+    ld c, a
+    ld a, b
+    or a
+    ret z
+scr_td_loop:
+    ld a, (de)
+    cp (hl)
+    jr z, scr_td_t
+    ld (hl), a
+scr_td_t:
+    inc hl
+    ld a, c
+    cp (hl)
+    jr z, scr_td_a
+    ld (hl), a
+scr_td_a:
+    inc hl
+    inc de
+    djnz scr_td_loop
+    ret
+    ; HL = TMAP + (80 A + C) 2, keeps B and DE
+scr_cell:
+    push de
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld e, l
+    ld d, h
+    add hl, hl
+    add hl, hl
+    add hl, de
+    ld e, c
+    ld d, 0
+    add hl, de
+    add hl, hl
+    ld a, h
+    add a, 0x40
+    ld h, a
+    pop de
+    ret
+    __endasm;
+}
 
-    p = TMAP + ((o + (o << 2) + x) << 1);
-    for (; n; n--) {
-        if (*p != *tiles)
-            *p = *tiles;
-        p++;
-        if (*p != a)
-            *p = a;
-        p++;
-        tiles++;
-    }
+void scr_col_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n) __naked
+{
+    (void)x;
+    (void)y;
+    (void)c;
+    (void)n;
+    __asm
+    ld hl, 6
+    add hl, sp
+    ld b, (hl)
+    dec hl
+    ld d, (hl)
+    dec hl
+    ld e, (hl)
+    dec hl
+    ld a, (hl)
+    dec hl
+    ld c, (hl)
+    call scr_cell
+    ld a, b
+    or a
+    ret z
+scr_cd_loop:
+    ld a, (de)
+    cp (hl)
+    jr z, scr_cd_t
+    ld (hl), a
+scr_cd_t:
+    inc hl
+    inc de
+    ld a, (de)
+    add a, a
+    add a, a
+    add a, a
+    add a, a
+    cp (hl)
+    jr z, scr_cd_a
+    ld (hl), a
+scr_cd_a:
+    inc de
+    ld a, l
+    add a, 159
+    ld l, a
+    adc a, h
+    sub l
+    ld h, a
+    djnz scr_cd_loop
+    ret
+    __endasm;
 }
 
 void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t t, uint8_t pal)
