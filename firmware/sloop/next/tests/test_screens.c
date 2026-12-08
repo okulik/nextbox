@@ -245,6 +245,56 @@ static void test_layers_origin(void)
     CHECK(app_screen == SCREEN_TRACKS);
 }
 
+/* main.c switched, after every key and every state (final review, Important 2): off STEPS no step key is down any
+ * more, so steps_down does not come back with STEPS when a path other than BREAK or S+S left it (rec_follow, S+G,
+ * S+P), with a red band and a held step the Pi has let go; and the held of the DELETE tap (applink.h al_delete) is
+ * the Pi's (SLS_HELD_N), not steps_down */
+static void test_switched_steps_down(void)
+{
+    sl_view_t v = state();
+
+    app_link.send = cap;
+    kbd_track = 0;
+    v.rec = 0;
+    v.held_step = 0xFF;
+    app_view = v;
+    show(SCREEN_STEPS, &v);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_TILE, 4), 0) == 1 && steps_down == 1u << 4);
+    screens_switched();                       /* the Pi has not answered yet: no held step */
+    CHECK(steps_down == 1u << 4 && app_link.held == 0);
+    app_view.held_n = 1;                      /* the state: step 5 held */
+    app_view.held_step = 4;
+    screens_switched();
+    CHECK(steps_down == 1u << 4 && app_link.held == 1);
+    /* REC armed: the state takes the screen to REC (rec_follow), and the Pi lets the held step go (a view change) */
+    CHECK(rec_follow(SLS_R_ARMED) == 1 && app_screen == SCREEN_REC);
+    screens_switched();
+    CHECK(steps_down == 0);
+    app_view.held_n = 0;
+    app_view.held_step = 0xFF;
+    screens_switched();
+    CHECK(app_link.held == 0);
+    CHECK(rec_follow(0) == 1 && app_screen == SCREEN_STEPS);   /* back to STEPS, no steps_open */
+    screens_switched();
+    CHECK(steps_down == 0 && app_link.held == 0);
+    /* S+G from STEPS with a step key down, back by S+S (steps_open clears it too) */
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_TILE, 2), 0) == 1 && steps_down == 1u << 2);
+    cards_open(LET_G);
+    CHECK(app_screen == SCREEN_CARDS);
+    screens_switched();
+    CHECK(steps_down == 0);
+    /* on STEPS a stale step key down (the Pi let it go at a track change, S+1..4): held is the Pi's, 0 */
+    show(SCREEN_STEPS, &v);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_TILE, 7), 0) == 1 && steps_down == 1u << 7);
+    app_view.held_n = 0;
+    screens_switched();
+    CHECK(steps_down == 1u << 7 && app_link.held == 0);
+    steps_leave();
+    app_screen = SCREEN_TRACKS;
+    screens_switched();
+    CHECK(steps_down == 0);
+}
+
 int main(void)
 {
     RUN(test_rows);
@@ -253,5 +303,6 @@ int main(void)
     RUN(test_status);
     RUN(test_keys);
     RUN(test_layers_origin);
+    RUN(test_switched_steps_down);
     T_DONE();
 }

@@ -62,7 +62,8 @@
 
 /* The page the 16 keys reach (0..3: the block of steps 16 page + 1 ..), kept while the layer is closed */
 extern uint8_t steps_page;
-/* The tiles of the page whose key is down (bit i: tile i), as the layer sent them: SLC_STEP down went for each */
+/* The tiles of the page whose key is down (bit i: tile i), as the layer sent them: SLC_STEP down went for each.
+ * Cleared off the layer (screens.h screens_switched), as the Pi lets its held steps go at a view change */
 extern uint16_t steps_down;
 /* The screen the layers (STEPS, ERASE: erase.h) were opened from, shown again when either closes. One layer opened
  * over the other keeps it, so they replace each other and never close into each other (spec 10.9, 10.10) */
@@ -88,7 +89,7 @@ typedef uint8_t (*steps_send_t)(uint8_t op, const uint8_t *a5);
  *       whose values the dials show.
  *   S+S or BREAK: app_screen steps_from (main sends that view).
  * Space, Enter, S+1..4, EDIT and the rest: 0, main. DELETE goes through main (applink.h al_delete: tapped with a
- * step key down, SLE_H_CLEAR). */
+ * step held, SLE_H_CLEAR when it is let go). */
 uint8_t steps_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, steps_send_t send);
 
 /* Call it once per frame while app_screen is SCREEN_STEPS. full: drawn from scratch (main sets it on the switch);

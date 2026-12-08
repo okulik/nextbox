@@ -16,7 +16,8 @@
  *     PAT(k) of the shared page, each when its seq moved, never accepted half written (bulk.h bk_copy). A copy the
  *     Pi tore by writing meanwhile leaves PAT(k) mixed, so pat_ok says which copies are whole: a screen draws
  *     PAT(k) only while bit k is set (plan 3 T13 ruling).
- *   - DELETE (al_delete): a tap does what the screen gives it at once; held, the ring, then SLC_CLEAR (hold.h).
+ *   - DELETE (al_delete): a tap does what the screen gives it (NOTES at the press, STEPS at the release); held,
+ *     the ring, then SLC_CLEAR (hold.h).
  *
  * Code and rodata in the shared page (shared.h), not in a bank: al_slots runs with the bulk pages in slots 6 and 7,
  * where the banks are. Portable C. No apostrophes in this file (z88dk pragma pre-pass). */
@@ -44,7 +45,7 @@ typedef struct {
     uint8_t  view_pend;           /* SLC_VIEW still to go */
     uint8_t  seq[4];              /* the slot seq of each pattern copy, 0 none */
     uint8_t  pat_ok;              /* bit k: PAT(k) is a whole copy (none yet, or one torn mid-way, clears it) */
-    uint8_t  held;                /* a step key of the SEQ layer is down (main sets it, steps.h steps_down) */
+    uint8_t  held;                /* the Pi holds a step of the SEQ layer (screens.h screens_switched: SLS_HELD_N) */
     hold_t   del;                 /* DELETE */
     uint8_t  del_undo;            /* the tap deleted a note on NOTES: SLC_UNDO at the ring */
     uint8_t  del_trk;             /* the track at the press */
@@ -71,12 +72,12 @@ uint8_t al_slots(al_t *s, const volatile uint8_t *bulk);
 
 /* DELETE: down 1 while held (from its UI codes, and once a frame from kbd_held), now the 1 ms tick, track the
  * selected track. Sends, through s->send:
- *   HOLD_TAP   the tap action of the screen shown: on NOTES SLC_EDIT SLE_N_DELETE (the note under edit); in the
- *              SEQ layer, while held is set (a step key down), SLC_EDIT SLE_H_CLEAR (its nudge, locks and fill go;
- *              undone at HELD as the NOTES delete); on the other screens nothing;
- *   HOLD_HELD  SLC_UNDO 0 when the tap sent its edit (NOTES, or STEPS with a step held): held past a tap, the
- *              note or the step comes back before the clear (spec 10.8; with nothing deleted the undo swaps two
- *              equal snapshots, harmless);
+ *   HOLD_TAP   on NOTES SLC_EDIT SLE_N_DELETE (the note under edit), at the press; on the other screens nothing;
+ *   HOLD_TAP_UP (let go before 0.7 s) in the SEQ layer, while held is set (the Pi holds a step), SLC_EDIT
+ *              SLE_H_CLEAR (its nudge, locks and fill go), never undone: the Pi has one undo session per STEPS
+ *              opening, so an undo would take back every step edit since it opened (final review, spec 10.10);
+ *   HOLD_HELD  SLC_UNDO 0 when the NOTES tap sent its delete: held past a tap, the note comes back before the
+ *              clear (spec 10.8; with nothing deleted the undo swaps two equal snapshots, harmless);
  *   HOLD_DONE  SLC_CLEAR, the track selected at the press.
  * Returns the event, for the ring on the screen (main.c). */
 uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track);

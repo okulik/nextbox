@@ -45,3 +45,10 @@ void screens_status(const char *msg) __z88dk_fastcall
             r->status(msg);
     }
 }
+
+void screens_switched(void)
+{
+    if (app_screen != SCREEN_STEPS)   /* the Pi let its held steps go at the view change: no red band, no held */
+        steps_down = 0;
+    app_link.held = app_view.held_n != 0;   /* the truth of the Pi; a frame late errs toward no tap action */
+}

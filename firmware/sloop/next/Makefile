@@ -79,6 +79,10 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_dials.c dials.c
 
+# Before the first rule that names it: a prerequisite list expands when its rule is read (final review)
+LINK_DEP := applink.c applink.h hold.c hold.h shared.c shared.h scr.h tests/scr_host.c tests/scr_host.h \
+  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
+  $(PT)/t.h
 SCREEN_DEP := tracks.c tracks.h names.c names.h shared.c shared.h layout.h model.h dials.h scr.h tests/scr_host.c \
   tests/scr_host.h screens.h applink.h hold.h vals.h keys.h \
   $(GEN)/sloop_font8.h \
@@ -126,9 +130,6 @@ $(HOST)/test_mouse: tests/test_mouse.c mouse.c mouse.h layout.h cards.h keys.h m
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_mouse.c mouse.c
 
-LINK_DEP := applink.c applink.h hold.c hold.h shared.c shared.h scr.h tests/scr_host.c tests/scr_host.h \
-  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
-  $(PT)/t.h
 $(HOST)/test_applink: tests/test_applink.c $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DBK_TEST -o $@ tests/test_applink.c applink.c hold.c shared.c tests/scr_host.c $(PNC)/bulk.c

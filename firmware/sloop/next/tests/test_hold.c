@@ -11,7 +11,7 @@
 
 /* The events of one key held from t = 0 to up (ms; 0xFFFF: never released), sampled every 20 ms as the app
  * frames do, with the press and the release at their own times */
-static int n_tap, n_held, n_done, n_cancel, n_fill, last_fill;
+static int n_tap, n_held, n_done, n_cancel, n_tapup, n_fill, last_fill;
 
 static void count(uint8_t e)
 {
@@ -23,6 +23,8 @@ static void count(uint8_t e)
         n_done++;
     else if (e == HOLD_CANCEL)
         n_cancel++;
+    else if (e == HOLD_TAP_UP)
+        n_tapup++;
     else if (HOLD_IS_FILL(e)) {
         n_fill++;
         last_fill = e - HOLD_FILL(0);
@@ -33,14 +35,15 @@ static void run(hold_t *h, uint16_t up, uint16_t end)
 {
     uint16_t t;
 
-    n_tap = n_held = n_done = n_cancel = n_fill = 0;
+    n_tap = n_held = n_done = n_cancel = n_tapup = n_fill = 0;
     last_fill = -1;
     memset(h, 0, sizeof *h);
     for (t = 0; t <= end; t += 20)
         count(hold_tick(h, t < up, (uint16_t)(1000 + t)));   /* a tick count that does not start at 0 */
 }
 
-/* A tap: the press at once, and the ring goes again when it is let go (owner O1: the ring from the press) */
+/* A tap: the press at once, and the ring goes again when it is let go (owner O1: the ring from the press); let go
+ * before 0.7 s is its own event, HOLD_TAP_UP (final review: the STEPS tap acts there) */
 static void test_hold_tap(void)
 {
     hold_t h;
@@ -49,10 +52,17 @@ static void test_hold_tap(void)
     CHECK(hold_tick(&h, 0, 5) == HOLD_NONE);
     CHECK(hold_tick(&h, 1, 10) == HOLD_TAP);          /* at the press, at once */
     CHECK(hold_tick(&h, 1, 100) == HOLD_NONE);
-    CHECK(hold_tick(&h, 0, 310) == HOLD_CANCEL);      /* released at 300 ms: the ring goes */
+    CHECK(hold_tick(&h, 0, 310) == HOLD_TAP_UP);      /* released at 300 ms: a tap, the ring goes */
     CHECK(hold_tick(&h, 0, 2500) == HOLD_NONE);
     run(&h, 300, 3000);
-    CHECK(n_tap == 1 && n_held == 0 && n_done == 0 && n_cancel == 1 && n_fill == 1);
+    CHECK(n_tap == 1 && n_held == 0 && n_done == 0 && n_cancel == 0 && n_tapup == 1 && n_fill == 1);
+    memset(&h, 0, sizeof h);
+    CHECK(hold_tick(&h, 1, 0) == HOLD_TAP);
+    CHECK(hold_tick(&h, 1, 699) == HOLD_FILL(4));
+    CHECK(hold_tick(&h, 0, 719) == HOLD_TAP_UP);      /* the last frame down was before 0.7 s: still a tap */
+    CHECK(hold_tick(&h, 1, 1000) == HOLD_TAP);
+    CHECK(hold_tick(&h, 1, 1700) == HOLD_HELD);
+    CHECK(hold_tick(&h, 0, 1720) == HOLD_CANCEL);     /* past 0.7 s: not a tap */
 }
 
 static void test_hold_released_early(void)
@@ -62,7 +72,7 @@ static void test_hold_released_early(void)
     run(&h, 1500, 3000);
     CHECK(n_tap == 1);
     CHECK(n_held == 1);
-    CHECK(n_cancel == 1);
+    CHECK(n_cancel == 1 && n_tapup == 0);
     CHECK(n_done == 0);
     CHECK(n_fill == 10 && last_fill == 10);           /* 1480 ms: 10 cells; the bar never full */
 }
@@ -143,6 +153,7 @@ static void test_hold_line(void)
     CHECK(hold_line(b, HOLD_NONE, 2) == HOLD_LINE_KEEP);
     CHECK(HOLD_IS_FILL(HOLD_FILL(13)) && !HOLD_IS_FILL(HOLD_TAP) && !HOLD_IS_FILL(HOLD_DONE));
     CHECK(hold_line(b, HOLD_CANCEL, 2) == HOLD_LINE_OFF);
+    CHECK(hold_line(b, HOLD_TAP_UP, 2) == HOLD_LINE_OFF);  /* a tap let go: the line goes too */
 }
 
 /* ---- what the app sends: applink.c al_delete with a fake send ---- */
@@ -314,6 +325,66 @@ static void test_hold_notes_tap_no_undo(void)
     CHECK(shown[720 / 20] == -1);
 }
 
+/* STEPS with a step held (final review, Critical 1): the tap acts when DELETE is let go before 0.7 s, one
+ * SLE_H_CLEAR at the release and never an undo (the Pi keeps one undo session for the whole STEPS opening, so an
+ * undo would take back every step edit since it opened); the ring from the press all the same (owner O1) */
+static void test_hold_steps_tap_at_release(void)
+{
+    al_t s = linked(SLV_STEPS);
+
+    s.held = 1;
+    frames(&s, 680, 3000);
+    CHECK(n_ops == 1 && ops[0][0] == SLC_EDIT && ops[0][1] == SLE_H_CLEAR);
+    CHECK(sent[0] == 0 && sent[660 / 20] == 0 && sent[680 / 20] == 1);  /* at the release, not at the press */
+    CHECK(shown[0] == 0 && shown[660 / 20] == 4 && shown[680 / 20] == -1);
+    s = linked(SLV_STEPS);                            /* a short tap, 60 ms */
+    s.held = 1;
+    frames(&s, 60, 1000);
+    CHECK(n_ops == 1 && ops[0][0] == SLC_EDIT && ops[0][1] == SLE_H_CLEAR && sent[60 / 20] == 1);
+}
+
+/* STEPS with a step held, let go between 0.7 s and 2 s: nothing at all (no clear of the step, no undo) */
+static void test_hold_steps_held_sends_nothing(void)
+{
+    al_t s = linked(SLV_STEPS);
+
+    s.held = 1;
+    frames(&s, 720, 3000);
+    CHECK(n_ops == 0);
+    CHECK(shown[700 / 20] == 4 && shown[720 / 20] == -1);
+    s = linked(SLV_STEPS);
+    s.held = 1;
+    frames(&s, 1980, 3000);
+    CHECK(n_ops == 0 && shown[1960 / 20] == HOLD_STEPS && shown[1980 / 20] == -1);
+}
+
+/* STEPS with a step held, held to 2 s: the clear of the track only, at 2.0 s, once */
+static void test_hold_steps_clear_only(void)
+{
+    al_t s = linked(SLV_STEPS);
+
+    s.held = 1;
+    frames(&s, 0xFFFF, 2500);
+    CHECK(sent[1980 / 20] == 0 && sent[2000 / 20] == 1);
+    al_delete(&s, 0, 2520, 1);
+    CHECK(n_ops == 1 && ops[0][0] == SLC_CLEAR && ops[0][1] == 1);
+}
+
+/* STEPS with no step held: a tap sends nothing (also let go before 0.7 s), the hold the clear only */
+static void test_hold_steps_none_held(void)
+{
+    al_t s = linked(SLV_STEPS);
+
+    frames(&s, 300, 3000);
+    CHECK(n_ops == 0);
+    s = linked(SLV_STEPS);
+    frames(&s, 1500, 3000);
+    CHECK(n_ops == 0);
+    s = linked(SLV_STEPS);
+    frames(&s, 0xFFFF, 2100);
+    CHECK(n_ops == 1 && ops[0][0] == SLC_CLEAR && ops[0][1] == 1);
+}
+
 int main(void)
 {
     RUN(test_hold_tap);
@@ -327,5 +398,9 @@ int main(void)
     RUN(test_hold_tracks_clear_only);
     RUN(test_hold_cancel_sends_no_clear);
     RUN(test_hold_notes_refused_no_undo);
+    RUN(test_hold_steps_tap_at_release);
+    RUN(test_hold_steps_held_sends_nothing);
+    RUN(test_hold_steps_clear_only);
+    RUN(test_hold_steps_none_held);
     T_DONE();
 }

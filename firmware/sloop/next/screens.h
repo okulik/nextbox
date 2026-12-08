@@ -55,6 +55,11 @@ const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall;
 /* The status msg (NO PI, 0 none) to every screen, shown or not: each row with a status entry, its bank mapped */
 void screens_status(const char *msg) __z88dk_fastcall;
 
+/* main.c switched, after every key and every state: off STEPS, steps_down cleared (the Pi lets its held steps go
+ * at a view change: a stale one showed a red band when STEPS came back by rec_follow, S+G or S+P); the held of the
+ * DELETE tap (app_link.held, applink.h al_delete) from the Pi, SLS_HELD_N (final review) */
+void screens_switched(void);
+
 /* main.c owns these (resident): the adapters of the rows read them */
 extern sl_view_t app_view;        /* the last state */
 extern vals_t app_vals;           /* the values of the screen shown (vals.h) */

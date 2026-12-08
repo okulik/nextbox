@@ -33,8 +33,9 @@
  * ENTER is SLC_REC SLR_TOGGLE on every screen (arm, record at once while playing, off again), but on FREE TAKE,
  * where rec_key makes it SLR_CLOSE and SPACE SLR_DROP; elsewhere SPACE toggles the transport.
  * EDIT is SLC_UNDO 0 and C+EDIT SLC_UNDO 1 on every screen. DELETE goes through hold.h (al_delete): its tap acts at
- * once, held 0.7 s the ring shows on the key-help line (CLEAR, TRACK n, KEEP HOLDING and its fill), at 2.0 s the
- * track is cleared. A SLOOP message (SLS_MSG, on a new SLS_MSG_SEQ) shows for 1.5 s through help().
+ * the press on NOTES, at the release on STEPS; the ring shows on the key-help line from the press (CLEAR, TRACK n,
+ * KEEP HOLDING and its fill); at 2.0 s the track is cleared. A SLOOP message (SLS_MSG, on a new SLS_MSG_SEQ) shows
+ * for 1.5 s through help().
  *
  * The selected track: kbd_track (keys_apply_track) is the one the keys play and the dials change. S+1..4 change
  * it at once and send SLC_SELECT (again each frame until the ring takes it); the solos stay (SLOOP track_select
@@ -236,7 +237,6 @@ static void del(uint8_t down, uint16_t now)
 {
     uint8_t e;
 
-    app_link.held = steps_down != 0;  /* a step key of the SEQ layer down: a tap clears its step */
     e = al_delete(&app_link, down, now, kbd_track);
 
     if ((e = hold_line(ring_buf, e, app_link.del_trk)) != 0)
@@ -260,6 +260,7 @@ static void switched(void)
     else if (app_screen == SCREEN_ERASE)
         keys_layer(ERASE_KL(kbd_track));
     al_view(&app_link, app_screen, app_screen == SCREEN_DRUMS ? drums_group : 0);
+    screens_switched();
 }
 
 static void keys(void)

@@ -99,11 +99,19 @@ uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track)
     if (e == HOLD_TAP) {
         w.del_trk = track;
         w.del_undo = 0;
-        /* NOTES: the note under edit; STEPS with a step key down: its nudge, locks and fill. The undo at HELD only
-         * if the edit went: else it would undo something else */
-        a[0] = w.view == SLV_NOTES ? SLE_N_DELETE : SLE_H_CLEAR;
-        if (w.view == SLV_NOTES || (w.view == SLV_STEPS && w.held))
+        /* NOTES: the note under edit at the press. The undo at HELD only if the edit went: else it would undo
+         * something else */
+        if (w.view == SLV_NOTES) {
+            a[0] = SLE_N_DELETE;
             w.del_undo = w.send(SLC_EDIT, a) != 0;
+        }
+    } else if (e == HOLD_TAP_UP) {
+        /* STEPS with a step held: its nudge, locks and fill, at the release of a tap and never undone (the Pi has
+         * one undo session per STEPS opening: an undo would take back every step edit since it opened) */
+        if (w.view == SLV_STEPS && w.held) {
+            a[0] = SLE_H_CLEAR;
+            w.send(SLC_EDIT, a);
+        }
     } else if (e == HOLD_HELD && w.del_undo) {
         w.send(SLC_UNDO, a);              /* a0 0: undo */
     } else if (e == HOLD_DONE) {

@@ -271,8 +271,10 @@ static void test_slot_torn_clears_ok(void)
     CHECK(al_slots(&s, bulk) == 0 && s.pat_ok == 0x06);      /* the same seq: still whole */
 }
 
-/* T13: DELETE tapped in the SEQ layer with a step key down (held, from main: steps.h steps_down) sends SLE_H_CLEAR
- * at the press, once; without one nothing (DELETE held still clears the track at 2 s) */
+/* DELETE tapped in the SEQ layer with a step held (held: the Pi's SLS_HELD_N, main.c switched) sends SLE_H_CLEAR
+ * when it is let go before 0.7 s, once, and never SLC_UNDO (final review, Critical 1: the Pi has one undo session
+ * per STEPS opening, so an undo there took back every step edit since it opened); without a step held nothing
+ * (DELETE held still clears the track at 2 s) */
 static void test_delete_tap_steps(void)
 {
     al_t s;
@@ -286,17 +288,18 @@ static void test_delete_tap_steps(void)
     al_delete(&s, 0, 50, 1);
     CHECK(n_ops == 0);
     s.held = 1;
-    al_delete(&s, 1, 100, 1);                 /* a tap: the clear at the press, no undo */
-    al_delete(&s, 0, 300, 1);
+    al_delete(&s, 1, 100, 1);                 /* the press: nothing yet */
+    CHECK(n_ops == 0);
+    al_delete(&s, 1, 120, 1);
+    al_delete(&s, 0, 300, 1);                 /* let go: a tap, the clear */
     CHECK(n_ops == 1 && ops[0] == SLC_EDIT && args[0][0] == SLE_H_CLEAR);
+    al_delete(&s, 0, 320, 1);
+    CHECK(n_ops == 1);
     n_ops = 0;
-    al_delete(&s, 1, 1000, 1);
-    CHECK(n_ops == 1 && ops[0] == SLC_EDIT && args[0][0] == SLE_H_CLEAR);
-    for (t = 1020; t <= 1800; t += 20)        /* past 0.7 s: the step comes back (as on NOTES); a frame each */
+    for (t = 1000; t <= 1800; t += 20)        /* held past 0.7 s: no longer a tap, nothing goes; a frame each */
         al_delete(&s, 1, t, 1);               /* 20 ms, one event a call (hold.h) */
-    CHECK(n_ops == 2 && ops[1] == SLC_UNDO && args[1][0] == 0);
-    al_delete(&s, 0, 1900, 1);                /* let go before 2 s: nothing more */
-    CHECK(n_ops == 2);
+    al_delete(&s, 0, 1900, 1);                /* let go before 2 s: nothing */
+    CHECK(n_ops == 0 && count_op(SLC_UNDO) == 0);
     al_view(&s, SLV_TRACKS, 0);               /* off the layer: nothing */
     n_ops = 0;
     al_delete(&s, 1, 3000, 1);

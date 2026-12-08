@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* hold: the DELETE hold and its ring timing (spec 10.10, SLOOP holds_input: REC held). Tapped, DELETE acts at once
- * and the ring appears, empty, filling over the whole hold (owner O1: it showed only at 0.7 s); held 0.7 s, the
- * press is no longer a tap (HOLD_HELD); full at 1.86 s, so it is seen full before the clear (owner O1: a bar
- * replaced one cell short read as late); let go before 2.0 s and it goes, nothing cleared; at 2.0 s, the track is
- * cleared, once, however long DELETE stays down. What the app sends for each event is
- * applink.h al_delete, what it shows hold_line. Portable C: built by z88dk for the app and by cc for the host
- * test (tests/test_hold.c). Resident (the shared page has no room; only applink and main call it). No apostrophes
- * in this file (z88dk pragma pre-pass). */
+/* hold: the DELETE hold and its ring timing (spec 10.10, SLOOP holds_input: REC held). At the press (HOLD_TAP)
+ * the ring appears, empty, filling over the whole hold (owner O1: it showed only at 0.7 s); let go before 0.7 s,
+ * the press was a tap (HOLD_TAP_UP: the STEPS tap acts there); held 0.7 s, the press is no longer a tap
+ * (HOLD_HELD); full at 1.86 s, so it is seen full before the clear (owner O1: a bar replaced one cell short read
+ * as late); let go before 2.0 s and it goes, nothing cleared; at 2.0 s, the track is cleared, once, however long
+ * DELETE stays down. What the app sends for each event is applink.h al_delete, what it shows hold_line. Portable
+ * C: built by z88dk for the app and by cc for the host test (tests/test_hold.c). Resident (the shared page has no
+ * room; only applink and main call it). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_HOLD_H
 #define SLOOP_HOLD_H
 #include <stdint.h>
@@ -14,7 +14,8 @@
 #define HOLD_NONE    0
 #define HOLD_HELD    2            /* held HOLD_HELD_MS: no longer a tap (2 and 3: the stages of hold_t) */
 #define HOLD_DONE    3            /* held HOLD_DONE_MS: clear, once */
-#define HOLD_CANCEL  4            /* let go before HOLD_DONE */
+#define HOLD_CANCEL  4            /* let go between HOLD_HELD and HOLD_DONE */
+#define HOLD_TAP_UP  5            /* let go before HOLD_HELD: the press was a tap */
 #define HOLD_FILL(n) (0x10 + (n)) /* the ring fill moved to n (1..13; 13 is full, before HOLD_DONE) */
 #define HOLD_IS_FILL(e) (((e) & 0xF0) == HOLD_FILL(0))
 #define HOLD_TAP     0x20         /* the press, at once: the ring appears; its fill (e & 15) 0 */

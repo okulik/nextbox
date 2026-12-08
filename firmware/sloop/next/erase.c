@@ -298,7 +298,8 @@ static void krow(uint8_t x, uint8_t y, uint8_t w, uint8_t t0, uint8_t t1, uint8_
 }
 
 /* Key i (SLOOP layer_screen_draw LY_ERASE): a note or sound in the pattern white with the red band, a held key red;
- * MUTE mode a muted sound red with OFF, nothing else marked.
+ * MUTE mode a muted sound red with OFF, and an unmuted sound in the pattern white, without the band (as SLOOP
+ * ui_layers.c LY_ERASE: present is white whatever the mode).
  *   a pad: the band row, the key letter and OFF, the lane short name, the bottom row;
  *   a white key: the band row, the note at the current octave, the key letter, the bottom row;
  *   a black key: the same inside its outline, over the white keys. */
