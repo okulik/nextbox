@@ -2,7 +2,7 @@
 /* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
- * cards.c, steps.c, notes.c, drums.c) and what they use, through the host screen (scr_host.c). */
+ * cards.c, steps.c, notes.c, drums.c, erase.c) and what they use, through the host screen (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -15,6 +15,7 @@
 #include "../steps.h"
 #include "../notes.h"
 #include "../drums.h"
+#include "../erase.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
 
@@ -77,6 +78,8 @@ static void show(uint8_t s, const sl_view_t *v)
         notes_open();
     else if (s == SCREEN_DRUMS)
         drums_open();
+    else if (s == SCREEN_ERASE)
+        erase_open();
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -104,10 +107,14 @@ static void test_rows(void)
     /* DRUMS is in the bank of model.c, and leaves as STEPS does (drums.h) */
     CHECK(screen_tab[SCREEN_DRUMS].bank == SB_DRUMS && screen_tab[SCREEN_DRUMS].leave == drums_leave);
     CHECK(screen_tab[SCREEN_DRUMS].status == drums_status && screen_tab[SCREEN_DRUMS].help == drums_help);
+    /* ERASE is in the bank of STEPS, with its own help and status, and leaves as STEPS does (erase.h) */
+    CHECK(screen_tab[SCREEN_ERASE].bank == SB_LAYERS && screen_tab[SCREEN_ERASE].leave == erase_leave);
+    CHECK(screen_tab[SCREEN_ERASE].status == erase_status && screen_tab[SCREEN_ERASE].help == erase_help);
+    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_N == SLV_N);
 }
 
 /* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
-static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y };
+static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y };
 
 /* NO PI reaches every screen, the one shown and the others, and goes from every screen */
 static void test_status(void)
@@ -176,6 +183,16 @@ static void test_keys(void)
     CHECK(screen_map(SCREEN_DRUMS)->key(act(ACT_SOUND, 1), 0) == 0);
     CHECK(screen_map(SCREEN_DRUMS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
     drums_leave();
+    /* ERASE: a repeat on LENGTH does nothing, on SHIFT it steps; S+E goes back to the screen before */
+    kbd_track = 0;
+    show(SCREEN_ERASE, &v);
+    app_vals.sel = 1;
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_DIAL_CHANGE, 1), 1) == 1 && sent_n == 0);
+    app_vals.sel = 0;
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_DIAL_CHANGE, 1), 1) == 1 && sent_n == 1 && sent_op == SLC_EDIT);
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_LAYER, LET_E), 0) == 1 && app_screen == SCREEN_TRACKS);
+    erase_leave();
     app_screen = SCREEN_TRACKS;
 }
 

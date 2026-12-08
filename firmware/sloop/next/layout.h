@@ -348,4 +348,39 @@
 #define LD_DVAL_W(k)    ((k) == 6 ? 8 : 7)
 #define LD_HELP_Y       31
 
+/* ==== the ERASE layer (spec 10.10, docs/mockups/m3-edit.html): erase.c ==== */
+/* The header (ERASE at 2 x in red, the sub line, the transport, bar.beat, the tempo, the track), its rule and the
+ * dials (SHIFT, LENGTH, TRANSP: label and value in the white frame) are those of STEPS (LS_*). The key area, rows
+ * LE_AREA_Y0..LE_AREA_Y1, between the two rules. */
+#define LE_AREA_Y0      3
+#define LE_AREA_Y1      21
+/* A synth track: the piano rows, row r (0 lower: Z S X .., 1 upper: Q 2 W ..). Its seven white keys from column
+ * LE_WKEY_X(w), rows LE_WROW_Y(r)..+3, LE_WKEY_W cells (the last one the 2-pixel black edge, the gap to the next
+ * key); its five black keys over them, rows LE_BROW_Y(r)..+3, LE_BKEY_W cells centred on the edge before white key
+ * w (LE_BKEY_X(w)). A white key: the band row, the note on + LE_NOTE_DY (centred), the key letter on + LE_LET_DY
+ * (first cell), the bottom row; a black key the same inside its outline (the note from its second cell). UPPER ROW
+ * with the octave and LOWER ROW from column LE_ROWLBL_X on the first row of the black keys of their row. */
+#define LE_WKEY_W       6
+#define LE_BKEY_W       5
+#define LE_KEY_H        4
+#define LE_WKEY_X(w)    (1 + LE_WKEY_W * (w))
+#define LE_BKEY_X(w)    (LE_WKEY_X(w) - 2)
+#define LE_WROW_Y(r)    ((r) ? 8 : 17)
+#define LE_BROW_Y(r)    (LE_WROW_Y(r) - LE_KEY_H)
+#define LE_NOTE_DY      1
+#define LE_LET_DY       2
+#define LE_ROWLBL_X     46
+/* The drum track: pad i (lane i, the key 1 2 3 4 / Q W E R / A S D F / Z X C V) from column LE_PAD_X(i), rows
+ * LE_PAD_Y(i)..+3, LE_PAD_W cells (the last one its edge): the band row, the key letter (first cell) and OFF
+ * (centred, a muted sound in MUTE mode) on + LE_NOTE_DY, the name (centred) on + LE_LET_DY, the bottom row. What the
+ * double block does beyond the rule on column LE_PRULE_X, from column LE_PANEL_X, rows LE_PANEL_Y(i). */
+#define LE_PAD_W        12
+#define LE_PAD_X(i)     (1 + LE_PAD_W * ((i) & 3))
+#define LE_PAD_Y(i)     (4 + LE_KEY_H * ((i) >> 2))
+#define LE_PRULE_X      50
+#define LE_PANEL_X      52
+#define LE_PANEL_W      28
+#define LE_PANEL_Y(i)   (4 + (i))
+#define LE_HELP_Y       31
+
 #endif

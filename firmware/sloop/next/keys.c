@@ -203,8 +203,8 @@ act_t keys_repeat(uint16_t now, uint8_t held)
 uint8_t keys_ready(act_t a)
 {
     switch (a.k) {
-    case ACT_LAYER:                   /* S+S: the SEQ layer (plan 3 T13) */
-        return a.arg == LET_S;
+    case ACT_LAYER:                   /* S+S: the SEQ layer (plan 3 T13); S+E: the ERASE layer (T16) */
+        return a.arg == LET_S || a.arg == LET_E;
     case ACT_VIS:
     case ACT_MENU:
         return 0;

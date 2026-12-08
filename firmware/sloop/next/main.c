@@ -62,6 +62,7 @@
 #include "steps.h"
 #include "notes.h"               /* notes_open: C+S NOTES */
 #include "drums.h"               /* drums_open, drums_follow: C+S, C+E DRUMS */
+#include "erase.h"               /* erase_open, ERASE_KL: S+E ERASE */
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
@@ -219,7 +220,13 @@ static void act(act_t a, uint8_t rep)
             cards_open((uint8_t)a.arg);
         }
         break;
-    case ACT_LAYER:       screen_bank(SB_LAYERS); steps_open(); break;              /* S (keys_ready) */
+    case ACT_LAYER:                                                   /* S, E (keys_ready): bank 26 both */
+        screen_bank(SB_LAYERS);
+        if (a.arg == LET_E)
+            erase_open();
+        else
+            steps_open();
+        break;
     default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }
 }
@@ -238,7 +245,8 @@ static void del(uint8_t down, uint16_t now)
 
 /* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on
  * a synth track TRACKS: drums_follow); on a switch the layer keys of the new screen, its value table cleared (vals.h:
- * the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS: the keys of its group. */
+ * the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS: the keys of its group;
+ * ERASE: the piano or the pads, by the track (ERASE_KL), so they follow a track change. */
 static void switched(void)
 {
     screen_bank(SB_DRUMS);
@@ -249,6 +257,8 @@ static void switched(void)
     }
     if (app_screen == SCREEN_DRUMS)
         keys_layer(DRUMS_KL(drums_group));
+    else if (app_screen == SCREEN_ERASE)
+        keys_layer(ERASE_KL(kbd_track));
     al_view(&app_link, app_screen, app_screen == SCREEN_DRUMS ? drums_group : 0);
 }
 

@@ -21,7 +21,7 @@
 
 #define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
 #define SB_CARDS  25      /* cards.c (GLO, PRESETS) */
-#define SB_LAYERS 26      /* the SEQ layer and the ERASE layer (later) */
+#define SB_LAYERS 26      /* steps.c (the SEQ layer) and erase.c (the ERASE layer, with its variables) */
 #define SB_DRUMS  27      /* drums.c (DRUMS) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */
 #define SB_NOTES  29      /* notes.c (the NOTES and PATTERN cards); bank 28 is the shared page (PAGE_56) */

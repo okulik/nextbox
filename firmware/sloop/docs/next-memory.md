@@ -295,7 +295,7 @@ needs moved to a shared page.
   | --- | --- | --- | --- | --- | --- |
   | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); `notes.c` in task 14 until its fix round 1 | 4,791 | 11,593 |
-  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; the ERASE layer later | 8,328 | 8,056 |
+  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; `erase.c` and its variables (ERASE) since task 16 | 16,303 | 81 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
   | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN) since task 14 fix round 1; bank 28 is the shared page | 11,410 | 4,974 |
 
@@ -345,6 +345,11 @@ needs moved to a shared page.
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
   any warning). `cards.c` `big2` indexed `BIG2[t]` that way; it walks a pointer now. The same rewrite fixes it
   anywhere else.
+- **Variables in a bank (task 16)**: zsdcc has no `bssseg` or `dataseg` pragma (warning 115), so the variables
+  of `erase.c` are one struct, `er_t erase_ram`, reserved in `erase_ram.asm` (`SECTION BANK_26`, `defs 40`; a
+  typedef in `erase.c` fails the build if the struct outgrows it). Only `erase.c` reads them, with bank 26 mapped.
+  They are zero when the NEX loads (the bank image) and survive a screen switch, since nothing else uses bank 26
+  RAM. This kept the resident cost of ERASE to its screen row and the `main.c` and `keys.c` lines (60 bytes).
 - **Mechanism (task 10 step 1)**: built once with only `tracks.c` moved, zsdcc honoured the pragmas: `_tracks_draw`
   went to 0x30D9AF in `BANK_24` (0xD9AF, at or above 0xC000), its strings and tables with it, and `__BSS_END_tail`
   fell from 0xEE30 to 0xD301 (by 7,076 bytes, the size of `BANK_24`). It was still above 0xC000 then, since

@@ -156,9 +156,10 @@ extern uint8_t keys_rep;          /* the key repeating (its UI code), or KEYS_RE
 void keys_hold(uint8_t code, uint16_t now);
 act_t keys_repeat(uint16_t now, uint8_t held);
 
-/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER but for the letter S (the SEQ layer,
- * plan 3 T13), ACT_VIS, ACT_MENU, and ACT_PAGES but for the letters G (GLO) and P (PRESETS), which T17 builds, S
- * (SEQ NOTES on a synth track, plan 3 T14; DRUMS on the drum track, T15) and E on the drum track (DRUMS, T15).
+/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER but for the letters S (the SEQ layer,
+ * plan 3 T13) and E (the ERASE layer, plan 3 T16), ACT_VIS, ACT_MENU, and ACT_PAGES but for the letters G (GLO) and
+ * P (PRESETS), which T17 builds, S (SEQ NOTES on a synth track, plan 3 T14; DRUMS on the drum track, T15) and E on
+ * the drum track (DRUMS, T15).
  * ACT_UNDO, ACT_REDO and ACT_CLEAR (DELETE, through hold.h) since plan 3 T11; ACT_REC (SLC_REC, the REC screens)
  * since T12.
  * (A screen may take a key before this: ENTER loads a sound on PRESETS, cards.h.) */
