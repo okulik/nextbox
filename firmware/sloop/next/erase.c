@@ -19,6 +19,7 @@
 #include "shared.h"
 #include "screens.h"
 #include "kbd.h"
+#include "steps.h"                    /* steps_from: the origin of both layers */
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_pattern.h"
 #define SL_IDS_NO_NAMES
@@ -47,7 +48,6 @@ typedef struct {
     uint16_t c_dmute;             /* the mutes drawn (MUTE mode; 0 else) */
     const char *help_msg;
     const char *status_msg;
-    uint8_t from;                 /* the screen the layer was opened from */
     uint8_t ktrk;                 /* the track of down */
     uint8_t c_trk, c_drum, c_base, c_ok, c_len, c_mute, c_fsel, c_n, c_sub, c_hk;   /* (draw_full: 10 bytes) */
     uint8_t help_t, help_dirty, shown;
@@ -632,7 +632,8 @@ void erase_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, ui
 
 void erase_open(void)
 {
-    E.from = app_screen;
+    if (app_screen != SCREEN_STEPS)       /* over STEPS: its origin stays (the layers replace each other) */
+        steps_from = app_screen;
     app_screen = SCREEN_ERASE;
     memset(E.down, 0, sizeof E.down);
     E.ktrk = kbd_track;
@@ -722,7 +723,7 @@ uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_
             return 0;
         /* fall through: S+E closes the layer, as BREAK */
     case ACT_HOME:
-        app_screen = E.from;
+        app_screen = steps_from;
         memset(E.down, 0, sizeof E.down);
         return 1;
     default:

@@ -295,7 +295,7 @@ needs moved to a shared page.
   | --- | --- | --- | --- | --- | --- |
   | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (TRACKS); `rec.c` (REC) since task 12: 16,226 bytes, 158 free | 6,735 | 9,649 |
   | 25 | 50, 51 | `SB_CARDS` | `cards.c` (GLO, PRESETS); `notes.c` in task 14 until its fix round 1 | 4,791 | 11,593 |
-  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; `erase.c` and its variables (ERASE) since task 16 | 16,303 | 81 |
+  | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer) since task 13; `erase.c` and its variables (ERASE) since task 16 | 16,316 | 68 |
   | 27 | 54, 55 | `SB_DRUMS` | DRUMS (later); `model.c` since task 11 (`SB_MODEL`) | 2,277 | 14,107 |
   | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN) since task 14 fix round 1; bank 28 is the shared page | 11,410 | 4,974 |
 

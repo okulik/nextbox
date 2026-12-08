@@ -28,6 +28,7 @@ sl_view_t app_view;
 vals_t app_vals;
 al_t app_link;
 uint8_t app_screen;
+uint8_t steps_from;                 /* steps.c: the origin of both layers */
 
 static uint8_t ops[64], args[64][5];
 static int n_ops;
@@ -472,20 +473,25 @@ static void test_lost_up_healed(void)
     CHECK(n_ops == 3 && erase_op(1, SLX_LANE, 15, 0) && erase_op(2, SLX_LANE, 8, 1));
 }
 
-/* S+E opens it over the screen before and closes it again (BREAK too); another track forgets the held keys */
+/* S+E opens it over the screen before and closes it again (BREAK too); over STEPS it takes the origin of STEPS
+ * (the layers replace each other); another track forgets the held keys */
 static void test_open_close(void)
 {
     sl_view_t v = erasev(0);
 
     show(&v);
-    app_screen = SCREEN_STEPS;
+    app_screen = SCREEN_NOTES;
     erase_open();
-    CHECK(app_screen == SCREEN_ERASE);
+    CHECK(app_screen == SCREEN_ERASE && steps_from == SCREEN_NOTES);
     hold(KC_Z, 1);
     key(&v, ACT_PIANO, 48);
-    CHECK(key(&v, ACT_LAYER, LET_E) == 1 && app_screen == SCREEN_STEPS);
+    CHECK(key(&v, ACT_LAYER, LET_E) == 1 && app_screen == SCREEN_NOTES);
     erase_open();
-    CHECK(key(&v, ACT_HOME, 0) == 1 && app_screen == SCREEN_STEPS);
+    CHECK(key(&v, ACT_HOME, 0) == 1 && app_screen == SCREEN_NOTES);
+    steps_from = SCREEN_DRUMS;            /* STEPS, opened over DRUMS */
+    app_screen = SCREEN_STEPS;
+    erase_open();
+    CHECK(key(&v, ACT_HOME, 0) == 1 && app_screen == SCREEN_DRUMS);
     /* the Pi let go of the keys at the view: no up goes for Z */
     erase_open();
     n_ops = 0;

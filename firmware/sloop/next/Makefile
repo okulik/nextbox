@@ -111,7 +111,7 @@ $(HOST)/test_drums: tests/test_drums.c drums.c drums.h cards.h vals.c vals.h key
 	$(HOSTCC_APP) -o $@ tests/test_drums.c drums.c vals.c names.c shared.c applink.c hold.c tests/scr_host.c \
 	  $(PNC)/bulk.c
 
-$(HOST)/test_erase: tests/test_erase.c erase.c erase.h cards.h vals.c vals.h keys.h $(PNC)/kbd.h \
+$(HOST)/test_erase: tests/test_erase.c erase.c erase.h steps.h cards.h vals.c vals.h keys.h $(PNC)/kbd.h \
   ../proto/sloop_pattern.h $(SCREEN_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_erase.c erase.c vals.c names.c shared.c tests/scr_host.c

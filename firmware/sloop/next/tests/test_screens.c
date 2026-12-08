@@ -196,6 +196,55 @@ static void test_keys(void)
     app_screen = SCREEN_TRACKS;
 }
 
+/* The key of main on a layer: the layer first, then main (ACT_LAYER: the other layer opens over it) */
+static void layer_key(uint8_t let)
+{
+    act_t a = act(ACT_LAYER, let);
+
+    if (app_screen == SCREEN_TRACKS || !screen_map(app_screen)->key(a, 0)) {
+        if (let == LET_E)
+            erase_open();
+        else
+            steps_open();
+    }
+}
+
+/* The two layers replace each other and share the screen they were opened from: closing either goes back there,
+ * never to the other layer (no loop between them) */
+static void test_layers_origin(void)
+{
+    uint8_t k;
+
+    kbd_track = 0;
+    /* S+S, S+E, BREAK: TRACKS */
+    app_screen = SCREEN_TRACKS;
+    layer_key(LET_S);
+    layer_key(LET_E);
+    CHECK(app_screen == SCREEN_ERASE);
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    /* S+E, S+S, BREAK: TRACKS */
+    layer_key(LET_E);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    /* S+S, S+E, S+S, BREAK: TRACKS, not ERASE; and so from any number of switches, by S+S or S+E */
+    layer_key(LET_S);
+    layer_key(LET_E);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    for (k = 0; k < 5; k++)
+        layer_key(k & 1 ? LET_E : LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_TRACKS);
+    layer_key(LET_E);
+    layer_key(LET_S);
+    layer_key(LET_E);
+    layer_key(LET_E);
+    CHECK(app_screen == SCREEN_TRACKS);
+}
+
 int main(void)
 {
     RUN(test_rows);
@@ -203,5 +252,6 @@ int main(void)
         T_DONE();                 /* the tests below call through the rows */
     RUN(test_status);
     RUN(test_keys);
+    RUN(test_layers_origin);
     T_DONE();
 }

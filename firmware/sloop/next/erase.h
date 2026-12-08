@@ -74,8 +74,9 @@
  * track. Main sets it at every switch and key while ERASE shows, so it follows a track change. */
 #define ERASE_KL(track) ((track) == SLC_DRUMS ? KL_PADS : KL_PIANO)
 
-/* S+E (ACT_LAYER with LET_E) on another screen: app_screen becomes SCREEN_ERASE. Main sends SLC_VIEW SLV_ERASE at
- * the switch, sets the layer keys (ERASE_KL) and draws the layer in full. */
+/* S+E (ACT_LAYER with LET_E) on another screen: app_screen becomes SCREEN_ERASE, steps_from (steps.h) that screen
+ * (not STEPS: then it stays). Main sends SLC_VIEW SLV_ERASE at the switch, sets the layer keys (ERASE_KL) and
+ * draws the layer in full. */
 void erase_open(void);
 
 /* cr_send, or a test double: nonzero when the command went out */
@@ -94,7 +95,8 @@ typedef uint8_t (*erase_send_t)(uint8_t op, const uint8_t *a5);
  *   UP / DOWN walk the dials (SHIFT, LENGTH, TRANSP; the drum track SHIFT, LENGTH); LEFT / RIGHT send SLC_EDIT
  *       {SLE_E_SHIFT, SLE_E_LENGTH or SLE_E_TRANSP, SLC_MODE_ADD, -1 or 1}, one step a key by its sign (the Pi takes
  *       -1 or 1 only).
- *   S+E or BREAK: app_screen the screen the layer was opened from (main sends that view; the Pi lets go of the keys).
+ *   S+E or BREAK: app_screen steps_from, the origin of both layers (steps.h; main sends that view; the Pi lets go
+ *       of the keys).
  *   Another track (S+1..4, or the state): the held keys are forgotten (the Pi let go of them).
  * Space, Enter, EDIT, DELETE, S+1..4 and the rest: 0, main. */
 uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_send_t send);
