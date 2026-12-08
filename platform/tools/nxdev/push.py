@@ -27,7 +27,18 @@ because the launcher can't remap the memory it is running from):
      bank 5 and page 14 go to the ULA BRAM, where the CPU sees them), sets MMU slots
      like the NEX loader (NR 0x50-0x57 = FF FF 0A 0B 04 05 00 01: ROM, banks
      5, 2, 0; if the header's entry bank is non-zero it goes in slots 6/7
-     instead of bank 0), writes SP and PC, sets state 2 and resumes.
+     instead of bank 0), writes SP and PC; then it steps over the stale fetch (below),
+     sets state 2 and resumes.
+
+The stale fetch: after PC is written, the Z80 still executes one instruction fetched at the OLD
+PC (the spin address) from the NEW memory before the written PC takes effect. The banks overwrite
+the spin bytes with the app's, so whatever the app has there runs: a RET (0xC9) there once
+popped a word from the new SP and jumped into NextZXOS. push therefore puts a NOP at the spin
+address (as the final MMU maps it), single-steps once while paused (the NOP is that stale
+instruction), checks PC is the NEX PC (or one past it: accepted exactly {pc, pc + 1}, since
+the step may also count the byte fetch; either way the app has not run), writes the app's byte
+back and only then sets state 2 and resumes. A spin address that the final MMU maps to ROM
+cannot be neutralised: that push is refused before anything is written.
 
 The launcher's own code may be overwritten by the banks: it never runs again after
 parking. Only the dev page is reserved.
@@ -109,6 +120,17 @@ def mmu_pages(nex):
     return [0xFF, 0xFF, 0x0A, 0x0B, 0x04, 0x05] + list(top)
 
 
+def _spin_page(spin, mmu):
+    """(8 KB page, offset) holding the logical address `spin` under the final MMU, or PushError."""
+    page = mmu[spin >> 13]
+    try:
+        page_phys(page)
+    except ValueError:
+        raise PushError("launcher spin address 0x%04X maps to ROM in the program's MMU setup "
+                        "(the stale fetch there cannot be neutralised)" % spin) from None
+    return page, spin & 0x1FFF
+
+
 def _state(dbg, page):
     return dbg.mem_read(page, OFF_STATE, 1)[0]
 
@@ -146,6 +168,7 @@ def push(dbg, nex, timeout_s=5.0):
     mmu = mmu_pages(nex)
     if len(nex.header) != 512:
         raise PushError("NEX header missing")
+    spin_page, spin_off = _spin_page(spin, mmu)
 
     st = _state(dbg, page)
     if st in (ST_JUMPED, ST_PARKED):
@@ -199,6 +222,16 @@ def push(dbg, nex, timeout_s=5.0):
         dbg.reg_write(REG_SPH, nex.sp >> 8 & 0xFF)
         dbg.reg_write(REG_SPL, nex.sp & 0xFF)
         dbg.pc_write(nex.pc)
+        # Step over the stale fetch at the old PC (see the module docstring).
+        app_byte = dbg.mem_read(spin_page, spin_off, 1)
+        dbg.mem_write(spin_page, spin_off, b"\x00")
+        dbg.cpu_step()
+        dbg.wait_paused()
+        pc = dbg.pc_read()
+        if pc not in (nex.pc, (nex.pc + 1) & 0xFFFF):
+            raise PushError("PC is 0x%04X after the stale-fetch step, expected 0x%04X (%s)"
+                            % (pc, nex.pc, LEFT_PAUSED))
+        dbg.mem_write(spin_page, spin_off, app_byte)
         dbg.mem_write(page, OFF_STATE, bytes([ST_JUMPED]))
     except KeyboardInterrupt:
         print("push: interrupted; " + LEFT_PAUSED, file=sys.stderr)

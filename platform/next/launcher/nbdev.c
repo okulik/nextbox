@@ -10,8 +10,10 @@
  *      ("parked") and spins in di + jr $ (not HALT: setting PC through the debug
  *      link may not clear the Z80 halt flip-flop);
  *   3. the Pi pauses the CPU, writes the banks (this program's own code may be
- *      overwritten: it never runs again), sets NR 0x50-0x57, SP and PC, sets
- *      state 2 and resumes the CPU at the program's entry point.
+ *      overwritten: it never runs again), sets NR 0x50-0x57, SP and PC, puts a
+ *      NOP at the spin address and steps once (the Z80 still executes one
+ *      instruction fetched at the old PC from the new memory), restores the
+ *      byte, sets state 2 and resumes the CPU at the program's entry point.
  *
  * Dev page layout (must match tools/nxdev/push.py):
  *   +0x000 "SLDV"

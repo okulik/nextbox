@@ -252,16 +252,80 @@ class PushTest(unittest.TestCase):
         log = []
 
         def step():
-            log.append(len(self.fake.frames))
-            self.fake.set_pc(SPIN)
+            if self.fake.pc == SPIN - 2:  # not yet at the spin: the launcher's next instruction
+                log.append(len(self.fake.frames))
+                self.fake.set_pc(SPIN)
         self.fake.on_step = step
         res = push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
-        self.assertEqual(self.fake.steps, 1)
+        self.assertEqual(self.fake.steps, 2)  # one to the spin, one over the stale fetch
         self.assertEqual(res, (DEV, 1))
         first_bank = next(i for i, f in enumerate(self.fake.frames) if is_bank_w(f))
         self.assertLess(log[0], first_bank)
         self.assertEqual(self.fake.pc, 0x8123)
         self.assertEqual(self.state(), ST_JUMPED)
+
+    def model_stale_fetch(self, junk_pc=0x754A):
+        """on_step model: a step after PC was replaced executes the byte at the old PC (SPIN), read from the
+        current memory under the current MMU. A RET (0xC9) there jumps to junk; a NOP leaves PC alone."""
+        seen = []
+
+        def step():
+            if self.fake.pc == SPIN:
+                return  # the launcher's own jr $
+            page = self.fake.nr[0x50 + (SPIN >> 13)]
+            b = self.dbg.mem_read(page, SPIN & 0x1FFF, 1)[0]
+            seen.append((b, len(self.fake.frames)))
+            if b == 0xC9:
+                self.fake.set_pc(junk_pc)
+        self.fake.on_step = step
+        return seen
+
+    def test_stale_fetch_is_a_nop_then_app_byte_restored(self):
+        spin_phys = page_phys(4) + (SPIN & 0x1FFF)
+        seen = self.model_stale_fetch()
+        n = self.nex([5, 2, 0], pc=0x8123)
+        n.banks[1] = (2, bytes([0xC9]) * 16384)  # RET at the spin address
+        push(self.dbg, n)
+        self.assertEqual([b for b, _ in seen], [0x00])         # the stale instruction was a NOP
+        self.assertEqual(self.fake.pc, 0x8123)                  # not the RET's junk
+        self.assertEqual(self.fake.sram[spin_phys], 0xC9)       # the app's byte is back
+        self.assertEqual(self.fake.steps, 1)
+        # order: step < app byte restored < state 2 < resume (last)
+        frames = self.fake.frames
+        cmds = [f[0] for f in frames]
+        i_step = cmds.index(pidbg.CMD_CPU_STEP)
+        restore = [i for i, f in enumerate(frames) if is_sram_w(f) and sram_w_addr(f) == spin_phys and i > i_step]
+        self.assertEqual(len(restore), 1)
+        st2 = [i for i, f in enumerate(frames) if is_sram_w(f) and sram_w_addr(f) == DEV_PHYS + OFF_STATE
+               and f[6] == ST_JUMPED]
+        i_resume = cmds.index(pidbg.CMD_CPU_RESUME)
+        self.assertLess(i_step, restore[0])
+        self.assertLess(restore[0], st2[0])
+        self.assertLess(st2[0], i_resume)
+        self.assertEqual(i_resume, len(cmds) - 1)
+
+    def test_stale_fetch_pc_one_past_is_accepted(self):
+        self.fake.on_step = lambda: self.fake.set_pc(0x8124) if self.fake.pc == 0x8123 else None
+        push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
+        self.assertEqual(self.state(), ST_JUMPED)
+
+    def test_stale_fetch_unexpected_pc_leaves_paused(self):
+        self.fake.on_step = lambda: self.fake.set_pc(0x754A) if self.fake.pc == 0x8123 else None
+        with self.assertRaises(PushError) as cm:
+            push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
+        self.assertIn("CPU left paused; run nxdev reset", str(cm.exception))
+        self.assertTrue(self.fake.paused)
+        self.assertNotEqual(self.state(), ST_JUMPED)
+        self.assertNotIn(pidbg.CMD_CPU_RESUME, [f[0] for f in self.fake.frames])
+
+    def test_spin_in_rom_is_refused_before_any_write(self):
+        self.seed(spin=0x1234)  # slot 0 is ROM (0xFF)
+        with self.assertRaises(PushError) as cm:
+            push(self.dbg, self.nex([5, 2, 0]))
+        self.assertIn("ROM", str(cm.exception))
+        self.assertFalse([f for f in self.fake.frames if is_mem_w(f)], "SRAM written")
+        self.assertNotIn(pidbg.CMD_CPU_PAUSE, [f[0] for f in self.fake.frames])
+        self.assertEqual(self.state(), ST_READY)
 
     def test_spin_never_reached_resumes(self):
         self.fake.set_pc(0x1234)
