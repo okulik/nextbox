@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke kbdcheck welcome latency
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -134,6 +134,18 @@ smoke:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py nextpi:/opt/nextbox/smoke.py
 	ssh nextpi python3 /opt/nextbox/smoke.py
+
+# tune: plays a Standard MIDI File on the app's four tracks through the event ring (tools/tune.py, run on the Pi,
+# with smoke.py next to it). FILE is the .mid on this machine; TUNE_ARGS passes options, e.g.
+# TUNE_ARGS="--map 1:0,2:1,10:3 --transpose -12 --length 60" (tune.py --help). Ctrl-C stops and lets the notes go.
+# Channel list only, no Pi needed: python3 platform/tools/tune.py --list song.mid. Nobody plays keys while it runs.
+TUNE_ARGS ?=
+tune:
+	@test -n "$(FILE)" || { echo 'usage: make tune FILE=song.mid [TUNE_ARGS="--map 1:0,10:3 ..."]'; exit 2; }
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/smoke.py $(NB_TOOLS)/tune.py nextpi:/opt/nextbox/
+	scp -q "$(FILE)" nextpi:/tmp/tune.mid
+	ssh -tt nextpi python3 /opt/nextbox/tune.py /tmp/tune.mid $(TUNE_ARGS)
 
 # kbdcheck (Plan 2 task 6): the result of the kbdtest app (make run-next APP=kbdtest), read from the Pi by
 # tools/kbdcheck.py. Prints "kbdtest OK n/n" or the first failing case (exit 1).
