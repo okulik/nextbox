@@ -239,14 +239,18 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - Plan 3 task 13G (the app font is unscii-8, "The font" below): its glyphs use rows 0..6, so the REC pool texts
   take other tile counts: the title REC READY 21 (18 in OR), the lines START COUNT 23, NOTE 18, FREE 20 (26, 20,
   18), COUNT-IN 31 (32), FREE TAKE 40 (38).
-  - REC READY: a BPM of 1, 4 and 5 (145, 154, ...) takes 12 tiles beside REC READY, one more than the 11 left, so
-    the numbers now look up the tiles of the lines too (at most 9 then). Another text blanks the lines and the
-    BPM, draws the lines (looking up the title only), then the numbers (`renew`); `s0` and `sn` are gone.
-    `P_LINES` is 23, the numbers keep 245..255.
-  - FREE TAKE: the numbers have 21 tiles (84 - 23 discs and frame - 40 text) where the three numbers can take 25
-    (23 within the tempos of SLOOP, about 1 combination in 350 over 21): those show the last cells, of the tempo
-    of the take, blank until a number changes. An open question to the owner (tests/test_rec.c bounds it).
-  - The full draws do the same work as before (the same calls and cells, the glyphs within 5, fewer hash steps).
+  - So the 8 tiles of the red frame and the rule left the pool (fix round 1): they are tiles 102..109, the
+    single-tile quarter rings (`TL_RING_*`), which no screen of the app draws since T13 (`def_art` still makes
+    them at `scr_init`, for the spike; REC defines them again on each full draw, while no cell shows them). The
+    pool keeps the discs, the text and the numbers: REC READY the donut 22, the title 21, the lines 23
+    (`P_LINES`), the numbers 238..255 (18; a BPM takes at most 12: 145, 154, 415, 451, 514, 541); COUNT-IN the
+    disc 19, the text 31, the numbers 34; FREE TAKE the disc 15, the text 40, the numbers 227..255 (29; the BPM,
+    the bars and the tempo of a take take at most 25 together, as with the header 709, the take 246 and 8 bars).
+    The pool never runs out on any look (tests/test_rec.c `test_pool_fits`: every BPM of the header and of the
+    take, every number exact). The lines and the numbers still do not look up each other's tiles, so another
+    text draws only the lines and a tempo only the numbers, as before.
+  - The full draws do the same work as before (the same calls and cells, the glyphs within 1 of the OR font,
+    fewer hash steps). Resident BSS is 7 bytes smaller (`fr`, the frame tiles, is gone).
 
 ## Banked screens (plan 3 task 10)
 
@@ -405,7 +409,8 @@ needs moved to a shared page.
   round on the screen: the geometry works in half pixels across and quarter pixels down. Each ring pixel gets a
   pseudo-angle once (the diamond angle, no trigonometry), sorted, so a value change recolours only the pixels
   between the old and the new value. The pointer stops at the inner edge and its bytes are remembered, so moving it
-  never touches the ring. The single-tile quarter rings of T13 (`TL_RING_*`) are no longer used by the app.
+  never touches the ring. The single-tile quarter rings of T13 (`TL_RING_*`) are no longer used by the app as
+  rings: REC defines tiles 102..109 as its red frame and rule (plan 3 task 13G).
 
 ## The font
 

@@ -73,6 +73,7 @@
 #define TL_RING_0     102     /* TL_RING_0 + k, k = 0..7: the top-left quarter of a dial ring, lit (ART_FULL) */
 #define TL_RING_7     109     /* through its (k + 1)-th eighth, the rest ART_DIM */
 #define TL_RING_OFF   110     /* the quarter ring all ART_DIM */
+/* (No screen of the app draws TL_RING_* since T13: REC defines 102..109 as its red frame and rule, rec.c.) */
 #define TL_FRAME_TL   111     /* the white frame (ART_WHITE): corners */
 #define TL_FRAME_TR   112
 #define TL_FRAME_BL   113

@@ -12,8 +12,9 @@
  * The screen follows the state, not the key (rec_follow): main calls it with each state, and SCREEN_REC shows
  * while any of SLS_R_ARMED, SLS_R_COUNT, SLS_R_FREE is set, then the screen it came from shows again.
  *
- * Tiles: the large text, the donut, the discs and the red frame are drawn into the tiles from TRK_POOL0 up, each
- * cell made once and shared by every cell that looks the same (a pool, emptied by each full draw). The tiles of the
+ * Tiles: the large text, the donut and the discs are drawn into the tiles from TRK_POOL0 up, each cell made once
+ * and shared by every cell that looks the same (a pool, emptied by each full draw); the red frame and the rule
+ * into tiles 102..109, the quarter rings of scr.h, which no screen of the app draws (task 13G). The tiles of the
  * TRACKS header below TRK_POOL0 (the transport, the section letters) are drawn by tracks.c. The numbers that
  * change (the BPM, the bars and tempo of a free take) have the end of the pool, emptied and drawn again when it
  * runs out, so a number never draws the screen in full; the lines of REC READY have their own part too. A full

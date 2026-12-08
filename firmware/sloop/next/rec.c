@@ -5,7 +5,7 @@
  * pre-pass).
  *
  * What is on the screen is remembered here (the c_* copies), as in tracks.c, so a frame draws again only what
- * changed. Each large character cell, disc cell and frame cell is a tile of the pool (rec.h). The donut and the
+ * changed. Each large character cell and disc cell is a tile of the pool (rec.h). The donut and the
  * free take disc are made first on a full draw, so their tiles are the run d0..d1, which blink recolours in place:
  * ART_RED and ART_DIM (in PAL_T4 the dim orange, SLOOP TE_DIM[3]) differ in all four bits, so a blink is an
  * exclusive or.
@@ -14,18 +14,20 @@
  * stay under 100 ms on the KS3, so the pool is looked up by what a cell is made of, before it is drawn: a cell of
  * text at 2 x is the 4 x 4 font bits under it, 16 bits (a cell at 4 x is the same, each bit doubled), and gh
  * finds the tile of those bits; only bits not seen yet are drawn, from a table (EXP). The disc cells (at most 40 a
- * draw) are drawn a row of pixels at a time and compared by their pixels, a checksum first (keep); the 8 tiles of
- * the frames are all different, made without a look-up. A row of cells goes to the screen in one call (scr_tiles,
- * scr_tfill). tests/test_rec.c test_full_draw_work bounds the work of a full draw.
+ * draw) are drawn a row of pixels at a time and compared by their pixels, a checksum first (keep). The 8 tiles of
+ * the red frame and the rule are all different, made without a look-up, and are not in the pool: they are tiles
+ * 102..109 (TR_FRAME), the single-tile quarter rings of scr.h, which no screen of the app draws since T13 (task
+ * 13G: in unscii-8 the text of FREE TAKE takes 40 tiles, and its numbers up to 25, which the pool could not hold
+ * beside the frame). A row of cells goes to the screen in one call (scr_tiles, scr_tfill). tests/test_rec.c
+ * test_full_draw_work bounds the work of a full draw.
  *
- * The pool has three parts. A full draw fills the first with what stays (the discs, the frame, the title and the
+ * The pool has three parts. A full draw fills the first with what stays (the discs, the title and the
  * other text, from p_txt); on REC READY the three lines have the next P_LINES tiles, from p_lin, drawn again there
  * when START or MODE gives another text (relook); the numbers that change (the BPM of the header, the bars and
  * tempo of the free take) take the tiles after, from p_var on. When those run out, that part alone is emptied and
- * the numbers drawn again (renew). The numbers look up the text and the lines (unscii-8, task 13G: a BPM such as
- * 145 needs 12 tiles of its own, one more than the part has, but shares cells with every text of the lines); the
- * lines do not look up the numbers. So a tempo draws only the numbers again, and another text the lines, then the
- * numbers (relook blanks both first): neither draws the screen in full (O1: a full draw shows as a flicker). */
+ * the numbers drawn again (renew). The numbers do not look up the tiles of the lines, nor the lines those of the
+ * numbers, so each part is drawn again without touching a cell of another: neither a tempo nor another text
+ * draws the screen in full (O1: a full draw shows as a flicker). */
 #include <stdint.h>
 #include <string.h>
 #include "scr.h"
@@ -90,7 +92,10 @@ static const val_t V_FREE[2] = {
     { VK_EDIT, SLE_REC_QUANT, 3, 0 },
 };
 /* The red frame round the armed track: two rectangles of pixels each (x0, y0, x1, y1), the top edge, the bottom
- * edge, a side, and the corners top left, top right, bottom left, bottom right */
+ * edge, a side, and the corners top left, top right, bottom left, bottom right; tile TR_FRAME + FR_*. The rule
+ * (vrule) is tile TR_FRAME + FR_RULE. */
+#define TR_FRAME TL_RING_0
+#define FR_RULE 7
 #define FR_TOP 0
 #define FR_BOT 1
 #define FR_SIDE 2
@@ -119,17 +124,18 @@ static const uint8_t EXP[16][4] = {
 #define P_N    (256 - TRK_POOL0)
 #define GH_N   128                /* the hash of the text cells: a power of 2, over P_N */
 /* The tiles of the lines of REC READY, the most of the three texts in unscii-8 (task 13G): COUNT takes 23, FREE 20,
- * NOTE 18. With the discs and frame (29) and the title (21) from tile 172, the numbers have 245..255: 11. A BPM of
- * 3 digits takes at most 12 beside REC READY (145, 154, 415, 451, 514, 541), at most 9 beside the title and any of
- * the three texts, which it looks up too (tests/test_rec.c test_pool_fits, which tries every BPM, and
- * test_relook) */
+ * NOTE 18. With the donut (22) and the title (21) from tile 172, the numbers have 238..255: 18, where a BPM of 3
+ * digits takes at most 12 (145, 154, 415, 451, 514, 541). FREE TAKE: the disc (15) and its text (40), so the
+ * numbers have 227..255: 29, where the BPM, the bars and the tempo of the take take at most 25 together.
+ * COUNT-IN: the disc (19) and its text (31), so 222..255. (tests/test_rec.c test_pool_fits, which tries every BPM,
+ * and test_relook) */
 #define P_LINES 23
 static uint8_t pool_n;            /* the next tile of the pool, 0 when it has run out */
 static uint8_t p_txt, p_lin, p_var; /* the first tile of text, of the lines of REC READY, of the numbers */
 static uint8_t p_end;             /* new tiles stop here (0: at 255) */
+static uint8_t s0, sn;            /* tiles s0 .. s0 + sn - 1 are not looked up: the lines for the numbers */
 static uint8_t gkh[P_N], gkl[P_N]; /* a text tile: its font bits (high, low); a disc tile: gkl is its checksum */
 static uint8_t gh[GH_N];          /* pool tiles of text by their font bits, 0 where none */
-static uint8_t fr[7];             /* the tiles of the red frame (FRAME) */
 static uint8_t d0, d1;            /* the blinking tiles */
 static uint8_t blink_t;
 static uint8_t c_mode = NONE, c_look, c_trk, c_beat, c_secs, c_bars, c_btrk, c_play, c_click, c_solo, c_dpos;
@@ -200,7 +206,8 @@ static uint8_t glyph_new(uint8_t hi, uint8_t lo, uint8_t h)
 }
 
 /* The tile of a text cell of font bits hi, lo (4 nibbles, the top row first): 0 (a space) when they are 0 or the
- * pool has run out. gh finds it (open addressing), else glyph_new makes it. */
+ * pool has run out. gh finds it (open addressing; not one of s0.., which may hold the same bits twice), else
+ * glyph_new makes it. */
 static uint8_t glyph(uint8_t hi, uint8_t lo)
 {
     uint8_t h, t, i;
@@ -211,7 +218,7 @@ static uint8_t glyph(uint8_t hi, uint8_t lo)
     h = (hi ^ (uint8_t)(lo << 1) ^ (lo >> 3)) & (GH_N - 1);
     while ((t = gh[h]) != 0) {
         i = t - TRK_POOL0;
-        if (gkl[i] == lo && gkh[i] == hi)
+        if (gkl[i] == lo && gkh[i] == hi && (uint8_t)(t - s0) >= sn)
             return t;
         WORK(probes);
         h = (h + 1) & (GH_N - 1);
@@ -243,18 +250,14 @@ static void rect(uint8_t *d, const uint8_t *r, uint8_t c)
             d[y * 4 + (x >> 1)] |= (x & 1) ? c : (uint8_t)(c << 4);
 }
 
-/* A new pool tile of up to two rectangles (FRAME), colour c, or 0 when the pool has run out: these are all
- * different, and made after the discs and before the text, so not looked up */
-static uint8_t rect_tile(const uint8_t *r, uint8_t c)
+/* Tile TR_FRAME + i as up to two rectangles (FRAME[i]), colour c (a full draw: no cell shows it yet) */
+static void rect_tile(uint8_t i, const uint8_t *r, uint8_t c)
 {
-    uint8_t *d = slot();
+    uint8_t *d = scr_tiledef((uint8_t)(TR_FRAME + i));
 
-    if (!d)
-        return 0;
     memset(d, 0, 32);
     rect(d, r, c);
     rect(d, r + 4, c);
-    return pool_n++;
 }
 
 /* The top 2 bits of b, each doubled, as the two equal nibbles of a font row at 2 x (a cell at 4 x) */
@@ -415,10 +418,8 @@ static void digit(uint8_t x, uint8_t w, uint8_t dig)
 /* A rule down column x, LR_DIG_H rows from LR_DIG_Y, in ART_G2 */
 static void vrule(uint8_t x)
 {
-    uint8_t t = rect_tile(FRAME[FR_SIDE], ART_G2);
-
-    if (t)
-        scr_tfill(x, LR_DIG_Y, 1, LR_DIG_H, t, PAL_WHITE);
+    rect_tile(FR_RULE, FRAME[FR_SIDE], ART_G2);
+    scr_tfill(x, LR_DIG_Y, 1, LR_DIG_H, (uint8_t)(TR_FRAME + FR_RULE), PAL_WHITE);
 }
 
 /* ---- the state ---- */
@@ -528,11 +529,9 @@ static void head(const sl_view_t *v, uint8_t m)
 
 /* ---- the track rows ---- */
 
-/* The red frame round the track row y (on), or nothing there again (off), in the tiles fr */
+/* The red frame round the track row y (on), or nothing there again (off), in the tiles TR_FRAME + FR_* */
 static void frame(uint8_t y, uint8_t on)
 {
-    const uint8_t *t = fr;
-
     if (!on) {
         scr_fill(0, y - 1, SCR_W, 1, CH_SPACE, PAL_WHITE);
         scr_fill(0, y + 1, SCR_W, 1, CH_SPACE, PAL_WHITE);
@@ -540,14 +539,14 @@ static void frame(uint8_t y, uint8_t on)
         scr_put(LR_FRAME_X1, y, CH_SPACE, PAL_WHITE);
         return;
     }
-    scr_tfill(1, y - 1, LR_FRAME_X1 - 1, 1, t[FR_TOP], PAL_RED);
-    scr_tfill(1, y + 1, LR_FRAME_X1 - 1, 1, t[FR_BOT], PAL_RED);
-    scr_tile(0, y - 1, t[FR_TL], PAL_RED);
-    scr_tile(LR_FRAME_X1, y - 1, t[FR_TR], PAL_RED);
-    scr_tile(0, y, t[FR_SIDE], PAL_RED);
-    scr_tile(LR_FRAME_X1, y, t[FR_SIDE], PAL_RED);
-    scr_tile(0, y + 1, t[FR_BL], PAL_RED);
-    scr_tile(LR_FRAME_X1, y + 1, t[FR_BR], PAL_RED);
+    scr_tfill(1, y - 1, LR_FRAME_X1 - 1, 1, TR_FRAME + FR_TOP, PAL_RED);
+    scr_tfill(1, y + 1, LR_FRAME_X1 - 1, 1, TR_FRAME + FR_BOT, PAL_RED);
+    scr_tile(0, y - 1, TR_FRAME + FR_TL, PAL_RED);
+    scr_tile(LR_FRAME_X1, y - 1, TR_FRAME + FR_TR, PAL_RED);
+    scr_tile(0, y, TR_FRAME + FR_SIDE, PAL_RED);
+    scr_tile(LR_FRAME_X1, y, TR_FRAME + FR_SIDE, PAL_RED);
+    scr_tile(0, y + 1, TR_FRAME + FR_BL, PAL_RED);
+    scr_tile(LR_FRAME_X1, y + 1, TR_FRAME + FR_BR, PAL_RED);
 }
 
 /* Track k on row y, armed (on) in its full colour, else dim (SLOOP rec_rows): the box, the name (10 characters),
@@ -694,14 +693,14 @@ static void free_take(const sl_view_t *v)
     scr_text(LR_FT_BARS_X + 2 * n + 1, LR_FT_BPM_Y + 1, "BPM", PAL_G3);
 }
 
-/* The tiles of the numbers ran out, or the lines were drawn again (relook): that part of the pool is emptied (gh
- * keeps the text and the lines, p_txt..p_var), and the numbers are drawn again into it. What does not fit even so
- * shows blank, rec_pool_out still set. */
+/* The tiles of the numbers ran out: that part of the pool is emptied (gh keeps the text p_txt..p_lin; the numbers
+ * do not look up the lines), and the numbers are drawn again into it. What does not fit even so shows blank,
+ * rec_pool_out still set. */
 static void renew(const sl_view_t *v, uint8_t m)
 {
     WORK(renews);
     memset(gh, 0, sizeof gh);
-    rehash(p_txt, p_var);
+    rehash(p_txt, p_lin);
     pool_n = p_var;
     rec_pool_out = 0;
     c_bpm = -1;
@@ -726,20 +725,23 @@ static void lines(uint8_t l)
     pool_n = n;
 }
 
-/* Another text on REC READY (START, or MODE in an empty project; O1: a full draw flickered): the lines and the BPM
- * go blank first, so no cell shows a tile while it is drawn again, then the new lines take the tiles of the lines,
- * looking up the text before them only. The BPM may have used tiles of the old lines: rec_draw draws it again
- * after (renew). */
+/* Another text on REC READY (START, or MODE in an empty project; O1: a full draw flickered): the lines go blank
+ * first, so no cell shows a tile while it is drawn again, then the new ones take the tiles of the lines. They
+ * look up the text before them, not the numbers, which keep their tiles (and do not look up the lines). */
 static void relook(uint8_t l)
 {
     uint8_t i;
 
     for (i = 0; i < 3; i++)
         scr_fill(LR_LINE_X, LR_LINE_Y(i), (uint8_t)(2 * strlen(LINES[c_look - 3 + i])), 2, CH_SPACE, PAL_WHITE);
-    scr_fill(LY_BPM_X, LY_BPM_Y, LY_BPM_W, 2, CH_SPACE, PAL_WHITE);
     memset(gh, 0, sizeof gh);
     rehash(p_txt, p_lin);
+    rehash(p_var, pool_n);
+    s0 = p_var;
+    sn = (uint8_t)(0 - p_var);    /* to 255 */
     lines(l);
+    s0 = p_lin;
+    sn = p_var - p_lin;
     c_look = l;
 }
 
@@ -748,13 +750,14 @@ static void relook(uint8_t l)
 static void draw_full(uint8_t m, uint8_t l)
 {
     const char *title = TITLE[m];
+    const uint8_t *r;
     uint8_t i;
 
     WORK(fulls);
     c_mode = m;
     c_look = l;
     pool_n = TRK_POOL0;
-    p_end = 0;
+    p_end = sn = 0;
     memset(gh, 0, sizeof gh);
     blink_t = 0;
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
@@ -766,8 +769,8 @@ static void draw_full(uint8_t m, uint8_t l)
     d1 = pool_n;
     if (m == REC_COUNT)
         ring(LR_CI_DISC_X, LR_CI_DISC_Y, LR_CI_DISC_R, 0, ART_RED, PAL_WHITE);
-    for (i = 0; i < 7; i++)           /* the red frame, drawn by rows */
-        fr[i] = rect_tile(FRAME[i], ART_INK);
+    for (i = 0, r = FRAME[0]; i < 7; i++, r += 8)    /* the red frame, drawn by rows (a pointer walk: FRAME[i] */
+        rect_tile(i, r, ART_INK);                    /* made zsdcc take FRAME / 256, which z80asm warns of) */
     if (m == REC_COUNT)
         vrule(LR_CI_RULE_X);
     if (m == REC_FREE)
@@ -799,6 +802,8 @@ static void draw_full(uint8_t m, uint8_t l)
     if (m != REC_READY)
         p_lin = p_var = pool_n;
     pool_n = p_var;                   /* the numbers from here, drawn by rec_draw */
+    s0 = p_lin;
+    sn = p_var - p_lin;
     trk_help_on(HELP[m]);
 }
 
@@ -820,7 +825,6 @@ void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full)
         diff = SLD_ALL;
     } else if (l != c_look) {
         relook(l);
-        renew(v, m);
     }
     trk_help_tick();
     blink();

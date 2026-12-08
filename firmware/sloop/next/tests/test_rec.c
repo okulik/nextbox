@@ -322,14 +322,23 @@ static void test_dial_keys(void)
     CHECK(rec_key(act(ACT_DIAL_CHANGE, 1), &v, &vl, 0, fake_send) == 1 && vl.pend == 0);
 }
 
+/* A tile of the red frame: one of 102..108 (the quarter rings of scr.h, which no screen of the app draws; out of
+ * the pool since task 13G), with row r all ink */
+static int frame_tile(uint8_t t, uint8_t r)
+{
+    static const uint8_t ink[4] = { 0x11, 0x11, 0x11, 0x11 };
+
+    return t >= TL_RING_0 && t < TL_RING_0 + 7 && memcmp(host_tdef[t] + 4 * r, ink, 4) == 0;
+}
+
 static void test_armed_track_frame(void)
 {
     sl_view_t v = armed(2);
     uint8_t y = LR_TRK_Y(2);
 
     show(&v);
-    CHECK(host_pal[y - 1][40] == PAL_RED && host_ch[y - 1][40] >= TRK_POOL0);
-    CHECK(host_pal[y + 1][40] == PAL_RED && host_ch[y + 1][40] >= TRK_POOL0);
+    CHECK(host_pal[y - 1][40] == PAL_RED && frame_tile(host_ch[y - 1][40], 6));
+    CHECK(host_pal[y + 1][40] == PAL_RED && frame_tile(host_ch[y + 1][40], 1));
     CHECK(host_ch[y - 1][40] != host_ch[y + 1][40]);                         /* the top and the bottom edge */
     CHECK(host_pal[y][0] == PAL_RED && host_pal[y][LR_FRAME_X1] == PAL_RED);
     CHECK(host_ch[y][0] == host_ch[y][LR_FRAME_X1]);
@@ -395,40 +404,62 @@ static sl_view_t look(int l)
     return v;
 }
 
+/* The numbers of FREE TAKE drawn and checked: the BPM of the header, and with bars the bars at 4 x, BAR or BARS,
+ * and the tempo of the take; 1 if one is not exact or the pool ran out */
+static int ft_bad(sl_view_t *v)
+{
+    char b[7];
+
+    rec_draw(v, &vl, SLD_HEAD | SLD_REC, 0);
+    if (rec_pool_out || !big_is(LY_BPM_X, LY_BPM_Y, sh_int(b, v->bpm), 1, PAL_G4))
+        return 1;
+    if (!v->ft_bars)                                         /* no bars: the dash, no tempo */
+        return !big_is(LR_FT_BARS_X, LR_FT_BARS_Y, "-", 2, PAL_G3);
+    return !big_is(LR_FT_BARS_X, LR_FT_BPM_Y, sh_int(b, v->ft_bpm), 1, PAL_WHITE) ||
+           !big_is(LR_FT_BARS_X, LR_FT_BARS_Y, sh_int(b, v->ft_bars), 2, PAL_T(1)) ||
+           !big_is(LR_FT_BUNIT_X, LR_FT_BUNIT_Y, v->ft_bars == 1 ? "BAR" : "BARS", 1, PAL_G4);
+}
+
 /* Every look fits the pool, and a number that changes never draws in full: the BPM of the header through every
  * value on each look (the reviewer found 6 full draws in 33 tempo steps on REC READY), and on FREE TAKE the bars
- * and tempo of the take with it. The end of the pool is emptied and the numbers drawn again instead (renews).
- * FREE TAKE does not quite fit in unscii-8 (task 13G): its text takes 40 tiles (38 in the OR font), so the numbers
- * have 21, where three numbers can take 25 (23 within the tempos of SLOOP, 1 in 340 of those). Of the 1000 draws
- * here 7 run out, and only the last cells drawn, of the tempo of the take, show blank: bounded here, so it cannot
- * grow unseen (an open question to the owner, task 13G report). */
+ * and tempo of the take with it. The end of the pool is emptied and the numbers drawn again instead (renews); the
+ * pool never runs out, and every number shows exact. On FREE TAKE also every BPM of the header beside the takes
+ * that need the most tiles in unscii-8 (25 with the bars 8 and the header 709, 679, 609, ...: task 13G fix round 1,
+ * where the frame left the pool) and beside BAR. */
 static void test_pool_fits(void)
 {
+    static const int16_t TAKE[6] = { 204, 245, 246, 247, 249, 567 };
+    static const uint8_t BARS[3] = { 1, 8, 9 };
     sl_view_t v;
     char b[7];
-    int l, n, bad, outs, title;
+    int l, n, i, j, bad, title;
 
     for (l = 0; l < 5; l++) {
         v = look(l);
         show(&v);
         CHECK(!rec_pool_out);
         memset(&rec_work, 0, sizeof rec_work);
-        for (n = 0, bad = outs = 0; n < 1000; n++) {
+        for (n = 0, bad = 0; n < 1000; n++) {
             v.bpm = (int16_t)((n * 7) % 1000);               /* every value, in steps that change each digit */
             if (l == 4) {
                 v.ft_bpm = (int16_t)((n * 13) % 1000);
                 v.ft_bars = (uint8_t)((n * 3) % 10);         /* 10 and up runs into BARS (layout.h) */
+                bad += ft_bad(&v);
+                continue;
             }
             rec_draw(&v, &vl, SLD_HEAD | SLD_REC, 0);
-            outs += rec_pool_out;
-            bad += (l < 4 && rec_pool_out) || !big_is(LY_BPM_X, LY_BPM_Y, sh_int(b, v.bpm), 1, PAL_G4);
-            if (l == 4 && v.ft_bars)                         /* no bars: the dash, no tempo */
-                bad += (!rec_pool_out && !big_is(LR_FT_BARS_X, LR_FT_BPM_Y, sh_int(b, v.ft_bpm), 1, PAL_WHITE)) ||
-                       !big_is(LR_FT_BARS_X, LR_FT_BARS_Y, sh_int(b, v.ft_bars), 2, PAL_T(1)) ||
-                       !big_is(LR_FT_BUNIT_X, LR_FT_BUNIT_Y, v.ft_bars == 1 ? "BAR" : "BARS", 1, PAL_G4);
+            bad += rec_pool_out || !big_is(LY_BPM_X, LY_BPM_Y, sh_int(b, v.bpm), 1, PAL_G4);
         }
+        if (l == 4)
+            for (i = 0; i < 6; i++)
+                for (j = 0; j < 3; j++)
+                    for (n = 0; n < 1000; n++) {
+                        v.bpm = (int16_t)n;
+                        v.ft_bpm = TAKE[i];
+                        v.ft_bars = BARS[j];
+                        bad += ft_bad(&v);
+                    }
         CHECK(bad == 0);
-        CHECK(outs <= (l == 4 ? 7 : 0));
         CHECK(rec_work.fulls == 0);
         CHECK(l > 1 || rec_work.renews > 0);                 /* REC READY: the end of the pool did run out */
         title = l == 3 ? big_is(LR_TITLE_END - 16, 0, "COUNT-IN", 1, PAL_RED)
@@ -463,7 +494,7 @@ static void test_full_draw_work(void)
         CHECK(rec_work.fulls == 1 && !rec_pool_out);
         CHECK(rec_work.text <= 300);                         /* text cells looked up by their font bits */
         CHECK(rec_work.glyphs <= 62);                        /* of those, drawn into a new tile */
-        CHECK(rec_work.probes <= 188);                       /* hash steps: 54 most in unscii-8, 163 in the OR font */
+        CHECK(rec_work.probes <= 188);                       /* hash steps: 163 most in the OR font */
         CHECK(rec_work.keeps <= 34 && rec_work.cmps <= 14);  /* disc cells looked up by their pixels */
         CHECK(host_calls <= 140);                            /* calls of scr.h */
         CHECK(host_cells <= 4900);                           /* cells written, a clear screen of 2,560 among them */
