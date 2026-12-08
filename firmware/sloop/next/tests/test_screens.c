@@ -2,7 +2,7 @@
 /* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
- * cards.c, steps.c, notes.c) and what they use, through the host screen (scr_host.c). */
+ * cards.c, steps.c, notes.c, drums.c) and what they use, through the host screen (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -14,6 +14,7 @@
 #include "../rec.h"
 #include "../steps.h"
 #include "../notes.h"
+#include "../drums.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
 
@@ -74,6 +75,8 @@ static void show(uint8_t s, const sl_view_t *v)
         steps_open();
     else if (s == SCREEN_NOTES)
         notes_open();
+    else if (s == SCREEN_DRUMS)
+        drums_open();
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -86,7 +89,7 @@ static void test_rows(void)
 
     for (s = 0; s < SCREEN_N; s++) {
         b = screen_tab[s].bank;
-        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_NOTES);
+        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES);
         CHECK(screen_tab[s].draw != 0 && screen_tab[s].key != 0 && screen_tab[s].help != 0);
         CHECK(screen_map(s) == &screen_tab[s]);
     }
@@ -98,10 +101,13 @@ static void test_rows(void)
     /* NOTES is in its own bank, and leaves as STEPS does (notes.h) */
     CHECK(screen_tab[SCREEN_NOTES].bank == SB_NOTES && screen_tab[SCREEN_NOTES].leave == notes_leave);
     CHECK(screen_tab[SCREEN_NOTES].status == notes_status && screen_tab[SCREEN_NOTES].help == notes_help);
+    /* DRUMS is in the bank of model.c, and leaves as STEPS does (drums.h) */
+    CHECK(screen_tab[SCREEN_DRUMS].bank == SB_DRUMS && screen_tab[SCREEN_DRUMS].leave == drums_leave);
+    CHECK(screen_tab[SCREEN_DRUMS].status == drums_status && screen_tab[SCREEN_DRUMS].help == drums_help);
 }
 
 /* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
-static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y };
+static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y };
 
 /* NO PI reaches every screen, the one shown and the others, and goes from every screen */
 static void test_status(void)
@@ -162,6 +168,14 @@ static void test_keys(void)
     CHECK(screen_map(SCREEN_NOTES)->key(act(ACT_SOUND, 1), 0) == 1 && sent_n == 0 && notes_zoom == 1);
     CHECK(screen_map(SCREEN_NOTES)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
     notes_leave();
+    /* DRUMS: C+S the next group (KIT), a repeat on its KIT value does nothing; BREAK goes back to TRACKS */
+    show(SCREEN_DRUMS, &v);
+    CHECK(screen_map(SCREEN_DRUMS)->key(act(ACT_PAGES, LET_S), 0) == 1 && drums_group == SLV_D_KIT);
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_DRUMS)->key(act(ACT_DIAL_CHANGE, 1), 1) == 1 && sent_n == 0 && app_vals.pend == 0);
+    CHECK(screen_map(SCREEN_DRUMS)->key(act(ACT_SOUND, 1), 0) == 0);
+    CHECK(screen_map(SCREEN_DRUMS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    drums_leave();
     app_screen = SCREEN_TRACKS;
 }
 

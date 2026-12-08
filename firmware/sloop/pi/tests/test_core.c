@@ -165,6 +165,8 @@ static uint64_t new_project_defaults_body(void)
         CHECK(strcmp(core_preset_name(core_track_engine(k), core_track_preset(k)), name[k]) == 0);
     }
     CHECK(strcmp(core_kit_name(core_drum_kit_get()), "808") == 0);
+    CHECK(strcmp(core_kit_style(core_drum_kit_get()), "HIP HOP") == 0);   /* the DRUMS title (gen_ids) */
+    CHECK(strcmp(core_lane_short(1), "kick2") == 0 && core_lane_short(16)[0] == 0);
     CHECK(core_global(G_BPM) == 90);
     CHECK(!core_playing() && core_solo() == 0);
     return fresh_ok();

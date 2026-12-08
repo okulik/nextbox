@@ -61,6 +61,7 @@
 #include "rec.h"
 #include "steps.h"
 #include "notes.h"               /* notes_open: C+S NOTES */
+#include "drums.h"               /* drums_open, drums_follow: C+S, C+E DRUMS */
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
@@ -206,8 +207,11 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    case ACT_PAGES:                                                               /* G, P, S (keys_ready) */
-        if (a.arg == LET_S) {
+    case ACT_PAGES:                                                   /* G, P, S, E on the drum track (keys_ready) */
+        if (kbd_track == SLC_DRUMS && (a.arg == LET_S || a.arg == LET_E)) {
+            screen_bank(SB_DRUMS);
+            drums_open();
+        } else if (a.arg == LET_S) {
             screen_bank(SB_NOTES);
             notes_open();
         } else {
@@ -232,15 +236,20 @@ static void del(uint8_t down, uint16_t now)
         help(e == HOLD_LINE_SHOW ? ring_buf : 0);
 }
 
-/* After a key or rec_follow: on a switch the layer keys of the new screen, its value table cleared (vals.h: the
- * screen sets its own), and SLC_VIEW at once (al_view), before the next key */
+/* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on
+ * a synth track TRACKS: drums_follow); on a switch the layer keys of the new screen, its value table cleared (vals.h:
+ * the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS: the keys of its group. */
 static void switched(void)
 {
+    screen_bank(SB_DRUMS);
+    drums_follow(kbd_track);
     if (app_screen != app_link.view) {
         app_vals.tab = 0;
         keys_layer(app_screen == SCREEN_STEPS ? KL_TILES : KL_NONE);
     }
-    al_view(&app_link, app_screen, 0);
+    if (app_screen == SCREEN_DRUMS)
+        keys_layer(DRUMS_KL(drums_group));
+    al_view(&app_link, app_screen, app_screen == SCREEN_DRUMS ? drums_group : 0);
 }
 
 static void keys(void)
@@ -454,6 +463,7 @@ int main(void)
             help(msg_buf);
         }
         follow_sel();
+        switched();                   /* a track from the state: NOTES and DRUMS follow it */
         keys();
         mouse();
         nopi = app_link.nopi;

@@ -48,8 +48,10 @@ const char *core_engine_name(uint32_t e);
 uint32_t    core_engines(void);
 uint32_t    core_kits(void);
 const char *core_kit_name(uint32_t kit);
+const char *core_kit_style(uint32_t kit);     /* DRUM_KIT_STYLES[kit] (DRUMS title), "" out of range */
 uint32_t    core_drum_kit_get(void);
 uint32_t    core_lane_note(uint32_t lane);     /* LANE_NOTE[lane], 0 out of range */
+const char *core_lane_short(uint32_t lane);    /* LANE_SHORT[lane] (5 characters, lower case), "" out of range */
 
 /* Transport, selection and patterns */
 int32_t  core_pos(uint32_t k);                 /* preview_position: the step playing, -1 stopped */

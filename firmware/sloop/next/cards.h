@@ -35,7 +35,8 @@ typedef struct { const char *title; uint8_t n; const card_val_t *vals; } card_t;
  * them: the rows of screen_tab (screens.h), one per screen, so a screen added here without its row is a row of
  * zeros there, which tests/test_screens.c test_rows fails. */
 typedef enum {
-    SCREEN_TRACKS = 0, SCREEN_CARDS = 1, SCREEN_REC = 2, SCREEN_STEPS = 3, SCREEN_NOTES = 4, SCREEN_N
+    SCREEN_TRACKS = 0, SCREEN_CARDS = 1, SCREEN_REC = 2, SCREEN_STEPS = 3, SCREEN_NOTES = 4, SCREEN_DRUMS = 5,
+    SCREEN_N
 } app_screen_t;
 extern uint8_t app_screen;
 /* The button of the page screen open or last open (LET_G, LET_P): main code repeats no load on PRESETS */

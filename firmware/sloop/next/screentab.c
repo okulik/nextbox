@@ -9,16 +9,19 @@
 #include "rec.h"
 #include "steps.h"
 #include "notes.h"
+#include "drums.h"
 
 /* Indexed by app_screen (cards.h). A screen of plan 3 to come is one row more here, and its entries in its bank.
  * REC shares the bank and the key-help line of TRACKS (tracks.h trk_help_on): the same help, and the status of
- * the TRACKS row is its own too. STEPS leaves by the clear in its colours, then scr_styles_m2 (steps.h, O1). */
+ * the TRACKS row is its own too. STEPS, NOTES and DRUMS leave by the clear in their colours, then scr_styles_m2
+ * (steps.h, O1). */
 const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_TRACKS] = { SB_TRACKS, tracks_draw,     tracks_tab_key, tracks_help, tracks_status, 0 },
     [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw,  cards_tab_key,  cards_help,  cards_status,  0 },
     [SCREEN_REC]    = { SB_TRACKS, rec_draw,        rec_tab_key,    tracks_help, 0,             0 },
     [SCREEN_STEPS]  = { SB_LAYERS, steps_tab_draw,  steps_tab_key,  steps_help,  steps_status,  steps_leave },
     [SCREEN_NOTES]  = { SB_NOTES,  notes_tab_draw,  notes_tab_key,  notes_help,  notes_status,  notes_leave },
+    [SCREEN_DRUMS]  = { SB_DRUMS,  drums_tab_draw,  drums_tab_key,  drums_help,  drums_status,  drums_leave },
 };
 
 const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall

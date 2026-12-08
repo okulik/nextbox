@@ -193,8 +193,10 @@ const char *core_engine_name(uint32_t e) { return e < NENGINES ? ENGINES[e]->nam
 uint32_t core_engines(void) { return NENGINES; }
 uint32_t core_kits(void) { return DRUM_KITS; }
 const char *core_kit_name(uint32_t kit) { return kit < DRUM_KITS ? DRUM_KIT_NAMES[kit] : ""; }
+const char *core_kit_style(uint32_t kit) { return kit < DRUM_KITS ? DRUM_KIT_STYLES[kit] : ""; }
 uint32_t core_drum_kit_get(void) { return drum_kit(); }
 uint32_t core_lane_note(uint32_t lane) { return lane < DRUM_LANES ? LANE_NOTE[lane] : 0; }
+const char *core_lane_short(uint32_t lane) { return lane < DRUM_LANES ? LANE_SHORT[lane] : ""; }
 
 int32_t core_pos(uint32_t k) { return preview_position(k); }
 int core_playing(void) { return song.playing != 0; }

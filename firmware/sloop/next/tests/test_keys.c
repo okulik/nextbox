@@ -157,10 +157,10 @@ static void test_not_yet(void)
 }
 
 /* The pages: C+G (GLO) and C+P / S+P (PRESETS) are ready since T17, C+S (SEQ NOTES) on a synth track since plan 3
- * T14 (on the drum track it is DRUMS, T15), the other letters are not */
+ * T14, C+S and C+E on the drum track (DRUMS) since T15, the other letters are not */
 static void test_pages_ready(void)
 {
-    static const uint8_t no[] = { LET_F, LET_E, LET_A, LET_K, LET_O, LET_N, LET_L };
+    static const uint8_t no[] = { LET_F, LET_A, LET_K, LET_O, LET_N, LET_L };
     unsigned i;
 
     CHECK(keys_ready(keys_action(KC_G, 1, 0)) == 1);
@@ -172,8 +172,10 @@ static void test_pages_ready(void)
     CHECK(keys_ready(keys_action(KC_N, 0, 1)) == 0);
     kbd_track = 1;
     CHECK(keys_ready(keys_action(KC_S, 1, 0)) == 1);
+    CHECK(keys_ready(keys_action(KC_E, 1, 0)) == 0);
     kbd_track = 3;
-    CHECK(keys_ready(keys_action(KC_S, 1, 0)) == 0);
+    CHECK(keys_ready(keys_action(KC_S, 1, 0)) == 1);
+    CHECK(keys_ready(keys_action(KC_E, 1, 0)) == 1);
     kbd_track = 0;
 }
 

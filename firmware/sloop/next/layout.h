@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* layout: the cells of the TRACKS screen (80 x 32), from docs/mockups/tracks.html (canvas B) and spec 10.2 (LY_*),
- * and of the page-card screen, from docs/mockups/pages.html (canvas B) and spec 10.4 (LC_*).
+ * and of the page-card screen, from docs/mockups/pages.html (canvas B) and spec 10.4 (LC_*); the REC, STEPS, NOTES
+ * and DRUMS screens below (LR_*, LS_*, LN_*, LD_*).
  * x is the column 0..79, y the row 0..31. Used by tracks.c and cards.c to draw and by the mouse (T18) to hit-test.
  * No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_LAYOUT_H
@@ -296,5 +297,55 @@
 #define LN_PVAL_X(k)    (10 + 9 * (k))
 #define LN_PVAL_W       9
 #define LN_BARS_X       47
+
+/* ==== DRUMS (spec 10.9, docs/mockups/m3-drums.html): drums.c ==== */
+/* The header of TRACKS (LY_*), with the kit style as the title in orange, right-aligned in the LD_TITLE_W cells
+ * from LY_TITLE_X on row 0; REC in red on row LD_REC_Y. The title band on rows LD_BAND_Y..+1: the kit tile (4 x 2
+ * cells, its number on the first row), the kit name at 2 x from LD_KNAME_X (up to LD_KNAME_N characters), GRID KIT
+ * SOUND from LD_WORDS_X and PAGE k/n under them, TRACK, the track tile (3 cells) and DRUMS from LD_TRACK_X; its rule
+ * on row LD_BRULE_Y to the sheet, white over the 16 steps the keys reach (the page). */
+#define LD_TITLE_W      18
+#define LD_REC_X        74
+#define LD_REC_Y        2
+#define LD_BAND_Y       4
+#define LD_KTILE_W      4
+#define LD_KNAME_X      5
+#define LD_KNAME_N      8
+#define LD_WORDS_X      24
+#define LD_TRACK_X      54
+#define LD_TTILE_X      60
+#define LD_TNAME_X      64
+#define LD_BRULE_Y      6
+/* The 16 lanes, lane l on row LD_LANE_Y + l: its marker (the selected lane orange, a changed sound a small square)
+ * in column LD_MARK_X, its name in the LD_NAME_W cells from LD_NAME_X, step j in column LD_STEP_X + j (the four
+ * groups of 16 parted by a G3 line on the last pixel of steps 15, 31 and 47: no cell is free for a gap) */
+#define LD_LANE_Y       7
+#define LD_MARK_X       0
+#define LD_NAME_X       1
+#define LD_NAME_W       5
+#define LD_STEP_X       6
+/* The sheet beyond the rule on column LD_SRULE_X, rows LD_BAND_Y..LD_LANE_Y + 15: item i (RATCHET, NUDGE, FILL,
+ * MOVE, COPY, DELETE) framed on columns LD_SHEET_X .. + LD_SHEET_W - 1, rows LD_SFRAME_Y(i) .. + 3 (the frames of
+ * two items share a row), its label on + 1 and its value on + 2 */
+#define LD_SRULE_X      70
+#define LD_SHEET_X      71
+#define LD_SHEET_W      9
+#define LD_SFRAME_Y(i)  (4 + 3 * (i))
+/* The three dial groups (GRID, KIT, SOUND) under the rule on row LD_DRULE_Y, parted by rules on the columns
+ * LD_GRULE_X(0), LD_GRULE_X(1) from row LD_GTITLE_Y down to LD_DFRAME_Y1: the group titles on LD_GTITLE_Y; value k
+ * (0..11) framed on rows LD_DFRAME_Y0..LD_DFRAME_Y1 from column LD_DVAL_X(k), LD_DVAL_W(k) cells wide (the frames of
+ * two values of a group share a column), its label on LD_DLABEL_Y and its value on LD_DVALUE_Y, centred inside.
+ * REVERB is the one label of six letters: its frame is a cell wider. */
+#define LD_DRULE_Y      23
+#define LD_GTITLE_Y     24
+#define LD_DFRAME_Y0    25
+#define LD_DLABEL_Y     26
+#define LD_DVALUE_Y     27
+#define LD_DFRAME_Y1    28
+#define LD_GRULE_X(g)   (26 + 27 * (g))
+#define LD_GRP_X(g)     (1 + 26 * (g) + ((g) == 2))   /* the first frame column of group g: 1, 27, 54 */
+#define LD_DVAL_X(k)    (LD_GRP_X((k) >> 2) + 6 * ((k) & 3) + ((k) == 7))
+#define LD_DVAL_W(k)    ((k) == 6 ? 8 : 7)
+#define LD_HELP_Y       31
 
 #endif
