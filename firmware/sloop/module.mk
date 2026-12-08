@@ -276,6 +276,7 @@ MODULE_TESTS += sloop-next-test
 # cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers).
 LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/next/dials.c $(SLOOP_MOD)/next/tracks.c \
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
+  $(SLOOP_MOD)/next/screentab.c \
   $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c \
   $(wildcard $(SLOOP_MOD)/next/tests/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common

@@ -37,6 +37,8 @@
 #include "cards.h"
 #include "names.h"
 #include "shared.h"
+#include "screens.h"
+#include "kbd.h"
 #include "../proto/sloop_cmd.h"
 
 /* The screen bank (screens.h SB_TRACKS), with tracks.c: code and rodata; the data and BSS stay resident */
@@ -807,7 +809,7 @@ static void draw_full(uint8_t m, uint8_t l)
     trk_help_on(HELP[m]);
 }
 
-void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full)
+void rec_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {
     uint8_t m, l;
 
@@ -841,7 +843,7 @@ void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full)
     if (diff & (SLD_REC | SLD_ROWS))
         rows(v, diff, m);
     if (m != REC_FREE)
-        dials(v, vl, m, (diff & (SLD_REC | SLD_HEAD | SLD_TRK(v->sel & 3))) != 0);
+        dials(v, &app_vals, m, (diff & (SLD_REC | SLD_HEAD | SLD_TRK(v->sel & 3))) != 0);
 }
 
 uint8_t rec_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, rec_send_t send)
@@ -877,4 +879,12 @@ uint8_t rec_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, rec_send
     default:
         return 0;
     }
+}
+
+/* ---- its row of screen_tab (screens.h) ---- */
+
+uint8_t rec_tab_key(act_t a, uint8_t rep)
+{
+    (void)rep;
+    return rec_key(a, &app_view, &app_vals, kbd_track, app_link.send);
 }

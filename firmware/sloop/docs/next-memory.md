@@ -251,6 +251,16 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     text draws only the lines and a tempo only the numbers, as before.
   - The full draws do the same work as before (the same calls and cells, the glyphs within 1 of the OR font,
     fewer hash steps). Resident BSS is 7 bytes smaller (`fr`, the frame tiles, is gone).
+- After plan 3 task 14A (the screen table, `screentab.c`): `__BSS_END_tail` = 0xBCA9, **599 bytes free** resident
+  (229 more than the 370 at 107d809). `main.c` reached each screen by if/else chains on `app_screen` /
+  `app_shown` in `help`, `act`, `draw`, the bank of the screen shown and the NO PI status, a branch per screen in
+  each; now one resident row per screen (`screen_tab`, 11 bytes: the bank and the entries `draw`, `key`, `help`,
+  `status`, `leave`), so the NOTES, DRUMS and ERASE screens of T14-T16 cost a row and their own bank code. Where a
+  screen needs more than the row passes, its entry is an adapter in its own bank that reads the resident state of
+  `main.c` (`cards_tab_*`, `steps_tab_*`, `rec_tab_key`, 28 to 52 bytes each); bank 24 is the fullest, so
+  `tracks_draw` and `rec_draw` take the row arguments themselves and read `app_dials` / `app_vals`. Bank 24 holds
+  16,174 bytes, **210 free** (34 bytes more); bank 25 4,791 (80 more), bank 26 8,495 (90 more). The shared page
+  is unchanged (94 free).
 
 ## Banked screens (plan 3 task 10)
 
@@ -273,7 +283,13 @@ needs moved to a shared page.
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
   every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`
   (`cards_key`, `cards_open`), `help`, `point` (the mouse) and the NO PI status (both screens). So pidbg reads
-  NR 0x56/0x57 = 48/49 while TRACKS shows and 50/51 on the page cards.
+  NR 0x56/0x57 = 48/49 while TRACKS shows and 50/51 on the page cards. Since task 14A it does so through the
+  screen table (`screens.h`, `screentab.c`, resident): `screen_map(s)` maps the bank of row s and returns the row,
+  and main calls the entry of the row (`draw`, `key`, `help`, `leave`); `screens_status` maps each row in turn
+  for its `status`. A pointer of a row points into the bank of the row and is called only while it is mapped.
+  What stays outside the table, as per-screen behaviour: `rec_follow` (REC follows the state), `tracks_leave` when
+  the new screen is of another bank than TRACKS, `point` (the card or the TRACKS dials), `cards_open` and
+  `steps_open` (the keys of TRACKS).
 - **The shared page**: `PAGE_56` (page 56, the lower half of bank 28), org 0x0000 (`#pragma output CRT_ORG_PAGE_56 =
   0x380000` in `main.c`; z88dk defaults to org 0xC000). `shared_map` (`screens.c`: the page cannot map itself)
   writes NR 0x50 = 56 right after `kbd_start` and the page stays in slot 0. It holds `names.c` (the name tables,

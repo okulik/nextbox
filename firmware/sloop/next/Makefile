@@ -37,8 +37,8 @@ tilespike: $(OUT)/tilespike.nex
 # (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00), since slot 7 is now the
 # screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each bank 16 KB, the shared
 # page code under 0x1000) and fails the build past it.
-SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c names.c shared.c tracks.c rec.c steps.c cards.c mouse.c \
-  applink.c hold.c vals.c $(PNC)/bulk.c $(COMMON_SRC)
+SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c rec.c steps.c cards.c \
+  mouse.c applink.c hold.c vals.c $(PNC)/bulk.c $(COMMON_SRC)
 SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h mouse.h layout.h \
   applink.h hold.h vals.h $(PNC)/bulk.h ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h \
   $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py
@@ -53,13 +53,13 @@ $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 	$(call build,$(TILESPIKE_SRC) $(APP_FLAGS),tilespike,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
-# tests/: the portable C (model.c, keys.c, dials.c, names.c, shared.c, screens.c, tracks.c, rec.c, cards.c, mouse.c,
-# vals.c, applink.c, hold.c) and what the app draws, through the host screen (tests/scr_host.c), built with the
-# host cc. screen_bank and shared_map do nothing there.
+# tests/: the portable C (model.c, keys.c, dials.c, names.c, shared.c, screens.c, screentab.c, tracks.c, rec.c,
+# cards.c, mouse.c, vals.c, applink.c, hold.c) and what the app draws, through the host screen (tests/scr_host.c),
+# built with the host cc. screen_bank and shared_map do nothing there.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
-  test_hold test_rec test_steps
+  test_hold test_rec test_steps test_screens
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
@@ -80,7 +80,7 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 	$(HOSTCC_APP) -o $@ tests/test_dials.c dials.c
 
 SCREEN_DEP := tracks.c tracks.h names.c names.h shared.c shared.h layout.h model.h dials.h scr.h tests/scr_host.c \
-  tests/scr_host.h \
+  tests/scr_host.h screens.h applink.h hold.h vals.h keys.h \
   $(GEN)/sloop_font8.h \
   ../proto/sloop_state.h ../proto/sloop_cmd.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(PT)/t.h
 $(HOST)/test_tracks: tests/test_tracks.c cards.c cards.h keys.h screens.c screens.h $(PNC)/kbd.h $(SCREEN_DEP)
@@ -99,6 +99,12 @@ $(HOST)/test_steps: tests/test_steps.c steps.c steps.h vals.c vals.h cards.h key
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_steps.c steps.c vals.c names.c shared.c applink.c hold.c tests/scr_host.c \
 	  $(PNC)/bulk.c
+
+$(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c rec.h cards.c cards.h steps.c steps.h \
+  vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP) $(LINK_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_screens.c screentab.c screens.c tracks.c rec.c cards.c steps.c vals.c names.c \
+	  shared.c applink.c hold.c tests/scr_host.c $(PNC)/bulk.c
 
 $(HOST)/test_mouse: tests/test_mouse.c mouse.c mouse.h layout.h cards.h keys.h model.h $(PNC)/kbd.h ../proto/sloop_state.h $(PT)/t.h
 	@mkdir -p $(HOST)

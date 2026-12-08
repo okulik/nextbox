@@ -18,13 +18,15 @@
 #include <stdint.h>
 #include "model.h"
 #include "dials.h"
+#include "keys.h"
 
 /* Call it once per frame. full: the screen is drawn from scratch (the first call, and the first state after an
  * attach); v may be 0 (no state yet), and then only what needs no state is drawn (the frame, the labels, the
  * key-help line). Otherwise diff (sl_diff) says what changed in v since the last call: only those parts are drawn
- * again, and of those only what differs from what is on the screen. The white frame follows d->sel; the
- * key-help line counts its 1.5 s here. */
-void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t full);
+ * again, and of those only what differs from what is on the screen. The white frame follows app_dials.sel
+ * (main.c, screens.h); the key-help line counts its 1.5 s here. The draw entry of its row of screen_tab itself
+ * (screens.h), no adapter: this bank has the fewest bytes free. */
+void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
 
 /* The key-help line shows msg (NOT YET) for 1.5 s, then goes back to the status or the default help. */
 void tracks_help(const char *msg);
@@ -38,6 +40,9 @@ void tracks_status(const char *msg);
 void tracks_leave(void);
 
 #define TRACKS_HELP_FRAMES 75   /* 1.5 s at 50 frames per second */
+
+/* The key entry of its row of screen_tab (screens.h): no key of its own (0: main handles them all) */
+uint8_t tracks_tab_key(act_t a, uint8_t rep);
 
 /* ---- for rec.c, in the same bank (screens.h SB_TRACKS) ---- */
 

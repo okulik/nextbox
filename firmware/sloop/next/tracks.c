@@ -12,6 +12,7 @@
 #include "tracks.h"
 #include "names.h"
 #include "shared.h"
+#include "screens.h"
 #include "../proto/sloop_cmd.h"
 
 /* The screen bank (screens.h SB_TRACKS): code and rodata; the data and BSS stay resident */
@@ -666,7 +667,7 @@ static void draw_recmark(uint8_t r)
     }
 }
 
-void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t full)
+void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {
     uint8_t k;
 
@@ -687,10 +688,10 @@ void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t f
         diff = SLD_ALL;
     }
     trk_help_tick();
-    if (d->sel != c_dsel) {
+    if (app_dials.sel != c_dsel) {
         if (c_dsel < DIAL_N)
             trk_frame(c_dsel, 0);
-        c_dsel = d->sel & (DIAL_N - 1);
+        c_dsel = app_dials.sel & (DIAL_N - 1);
         trk_frame(c_dsel, 1);
     }
     if (!v || !diff)
@@ -723,4 +724,13 @@ void tracks_draw(const sl_view_t *v, const dials_t *d, sl_diff_t diff, uint8_t f
         draw_playheads(v);
     if (diff & (SLD_HEAD | SLD_TRK(v->sel & 3)))
         draw_dials(v);
+}
+
+/* ---- its row of screen_tab (screens.h) ---- */
+
+uint8_t tracks_tab_key(act_t a, uint8_t rep)
+{
+    (void)a;
+    (void)rep;
+    return 0;
 }

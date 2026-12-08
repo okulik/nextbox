@@ -18,6 +18,7 @@
 #include "tracks.h"                /* TRACKS_HELP_FRAMES */
 #include "names.h"
 #include "shared.h"
+#include "screens.h"
 #include "kbd.h"
 #include "../proto/sloop_cmd.h"
 #define SL_IDS_NO_NAMES           /* the ids only: the names come through names.h */
@@ -527,4 +528,19 @@ uint8_t cards_key(act_t a, cards_send_t send)
     default:
         return 0;
     }
+}
+
+/* ---- its row of screen_tab (screens.h) ---- */
+
+void cards_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
+{
+    (void)diff;
+    cards_draw(v, full);
+}
+
+uint8_t cards_tab_key(act_t a, uint8_t rep)
+{
+    if (rep && a.k == ACT_DIAL_CHANGE && cards_btn == LET_P)
+        return 1;                         /* no repeated sound load (cards.h) */
+    return cards_key(a, app_link.send);
 }

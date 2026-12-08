@@ -13,6 +13,9 @@
 
 /* What kbd.asm owns on the Next: the octave the status bar of cards.c shows */
 uint8_t kbd_track, kbd_base = 48;
+/* What main.c owns on the Next (screens.h): the dials TRACKS frames, the link cards_tab_key sends through */
+dials_t app_dials;
+al_t app_link;
 
 /* A new project, as the engine reports it: 90 BPM, the four default sounds, stopped, track 1 (index 0) selected */
 static sl_view_t fresh(void)
@@ -36,13 +39,11 @@ static sl_view_t fresh(void)
     return v;
 }
 
-static dials_t dl;
-
 static void show(const sl_view_t *v)
 {
     scr_init();
-    memset(&dl, 0, sizeof dl);
-    tracks_draw(v, &dl, SLD_ALL, 1);
+    memset(&app_dials, 0, sizeof app_dials);
+    tracks_draw(v, SLD_ALL, 1);
 }
 
 static int has(uint8_t y, uint8_t x, const char *s)
@@ -111,7 +112,7 @@ static void test_steps(void)
     CHECK(host_ch[10][1] == 49 + 1 - 32);
     /* not selected: the two-thirds shade, in the same style */
     v.sel = 0;
-    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    tracks_draw(&v, SLD_HEAD, 0);
     CHECK(host_ch[10][5] == TL_STEP_MID && host_pal[10][5] == PAL_T2);
     CHECK(host_ch[11][5] == TL_STEP_MID_LO && host_pal[11][5] == PAL_T2);
     CHECK(host_ch[10][23] == TL_STEP_MID && host_pal[10][23] == PAL_T2);
@@ -119,17 +120,17 @@ static void test_steps(void)
     CHECK(host_ch[10][1] >= TL_COUNT && host_glyph[host_ch[10][1]] == 50);    /* the track colour on it */
     /* the drum track when not selected: G3 */
     v.trk[3].occ[0] = 0x01;
-    tracks_draw(&v, &dl, SLD_STEPS(3), 0);
+    tracks_draw(&v, SLD_STEPS(3), 0);
     CHECK(host_ch[LY_TRK_Y(3) + 1][5] == TL_STEP_G3 && host_ch[LY_TRK_Y(3) + 2][5] == TL_STEP_G3_LO);
     /* a muted track: G3, and the MUTE badge */
     v.trk[1].flags = SLS_TF_MUTE;
-    tracks_draw(&v, &dl, SLD_TRK(1), 0);
+    tracks_draw(&v, SLD_TRK(1), 0);
     CHECK(host_ch[10][5] == TL_STEP_G3);
     CHECK(has(9, LY_BADGE_X + 1, "MUTE") && host_pal[9][LY_BADGE_X + 1] == PAL_G3);
     /* track 3 soloed: its SOLO badge black on white over the whole badge (inventory 2.1), SOLO in the header */
     v.trk[1].flags = 0;
     v.solo = 1 << 2;
-    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    tracks_draw(&v, SLD_HEAD, 0);
     CHECK(has(14, LY_BADGE_X + 1, "SOLO"));
     CHECK(host_pal[14][LY_BADGE_X] == PAL_INV_WHITE && host_pal[14][LY_BADGE_X + LY_BADGE_W - 1] == PAL_INV_WHITE);
     CHECK(host_pal[14][LY_BADGE_X + 1] == PAL_INV_WHITE);
@@ -152,10 +153,10 @@ static void test_len_blank(void)
     CHECK(ok);
     /* a longer pattern fills in, a shorter one blanks again */
     v.trk[2].slen = 32;
-    tracks_draw(&v, &dl, SLD_TRK(2), 0);
+    tracks_draw(&v, SLD_TRK(2), 0);
     CHECK(host_ch[y][LY_STEP_X(31)] == TL_STEP_MID && host_ch[y][LY_STEP_X(32)] == 0);
     v.trk[2].slen = 16;
-    tracks_draw(&v, &dl, SLD_TRK(2), 0);
+    tracks_draw(&v, SLD_TRK(2), 0);
     CHECK(host_ch[y][LY_STEP_X(31)] == 0 && host_ch[y][LY_STEP_X(7)] == TL_STEP_MID);
 }
 
@@ -170,20 +171,20 @@ static void test_playhead(void)
     v.flags = SLS_F_PLAYING;
     v.trk[0].pos = 3;
     v.trk[3].pos = 3;
-    tracks_draw(&v, &dl, SLD_POS | SLD_HEAD, 0);
+    tracks_draw(&v, SLD_POS | SLD_HEAD, 0);
     CHECK(host_ch[y][8] == TL_PLAYHEAD);
     CHECK(host_ch[LY_TRK_Y(3) + LY_PLAYHEAD_DY][8] == TL_PLAYHEAD);
     CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "1.1 "));
     CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X] == TL_LIGHT_RED);
     v.trk[0].pos = 20;                               /* the next group: one gap further on */
-    tracks_draw(&v, &dl, SLD_POS, 0);
+    tracks_draw(&v, SLD_POS, 0);
     CHECK(host_ch[y][8] == 0 && host_ch[y][LY_STEP_X(20)] == TL_PLAYHEAD && LY_STEP_X(20) == 26);
     CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "2.2"));
     CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X] == TL_LIGHT_OFF);
     CHECK(host_ch[LY_BEAT_Y][LY_BEAT_X + LY_BEAT_DX] == TL_LIGHT_WHITE);
     v.flags = 0;                                     /* stopped: the engine sends -1 */
     v.trk[0].pos = v.trk[3].pos = -1;
-    tracks_draw(&v, &dl, SLD_POS | SLD_HEAD, 0);
+    tracks_draw(&v, SLD_POS | SLD_HEAD, 0);
     CHECK(host_ch[y][26] == 0 && host_ch[LY_TRK_Y(3) + LY_PLAYHEAD_DY][8] == 0);
     CHECK(has(LY_BARBEAT_Y, LY_BARBEAT_X, "LOOP"));
 }
@@ -194,8 +195,8 @@ static void test_dial_frame(void)
 
     show(&v);
     CHECK(host_ch[LY_DRULE_Y][LY_FRAME_X0(0)] == TL_FRAME_RTL);   /* sel 0 at the start */
-    dl.sel = 2;
-    tracks_draw(&v, &dl, 0, 0);
+    app_dials.sel = 2;
+    tracks_draw(&v, 0, 0);
     CHECK(host_ch[LY_DRULE_Y][42] == TL_FRAME_RTL && host_ch[LY_DRULE_Y][57] == TL_FRAME_RTR);
     CHECK(host_ch[LY_DRULE_Y][50] == TL_FRAME_RT);
     CHECK(host_ch[LY_FRAME_Y1][42] == TL_FRAME_BL && host_ch[LY_FRAME_Y1][57] == TL_FRAME_BR);
@@ -214,16 +215,16 @@ static void test_partial_redraw(void)
     show(&v);
     scr_text(5, 9, "SENTINEL", PAL_RED);
     v.bpm = 120;
-    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    tracks_draw(&v, SLD_HEAD, 0);
     CHECK(has(9, 5, "SENTINEL") && host_pal[9][5] == PAL_RED);
     CHECK(host_glyph[host_ch[0][0]] == 49 && host_glyph[host_ch[0][4]] == 48);   /* 1 2 0 */
     /* nothing changed: nothing drawn, not even the header */
     scr_text(0, 0, "XX", PAL_RED);
-    tracks_draw(&v, &dl, 0, 0);
+    tracks_draw(&v, 0, 0);
     CHECK(has(0, 0, "XX"));
     /* a step of track 2 changes: only its steps */
     v.trk[2].occ[0] = 0x01;
-    tracks_draw(&v, &dl, SLD_STEPS(2), 0);
+    tracks_draw(&v, SLD_STEPS(2), 0);
     CHECK(has(9, 5, "SENTINEL") && has(0, 0, "XX"));
     CHECK(host_ch[LY_TRK_Y(2) + 1][5] == TL_STEP_MID);
 }
@@ -238,16 +239,16 @@ static void test_not_yet(void)
     CHECK(has(LY_HELP_Y, 1, "NOT YET ") && host_pal[LY_HELP_Y][1] == PAL_MSG);
     CHECK(host_pal[LY_HELP_Y][79] == PAL_HELP);
     for (i = 0; i < TRACKS_HELP_FRAMES - 1; i++)
-        tracks_draw(&v, &dl, 0, 0);
+        tracks_draw(&v, 0, 0);
     CHECK(has(LY_HELP_Y, 1, "NOT YET "));
-    tracks_draw(&v, &dl, 0, 0);
+    tracks_draw(&v, 0, 0);
     CHECK(has(LY_HELP_Y, 1, "SPACE PLAY"));
     /* a status stays; a message goes over it and comes back to it */
     tracks_status("NO PI");
     CHECK(has(LY_HELP_Y, 1, "NO PI "));
     tracks_help("NOT YET");
     for (i = 0; i < TRACKS_HELP_FRAMES; i++)
-        tracks_draw(&v, &dl, 0, 0);
+        tracks_draw(&v, 0, 0);
     CHECK(has(LY_HELP_Y, 1, "NO PI "));
     tracks_status(0);
     CHECK(has(LY_HELP_Y, 1, "SPACE PLAY"));
@@ -282,11 +283,11 @@ static void test_dial_art(void)
     CHECK(dim > 150 && dim < 400);
     CHECK(dial_px(0, ART_WHITE) > 20);
     v.swing = 100;                                   /* all lit */
-    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    tracks_draw(&v, SLD_HEAD, 0);
     full = dial_px(0, ART_FULL);
     CHECK(dial_px(0, ART_DIM) == 0 && full > 150);
     v.swing = 50;                                    /* about half */
-    tracks_draw(&v, &dl, SLD_HEAD, 0);
+    tracks_draw(&v, SLD_HEAD, 0);
     full = dial_px(0, ART_FULL);
     dim = dial_px(0, ART_DIM);
     CHECK(full > 60 && dim > 60);
@@ -306,7 +307,7 @@ static void test_dial_incremental(void)
     show(&v);
     for (i = 0; i < sizeof walk / sizeof walk[0]; i++) {
         v.swing = walk[i];
-        tracks_draw(&v, &dl, SLD_HEAD, 0);
+        tracks_draw(&v, SLD_HEAD, 0);
     }
     t0 = host_ch[LY_DIAL_Y][LY_DIAL_X(0)];
     memcpy(snap, host_tdef[t0], sizeof snap);
@@ -339,9 +340,9 @@ static void test_dials_after_cards_no_debris(void)
     uint8_t k, i, t, b;
 
     scr_init();
-    memset(&dl, 0, sizeof dl);
+    memset(&app_dials, 0, sizeof app_dials);
     screen_bank(SB_TRACKS);                          /* as main.c maps them (nothing on the host) */
-    tracks_draw(NULL, &dl, 0, 1);                    /* the start: no state yet */
+    tracks_draw(NULL, 0, 1);                    /* the start: no state yet */
     tracks_leave();                                  /* C+G, as main.c draw does it */
     screen_bank(SB_CARDS);
     cards_open(LET_G);
@@ -349,10 +350,10 @@ static void test_dials_after_cards_no_debris(void)
     /* the host draws no glyph pixels: stand in for them, ink 1 in every definition the cards may have used */
     memset(host_tdef[TL_COUNT], (ART_INK << 4) | ART_INK, (size_t)(256 - TL_COUNT) * 32);
     screen_bank(SB_TRACKS);
-    tracks_draw(NULL, &dl, 0, 1);                    /* BREAK: TRACKS again, still no state */
+    tracks_draw(NULL, 0, 1);                    /* BREAK: TRACKS again, still no state */
     CHECK(card_tiles_in_dial_rows() == 0);
     CHECK(has(LY_DLABEL_Y, 8, "SWING"));             /* the labels need no state */
-    tracks_draw(&v, &dl, SLD_ALL, 1);                /* the first state (main.c draws it in full) */
+    tracks_draw(&v, SLD_ALL, 1);                /* the first state (main.c draws it in full) */
     for (k = 0; k < DIAL_N; k++)
         for (i = 0; i < LY_DIAL_W * LY_DIAL_H; i++) {
             t = host_ch[LY_DIAL_Y + i / LY_DIAL_W][LY_DIAL_X(k) + i % LY_DIAL_W];
@@ -377,14 +378,14 @@ static void test_rec_marks(void)
     CHECK(!has(LY_REC_Y, LY_REC_X, "REC"));
     v.rec = SLS_R_REC;
     v.rec_trk = 1;
-    tracks_draw(&v, &dl, SLD_REC, 0);
+    tracks_draw(&v, SLD_REC, 0);
     CHECK(has(LY_REC_Y, LY_REC_X, "REC") && host_pal[LY_REC_Y][LY_REC_X] == PAL_RED);
     CHECK(host_ch[LY_REC_Y][LY_RECDISC_X] >= TL_COUNT && host_ch[LY_REC_Y][LY_RECDISC_X + 1] >= TL_COUNT);
     CHECK(has(LY_TRK_Y(1), LY_BADGE_X + 2, "REC") && host_pal[LY_TRK_Y(1)][LY_BADGE_X] == PAL_REC);
     CHECK(!has(LY_TRK_Y(1), LY_BADGE_X + 1, "SOLO"));
     CHECK(!has(LY_TRK_Y(0), LY_BADGE_X + 2, "REC"));
     v.rec = SLS_R_ARMED;                             /* armed only: not recording yet */
-    tracks_draw(&v, &dl, SLD_REC, 0);
+    tracks_draw(&v, SLD_REC, 0);
     CHECK(!has(LY_REC_Y, LY_REC_X, "REC") && host_ch[LY_REC_Y][LY_RECDISC_X] == 0);
     CHECK(has(LY_TRK_Y(1), LY_BADGE_X + 1, "SOLO"));
 }

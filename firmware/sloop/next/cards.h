@@ -59,6 +59,12 @@ uint8_t cards_key(act_t a, cards_send_t send);
  * no value i (PRESETS, a list, has none). The next cards_draw moves the frame. */
 uint8_t cards_frame(uint8_t i);
 
+/* Its row of screen_tab (screens.h): cards_draw, and cards_key with send of main (app_link.send). On PRESETS
+ * LEFT and RIGHT load the framed sound, so their auto-repeat (rep 1) does nothing there: a sound load is heavy (the
+ * reason comma and full stop never repeat); it returns 1, the key used. */
+void cards_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
+uint8_t cards_tab_key(act_t a, uint8_t rep);
+
 /* A message over the status bar for 1.5 s (NOT YET), and one that stays until cards_status(0) (NO PI); as
  * tracks_help and tracks_status, drawn only while this screen shows (inventory W1: a message replaces the bar). */
 void cards_help(const char *msg);

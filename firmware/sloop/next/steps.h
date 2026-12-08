@@ -95,6 +95,11 @@ uint8_t steps_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, steps_
  * tables of the layer here), the white frame on vl->sel. */
 void steps_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, uint8_t ok);
 
+/* Its row of screen_tab (screens.h): steps_draw and steps_key with the state, the values, pat_ok, the track and
+ * send of main (app_view, app_vals, app_link.pat_ok, kbd_track, app_link.send) */
+void steps_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
+uint8_t steps_tab_key(act_t a, uint8_t rep);
+
 /* The layer goes (main, on the switch away, before the next screen draws): the screen cleared while the colours
  * of the layer are still loaded, then scr_styles_m2 again, so no cell shows in the wrong colours (O1). */
 void steps_leave(void);

@@ -1,0 +1,164 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
+ * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
+ * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
+ * cards.c, steps.c) and what they use, through the host screen (scr_host.c). */
+#include <stdint.h>
+#include <string.h>
+#include "t.h"
+#include "scr_host.h"
+#include "kbd.h"
+#include "../screens.h"
+#include "../tracks.h"
+#include "../cards.h"
+#include "../rec.h"
+#include "../steps.h"
+#include "../layout.h"
+#include "../../proto/sloop_cmd.h"
+
+/* What kbd.asm owns on the Next */
+uint8_t kbd_track, kbd_base = 48;
+volatile uint8_t kbd_st[2 * KBD_ROWS];
+/* What main.c owns on the Next (screens.h) */
+sl_view_t app_view;
+vals_t app_vals;
+dials_t app_dials;
+al_t app_link;
+
+static uint8_t sent_n, sent_op;
+
+static uint8_t cap(uint8_t op, const uint8_t *a5)
+{
+    (void)a5;
+    sent_n++;
+    sent_op = op;
+    return 1;
+}
+
+/* A project with notes, armed on track 1 (so REC READY shows), stopped */
+static sl_view_t state(void)
+{
+    sl_view_t v;
+    uint8_t k;
+
+    memset(&v, 0, sizeof v);
+    v.bpm = 90;
+    for (k = 0; k < SL_NTRACKS; k++) {
+        v.trk[k].engine = k;
+        v.trk[k].level = 104;
+        v.trk[k].slen = 16;
+        v.trk[k].pos = -1;
+    }
+    v.trk[3].engine = SLS_ENGINE_DRUMS;
+    v.trk[0].occ[0] = 0x11;
+    v.rec = SLS_R_ARMED;
+    v.held_step = 0xFF;
+    return v;
+}
+
+static int has(uint8_t y, uint8_t x, const char *s)
+{
+    return strncmp(host_row(y) + x, s, strlen(s)) == 0;
+}
+
+/* Screen s comes up as the app gets there (the key or the state), drawn in full through its row */
+static void show(uint8_t s, const sl_view_t *v)
+{
+    app_screen = SCREEN_TRACKS;
+    if (s == SCREEN_CARDS)
+        cards_open(LET_G);
+    else if (s == SCREEN_REC)
+        rec_follow(v->rec);
+    else if (s == SCREEN_STEPS)
+        steps_open();
+    CHECK(app_screen == s);
+    scr_init();
+    screen_map(s)->draw(v, SLD_ALL, 1);
+}
+
+/* A missing row, or one without the entries main calls, fails here */
+static void test_rows(void)
+{
+    uint8_t s, b;
+
+    for (s = 0; s < SCREEN_N; s++) {
+        b = screen_tab[s].bank;
+        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS);
+        CHECK(screen_tab[s].draw != 0 && screen_tab[s].key != 0 && screen_tab[s].help != 0);
+        CHECK(screen_map(s) == &screen_tab[s]);
+    }
+    /* REC shares the key-help line of TRACKS, in its bank (tracks.h) */
+    CHECK(screen_tab[SCREEN_REC].bank == screen_tab[SCREEN_TRACKS].bank);
+    CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);
+    /* STEPS clears in its colours and loads scr_styles_m2 when it goes (steps.h) */
+    CHECK(screen_tab[SCREEN_STEPS].leave == steps_leave);
+}
+
+/* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
+static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y };
+
+/* NO PI reaches every screen, the one shown and the others, and goes from every screen */
+static void test_status(void)
+{
+    sl_view_t v = state();
+    uint8_t s;
+
+    app_screen = SCREEN_TRACKS;
+    screens_status("NO PI");
+    for (s = 0; s < SCREEN_N; s++) {
+        show(s, &v);
+        CHECK(has(STATUS_Y[s], 1, "NO PI"));
+        if (screen_tab[s].leave)
+            screen_tab[s].leave();
+    }
+    app_screen = SCREEN_TRACKS;
+    screens_status(0);
+    for (s = 0; s < SCREEN_N; s++) {
+        show(s, &v);
+        CHECK(!has(STATUS_Y[s], 1, "NO PI"));
+        if (screen_tab[s].leave)
+            screen_tab[s].leave();
+    }
+}
+
+static act_t act(act_kind_t k, int8_t arg)
+{
+    act_t a;
+
+    a.k = k;
+    a.arg = arg;
+    return a;
+}
+
+/* The keys through the rows: TRACKS takes none itself; on PRESETS LEFT and RIGHT do not repeat (a sound load),
+ * on GLO they do */
+static void test_keys(void)
+{
+    sl_view_t v = state();
+
+    app_link.send = cap;
+    show(SCREEN_TRACKS, &v);
+    CHECK(screen_map(SCREEN_TRACKS)->key(act(ACT_DIAL_CHANGE, 1), 0) == 0);
+    show(SCREEN_CARDS, &v);
+    cards_open(LET_P);
+    screen_map(SCREEN_CARDS)->draw(&v, SLD_ALL, 1);
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_CARDS)->key(act(ACT_DIAL_CHANGE, 1), 1) == 1 && sent_n == 0);
+    CHECK(screen_map(SCREEN_CARDS)->key(act(ACT_DIAL_CHANGE, 1), 0) == 1 && sent_n == 1 && sent_op == SLC_SOUND);
+    app_screen = SCREEN_TRACKS;
+    cards_open(LET_G);
+    screen_map(SCREEN_CARDS)->draw(&v, SLD_ALL, 1);
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_CARDS)->key(act(ACT_DIAL_CHANGE, 1), 1) == 1 && sent_n == 1);
+    app_screen = SCREEN_TRACKS;
+}
+
+int main(void)
+{
+    RUN(test_rows);
+    if (t_fail)
+        T_DONE();                 /* the tests below call through the rows */
+    RUN(test_status);
+    RUN(test_keys);
+    T_DONE();
+}

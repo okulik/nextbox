@@ -13,6 +13,7 @@
 #include "../layout.h"
 #include "../shared.h"
 #include "../applink.h"
+#include "../screens.h"
 #include "../../proto/sloop_cmd.h"
 #include "../../proto/sloop_pattern.h"
 #include "sloop_ids.h"
@@ -21,7 +22,12 @@
 
 /* What kbd.asm and cards.c own on the Next */
 volatile uint8_t kbd_st[2 * KBD_ROWS];
+uint8_t kbd_track;
 uint8_t app_screen;
+/* What main.c owns on the Next (screens.h): what the adapters of steps.c read */
+sl_view_t app_view;
+vals_t app_vals;
+al_t app_link;
 
 static uint8_t ops[64], args[64][5];
 static int n_ops;

@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* screentab: the screen table (screens.h). Resident: never in a bank (main reads it with any bank mapped). Portable
+ * C: built by z88dk for the app and by cc for the host test (tests/test_screens.c). No apostrophes in this file
+ * (z88dk pragma pre-pass). */
+#include <stdint.h>
+#include "screens.h"
+#include "tracks.h"
+#include "cards.h"
+#include "rec.h"
+#include "steps.h"
+
+/* Indexed by app_screen (cards.h). A screen of plan 3 to come is one row more here, and its entries in its bank.
+ * REC shares the bank and the key-help line of TRACKS (tracks.h trk_help_on): the same help, and the status of
+ * the TRACKS row is its own too. STEPS leaves by the clear in its colours, then scr_styles_m2 (steps.h, O1). */
+const screen_row_t screen_tab[SCREEN_N] = {
+    [SCREEN_TRACKS] = { SB_TRACKS, tracks_draw,     tracks_tab_key, tracks_help, tracks_status, 0 },
+    [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw,  cards_tab_key,  cards_help,  cards_status,  0 },
+    [SCREEN_REC]    = { SB_TRACKS, rec_draw,        rec_tab_key,    tracks_help, 0,             0 },
+    [SCREEN_STEPS]  = { SB_LAYERS, steps_tab_draw,  steps_tab_key,  steps_help,  steps_status,  steps_leave },
+};
+
+const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall
+{
+    const screen_row_t *r = &screen_tab[s];
+
+    screen_bank(r->bank);
+    return r;
+}
+
+void screens_status(const char *msg) __z88dk_fastcall
+{
+    uint8_t s;
+    const screen_row_t *r;
+
+    for (s = 0; s < SCREEN_N; s++) {
+        r = screen_map(s);
+        if (r->status)
+            r->status(msg);
+    }
+}

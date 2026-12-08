@@ -15,6 +15,7 @@
 #include "steps.h"
 #include "cards.h"
 #include "shared.h"
+#include "screens.h"
 #include "kbd.h"
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_pattern.h"
@@ -799,4 +800,17 @@ uint8_t steps_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, steps_
     default:
         return 0;
     }
+}
+
+/* ---- its row of screen_tab (screens.h) ---- */
+
+void steps_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
+{
+    steps_draw(v, &app_vals, diff, full, app_link.pat_ok);
+}
+
+uint8_t steps_tab_key(act_t a, uint8_t rep)
+{
+    (void)rep;
+    return steps_key(a, &app_view, &app_vals, kbd_track, app_link.send);
 }

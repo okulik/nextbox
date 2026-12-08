@@ -7,9 +7,10 @@
  *
  * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5400-0x5FFF, the
  * IM2 table at 0x5800). mb_open, then kbd_start, then shared_map (the shared page over the ROM in slot 0: shared.h),
- * then scr_init; no ROM call after that. The screens run in banks seen through slots 6 and 7 (screens.h): each
- * call into a screen maps its bank first (screen_bank), the screen shown last in each frame (draw). The pattern
- * copy maps the bulk page into slot 6 for al_slots, then the bank of the screen shown again.
+ * then scr_init; no ROM call after that. The screens run in banks seen through slots 6 and 7 (screens.h): main
+ * calls a screen through its row of screen_tab, whose bank screen_map maps first, the screen shown last in each
+ * frame (draw). The pattern copy maps the bulk page into slot 6 for al_slots, then the bank of the screen shown
+ * again.
  *
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
  * and diffed with the last copy, the link is kept (al_frame: NO PI, SLC_VIEW), the changed pattern images are
@@ -158,16 +159,7 @@ static void follow_sel(void)
 /* A message for 1.5 s on the screen shown; 0 takes it away */
 static void help(const char *msg)
 {
-    if (app_screen == SCREEN_CARDS) {
-        screen_bank(SB_CARDS);
-        cards_help(msg);
-    } else if (app_screen == SCREEN_STEPS) {
-        screen_bank(SB_LAYERS);
-        steps_help(msg);
-    } else {
-        screen_bank(SB_TRACKS);
-        tracks_help(msg);
-    }
+    screen_map(app_screen)->help(msg);
 }
 
 /* kbd_ticks whole: the ISR may move it between the two bytes of one read */
@@ -182,8 +174,8 @@ static uint16_t ticks(void)
 }
 
 /* An action of a key, or of its auto-repeat (rep 1, keys.h): a repeat goes the same way as the press, so the dial
- * steps still coalesce (dials.h). On PRESETS LEFT and RIGHT load the framed sound, so they do not repeat there:
- * a sound load is heavy (the reason comma and full stop never repeat). */
+ * steps still coalesce (dials.h). The screen shown takes it first, through its row (screens.h): on PRESETS LEFT
+ * and RIGHT do not repeat there, a sound load is heavy (cards_tab_key, cards.h). */
 static void act(act_t a, uint8_t rep)
 {
     static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
@@ -191,21 +183,8 @@ static void act(act_t a, uint8_t rep)
 
     if (a.k == ACT_NONE)
         return;
-    if (app_screen == SCREEN_CARDS) {
-        if (rep && a.k == ACT_DIAL_CHANGE && cards_btn == LET_P)
-            return;
-        screen_bank(SB_CARDS);
-        if (cards_key(a, send))
-            return;
-    } else if (app_screen == SCREEN_REC) {
-        screen_bank(SB_TRACKS);
-        if (rec_key(a, &app_view, &app_vals, kbd_track, send))
-            return;
-    } else if (app_screen == SCREEN_STEPS) {
-        screen_bank(SB_LAYERS);
-        if (steps_key(a, &app_view, &app_vals, kbd_track, send))
-            return;
-    }
+    if (screen_map(app_screen)->key(a, rep))   /* cards_key, rec_key, steps_key; TRACKS none */
+        return;
     if (!keys_ready(a)) {
         help(NOTYET);
         return;
@@ -362,12 +341,6 @@ static sl_diff_t read_state(uint8_t *full)
     return diff;
 }
 
-/* The bank of the screen shown */
-static void map_shown(void)
-{
-    screen_bank(app_shown == SCREEN_CARDS ? SB_CARDS : app_shown == SCREEN_STEPS ? SB_LAYERS : SB_TRACKS);
-}
-
 /* The pattern images that changed, copied into PAT(k): page BULK0 (bulk slots 0..3, 8 KB) in slot 6 for al_slots,
  * then the screen bank again. SLD_PAT(k) for each track copied. */
 static sl_diff_t slots(void)
@@ -378,7 +351,7 @@ static sl_diff_t slots(void)
         return 0;
     ZXN_WRITE_MMU6(mb_bulk[0]);
     b = al_slots(&app_link, (const volatile uint8_t *)0xC000);
-    map_shown();
+    screen_map(app_shown);        /* the bank of the screen shown again */
     return (sl_diff_t)b << 16;    /* SLD_PAT(k): bit k of b */
 }
 
@@ -389,32 +362,20 @@ static void draw(sl_diff_t diff, uint8_t full)
     uint16_t t0 = ticks(), t;
     uint8_t dt;
     const sl_view_t *v = app_link.have ? &app_view : 0;
+    const screen_row_t *r;
 
     if (app_screen != app_shown) {    /* SLC_VIEW went at the switch (al_view) */
-        if (app_shown == SCREEN_STEPS) {  /* the clear in its colours, then scr_styles_m2 (steps.h, O1) */
-            screen_bank(SB_LAYERS);
-            steps_leave();
-        }
+        r = screen_map(app_shown);
+        if (r->leave)                 /* STEPS: the clear in its colours, then scr_styles_m2 (steps.h, O1) */
+            r->leave();
         app_shown = app_screen;
         full = 1;
-        if (app_shown == SCREEN_CARDS || app_shown == SCREEN_STEPS) {
-            screen_bank(SB_TRACKS);
+        if (screen_map(app_shown)->bank != SB_TRACKS) {   /* CARDS, STEPS: a screen of another bank takes */
+            screen_bank(SB_TRACKS);   /* over the key-help line of TRACKS and REC (tracks.h) */
             tracks_leave();
         }
     }
-    if (app_shown == SCREEN_CARDS) {
-        screen_bank(SB_CARDS);
-        cards_draw(v, full);
-    } else if (app_shown == SCREEN_STEPS) {
-        screen_bank(SB_LAYERS);
-        steps_draw(v, &app_vals, diff, full, app_link.pat_ok);
-    } else if (app_shown == SCREEN_REC) {
-        screen_bank(SB_TRACKS);
-        rec_draw(v, &app_vals, diff, full);
-    } else {
-        screen_bank(SB_TRACKS);
-        tracks_draw(v, &app_dials, diff, full);
-    }
+    screen_map(app_shown)->draw(v, diff, full);   /* STEPS full: the clear, its styles, then the cells */
     t = ticks() - t0;
     dt = t > 255 ? 255 : (uint8_t)t;
     if (full) {
@@ -440,7 +401,6 @@ int main(void)
 {
     uint8_t nopi, full;
     sl_diff_t diff;
-    const char *st;
 
     app_page = mb_open(FWID);
     if (app_page == 0xFF) {
@@ -490,13 +450,7 @@ int main(void)
         nopi = app_link.nopi;
         if (nopi != app_nopi) {
             app_nopi = nopi;
-            st = nopi ? NOPI : 0;
-            screen_bank(SB_TRACKS);
-            tracks_status(st);
-            screen_bank(SB_CARDS);
-            cards_status(st);
-            screen_bank(SB_LAYERS);
-            steps_status(st);
+            screens_status(nopi ? NOPI : 0);   /* to every screen, shown or not */
         }
         draw(diff, full);
         send_select();

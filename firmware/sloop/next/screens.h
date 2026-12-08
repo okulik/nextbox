@@ -2,7 +2,8 @@
 /* screens: the screen window (docs/next-memory.md). Each screen group is a z88dk BANK_n section (org 0xC000,
  * through the codeseg and constseg pragmas of its file), seen in MMU slots 6 and 7 (0xC000-0xFFFF) only while main
  * has mapped it. Main maps the bank of a screen before every call into it (in draw, act, help, point and the
- * status), so no screen code ever runs from a bank that is not mapped.
+ * status), so no screen code ever runs from a bank that is not mapped. Main reaches a screen through its row of
+ * screen_tab (below): screen_map maps the bank of the row, then main calls through it.
  *
  * Rules: no code calls from one bank into another; a bank calls resident code (0x8000-0xBFFF) and the shared page
  * (shared.h) only. Data a bank hands to resident code must stay valid while that bank is mapped, which it is for
@@ -11,6 +12,11 @@
 #ifndef SLOOP_SCREENS_H
 #define SLOOP_SCREENS_H
 #include <stdint.h>
+#include "model.h"
+#include "keys.h"
+#include "vals.h"
+#include "dials.h"
+#include "applink.h"
 
 #define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
 #define SB_CARDS  25      /* cards.c (GLO, PRESETS), later the NOTES and PATTERN cards */
@@ -21,5 +27,36 @@
 /* Maps 16 KB bank into the window: NR 0x56 = 2 bank, NR 0x57 = 2 bank + 1 (nextreg instructions, so the ISR may
  * run at any point) */
 void screen_bank(uint8_t bank) __z88dk_fastcall;
+
+/* ---- the screen table (screentab.c, resident) ---- */
+
+#define SCREEN_N 4        /* its rows, one per app_screen_t (cards.h): TRACKS, CARDS, REC, STEPS */
+
+/* One screen: its bank and its entries, each with the same arguments on every screen. Where a screen needs more
+ * (the values, the dials, the pattern copies, the selected track, send), its entry is an adapter in its own bank
+ * that reads the resident state of main.c (below), so the adapter costs bank bytes, not resident ones. A pointer
+ * of a row points into the bank of the row: it is called only while screen_map has that bank mapped. */
+typedef struct {
+    uint8_t bank;                                         /* SB_* */
+    void (*draw)(const sl_view_t *v, sl_diff_t diff, uint8_t full);   /* once per frame while shown */
+    uint8_t (*key)(act_t a, uint8_t rep);                 /* a key first (rep: an auto-repeat): 1 used, 0 main */
+    void (*help)(const char *msg);                        /* a message for 1.5 s; 0 takes it away */
+    void (*status)(const char *msg);                      /* NO PI; 0: another row of its bank keeps it */
+    void (*leave)(void);                                  /* the switch away from it; 0: nothing to do */
+} screen_row_t;
+
+extern const screen_row_t screen_tab[SCREEN_N];
+
+/* Maps the bank of screen s and returns its row */
+const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall;
+
+/* The status msg (NO PI, 0 none) to every screen, shown or not: each row with a status entry, its bank mapped */
+void screens_status(const char *msg) __z88dk_fastcall;
+
+/* main.c owns these (resident): the adapters of the rows read them */
+extern sl_view_t app_view;        /* the last state */
+extern vals_t app_vals;           /* the values of the screen shown (vals.h) */
+extern dials_t app_dials;         /* the TRACKS dials */
+extern al_t app_link;             /* the link: send, pat_ok */
 
 #endif

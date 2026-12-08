@@ -48,9 +48,10 @@ uint8_t rec_follow(uint8_t rec);
 
 /* Call it once per frame while app_screen is SCREEN_REC. full: drawn from scratch (main sets it on the switch);
  * another REC screen draws in full too (another text on REC READY draws only its lines). Otherwise diff (sl_diff)
- * says what changed in v. The dials are those of vl (the REC table, set here: vals.h), the white frame on
- * vl->sel. */
-void rec_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full);
+ * says what changed in v. The dials are those of app_vals (main.c, screens.h: the REC table, set here: vals.h),
+ * the white frame on its sel. The draw entry of its row of screen_tab itself (screens.h), no adapter: this bank
+ * has the fewest bytes free. */
+void rec_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
 
 /* cr_send, or a test double: nonzero when the command went out */
 typedef uint8_t (*rec_send_t)(uint8_t op, const uint8_t *a5);
@@ -60,6 +61,10 @@ typedef uint8_t (*rec_send_t)(uint8_t op, const uint8_t *a5);
  * apply and LEFT / RIGHT step the framed one (vals_step: SLC_EDIT SLE_REC_*, for track); the page and HOME keys do
  * nothing (REC stays while armed, as in SLOOP). Returns 1 when it used the key, 0 for main to handle it. */
 uint8_t rec_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, rec_send_t send);
+
+/* The key entry of its row of screen_tab (screens.h): rec_key with the state, the values, the track and send of
+ * main (app_view, app_vals, kbd_track, app_link.send) */
+uint8_t rec_tab_key(act_t a, uint8_t rep);
 
 /* For the tests: set when the tile pool ran out in a draw, and the numbers did not fit even in the emptied end of
  * the pool (some cells show blank) */

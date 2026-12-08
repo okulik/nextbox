@@ -12,9 +12,12 @@
 #include "sloop_font8.h"
 #include "../cards.h"
 #include "../layout.h"
+#include "../screens.h"
 
 /* What kbd.asm owns on the Next: the octave the status bar shows */
 uint8_t kbd_track, kbd_base = 48;
+/* What main.c owns on the Next (screens.h): the link cards_tab_key sends through */
+al_t app_link;
 
 /* A new project, as the engine reports it (test_tracks.c fresh), track 1 (index 0) selected */
 static sl_view_t fresh(void)
