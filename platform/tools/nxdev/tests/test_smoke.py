@@ -64,6 +64,10 @@ class SmokeTest(unittest.TestCase):
         if self.stub:
             self.stub.close()
 
+    def ring(self, n):
+        """The first n event entries of the ring, as 4-byte bytes objects."""
+        return [bytes(self.fake.sram[self.phys + RING + 4 * i:self.phys + RING + 4 * i + 4]) for i in range(n)]
+
     def run_smoke(self, **stats):
         self.stub = StatsStub(**stats)
         return smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
@@ -94,17 +98,16 @@ class SmokeTest(unittest.TestCase):
         self.fake.sram[self.phys + 0x0E] = 0x34
         self.fake.sram[self.phys + 0x0F] = 0x12
         self.run_smoke()
-        ring = self.fake.sram[self.phys + RING:self.phys + RING + 64]
-        self.assertEqual([ring[i] for i in range(3, 64, 4)], [0x34] * 16)
+        ring = self.ring(smoke.EXPECTED)
+        self.assertEqual([e[3] for e in ring], [0x34] * smoke.EXPECTED)
 
     def test_counters_that_do_not_move_fail(self):
         rc = self.run_smoke()
         self.assertEqual(rc, 1)
-        self.assertIn("events +0, expected +16", self.out.getvalue())
-        # the 16 events still went into the ring, as the Z80 would write them
-        self.assertEqual(self.fake.sram[self.phys + HEAD], 16)
-        ring = self.fake.sram[self.phys + RING:self.phys + RING + 64]
-        self.assertEqual([ring[i] & 0xF0 for i in range(0, 64, 4)], [0x90, 0x80] * 8)
+        self.assertIn("events +0, expected +%d" % smoke.EXPECTED, self.out.getvalue())
+        # the events still went into the ring, as the Z80 would write them
+        self.assertEqual(self.fake.sram[self.phys + HEAD], smoke.EXPECTED)
+        self.assertEqual([e[:3] for e in self.ring(smoke.EXPECTED)], [bytes(ev[1:]) for ev in smoke.EVENTS])
 
     def test_counters_that_move_pass(self):
         self.stub = StatsStub(events=40)
@@ -112,7 +115,7 @@ class SmokeTest(unittest.TestCase):
         rc = smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
         self.assertEqual(rc, 0, self.out.getvalue())
         self.assertIn("smoke OK", self.out.getvalue())
-        self.assertEqual(self.stub.values["events"], 56)
+        self.assertEqual(self.stub.values["events"], 40 + smoke.EXPECTED)
         self.assertFalse(self.fake.paused)
 
     def ping(self, **stats):
@@ -205,16 +208,44 @@ class SmokeTest(unittest.TestCase):
         self.fake.on_sram_write = lambda addr, data: writes.append(addr - self.phys)
         self.run_smoke()
         self.assertEqual(writes[:4], [RING, HEAD, RING + 4, HEAD])
-        self.assertEqual(len(writes), 32)
+        self.assertEqual(len(writes), 2 * smoke.EXPECTED)
 
-    def test_each_pair_is_note_on_then_off_for_the_same_note(self):
-        self.run_smoke()
-        ring = self.fake.sram[self.phys + RING:self.phys + RING + 64]
-        for i in range(0, 64, 8):
-            on, off = ring[i:i + 4], ring[i + 4:i + 8]
-            self.assertEqual((on[0], off[0]), (0x90, 0x80))
-            self.assertEqual(on[1], off[1])
-            self.assertGreater(on[2], 0)
+    def test_tune_is_valid_on_four_tracks(self):
+        # every event is one nextboxd takes (ON/OFF, track 0..3, 7-bit data); all four tracks play; each note-on
+        # has its note-off later on the same track; the loop fits the ring with no reader
+        self.assertLess(smoke.EXPECTED, 256)
+        self.assertEqual({st & 0x0F for _, st, _, _ in smoke.EVENTS}, {0, 1, 2, 3})
+        held = {}
+        for t, st, note, vel in smoke.EVENTS:
+            self.assertIn(st & 0xF0, (0x90, 0x80))
+            self.assertLess(note, 128)
+            self.assertLess(vel, 128)
+            key = (st & 0x0F, note)
+            if st & 0xF0 == 0x90:
+                self.assertGreater(vel, 0)
+                self.assertNotIn(key, held, "note-on while the same note is still held")
+                held[key] = t
+            else:
+                self.assertGreater(t, held.pop(key))
+        self.assertEqual(held, {})
+        self.assertEqual([ev[0] for ev in smoke.EVENTS], sorted(ev[0] for ev in smoke.EVENTS))
+
+    def test_events_go_out_on_time(self):
+        now = [0.0]
+        times = []
+
+        def sleep(s):
+            now[0] += s
+
+        def hook(addr, data):
+            if addr == self.phys + HEAD:
+                times.append(now[0])
+        self.fake.on_sram_write = hook
+        self.stub = StatsStub()
+        smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=sleep, clock=lambda: now[0])
+        self.assertEqual(len(times), smoke.EXPECTED)
+        for got, ev in zip(times, smoke.EVENTS, strict=True):
+            self.assertAlmostEqual(got, ev[0], places=6)
 
     def test_ring_wraps_from_a_late_head(self):
         self.fake.sram[self.phys + HEAD] = 250
@@ -223,7 +254,7 @@ class SmokeTest(unittest.TestCase):
         self.consume()
         rc = smoke.main(["--sock", self.stub.path], dbg=self.dbg, out=self.out, sleep=lambda s: None)
         self.assertEqual(rc, 0, self.out.getvalue())
-        self.assertEqual(self.fake.sram[self.phys + HEAD], (250 + 16) & 0xFF)
+        self.assertEqual(self.fake.sram[self.phys + HEAD], (250 + smoke.EXPECTED) & 0xFF)
 
     def test_not_attached_fails_before_writing(self):
         rc = self.run_smoke(attached=0)

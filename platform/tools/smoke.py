@@ -6,12 +6,13 @@ Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and 
 (NEXTBOXD_ARGS empty) and attached to it. Then smoke:
 
   1. reads nextboxd's stats socket and checks attached=1;
-  2. finds the mailbox page in NR 0x7F, checks its SLNX magic, and writes 16 note-on/off events (8 pairs on
-     track 0) straight into the event ring, as the Z80 does: the 4-byte entry at [head] first, then head + 1
+  2. finds the mailbox page in NR 0x7F, checks its SLNX magic, and plays a short four-track loop (TUNE: lead,
+     bass, chords and drums on tracks 0..3, 4 bars at 140 BPM, about 7 s) by writing its note-on/off events
+     straight into the event ring on time, as the Z80 does: the 4-byte entry at [head] first, then head + 1
      (proto/slnx.h, next/common/evring.c). Each write runs with the CPU paused, so the app never runs between
      the entry and the head store;
   3. waits 3 s;
-  4. checks that `events` rose by 16 and that xruns=0 and ev_dropped=0;
+  4. checks that `events` rose by the loop's event count (EXPECTED) and that xruns=0 and ev_dropped=0;
   5. writes a PING into the command ring (entry first, then CMD_HEAD + 1, CPU paused for each write), waits up
      to 500 ms for REPLY_SEQ = its seq and REPLY_ST = 0 (RS_OK), and checks that `cmds` rose by 1;
   6. if `state_writes` > 0, checks that STATE_SEQ is even and STATE_LEN is 1..2048.
@@ -43,12 +44,45 @@ OFF_STATE_SEQ, OFF_STATE_LEN, STATE_MAX = 0x700, 0x701, 2048
 PING_POLLS = 50      # 10 ms apart: the 500 ms reply wait
 STATE_POLLS = 100    # 10 ms apart: the 1 s the state seq may stay odd
 EV_ON, EV_OFF = 0x90, 0x80
-TRACK = 0
-NOTES = (60, 62, 64, 65, 67, 69, 71, 72)          # C major, 8 note-on/off pairs = 16 events
-VELOCITY = 100
-EXPECTED = 2 * len(NOTES)
-NOTE_S = 0.15        # note-on to note-off
-GAP_S = 0.05         # note-off to the next note-on
+STEP_S = 60 / 140 / 4    # a 16th note at 140 BPM
+OFF_EARLY_S = 0.02       # a note-off this much before its step ends, so the next note on the track starts clean
+# TUNE: an original four-bar trance loop in A minor, Am F C G. One row per track, each note
+# (start step, note, length in steps, velocity), 16 steps a bar. Track 3 is a drum track: GM notes (36 kick,
+# 39 clap, 46 open hat). It has 108 notes, so 216 events, less than the 256-entry ring holds.
+_BARS = (  # per bar: bass root, chord, lead notes on _LEAD_STEPS
+    (45, (57, 60, 64), (69, 72, 76, 81, 76, 72, 74, 76, 72, 69)),     # Am
+    (41, (53, 57, 60), (65, 69, 72, 77, 72, 69, 72, 74, 72, 69)),     # F
+    (48, (55, 60, 64), (67, 72, 76, 79, 76, 72, 74, 76, 79, 76)),     # C
+    (43, (55, 59, 62), (67, 71, 74, 79, 74, 71, 74, 79, 83, 81)))     # G
+_LEAD_STEPS = (0, 2, 3, 5, 6, 8, 10, 11, 13, 14)
+
+
+def _tune():
+    lead, bass, pad, drums = [], [], [], []
+    for bar, (root, chord, riff) in enumerate(_BARS):
+        b = 16 * bar
+        lead += [(b + st, n, 1, 100) for st, n in zip(_LEAD_STEPS, riff, strict=True)]
+        bass += [(b + st, root, 2, 110) for st in (2, 6, 10, 14)]
+        pad += [(b, n, 16, 70) for n in chord]
+        drums += [(b + st, 36, 1, 120) for st in (0, 4, 8, 12)]
+        drums += [(b + st, 39, 1, 100) for st in (4, 12)]
+        drums += [(b + st, 46, 1, 80) for st in (2, 6, 10, 14)]
+    return (lead, bass, pad, drums)
+
+
+def _events(tune):
+    """The loop as (time in s, status, note, velocity), in time order; at the same time the note-offs first."""
+    ev = []
+    for track, notes in enumerate(tune):
+        for start, note, length, vel in notes:
+            ev.append((start * STEP_S, 1, EV_ON | track, note, vel))
+            ev.append(((start + length) * STEP_S - OFF_EARLY_S, 0, EV_OFF | track, note, 0))
+    return [(t, st, n, v) for t, _, st, n, v in sorted(ev)]
+
+
+TUNE = _tune()
+EVENTS = _events(TUNE)
+EXPECTED = len(EVENTS)
 WAIT_S = 3.0         # after the last event, before the counters are read again
 FULL_TRIES = 50      # ring full: retries 10 ms apart (nextboxd empties it every 1 ms while attached)
 
@@ -176,7 +210,17 @@ def check(before, after):
     return bad
 
 
-def smoke(dbg, sock, out, sleep):
+def play(dbg, page, sleep, clock):
+    """Write EVENTS into the ring, each at its time from now (a late one goes at once)."""
+    t0 = clock()
+    for t, status, note, vel in EVENTS:
+        wait = t0 + t - clock()
+        if wait > 0:
+            sleep(wait)
+        push_event(dbg, page, status, note, vel, sleep)
+
+
+def smoke(dbg, sock, out, sleep, clock=time.monotonic):
     before = read_stats(sock)
     if "attached" not in before:
         raise SmokeError("nextboxd's stats have no attached= key: deploy the current nextboxd (make run-pi)")
@@ -186,11 +230,7 @@ def smoke(dbg, sock, out, sleep):
     page = find_mailbox(dbg, before)
     print("smoke: nextboxd attached to page %d, events=%d; writing %d events" % (page, before.get("events", 0),
                                                                             EXPECTED), file=out, flush=True)
-    for note in NOTES:
-        push_event(dbg, page, EV_ON | TRACK, note, VELOCITY, sleep)
-        sleep(NOTE_S)
-        push_event(dbg, page, EV_OFF | TRACK, note, 0, sleep)
-        sleep(GAP_S)
+    play(dbg, page, sleep, clock)
     sleep(WAIT_S)
     after = read_stats(sock)
     bad = check(before, after)
@@ -213,7 +253,7 @@ def smoke(dbg, sock, out, sleep):
     return 0
 
 
-def main(argv=None, dbg=None, out=None, sleep=time.sleep):
+def main(argv=None, dbg=None, out=None, sleep=time.sleep, clock=time.monotonic):
     out = out or sys.stdout
     ap = argparse.ArgumentParser(prog="smoke", description=__doc__.split("\n\n")[0])
     ap.add_argument("--sock", default=STATS_SOCK, help="nextboxd's stats socket (default %s)" % STATS_SOCK)
@@ -221,7 +261,7 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep):
     try:
         if dbg is None:
             dbg = pidbg.PiDbg(pidbg.SpidevXfer())
-        return smoke(dbg, args.sock, out, sleep)
+        return smoke(dbg, args.sock, out, sleep, clock)
     except (SmokeError, pidbg.PiDbgError) as e:
         print("smoke FAILED: %s" % e, file=out)
         return 1
