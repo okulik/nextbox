@@ -35,10 +35,13 @@ PC (the spin address) from the NEW memory before the written PC takes effect. Th
 the spin bytes with the app's, so whatever the app has there runs: a RET (0xC9) there once
 popped a word from the new SP and jumped into NextZXOS. push therefore puts a NOP at the spin
 address (as the final MMU maps it), single-steps once while paused (the NOP is that stale
-instruction), checks PC is the NEX PC (or one past it: accepted exactly {pc, pc + 1}, since
-the step may also count the byte fetch; either way the app has not run), writes the app's byte
-back and only then sets state 2 and resumes. A spin address that the final MMU maps to ROM
-cannot be neutralised: that push is refused before anything is written.
+instruction), checks PC left the spin and is in the entry region (nex.pc <= PC < nex.pc +
+ENTRY_REGION), writes the app's byte back and only then sets state 2 and resumes.
+Measured on the KS3: one step after the PC write left PC at nex.pc + 2 (the stale NOP, di, and the
+FD prefix of push iy). Debug-link steps are not whole instructions (prefixes and multi-byte
+instructions take several, and the reported PC can repeat), so the exact PC is not checked;
+resuming from a stepped PC continues correctly. A spin address that the final MMU maps to ROM
+or a reserved page cannot be neutralised: that push is refused before anything is written.
 
 The launcher's own code may be overwritten by the banks: it never runs again after
 parking. Only the dev page is reserved.
@@ -68,6 +71,7 @@ ALPINENEXT_PAGES = {32: "page 32 (AlpineNext doorbell)",
                     42: "pages 40-43 (.xspi staging)", 43: "pages 40-43 (.xspi staging)"}
 
 MAX_BANK = 112             # NEX banks 0..111
+ENTRY_REGION = 16          # after the stale-fetch step PC must be in [nex.pc, nex.pc + ENTRY_REGION)
 MAX_STEPS = 16             # single steps allowed to reach the spin instruction
 POLL_S = 0.005
 LEFT_PAUSED = "CPU left paused; run nxdev reset"
@@ -123,11 +127,15 @@ def mmu_pages(nex):
 def _spin_page(spin, mmu):
     """(8 KB page, offset) holding the logical address `spin` under the final MMU, or PushError."""
     page = mmu[spin >> 13]
-    try:
-        page_phys(page)
-    except ValueError:
-        raise PushError("launcher spin address 0x%04X maps to ROM in the program's MMU setup "
-                        "(the stale fetch there cannot be neutralised)" % spin) from None
+    ok = page < 0xE0
+    if ok:
+        try:
+            page_phys(page)
+        except ValueError:
+            ok = False
+    if not ok:
+        raise PushError("launcher spin address 0x%04X maps to ROM or a reserved page (%d) in the program's "
+                        "MMU setup (the stale fetch there cannot be neutralised)" % (spin, page))
     return page, spin & 0x1FFF
 
 
@@ -228,9 +236,9 @@ def push(dbg, nex, timeout_s=5.0):
         dbg.cpu_step()
         dbg.wait_paused()
         pc = dbg.pc_read()
-        if pc not in (nex.pc, (nex.pc + 1) & 0xFFFF):
-            raise PushError("PC is 0x%04X after the stale-fetch step, expected 0x%04X (%s)"
-                            % (pc, nex.pc, LEFT_PAUSED))
+        if pc == spin or not 0 <= (pc - nex.pc) & 0xFFFF < ENTRY_REGION:
+            raise PushError("PC is 0x%04X after the stale-fetch step, expected 0x%04X..0x%04X (%s)"
+                            % (pc, nex.pc, nex.pc + ENTRY_REGION - 1, LEFT_PAUSED))
         dbg.mem_write(spin_page, spin_off, app_byte)
         dbg.mem_write(page, OFF_STATE, bytes([ST_JUMPED]))
     except KeyboardInterrupt:

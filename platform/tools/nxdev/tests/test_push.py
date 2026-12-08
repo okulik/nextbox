@@ -11,7 +11,7 @@ import pidbg
 from fakenext import FakeNext
 from pidbg import PiDbg, page_phys
 from push import (PushError, push, DEV_MAGIC, OFF_STATE, OFF_PALFLAG, OFF_HEADER,
-                  OFF_PALETTE, OFF_SPIN, MAX_STEPS, ST_READY, ST_LOAD, ST_JUMPED, ST_PARKED)
+                  OFF_PALETTE, OFF_SPIN, MAX_STEPS, ENTRY_REGION, ST_READY, ST_LOAD, ST_JUMPED, ST_PARKED)
 from tests.test_nexfile import make_nex
 
 DEV = 120
@@ -304,19 +304,28 @@ class PushTest(unittest.TestCase):
         self.assertLess(st2[0], i_resume)
         self.assertEqual(i_resume, len(cmds) - 1)
 
-    def test_stale_fetch_pc_one_past_is_accepted(self):
-        self.fake.on_step = lambda: self.fake.set_pc(0x8124) if self.fake.pc == 0x8123 else None
-        push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
+    def test_stale_fetch_pc_in_entry_region_is_accepted(self):
+        self.fake.on_step = lambda: self.fake.set_pc(0x8125) if self.fake.pc == 0x8123 else None
+        push(self.dbg, self.nex([5, 2, 0], pc=0x8123))  # KS3: nex.pc + 2
         self.assertEqual(self.state(), ST_JUMPED)
 
-    def test_stale_fetch_unexpected_pc_leaves_paused(self):
-        self.fake.on_step = lambda: self.fake.set_pc(0x754A) if self.fake.pc == 0x8123 else None
+    def assert_step_pc_rejected(self, pc):
+        self.fake.on_step = lambda: self.fake.set_pc(pc) if self.fake.pc == 0x8123 else None
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0], pc=0x8123))
         self.assertIn("CPU left paused; run nxdev reset", str(cm.exception))
         self.assertTrue(self.fake.paused)
         self.assertNotEqual(self.state(), ST_JUMPED)
         self.assertNotIn(pidbg.CMD_CPU_RESUME, [f[0] for f in self.fake.frames])
+
+    def test_stale_fetch_pc_at_spin_rejected(self):
+        self.assert_step_pc_rejected(SPIN)
+
+    def test_stale_fetch_pc_past_entry_region_rejected(self):
+        self.assert_step_pc_rejected(0x8123 + ENTRY_REGION)
+
+    def test_stale_fetch_pc_junk_rejected(self):
+        self.assert_step_pc_rejected(0x754A)
 
     def test_spin_in_rom_is_refused_before_any_write(self):
         self.seed(spin=0x1234)  # slot 0 is ROM (0xFF)
