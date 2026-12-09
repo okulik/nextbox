@@ -444,6 +444,25 @@ needs moved to a shared page.
   frame (open, read, close) about 40–50 ms, inside the estimates. No name was cut at 40 (SAVE AS makes at most 32
   characters), so that case stays an estimate.
 
+  **Timed by files.c itself (plan 4 task 16, fix round).** The figures above, and the frame and job times first
+  recorded at task 16 (spec row 122), are the Pi-side bound: the app's heartbeat polled through pidbg, ±20 ms.
+  files.c now times its own calls and jobs into `files_tm` (files.h `files_tm_t`, 34 bytes in bank 31 after
+  `files_ram`, never resident) in ticks of CTC channel 0 (1,003.4 Hz, 0.9966 ms), which CTC channels 1 and 2 count
+  as a 16-bit counter while interrupts are off, as the spike did. `make filesmoke` reads and prints it. One run on the
+  KS3 (folders there, `SONG-001` and `SETTINGS.CFG` on the card), and the come-back after a nextboxd restart:
+
+  | What files.c timed | Ticks | Time |
+  | --- | --- | --- |
+  | The longest esxDOS call since the app started | 68 | 67.8 ms, a rename (`F_RENAME`, step RENAME) |
+  | SAVE, the whole job (19,200 bytes; from the key to its end) | 1,453–1,501 | 1.45–1.50 s |
+  | OPEN, the whole job (the folder read to the entry, the load, the settings write for the new name) | 1,940 | 1.93 s |
+  | NEW SONG (the folder scan, the settings write) | 853 | 0.85 s |
+  | The come-back to a fresh Pi (the settings file and the song read and taken) | 1,551 | 1.55 s |
+  | The settings file read at start | 245 | 0.24 s |
+
+  The longest call in the app (68 ms) is under the spike's 77 ms, a mkdir that made the folder, which the app does
+  only on a card without `C:/NEXTBOX/SLOOP`.
+
 - **Milestone 4 at its end (plan 4 task 16)**, mapcheck:
 
   | Part | Bytes | Free |
@@ -456,14 +475,16 @@ needs moved to a shared page.
   | `BANK_27` DRUMS, the model | 11,783 | 4,601 |
   | `BANK_29` NOTES | 11,410 | 4,974 |
   | `BANK_30` the SAVE layer, SONG | 6,418 | 9,966 |
-  | `BANK_31` the file job (of 8,192) | 7,637 | 555 |
+  | `BANK_31` the file job (of 8,192) | 7,898 | 294 |
   | `BANK_32` OPEN, SAVE AS (of 8,192) | 7,628 | 564 |
 
   Resident went from 249 to 229 bytes at task 16: `mb_alloc_page` (platform `mailbox.c`) now maps the ROM back into
   the mailbox slot for its NextZXOS call. With the mailbox in slot 1 (this app) the call had run into the mailbox page
   over the upper half of the ROM and never returned, so the app hung at start; tasks 13 to 15, which allocate the list
   page with it, had not run on the KS3. It maps the mailbox page back after the call and leaves interrupts off, as
-  `mb_open` does. The tight parts are the resident area, banks 24, 26, 31 and 32, and the shared page.
+  `mb_open` does. `BANK_31` went from 555 to 294 bytes free in the fix round of task 16: `files_tm` (34 bytes) and
+  the code that times the calls and jobs. The tight parts are the resident area, banks 24, 26, 31 and 32, and the
+  shared page.
 
   **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
   210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),

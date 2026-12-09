@@ -7,7 +7,11 @@
 ; fs_t fits in it. The registers are at 0x4000 or above, as esx_call needs. No apostrophes in this file.
 
     SECTION BANK_31
-    PUBLIC _files_ram
+    PUBLIC _files_ram, _files_tm
 
 _files_ram:
     defs 640
+
+; files_tm (files.h files_tm_t): the timing of the file job, read by pidbg (tools/filesmoke.py); FILES_TM in files.c
+_files_tm:
+    defs 34

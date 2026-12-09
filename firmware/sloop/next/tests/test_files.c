@@ -1282,6 +1282,54 @@ static void test_last_saved_age(void)
     CHECK(files_age == FILES_AGE_NONE);
 }
 
+/* ---- the timing (files_tm, read by pidbg) ---- */
+
+/* The longest esxDOS call is kept across the calls and the jobs of a run, with its function; each job has its time
+ * from its start to its end; files_start clears them. The clock wraps (16 bits) in the middle of the first job. */
+static void test_timing_longest_call_kept(void)
+{
+    int n;
+    uint16_t t_save;
+
+    setup();
+    CHECK(files_tm.call_max == 0 && files_tm.job[FJ_SAVE] == 0);
+    esx_fake_tick((uint16_t)(0x10000 - 100 - esx_host_clk()));
+    esx_fake_cost(ESX_F_WRITE, 10);
+    esx_fake_cost(ESX_F_RENAME, 50);
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    for (n = 0; n < 200 && !count_op(SLC_FILE, SLF_SAVED); n++) {
+        esx_fake_tick(20);
+        frame();
+    }
+    CHECK(count_op(SLC_FILE, SLF_SAVED) == 1);
+    CHECK(files_tm.call_max == 50 && files_tm.call_fn == ESX_F_RENAME && files_tm.call_st != 0);
+    /* 18 writes of 9,000 bytes (512 a call, none across the page at 8,192), the rename, 20 ticks a frame */
+    CHECK(files_tm.job[FJ_SAVE] == n * 20 + 18 * 10 + 50);
+    t_save = files_tm.job[FJ_SAVE];
+    /* a later job with shorter calls keeps the longest */
+    esx_fake_cost(ESX_F_RENAME, 0);
+    esx_fake_cost(ESX_F_READ, 30);
+    esx_fake_put(DIR "/OTHER.nxb", pi_song, SONG_LEN);
+    list_rec(0, "OTHER.nxb");
+    CHECK(files_request(FJ_OPEN, 0) == FR_STARTED);
+    run(300);
+    CHECK(strcmp(files_title, "OTHER") == 0);
+    CHECK(files_tm.call_max == 50 && files_tm.call_fn == ESX_F_RENAME);
+    CHECK(files_tm.job[FJ_OPEN] >= 18 * 30);
+    CHECK(files_tm.job[FJ_SAVE] == t_save);
+    /* a longer call in a later job: the new longest, kept over the shorter calls after it */
+    esx_fake_cost(ESX_F_OPEN, 90);
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    run(300);
+    CHECK(files_tm.call_max == 90 && files_tm.call_fn == ESX_F_OPEN);
+    CHECK(files_tm.job[FJ_SAVE] >= 90 + 18 * 10);
+    /* a new run */
+    setup();
+    CHECK(files_tm.call_max == 0 && files_tm.job[FJ_SAVE] == 0 && files_tm.job[FJ_OPEN] == 0);
+}
+
 int main(void)
 {
     RUN(test_save_writes_file);
@@ -1319,5 +1367,6 @@ int main(void)
     RUN(test_held_key_dropped_on_screen_change);
     RUN(test_cfg_new_choice);
     RUN(test_last_saved_age);
+    RUN(test_timing_longest_call_kept);
     T_DONE();
 }

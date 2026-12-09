@@ -35,4 +35,10 @@ uint8_t esx_fake_open_handles(void);
 /* The token for a pointer in IX or DE (a small table, reused round) */
 uint16_t esx_host_ptr(const void *p);
 
+/* A fake clock in place of the CTC ticks files.c times its calls with: esx_host_clk reads it; a call of fn moves it
+ * by the ticks esx_fake_cost gave fn (0 by default, and after a reset), esx_fake_tick by n */
+uint16_t esx_host_clk(void);
+void esx_fake_cost(uint8_t fn, uint16_t ticks);
+void esx_fake_tick(uint16_t n);
+
 #endif

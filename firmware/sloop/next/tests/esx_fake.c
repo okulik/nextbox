@@ -34,6 +34,7 @@ static uint8_t clock_on;
 static uint16_t fail_n;
 static uint8_t fail_err;
 static uint16_t counts[256];
+static uint16_t costs[256], clk_now;
 static const void *ptrs[8];
 static uint8_t ptr_next;
 uint16_t esx_fake_calls;
@@ -147,6 +148,7 @@ void esx_fake_reset(void)
     }
     memset(fhs, 0, sizeof fhs);
     memset(counts, 0, sizeof counts);
+    memset(costs, 0, sizeof costs);
     order_next = 0;
     space = 1u << 30;
     clock_on = 0;
@@ -407,6 +409,21 @@ static uint8_t f_readdir(esx_regs_t *r)
     return 0;
 }
 
+uint16_t esx_host_clk(void)
+{
+    return clk_now;
+}
+
+void esx_fake_cost(uint8_t fn, uint16_t ticks)
+{
+    costs[fn] = ticks;
+}
+
+void esx_fake_tick(uint16_t n)
+{
+    clk_now = (uint16_t)(clk_now + n);
+}
+
 uint8_t esx_call(uint8_t fn, esx_regs_t *r)
 {
     int e;
@@ -414,6 +431,7 @@ uint8_t esx_call(uint8_t fn, esx_regs_t *r)
 
     esx_fake_calls++;
     counts[fn]++;
+    clk_now = (uint16_t)(clk_now + costs[fn]);
     if (fail_n && esx_fake_calls == fail_n) {
         fail_n = 0;
         return fail_err;

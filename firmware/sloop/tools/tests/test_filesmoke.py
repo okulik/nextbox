@@ -21,6 +21,7 @@ _app_screen                     = $BBC7 ; addr, public, , cards_c, bss_compiler,
 _files_cnr                      = $BCDA ; addr, public, , files_c, bss_compiler, files.c:816
 _files_ram                      = $3EDB55 ; addr, public, , files_ram_asm, BANK_31, files_ram.asm:12
 _files_title                    = $BCB1 ; addr, public, , files_c, bss_compiler, files.c:814
+_files_tm                       = $3EDDD5 ; addr, public, , files_ram_asm, BANK_31, files_ram.asm:18
 _open_ram                       = $40D647 ; addr, public, , open_ram_asm, BANK_32, open_ram.asm:15
 kbd_ui_buf                      = $BDDD ; addr, public, , kbd_asm, bss_user, kbd.asm:485
 kbd_ui_head                     = $BDDA ; addr, public, , kbd_asm, bss_user, kbd.asm:479
@@ -117,6 +118,34 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(filesmoke.new_dumps(self.dir, before, "made"), ["made-1.nxb"])
 
 
+class TimingTest(unittest.TestCase):
+    """files_tm (files.h files_tm_t): call_max u16, call_fn, call_st, then job[15] u16, in CTC ticks (1,003.4 Hz)."""
+    @staticmethod
+    def tm(call_max, fn, st, jobs):
+        b = bytearray(34)
+        b[0:2] = call_max.to_bytes(2, "little")
+        b[2], b[3] = fn, st
+        for j, t in jobs.items():
+            b[4 + 2 * j:6 + 2 * j] = t.to_bytes(2, "little")
+        return bytes(b)
+
+    def test_job_ticks(self):
+        b = self.tm(77, 0xAA, 3, {1: 1505, 14: 0x1234})
+        self.assertEqual(filesmoke.tm_job(b, 1), 1505)
+        self.assertEqual(filesmoke.tm_job(b, 14), 0x1234)
+        self.assertEqual(filesmoke.tm_job(b, 3), 0)
+
+    def test_call_text(self):
+        self.assertEqual(filesmoke.tm_call_text(self.tm(77, 0xAA, 3, {})),
+                         "the longest esxDOS call 77 ticks (76.7 ms), F_MKDIR in step MKDIR 1")
+        self.assertEqual(filesmoke.tm_call_text(self.tm(12, 0x9A, 0, {})),
+                         "the longest esxDOS call 12 ticks (12.0 ms), F_OPEN outside a job")
+
+    def test_jobs_text(self):
+        self.assertEqual(filesmoke.tm_jobs_text(self.tm(0, 0, 0, {1: 1505, 3: 2759, 13: 90})),
+                         "SAVE 1505 ticks (1.50 s), OPEN 2759 ticks (2.75 s), START 90 ticks (0.09 s)")
+
+
 class MapTest(unittest.TestCase):
     def test_args_from_map(self):
         args = filesmoke.args_from_map(MAP.splitlines())
@@ -124,6 +153,7 @@ class MapTest(unittest.TestCase):
         self.assertIn("app_screen=0xBBC7", args)
         self.assertIn("files_ram=0x3EDB55", args)
         self.assertIn("open_ram=0x40D647", args)
+        self.assertIn("files_tm=0x3EDDD5", args)
 
     def test_args_from_map_refuses_another_ring_layout(self):
         with self.assertRaises(filesmoke.FileSmokeError):

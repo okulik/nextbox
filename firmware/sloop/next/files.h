@@ -91,6 +91,18 @@ extern uint8_t app_again;         /* frames an AGAIN question stays open (a scre
 extern uint8_t app_page;          /* the mailbox page (MMU slot 1): esx_call maps it back */
 extern uint16_t app_frames;       /* the frames since start (files_age counts its minutes from it) */
 
+/* The timing of the file job, for pidbg (tools/filesmoke.py): in bank 31 (files_ram.asm, files_tm), never resident;
+ * only files.c writes it. The unit is a tick of CTC channel 0 (1,003.4 Hz, 0.9966 ms; kbd.asm), counted by CTC
+ * channels 1 and 2 as a 16-bit counter, since kbd_ticks stops during a call (esx.h). files_start clears it. */
+typedef struct {
+    uint16_t call_max;            /* the longest esxDOS call since files_start, of a job or not */
+    uint8_t call_fn;              /* its function code (ESX_*) */
+    uint8_t call_st;              /* the step of the job it was made in (files.c S_*, L_*, D_*, U_DEL), 0 none */
+    uint16_t job[15];             /* by job number (FJ_*, and files.c J_BACK 11, J_KEEP 12, J_START 13, J_ACFG 14):
+                                     the last such job, from its start (files_request, files_frame) to its end */
+} files_tm_t;
+extern files_tm_t files_tm;
+
 /* Once, after scr_init, SB_FILES mapped: esx_call set up, the temp files recovered, SETTINGS.CFG read */
 void files_start(void);
 /* One step of the job, once per frame (main: after the state, before the keys); the autosave, the settings file and

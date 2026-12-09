@@ -42,7 +42,8 @@ The Mac is joined to the Pi by the USB gadget link (`ssh nextpi`); see `platform
    and after it `ssh nextpi 'printf "NEXTBOXD_ARGS=\n" > /etc/conf.d/nextboxd; rc-service nextboxd restart'`.
    On the Pi, `tools/filesmoke.py` types keys into the app: a pattern on track 1, the sections A-D, SAVE, NEW SONG,
    OPEN and Enter on the saved song, SAVE again. It checks that the image read back from the card equals the one
-   written and that the second save writes it again, and prints the times, the longest frames and render CPU. Then
+   written and that the second save writes it again, and prints the times, the longest frames, render CPU, and what
+   files.c timed itself (`files_tm`: each job and the longest esxDOS call, in CTC ticks). Then
    the card's file comes to the Mac, and `test_sloop_files --accept` plays it for 20 s (`FILESMOKE_SECONDS`) in
    SLOOP's own host build (`nxb_render`) and in a fresh core: the same hash. It ends with `accept OK`. It stores into
    the sections and saves the current song: run it on a song you can lose.

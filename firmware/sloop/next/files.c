@@ -157,13 +157,17 @@ typedef struct {
     act_t hold;
     char name[256];               /* the song name, in full (up to 255 bytes) */
     char path[FN_DIR_N + 255 + 4 + 1];
+    uint16_t t0;                  /* clk() when the job started (files_tm) */
 } fs_t;
 #ifdef __SDCC
 #define FILES_RAM 640             /* the bytes of files_ram.asm: at least sizeof (fs_t), checked here */
 typedef char fs_fits[sizeof(fs_t) <= FILES_RAM ? 1 : -1];
 extern fs_t files_ram;
+#define FILES_TM 34               /* the bytes of files_tm in files_ram.asm */
+typedef char tm_fits[sizeof(files_tm_t) == FILES_TM ? 1 : -1];
 #else
 static fs_t files_ram;
+files_tm_t files_tm;
 #endif
 #define F files_ram
 #define R files_ram.r
@@ -185,6 +189,42 @@ uint16_t esx_host_ptr(const void *p);
 #define CTL files_host_ctl
 #define XP(p) esx_host_ptr(p)
 #define list_page() files_host_list
+#endif
+
+/* The clock of files_tm: CTC channel 1 counts the ticks of channel 0, channel 2 counts the turns of channel 1 (each
+ * ZC/TO drives the next channel, as in filespike). They run with interrupts off too, so they time an esxDOS call. */
+#ifdef __SDCC
+__sfr __banked __at 0x193B IO_CTC1;
+__sfr __banked __at 0x1A3B IO_CTC2;
+
+static void clk_start(void)
+{
+    IO_CTC2 = 0x03;               /* reset, twice (a channel waiting for a time constant ignores the first) */
+    IO_CTC2 = 0x03;
+    IO_CTC2 = 0x55;               /* no interrupt, counter mode, rising edge, time constant follows */
+    IO_CTC2 = 0x00;               /* 256 */
+    IO_CTC1 = 0x03;
+    IO_CTC1 = 0x03;
+    IO_CTC1 = 0x55;
+    IO_CTC1 = 0x00;
+}
+
+/* The ticks since clk_start, 16 bits. The channels count down from 256 (0); channel 2 is read on both sides of
+ * channel 1 so a carry between the reads is never mixed in. */
+static uint16_t clk(void)
+{
+    uint8_t h, l;
+
+    do {
+        h = IO_CTC2;
+        l = IO_CTC1;
+    } while (h != IO_CTC2);
+    return (uint16_t)((uint8_t)(0 - h) << 8 | (uint8_t)(0 - l));
+}
+#else
+uint16_t esx_host_clk(void);
+#define clk_start()
+#define clk() esx_host_clk()
 #endif
 
 static void next(void);
@@ -255,9 +295,19 @@ static void path_name(void)
 
 /* ---- esxDOS ---- */
 
+/* One esxDOS call, timed: the longest into files_tm */
 static uint8_t call(uint8_t fn)
 {
-    return esx_call(fn, &R);
+    uint16_t t = clk();
+    uint8_t e = esx_call(fn, &R);
+
+    t = clk() - t;
+    if (t > files_tm.call_max) {
+        files_tm.call_max = t;
+        files_tm.call_fn = fn;
+        files_tm.call_st = F.st;
+    }
+    return e;
 }
 
 /* F_OPEN, F_OPENDIR, F_MKDIR, F_UNLINK: the drive, the path in IX, mode in B; an open handle into F.fh */
@@ -432,11 +482,19 @@ static uint16_t songnum(const char *q)
 
 /* ---- the job ---- */
 
+/* The time t of job j into files_tm (a banked address plus an 8-bit index makes z80asm warn on its high byte: the
+ * index is 16 bits here) */
+static void tm_job(uint16_t j, uint16_t t)
+{
+    files_tm.job[j] = t;
+}
+
 static void end(void)
 {
     if (F.held && app_screen == F.hold_scr)    /* the screen changed meanwhile: the key meant something else */
         files_held = F.hold;
     F.held = 0;
+    tm_job(F.job, clk() - F.t0);
     F.job = F.st = 0;
 }
 
@@ -470,6 +528,7 @@ static void fail(const char *m)
 static void start_job(uint8_t job, const uint8_t *prog)
 {
     F.job = job;
+    F.t0 = clk();
     F.prog = prog;
     F.pi = 0;
     next();
@@ -855,6 +914,8 @@ static void step(void)
 void files_start(void)
 {
     memset(&F, 0, sizeof F);
+    memset(&files_tm, 0, sizeof files_tm);
+    clk_start();
     F.fh = NOFH;
     files_opts = 1;                                 /* no settings file: 10 S */
     memset(files_title, 0, sizeof files_title);

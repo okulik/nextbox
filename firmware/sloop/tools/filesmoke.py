@@ -27,7 +27,9 @@ them, is copied to --out for the acceptance test on the Mac (make filesmoke: tes
 
 It also prints what it measured: each job's time (from the key to the end of the file job, and SAVING to SAVED as the
 corner shows it), the longest frame while it ran (the app's heartbeat, polled: a frame is 20 ms of kbd_ticks, which
-stop during an esxDOS call, plus the calls), render CPU (nextboxd's period_ns_avg / 1,451,247 ns, sampled every
+stop during an esxDOS call, plus the calls), what files.c timed itself (files_tm in bank 31: each job from its start
+to its end, and the longest esxDOS call since the app started, in ticks of CTC channel 0, which CTC channels 1 and 2
+count while interrupts are off), render CPU (nextboxd's period_ns_avg / 1,451,247 ns, sampled every
 100 ms) stopped and idle, and while saving and loading, and nextboxd's xruns before and after.
 Prints "filesmoke OK" or what failed (exit 1).
 """
@@ -82,7 +84,15 @@ KC_1, KC_Q, KC_W, KC_E, KC_R, KC_A, KC_S, KC_F, KC_Z = 0x18, 0x10, 0x11, 0x12, 0
 KC_O, KC_ENTER, KC_SS, KC_DOWN, KC_BREAK = 0x29, 0x30, 0x39, 0x42, 0x4D
 STEP_KEYS = ((0, KC_1), (4, KC_Q), (8, KC_A), (12, KC_Z))     # steps 1 5 9 13: tiles 0 4 8 12 of the SEQ layer
 NOTE = 48                                                     # C3, through the event ring as the keyboard sends it
-SYMS = ("app_screen", "app_list_page", "files_title", "files_cnr", "files_ram", "open_ram")
+# files_tm (files.h files_tm_t, in bank 31): the timing files.c keeps, in ticks of CTC channel 0 (kbd.asm)
+TM_LEN, TM_JOB = 34, 4       # call_max u16, call_fn, call_st, then job[15] u16 by job number
+CTC_HZ = 1003.4
+JOBS = {1: "SAVE", 2: "SAVE AS", 3: "OPEN", 4: "NEW SONG", 5: "SETTINGS", 6: "DELETE", 7: "AUTOSAVE", 10: "SAVE AS",
+        11: "COME-BACK", 12: "KEEP", 13: "START", 14: "SETTINGS (by itself)"}   # files.h FJ_*, files.c J_*
+FJ_SAVE, FJ_OPEN, FJ_NEW = 1, 3, 4
+ESX = {0x8E: "M_GETDATE", 0x9A: "F_OPEN", 0x9B: "F_CLOSE", 0x9D: "F_READ", 0x9E: "F_WRITE", 0xA1: "F_FSTAT",
+       0xA3: "F_OPENDIR", 0xA4: "F_READDIR", 0xAA: "F_MKDIR", 0xAD: "F_UNLINK", 0xB0: "F_RENAME"}   # esx.h
+SYMS = ("app_screen", "app_list_page", "files_title", "files_cnr", "files_ram", "open_ram", "files_tm")
 FULL_TRIES = 50
 
 
@@ -110,6 +120,23 @@ def where(addr):
     if not 0x8000 <= addr <= 0xBFFF:
         raise FileSmokeError("address 0x%04X is not resident (0x8000-0xBFFF)" % addr)
     return addr >> 13, addr & 0x1FFF
+
+
+def tm_job(tm, job):
+    """The ticks of the last job number job, from files_tm's bytes."""
+    return tm[TM_JOB + 2 * job] | tm[TM_JOB + 2 * job + 1] << 8
+
+
+def tm_call_text(tm):
+    t, fn, st = tm[0] | tm[1] << 8, tm[2], tm[3]
+    return "the longest esxDOS call %d ticks (%.1f ms), %s %s" % (
+        t, 1000.0 * t / CTC_HZ, ESX.get(fn, "0x%02X" % fn),
+        "in step %s" % (STEPS[st] if st < len(STEPS) else st) if st else "outside a job")
+
+
+def tm_jobs_text(tm):
+    return ", ".join("%s %d ticks (%.2f s)" % (JOBS.get(j, j), tm_job(tm, j), tm_job(tm, j) / CTC_HZ)
+                     for j in range(15) if tm_job(tm, j))
 
 
 def args_from_map(lines):
@@ -227,6 +254,13 @@ class Session:
 
     def job(self):
         return self.u8("files_ram", FS_JOB)
+
+    def tm(self):
+        return self.mem("files_tm", 0, TM_LEN)
+
+    def tm_text(self, job):
+        t = tm_job(self.tm(), job)
+        return "files.c: the job %d ticks (%.2f s), %s" % (t, t / CTC_HZ, tm_call_text(self.tm()))
 
     def state(self):
         for _ in range(100):
@@ -392,8 +426,8 @@ class Session:
         made = self.wait_dump(before, "made", label)
         sv = "%.2f s SAVING to SAVED" % (marks["SAVED"] - marks["SAVING"]) if "SAVED" in marks and \
             "SAVING" in marks else "the corner showed only %s" % sorted(marks)
-        self.say("%s: %s, %.2f s from the key to the end of the job (%s), longest frame %.0f ms%s, %s" % (
-            label, made, t, sv, 1000 * self.frame_max, self.at(), self.cpu_text()))
+        self.say("%s: %s, %.2f s from the key to the end of the job (%s), longest frame %.0f ms%s, %s; %s" % (
+            label, made, t, sv, 1000 * self.frame_max, self.at(), self.cpu_text(), self.tm_text(FJ_SAVE)))
         return made
 
     def wait_dump(self, before, kind, label):
@@ -415,7 +449,7 @@ class Session:
         self.wait_job_end(5, "NEW SONG")
         if self.title() == name:
             raise FileSmokeError("NEW SONG: the name is still %r" % name)
-        self.say("NEW SONG: %s" % self.title())
+        self.say("NEW SONG: %s; %s" % (self.title(), self.tm_text(FJ_NEW)))
 
     def unsaved(self):
         st = self.state()
@@ -478,9 +512,9 @@ class Session:
             raise FileSmokeError("the load: the song is %r, %s; expected %r as saved (message %r)" % (
                 self.title(), "unsaved" if self.unsaved() else "saved", name, self.msg(st)))
         took = self.wait_dump(before, "took", "the load")
-        self.say("the load: %s, %s, %.2f s from ENTER to the end of the job, longest frame %.0f ms%s, %s" % (
+        self.say("the load: %s, %s, %.2f s from ENTER to the end of the job, longest frame %.0f ms%s, %s; %s" % (
             "TAKEN OK" if taken else "TAKEN not seen (the name and the counter right)", took, t,
-            1000 * self.frame_max, self.at(), self.cpu_text()))
+            1000 * self.frame_max, self.at(), self.cpu_text(), self.tm_text(FJ_OPEN)))
         return took
 
 
@@ -506,6 +540,9 @@ def filesmoke(dbg, args, out, sleep=time.sleep, clock=time.monotonic):
     stats1 = smoke.read_stats(args.sock)
     s.say("after: stopped and idle %s; xruns %d -> %d, link_errors %d" % (
         s.cpu_text(), stats0.get("xruns", 0), stats1.get("xruns", 0), stats1.get("link_errors", 0)))
+    tm = s.tm()
+    s.say("files.c timing (CTC ticks of %.1f Hz): %s; the last job of each kind: %s" % (
+        CTC_HZ, tm_call_text(tm), tm_jobs_text(tm)))
     if stats1.get("xruns", 0) != stats0.get("xruns", 0):
         bad.append("xruns %d -> %d" % (stats0.get("xruns", 0), stats1.get("xruns", 0)))
     if bad:
