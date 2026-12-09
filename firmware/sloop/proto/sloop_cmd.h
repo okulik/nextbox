@@ -49,6 +49,14 @@
  *   SLC_SONG       a0: SLG_* (below). SLOOP ui_layers.c LY_SONG keys 13 and 14, and the SONG screen (ui_song.c).
  *   SLC_TOOL       a0: SLT_* (below). SLOOP TOOLS (ui_input.c, the GO values). The Pi does not ask AGAIN for these:
  *                  the Next asks first (its GO, and AGAIN: NEW SONG).
+ *   SLC_USER       a0: SLU_* (below); a1: the user slot 0..31 (U01..U32). On the selected track, as SLOOP USER page
+ *                  (upreset.c up_ui). The Pi does not ask AGAIN: the Next asks first.
+ *   SLC_FAV        a0: 1 add, 0 remove: the sound of the selected track as a favourite (SLOOP 2.7, ui.c fav_toggle).
+ *                  FAV ADDED, FAV: ALREADY, FAVS FULL (16), FAV REMOVED; the drum track, a sound in no bank row
+ *                  and not a user sound, or a remove of one not there do nothing.
+ *   SLC_FILE       a0: SLF_* (below). The song and settings images (spec 10.5) through the platform file area.
+ * The change counters (sloop_state.h SLS_CHG, SLS_CFG_CHG): every op that changes the song moves SLS_CHG, every op
+ * that changes the user sounds or favourites moves SLS_CFG_CHG (sloop_state.h says which).
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H
@@ -71,6 +79,9 @@
 #define SLC_SECTION   0x1F
 #define SLC_SONG      0x20
 #define SLC_TOOL      0x21
+#define SLC_USER      0x22
+#define SLC_FAV       0x23
+#define SLC_FILE      0x24
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -279,6 +290,42 @@
 #define SLT_INIT      1
 #define SLT_NEW       2
 #define SLT_NEWSONG   3
+
+/* SLC_USER ops (SLOOP upreset.c up_ui, the SAVE > USER page GO values)
+ *   SLU_LOAD       the slot into the selected track: its engine and sound, not its mix or pattern values
+ *                  (up_load: LOADED U04). Playing too. EMPTY SLOT; DRUM TRACK: NO SOUND.
+ *   SLU_SAVE       the sound of the selected track into the slot, named as SLOOP names it (up_store: SAVED U04).
+ *                  Stopped only (STOP BEFORE SAVE); DRUM TRACK: NO SOUND.
+ *   SLU_ERASE      the slot empty again (ERASED U04); a track loaded from it keeps its sound. Stopped only (STOP
+ *                  BEFORE SAVE); EMPTY SLOT. */
+#define SLU_LOAD      0
+#define SLU_SAVE      1
+#define SLU_ERASE     2
+
+/* SLC_FILE ops. One file job at a time (sloop_state.h SLS_JOB): a MAKE or a TAKE is answered SLNX_RS_BADARG while
+ * the transport plays or a PLAY is asked, while REC is armed, a track records, the count-in or a free take runs, or
+ * while a job is MAKING or TAKING (a job MADE or TAKEN is over: a new one may start).
+ *   SLF_MAKE_SONG  the song image (.nxb) made now and written by the Pi into the file area (kind SLF_K_SONG): the
+ *                  job goes MAKING, then MADE once the area holds it, with SLS_JOB_CHG the change counter it was
+ *                  made at.
+ *   SLF_TAKE_SONG  the Next has written a song image into the file area: the Pi reads it and loads it (the
+ *                  transport stops, every sound released): the job goes TAKING, then TAKEN with the result. TAKEN
+ *                  OK is a load: SLS_CHG moves and SLS_CHG_SAVED takes it (saved). BAD and NEWER change nothing.
+ *   SLF_MAKE_CFG   the settings image (the user sounds and favourites, kind SLF_K_CFG), as SLF_MAKE_SONG, with
+ *                  SLS_JOB_CHG the settings counter it was made at.
+ *   SLF_TAKE_CFG   a settings image, as SLF_TAKE_SONG (TAKEN OK: SLS_CFG_CHG moves, SLS_CFG_SAVED takes it).
+ *   SLF_SAVED      a1..a2: u16, the change counter the song image saved was made at (SLS_JOB_CHG): SLS_CHG_SAVED.
+ *   SLF_CFG_SAVED  a1..a2: u16, the settings counter of the settings image saved: SLS_CFG_SAVED.
+ * A detach ends a job MAKING or TAKING (SLS_J_IDLE): the Next asks again. */
+#define SLF_MAKE_SONG 0
+#define SLF_TAKE_SONG 1
+#define SLF_MAKE_CFG  2
+#define SLF_TAKE_CFG  3
+#define SLF_SAVED     4
+#define SLF_CFG_SAVED 5
+/* the kinds of image in the file area (platform proto/slnx.h F_KIND) */
+#define SLF_K_SONG    1
+#define SLF_K_CFG     2
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

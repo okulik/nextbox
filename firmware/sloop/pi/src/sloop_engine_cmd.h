@@ -15,10 +15,15 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver);
 /* The bulk hooks (engine.h). sloop_bulk_dirty: bit k = track k when its pattern digest differs from the last call
  * (the first call: all four). sloop_bulk: slots 0..3 give the pattern image (proto/sloop_pattern.h, SLP_VER), 0 if max
  * is too small; slots 4..7 give 0. sloop_detached: stops the transport (the song is not left playing unheard) and
- * lets go of the held steps and erase keys (edit_detached). */
+ * lets go of the held steps and erase keys (edit_detached), and ends the file job. */
 uint8_t  sloop_bulk_dirty(void);
 uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver);
 void     sloop_detached(void);
+/* The file hooks (engine.h), the file job of SLC_FILE (sloop_cmd.h, sloop_state.h SLS_JOB): sloop_file_poll hands the
+ * image a MAKE made to the daemon (NB_FILE_SEND) or asks for the image of a TAKE (NB_FILE_TAKE); sloop_file_taken
+ * applies it. sloop_detached ends a job MAKING or TAKING (IDLE). */
+int      sloop_file_poll(uint8_t *buf, uint16_t max, uint16_t *len, uint8_t *kind);
+void     sloop_file_taken(const uint8_t *buf, uint16_t len, uint8_t kind, int ok);
 /* Bank row idx to its (engine, preset): 0 ok, -1 out of range or unresolved. */
 int      sloop_bank_resolve(uint32_t idx, uint32_t *engine, uint32_t *preset);
 /* The first bank row of (engine, preset), or SLS_SOUND_NONE. */

@@ -22,6 +22,24 @@ int  edit_song(uint32_t op);                           /* SLC_SONG: SLG_* */
 int  edit_tool(uint32_t op);                           /* SLC_TOOL: SLT_* */
 int  edit_transport(uint32_t op);                      /* SLC_TRANSPORT: SLC_TR_* (song mode: EMPTY SECTION: REC) */
 
+int  edit_user(uint32_t op, uint32_t k);               /* SLC_USER: SLU_*, the user slot 0..31 */
+int  edit_fav(uint32_t add, uint32_t key);             /* SLC_FAV: 1 add, 0 remove; key: ui.c fav_key (0xFFFF none) */
+
+/* The counters (spec 9.2, proto/sloop_state.h SLS_CHG .. SLS_CFG_SAVED, SLS_G_FRESH). edit_changed: the song changed;
+ * edit_cfg_changed: the user sounds or favourites changed; either clears fresh. edit_saved, edit_cfg_saved: the
+ * counter the Next saved (SLF_SAVED, SLF_CFG_SAVED). edit_taken: a take applied (cfg 1: the settings), a load: the
+ * counter moves and is saved, fresh goes. */
+void     edit_changed(void);
+void     edit_cfg_changed(void);
+void     edit_saved(uint16_t chg);
+void     edit_cfg_saved(uint16_t chg);
+void     edit_taken(int cfg);
+uint16_t edit_chg(void);
+uint16_t edit_cfg_chg(void);
+/* 1 while a file job may not start (spec 10.15): playing or a PLAY asked, REC armed, a track recording, the count-in
+ * or a free take */
+int      edit_busy(void);
+
 /* The app detached: the held steps, a step entry and the erase keys let go, as a change of screen does; the section
  * taps of the SAVE layer are dropped (the transport stops: no chain). */
 void edit_detached(void);

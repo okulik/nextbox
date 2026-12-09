@@ -276,3 +276,111 @@ int core_fav_toggle(uint32_t key, int add)
     return 0;
 }
 uint16_t core_fav(uint32_t i) { return i < FAV_N ? fav[i] : (uint16_t)FAV_NONE; }
+
+/* ported from ui.c:24 user_of: the user slot track k's sound came from, UP_SLOTS none */
+uint32_t core_user_of(uint32_t k)
+{
+    const track_t *t = &trk[k % NTRK];
+    return t->user && up_used(t->user - 1u) ? t->user - 1u : UP_SLOTS;
+}
+
+/* ported from upreset.c:179 up_desc, :184 up_arp_of and :200 up_values (outside its UP_HOST part) */
+static const param_desc_t *f_up_desc(uint32_t e, uint32_t i)
+{
+    return i >= P_E0 ? &ENGINES[e]->edit[i - P_E0] : &TP[i];
+}
+static int f_up_arp_of(uint32_t k, int16_t *a)          /* its arp, MODE .. ORDER, as up_values: 1 = no preset */
+{
+    const up_rec_t *r;
+    uint32_t i, nc;
+    if (!up_used(k)) return 1;
+    r = up_rec(k);
+    nc = r->np - 8u;
+    for (i = 0; i < 8u; i++) {
+        uint32_t id = P_AMODE + i;
+        const param_desc_t *d = f_up_desc(r->engine, id);
+        a[i] = (int16_t)clamp(id < nc ? r->p[id] : d->def, d->min, d->max);
+    }
+    return 0;
+}
+static void f_up_values(const up_rec_t *r, int16_t *v)  /* mapped and clamped for its engine */
+{
+    int16_t def[P_COUNT];
+    uint32_t i;
+    for (i = 0; i < P_COUNT; i++) def[i] = f_up_desc(r->engine, i)->def;
+    up_params(r, v, def);
+    for (i = 0; i < P_COUNT; i++)
+        v[i] = (int16_t)clamp(v[i], f_up_desc(r->engine, i)->min, f_up_desc(r->engine, i)->max);
+}
+
+/* ported from ui.c:607 arp_is_sounds (2.7.1): the arp that runs is the one the sound brought (a factory preset or a
+ * user sound), so the next sound replaces it */
+static int f_arp_is_sounds(const track_t *t)
+{
+    int16_t a[8];
+    uint32_t i, k = core_user_of((uint32_t)(t - trk));
+    if (k < UP_SLOTS) {
+        if (f_up_arp_of(k, a)) return 0;
+    } else {
+        const engine_t *e = ENGINES[t->engine % NENGINES];
+        const preset_t *pr;
+        if (t->user || !e->npresets) return 0;
+        pr = &e->presets[t->preset % e->npresets];
+        for (i = 0; i < 8u; i++) a[i] = (int16_t)(i < 4u && pr->arp[i] ? pr->arp[i] - 1 : TP[P_AMODE + i].def);
+    }
+    for (i = 0; i < 8u; i++)
+        if (t->p[P_AMODE + i] != a[i]) return 0;
+    return 1;
+}
+
+/* ported from upreset.c:292 up_load_to (up_load: the selected track): the engine and every parameter but the mix and
+ * pattern ones (param_kept: core_param_kept, sloop_core.c), an arp the user runs kept (2.7), KBD HOLD the track's.
+ * sync_reload and ui.force are the FM-1 editor's and screen's. 0, or 1 (an empty slot, the drum track). */
+int core_user_load(uint32_t k)
+{
+    track_t *t = TSEL;
+    const up_rec_t *r;
+    int16_t v[P_COUNT];
+    uint32_t i;
+    int keep_arp;
+    if (!up_used(k) || is_drum(t)) return 1;
+    keep_arp = t->p[P_AMODE] && !f_arp_is_sounds(t);
+    r = up_rec(k);
+    f_up_values(r, v);
+    for (i = 0; i < P_COUNT; i++)
+        if (core_param_kept(i) || (keep_arp && i >= P_AMODE && i <= P_AORDER) ||
+            (i == P_AHOLD && !t->p[P_AMODE] && t->p[P_AHOLD]))
+            v[i] = t->p[i];
+    if (!v[P_AMODE] && !t->p[P_AMODE])
+        v[P_AHOLD] = t->p[P_AHOLD];
+    sound_change(t);
+    if (keep_arp)
+        arp_keep_req |= (uint8_t)(1u << trk_index(t));
+    panic_req |= (uint8_t)(1u << trk_index(t));
+    fm1_irq_off();
+    t->eng_req = r->engine;
+    for (i = 0; i < P_COUNT; i++) t->p[i] = v[i];
+    t->preset = 0;
+    fm1_irq_on();
+    fm6_track_loaded(t);
+    t->user = (uint8_t)(k + 1u);
+    return 0;
+}
+
+/* ported from upreset.c:220 up_put with no record (the USER page ERASE): the slot empty, the tracks loaded from it no
+ * longer its (their sound stays); the RAM bank (UP_HOST), no flash. 0, or 1 (k > 31) */
+int core_user_erase(uint32_t k)
+{
+    up_bank_t *bk;
+    uint32_t i;
+    if (k >= UP_SLOTS) return 1;
+    bk = &up_bank[k / UP_PER_BANK];
+    if (!up_bank_ok(bk, sizeof *bk)) memset(bk, 0, sizeof *bk);
+    bk->magic = UP_BANK_MAGIC;
+    bk->rsize = sizeof(up_rec_t);
+    bk->nslot = UP_PER_BANK;
+    memset(&bk->r[k % UP_PER_BANK], 0, sizeof(up_rec_t));
+    for (i = 0; i < NTRK; i++)
+        if (trk[i].user == k + 1u) trk[i].user = 0;
+    return 0;
+}

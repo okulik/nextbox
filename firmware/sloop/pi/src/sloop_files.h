@@ -41,10 +41,14 @@ int      cfg_take(const uint8_t *buf, uint16_t len);
  * song, the same whatever SLOOP on the Next made it. For tests. */
 uint32_t nxb_song_digest(void);
 
-/* User sounds and favourites, the settings image's contents (T8 drives them from SLC_USER and SLC_FAV). */
+/* User sounds and favourites, the settings image's contents (sloop_edit.c drives them: SLC_USER, SLC_FAV). */
 int      core_user_store(uint32_t k);     /* upreset.c up_store: the selected part's sound into user slot k (0..31),
                                            * named as SLOOP names it ("ANALOG 06"). 0, or 1 (the drum track, k > 31) */
 int      core_user_used(uint32_t k);      /* upreset.c up_used */
+int      core_user_load(uint32_t k);      /* upreset.c up_load: user slot k into the selected part. 0, or 1 (empty, the
+                                           * drum track) */
+int      core_user_erase(uint32_t k);     /* upreset.c up_put(k, 0): slot k empty. 0, or 1 (k > 31) */
+uint32_t core_user_of(uint32_t k);        /* ui.c user_of: the user slot track k's sound came from, 32 none */
 /* ui.c fav_toggle with the entry given (a factory sound's BANK index, or 0x8000 | a user slot): 1 adds it at the end,
  * 0 removes it (the order kept). 0 done, 1 already there (add), 2 full (16), 3 not there (remove) */
 int      core_fav_toggle(uint32_t key, int add);

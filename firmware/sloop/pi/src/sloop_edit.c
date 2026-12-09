@@ -16,14 +16,17 @@
  *   notes        SEQ > NOTES: the note under edit, PITCH LEN FORCE, the sheet, the step entry (ui.c, ui_input.c)
  *   drums        DRUMS: the grid keys and knobs, the sheet, SOUND TUNE and DECAY (ui_studio.c)
  *   erase        the ERASE layer: the erase keys, MUTE mode (seq.c, editor_live.c), SHIFT LENGTH TRANSP (ui_layers.c)
+ *   counters     the change and settings counters and fresh (edit_changed, edit_cfg_changed, edit_taken)
  *   song         sections (play, the quick chain, store, load, erase), song mode, SONG REC, the SONG screen, TOOLS
  *                (ui_layers.c LY_SONG, ui_song.c, project.c, ui_input.c), and PLAY in song mode
+ *   user, favs   the USER page (upreset.c up_ui) and the favourites (ui.c fav_toggle)
  *   fields       edit_field: the SLC_EDIT dispatch
  *   state        edit_state: the version 2 and 3 fields of the state block */
 #include <stdio.h>
 #include "sloop_edit.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
+#include "sloop_files.h"
 
 /* ui.c's ui struct: the part the port keeps */
 enum { ED_EN_VEL, ED_EN_LOCK, ED_EN_N };    /* the knobs accel times: VEL (EN_K2), the lock value (EN_PRESET) */
@@ -49,6 +52,34 @@ static struct {
     uint8_t song_store_armed, song_load_armed;   /* ui_song.c:4: ENTER (REC) and 0 (OCT+) asked for their again */
     uint32_t song_store_t;      /* ui_song.c:5 song_store_t: when (ed_ms) */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
+
+/* ------------------------------------------------------------------------------------------------- counters --- */
+/* spec 9.2: the change counter of the song, the settings counter, the counters the Next last saved (or a take set),
+ * and fresh (the engine has just started: nothing changed or loaded since). One place moves each (sloop_state.h says
+ * what moves them). The recording pass: the tracks recording and their passes, as edit_state last saw them. */
+static struct {
+    uint16_t chg, chg_saved, cfg_chg, cfg_saved;
+    uint8_t fresh;
+    uint8_t rec_mask;           /* song.rec at the last edit_state */
+    uint32_t rec_pass;          /* the sum of trk[k].pass of those tracks */
+} fl = {.fresh = 1};
+
+void edit_changed(void)
+{
+    fl.chg++;
+    fl.fresh = 0;
+}
+
+void edit_cfg_changed(void)
+{
+    fl.cfg_chg++;
+    fl.fresh = 0;
+}
+
+void edit_saved(uint16_t chg) { fl.chg_saved = chg; }
+void edit_cfg_saved(uint16_t chg) { fl.cfg_saved = chg; }
+uint16_t edit_chg(void) { return fl.chg; }
+uint16_t edit_cfg_chg(void) { return fl.cfg_chg; }
 
 /* ------------------------------------------------------------------------------------------------- messages --- */
 /* spec 10.6: SLOOP's words for an FM-1 button, and the Next key that does the same; every other word stays */
@@ -109,10 +140,12 @@ static void ed_oneshots(void)
             snprintf(m, sizeof m, "%s%d BPM", n == 1u ? "LOOP 1 BAR " : n == 2u ? "LOOP 2 BARS " : "LOOP 4 BARS ",
                      (int)song.g[G_BPM]);
             edit_msg(m);
+            edit_changed();                     /* (the take is the loop) */
         }
     }
     if (er_flash) {                             /* EDIT + key took something out */
         er_flash = 0;
+        edit_changed();
         if (!ed_msg_shown())
             edit_msg("ERASED");
     }
@@ -121,6 +154,7 @@ static void ed_oneshots(void)
         if (srec_done != 0xFFu) {
             snprintf(m, sizeof m, "SONG PARTS %u", (unsigned)srec_done);
             edit_msg(m);
+            edit_changed();                     /* (the order played is the song) */
         } else {
             edit_msg("NO SONG");
         }
@@ -378,12 +412,13 @@ static int ed_undo_swap(int redo)
 /* ported from ui_input.c:956 (EDIT + OCT- / OCT+) */
 int edit_undo(uint32_t redo)
 {
+    int done;
     if (redo > 1u)
         return -1;
-    if (redo)
-        edit_msg(ed_undo_swap(1) ? "REDO" : "NOTHING TO REDO");
-    else
-        edit_msg(ed_undo_swap(0) ? "UNDO" : "NOTHING TO UNDO");
+    done = ed_undo_swap((int)redo);
+    edit_msg(redo ? (done ? "REDO" : "NOTHING TO REDO") : (done ? "UNDO" : "NOTHING TO UNDO"));
+    if (done)
+        edit_changed();
     return 0;
 }
 
@@ -1177,6 +1212,7 @@ static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
         st->note[st->n++] = (uint8_t)note;
     }
     last_note = (uint8_t)note;
+    edit_changed();
 }
 
 /* ---------------------------------------------------------------------------------------------------- drums --- */
@@ -1598,6 +1634,7 @@ static void ed_sec_store(uint32_t s)
         ed.sec_armed = 0;
         core_section_store(s);                  /* project.c:1123 section_store */
         ed_say("SAVED ", ED_SEC[s]);
+        edit_changed();
     }
 }
 
@@ -1614,6 +1651,7 @@ static void ed_project_load(uint32_t s)
     }
     core_project_apply(&proj_slot[s]);          /* project.c:650 project_apply */
     ed_say("LOADED SECTION ", ED_SEC[s]);
+    edit_changed();
 }
 
 /* ported from project.c:583 project_save: the loop into the section. SLOOP says SAVED SECTION A once the flash holds
@@ -1626,6 +1664,7 @@ static void ed_project_save(uint32_t s)
     }
     proj_capture(&proj_slot[s]);
     ed_say("SAVED SECTION ", ED_SEC[s]);
+    edit_changed();
 }
 
 /* ported from project.c:606 project_erase (no flash; song_dirty is the song file's change, task 8): stopped, the
@@ -1646,6 +1685,7 @@ static void ed_project_erase(uint32_t s)
     arr_drop_scene(&arrangement, s);
     song_sane();                                /* (the cursor on an entry still there) */
     ed_say("ERASED SECTION ", ED_SEC[s]);
+    edit_changed();
 }
 
 int edit_section(uint32_t op, uint32_t s, uint32_t ok)
@@ -1684,6 +1724,7 @@ int edit_song(uint32_t op)
         } else {
             arrangement_enabled ^= 1u;
             edit_msg(arrangement_enabled ? "SONG MODE" : "LOOP MODE");
+            edit_changed();
         }
         break;
     case SLG_SREC:
@@ -1781,6 +1822,7 @@ static void ed_new(int song_too)
         return;
     }
     core_new_project();
+    edit_changed();
     if (!song_too) {
         edit_msg("NEW LOOP, A-D KEPT");
         return;
@@ -1813,6 +1855,7 @@ int edit_tool(uint32_t op)
         steps_clear(t);
         fm1_irq_on();
         edit_msg("PATTERN CLEARED");
+        edit_changed();
         return 0;
     case SLT_INIT:                              /* ported from ui.c:673 set_engine_of: the engine defaults, preset 0 */
         if (!is_drum(t)) {
@@ -1828,6 +1871,7 @@ int edit_tool(uint32_t op)
             fm1_irq_on();
         }
         edit_msg("SOUND INIT");
+        edit_changed();
         return 0;
     case SLT_NEW:
         ed_new(0);
@@ -1853,6 +1897,90 @@ int edit_transport(uint32_t op)
     }
     core_play(on);
     return 0;
+}
+
+/* --------------------------------------------------------------------------------------------- user, favs --- */
+/* ported from upreset.c:355 up_ui, the SAVE > USER page GO values (its AGAIN is the Next's): LOAD into the selected
+ * track (playing too), SAVE and ERASE stopped only (SLOOP: a flash erase stops the audio; kept as SLOOP says it). The
+ * Pi keeps the banks in RAM (the settings image): no NO FLASH, SAVE ERROR. A LOAD changes the song, SAVE and ERASE
+ * the settings. */
+int edit_user(uint32_t op, uint32_t k)
+{
+    char l[8];
+    if (op > SLU_ERASE || k >= UP_SLOTS)
+        return -1;
+    snprintf(l, sizeof l, "U%02u", (unsigned)k + 1u);   /* (upreset.c up_slot_label) */
+    if (op != SLU_ERASE && is_drum(TSEL)) {
+        edit_msg("DRUM TRACK: NO SOUND");
+        return 0;
+    }
+    if (op != SLU_SAVE && !core_user_used(k)) {
+        edit_msg("EMPTY SLOT");
+        return 0;
+    }
+    if (op == SLU_LOAD) {
+        core_user_load(k);
+        ed_say("LOADED ", l);
+        edit_changed();
+        return 0;
+    }
+    if (!ed_stopped()) {
+        edit_msg("STOP BEFORE SAVE");
+        return 0;
+    }
+    if (op == SLU_ERASE)
+        core_user_erase(k);
+    else
+        core_user_store(k);
+    ed_say(op == SLU_ERASE ? "ERASED " : "SAVED ", l);
+    edit_cfg_changed();
+    return 0;
+}
+
+/* ported from ui.c:856 fav_toggle: key is ui.c fav_key of the selected track (sloop_engine_cmd.c, which has the bank
+ * map); fav_at is the PRESETS list cursor of the FM-1 screen */
+int edit_fav(uint32_t add, uint32_t key)
+{
+    int r;
+    if (add > 1u)
+        return -1;
+    if (key == 0xFFFFu || is_drum(TSEL))
+        return 0;
+    r = core_fav_toggle(key, (int)add);
+    if (add)
+        edit_msg(r == 1 ? "FAV: ALREADY" : r == 2 ? "FAVS FULL (16)" : "FAV ADDED");
+    else if (r == 0)
+        edit_msg("FAV REMOVED");
+    if (r == 0)
+        edit_cfg_changed();
+    return 0;
+}
+
+/* spec 10.15 (row 90): files only stopped (and no start asked: transport_req 1 or 3), with no REC armed, no count-in
+ * or free take, no track recording. A stop asked while stopped (a detach, a load, NEW: transport_req 2) is no bar. */
+int edit_busy(void)
+{
+    return song.playing || transport_req == 1u || transport_req == 3u || rec_wait || song.rec || ci_on || ft_on;
+}
+
+/* A take applied (sloop_files.c nxb_take or cfg_take): a load, so the counter moves and is saved, and fresh goes.
+ * A song: the AGAINs and the section taps of the old song go, the held keys are let go. */
+void edit_taken(int cfg)
+{
+    if (cfg) {
+        fl.cfg_chg++;
+        fl.cfg_saved = fl.cfg_chg;
+    } else {
+        fl.chg++;
+        fl.chg_saved = fl.chg;
+        ed_release();
+        ed.sec_armed = 0;
+        ed.chain_taps = 0;
+        ed.song_store_armed = 0;
+        ed.song_load_armed = 0;
+        song_sane();
+    }
+    fl.fresh = 0;
 }
 
 /* --------------------------------------------------------------------------------------------------- fields --- */
@@ -2099,7 +2227,7 @@ static void ed_song_state(uint8_t *b)
                    : chain_n && live_req < 0 ? (int32_t)(chain_sec[((chain_i + 1u) % chain_n) % CHAIN_MAX] & 3u) : -1;
     song_sane();
     b[SLS_SONG] = (uint8_t)((arrangement_enabled ? SLS_G_SONGMODE : 0) | (srec ? SLS_G_SREC : 0) |
-                            (run ? SLS_G_SONGRUN : 0));
+                            (run ? SLS_G_SONGRUN : 0) | (fl.fresh ? SLS_G_FRESH : 0));
     b[SLS_SEC_USED] = (uint8_t)arrangement_ready();
     b[SLS_SEC_LIVE] = (uint8_t)(int8_t)(run ? -1 : live_sec);   /* (lit: playing, and the song does not play) */
     b[SLS_SEC_NEXT] = (uint8_t)(int8_t)next;
@@ -2117,10 +2245,24 @@ static void ed_song_state(uint8_t *b)
     }
 }
 
+/* the end of a recording pass: a track recording went round (its pass moved), or stopped recording */
+static void ed_rec_pass(void)
+{
+    uint32_t m = song.rec & ((1u << NTRK) - 1u), p = 0, k;
+    for (k = 0; k < NTRK; k++)
+        if ((m >> k) & 1u)
+            p += trk[k].pass;
+    if (fl.rec_mask && (m != fl.rec_mask || p != fl.rec_pass))
+        edit_changed();
+    fl.rec_mask = (uint8_t)m;
+    fl.rec_pass = p;
+}
+
 void edit_state(uint8_t *b)
 {
     uint32_t take = ft_on, bars = 0, bpm = 0, secs = 0;
     ed_oneshots();
+    ed_rec_pass();
     if (take) {                                 /* as ui_studio.c:811 rec_screen_draw */
         bars = ft_fit(ft_t, &bpm);
         secs = ft_t * CTL / FS;
@@ -2146,4 +2288,8 @@ void edit_state(uint8_t *b)
     memcpy(b + SLS_MSG, ed.msg, SLS_MSG_LEN);
     ed_song_state(b);                           /* (song_sane first: the SONG values read the cursor entry) */
     ed_vals(b);
+    ed_put16(b + SLS_CHG, fl.chg);
+    ed_put16(b + SLS_CHG_SAVED, fl.chg_saved);
+    ed_put16(b + SLS_CFG_CHG, fl.cfg_chg);
+    ed_put16(b + SLS_CFG_SAVED, fl.cfg_saved);
 }
