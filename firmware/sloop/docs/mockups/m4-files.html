@@ -1,0 +1,149 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milestone 4: song and files on the Next</title>
+<style>body{background:#0b0b0e;color:#ddd;font-family:system-ui,sans-serif;margin:24px;max-width:1500px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:18px}.card{border:1px solid #333;border-radius:8px;overflow:hidden}
+.card-body{padding:8px 14px}.subtitle{color:#aaa}code{color:#ffc618}
+</style></head><body>
+<p class="subtitle">Milestone 4 design round, 2026-12-09. Draft for the owner. Same 80 x 32 tilemap, colours and fonts as milestones 2 and 3.</p>
+<h2>Song and files on the Next</h2>
+<p class="subtitle">One current song, like a document. It has a name; Save writes to it, Save As picks a new name, Open loads another <code>.nxb</code> from <code>C:/NEXTBOX/SLOOP/</code>. Autosave (when idle) writes into the song's own file; a new song is named <code>SONG-001</code> until you Save As. Files are read and written only while playback and recording are stopped (<code>STOP FIRST</code>).</p>
+
+<div class="cards" style="margin-top:16px">
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c1" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>1. The SAVE layer (S+O): SLOOP's tiles, plus the file keys</h3>
+    <p>Rows 1 and 2 are SLOOP's: <b>1-4</b> play section A-D (the playing one lit, the next one framed; several tapped = a quick chain), <b>Q W E R</b> save the loop into A-D (a used one asks again). <b>Z</b> loop / song, <b>X</b> SONG REC, <b>V</b> the SONG screen, as SLOOP's keys 13, 14, 16.</p>
+    <p><b>Row 3 is new</b> (SLOOP leaves keys 9-12 empty): <b>A</b> OPEN (the browser), <b>S</b> SAVE (to the song's own name), <b>D</b> SAVE AS, <b>F</b> NEW SONG. The title line carries the song's name, with a dot while it has unsaved changes.</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c2" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>2. The SONG screen (C+O on TRACKS, or V in the layer)</h3>
+    <p>SLOOP's SONG screen: each entry's number, its section as a coloured tile, its length as a bar, the playhead's progress under the entry playing. The FM-1 shows 5 entries; the Next shows <b>all 16</b>. Dials as SLOOP's knobs: ENTRY, SECTION, BARS, LENGTH (↑↓ pick, ←→ turn).</p>
+    <p>SLOOP's buttons on Next keys: <b>Enter</b> stores the loop into the entry's section (REC), <b>1</b> loop / song (OCT−), <b>0</b> twice loads the entry's section (OCT+ ×2), <b>Space</b> play / stop. Editing needs the song stopped, as SLOOP.</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c3" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>3. OPEN: the file browser</h3>
+    <p>Every <code>.nxb</code> in <code>C:/NEXTBOX/SLOOP/</code>, long names shown up to 40 characters, with the date saved and the sections it holds. The open song is marked. <b>↑↓</b> move, <b>,</b> <b>.</b> sort by name / by date, <b>Enter</b> loads (with unsaved changes: <code>ENTER AGAIN: LOSE CHANGES</code>), <b>DELETE</b> deletes a file (asks again), <b>BREAK</b> back.</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c4" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>4. SAVE AS: typing a name</h3>
+    <p>The name field starts with the current name. Letters, digits, space, <code>- _ .</code> (Symbol Shift for <code>-</code> and <code>_</code>), up to 32 characters; <b>DELETE</b> rubs out, <b>←→</b> move. <b>Enter</b> saves; a name already used asks <code>ENTER AGAIN: REPLACE</code>. <b>BREAK</b> cancels. The other songs are listed underneath, so a name is easy to reuse or avoid.</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c5" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>5. TRACKS while autosaving</h3>
+    <p>No blink: the screen stays as it is, and the corner of the title line says <code>SAVING</code> for the moment it takes, then <code>SAVED</code>. The song's name sits under the tempo; the dot means unsaved changes. Keys are not read during the write (well under a second), and autosave only runs when stopped and idle.</p></div>
+  </div>
+  <div class="card">
+    <div style="background:#000;padding:10px"><canvas id="c6" width="640" height="512" style="width:100%;max-width:640px;display:block;margin:auto"></canvas></div>
+    <div class="card-body"><h3>6. SAVE's pages (C+O off TRACKS): SLOOP's four cards, plus FILE</h3>
+    <p>SLOOP's PRESETS, USER (32 saved sounds), SECTION and TOOLS cards as the FM-1 has them. A fifth card, <b>FILE</b>, holds the Next's settings: <b>AUTOSAVE</b> OFF / 10 S / 30 S / 1 MIN / 5 MIN (the idle time before it saves), the song's name, and when it was last saved. The settings and the 32 saved sounds live in one settings file in the same folder, not in the songs.</p></div>
+  </div>
+</div>
+
+<script>
+(function(){
+const COL=[["#287cff","#1a52aa","#0e2856"],["#1ecc70","#14884c","#0a4226"],["#ffc618","#aa8410","#564208"],["#ff621a","#aa4212","#562008"]];
+const G1="#1a1a1e",G2="#36363c",G3="#76767e",G4="#c4c4cc",RED="#ff2c34",W="#fff",LINE="#303038";
+function mk(id){const c=document.getElementById(id),x=c.getContext("2d");const cw=c.width/80,ch=c.height/32;
+ x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);x.textBaseline="top";
+ return {x,cw,ch,
+  r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  box(cx,cy,w,h,col){x.strokeStyle=col;x.lineWidth=2;x.strokeRect(cx*cw+1,cy*ch+1,w*cw-2,h*ch-2)},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "Terminus","DejaVu Sans Mono",Menlo,monospace`;
+    for(let i=0;i<s.length;i++){x.save();x.translate((cx+i*sc)*cw,cy*ch);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}},
+  dial(cx,cy,rad,k,v){const X=cx*cw,Y=cy*ch,R=rad;x.lineWidth=R*0.28;const a0=0.75*Math.PI,a1=a0+1.5*Math.PI*v;
+    x.strokeStyle=COL[k][2];x.beginPath();x.arc(X,Y,R,a0,2.25*Math.PI);x.stroke();
+    x.strokeStyle=COL[k][0];x.beginPath();x.arc(X,Y,R,a0,a1);x.stroke();
+    x.strokeStyle=W;x.lineWidth=2;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a1)*R,Y+Math.sin(a1)*R);x.stroke();
+    x.fillStyle=W;x.beginPath();x.arc(X,Y,3,0,7);x.fill();}};}
+function head(s,title,tcol,sub,right){s.t(0,0.2,title,tcol,2);s.t(title.length*2+2,1.2,sub,G4);
+ s.t(68,0.6,"92 BPM",G4);s.t(68,1.8,right||"STOPPED",G3);s.r(0,3.3,80,0.1,LINE);}
+function dials(s,d){s.r(0,22.5,80,0.08,LINE);
+ d.forEach((q,k)=>{if(!q)return;const cx=10+k*20;s.dial(cx,24.9,s.ch*1.05,k,q[2]);s.t(cx-q[0].length/2,26.7,q[0],G3);s.t(cx-q[1].length/2,27.8,q[1],G4);});}
+function help(s,txt){s.r(0,30.7,80,1.3,G1);s.t(1,30.85,txt,G3);}
+const DIM=["#1a52aa","#14884c","#aa8410","#aa4212"];
+
+// 1. SAVE layer
+(function(){const s=mk("c1");head(s,"SONG",W,"PLAY  STORE");s.t(36,1.2,"\u2022 MY TUNE",G4);
+ const K="1234QWERASDFZXCV",T=[];
+ for(let i=0;i<4;i++)T.push({l:"ABCD"[i],bg:i==1?COL[i][0]:(i==3?G1:DIM[i]),fg:i==3?G3:"#000",top:i==2?W:0});
+ for(let i=0;i<4;i++)T.push({l:"SAVE "+"ABCD"[i],bg:G1,fg:G4,top:DIM[i]});
+ T.push({l:"OPEN",bg:G1,fg:W,top:"#9a6cff"},{l:"SAVE",bg:G1,fg:W,top:"#9a6cff"},{l:"SAVE AS",bg:G1,fg:W,top:"#9a6cff"},{l:"NEW SONG",bg:G1,fg:W,top:"#9a6cff"});
+ T.push({l:"LOOP",bg:G2,fg:W},{l:"REC",bg:G1,fg:RED},{l:"",bg:"#000",fg:G3},{l:"CHAIN",bg:G1,fg:G4});
+ T.forEach((q,i)=>{const x=1+(i%4)*12.2,y=4.2+Math.floor(i/4)*4.5,w=11.6,h=4;
+  if(q.bg!="#000"){s.r(x,y,w,h,q.bg);if(q.top)s.r(x,y,w,0.3,q.top);}
+  s.t(x+(w-q.l.length)/2,y+1.6,q.l,q.fg);s.t(x+0.4,y+0.5,K[i],G2);});
+ s.r(50.6,4.2,0.08,17.6,LINE);
+ s.t(52,4.6,"SECTIONS",G4);s.t(52,5.8,"1-4 PLAY A-D",G3);s.t(52,6.8,"Q-R SAVE INTO A-D",G3);
+ s.t(52,8.6,"FILES (NEW ROW)",G4);s.t(52,9.8,"A OPEN  S SAVE",G3);s.t(52,10.8,"D SAVE AS",G3);s.t(52,11.8,"F NEW SONG",G3);
+ s.t(52,13.6,"SONG",G4);s.t(52,14.8,"Z LOOP / SONG",G3);s.t(52,15.8,"X SONG REC",G3);s.t(52,16.8,"V SONG SCREEN",G3);
+ dials(s,[["SECTION","B",.33],null,null,null]);
+ help(s,"1-4 PLAY  Q-R SAVE A-D  A OPEN  S SAVE  D SAVE AS  F NEW  Z LOOP/SONG  S+O CLOSE");})();
+
+// 2. SONG screen
+(function(){const s=mk("c2");head(s,"SONG",W,"SONG MODE","PLAYING");s.t(68,1.8,"PLAYING",COL[1][0]);
+ const E=[[0,8],[0,8],[1,16],[2,4],[1,16],[3,2],[0,8]];const cur=2,play=1;
+ E.forEach(([sec,b],i)=>{const y=4.2+i*1.15;
+  if(i==cur){s.r(0,y-0.1,80,0.06,G2);s.r(0,y+1.0,80,0.06,G2);}
+  s.t(1,y,String(i+1).padStart(2," "),i==cur?W:G3);
+  s.r(5,y,2.6,1,COL[sec][0]);s.t(5.8,y,"ABCD"[sec],"#000");
+  const w=b*36/64+1;s.r(10,y+0.25,w,0.5,i==cur?COL[sec][0]:G2);
+  if(i==play)s.r(10,y+0.85,w*0.4,0.15,W);
+  s.t(10+w+1.5,y,b+(b==1?" BAR":" BARS"),i==cur?W:G3);
+  if(i==play)s.r(77,y+0.2,0.8,0.6,COL[1][0]);});
+ for(let i=E.length;i<16;i++){const y=4.2+i*1.15;s.t(1,y,String(i+1).padStart(2," "),G2);s.t(5,y,"-",G2);}
+ s.t(52,4.6,"SECTIONS",G4);["A 8 STEPS USED","B 16","C 32","D EMPTY"].forEach((t,i)=>{s.r(52,5.9+i*1.2,1.6,0.9,i==3?G1:COL[i][0]);s.t(54.5,5.9+i*1.2,t,i==3?G3:G4);});
+ dials(s,[["ENTRY","3/7",.2],["SECTION","B",.33],["BARS","16",.25],["LENGTH","7",.43]]);
+ help(s,"ENTER STORE LOOP  1 LOOP/SONG  0 0 LOAD SECTION  SPACE PLAY  BREAK HOME");})();
+
+// 3. OPEN browser
+(function(){const s=mk("c3");head(s,"OPEN",W,"C:/NEXTBOX/SLOOP/");
+ s.t(1,4.2,"NAME",G3);s.t(48,4.2,"SECTIONS",G3);s.t(60,4.2,"SAVED",G3);s.t(72,4.2,"BY NAME",G4);
+ const F=[["Basement groove","AB",  "08.12.2026"],["MY TUNE","ABC","09.12.2026"],["SONG-001","A","07.12.2026"],["SONG-002","ABCD","09.12.2026"],["Sunday jam with the long name that is cut sh","AB","05.12.2026"],["test","A","01.12.2026"]];
+ const cur=3,open=1;
+ F.forEach(([n,sec,d],i)=>{const y=5.8+i*1.3;
+  if(i==cur){s.r(0,y-0.15,80,1.25,G2);}
+  s.t(1,y,(n.length>40?n.slice(0,39)+"\u2026":n).toUpperCase(),i==cur?W:G4);
+  if(i==open)s.t(43,y,"OPEN",COL[1][0]);
+  for(let k=0;k<4;k++){const on=sec.includes("ABCD"[k]);s.r(48+k*2,y+0.1,1.6,0.8,on?COL[k][0]:G1);}
+  s.t(60,y,d,G3);});
+ s.t(1,15,"6 SONGS",G3);
+ s.r(0,22.5,80,0.08,LINE);s.t(1,23.6,"SONG-002",W,2);s.t(1,26,"4 SECTIONS  6 ENTRIES  120 BPM",G3);s.t(1,27.2,"ENTER: LOAD (REPLACES MY TUNE)",G4);
+ help(s,"\u2191\u2193 PICK  ENTER LOAD  , . SORT NAME/DATE  DELETE DELETE FILE  BREAK BACK");})();
+
+// 4. SAVE AS
+(function(){const s=mk("c4");head(s,"SAVE AS",W,"C:/NEXTBOX/SLOOP/");
+ s.t(1,5,"NAME",G3);s.r(1,6.4,50,2.2,G1);s.box(1,6.4,50,2.2,W);s.t(2,6.6,"MY TUNE V2",W,2);s.r(2+10*2,6.6,0.3,1.8,W);
+ s.t(53,7,"10/32",G3);
+ s.t(1,10.2,"ENTER SAVES  A NAME ALREADY USED ASKS AGAIN",G3);
+ s.t(1,12.6,"SONGS IN THE FOLDER",G3);
+ ["BASEMENT GROOVE","MY TUNE","SONG-001","SONG-002","SUNDAY JAM WITH THE LONG NAME THAT IS CUT\u2026","TEST"].forEach((n,i)=>s.t(1,13.9+i*1.2,n,i==1?G4:G2));
+ help(s,"TYPE A NAME  DELETE RUB OUT  \u2190\u2192 MOVE  ENTER SAVE  BREAK CANCEL");})();
+
+// 5. TRACKS while saving
+(function(){const s=mk("c5");
+ s.t(0,0.2,"TRACKS",W,2);s.t(14,1.2,"\u2022 MY TUNE",G4);
+ s.r(60,0.4,9,1.3,"#9a6cff");s.t(60.8,0.55,"SAVING",  "#000");
+ s.t(71,0.6,"92 BPM",G4);s.t(71,1.8,"STOPPED",G3);s.r(0,3.3,80,0.1,LINE);
+ const N=["808 BOOM","RHODES","GLASS PAD","DRUMS 909"];
+ N.forEach((n,k)=>{const y=4.4+k*4.4;s.r(0,y,1,3.6,COL[k][0]);s.t(2,y+0.2,String(k+1)+" "+n,W);
+  for(let i=0;i<32;i++){const on=((i*7+k*3)%5)==0;s.r(2+i*1.9,y+1.7,1.5,1.2,on?COL[k][1]:G1);} });
+ dials(s,[["SWING","50",.5],["LEVEL","100",.78],["STEPS","16",.25],["PAN","C",.5]]);
+ help(s,"AUTOSAVE: STOPPED AND IDLE 30 S  ->  SAVING  ->  SAVED  (NO BLINK)");})();
+
+// 6. SAVE pages with FILE card
+(function(){const s=mk("c6");head(s,"SAVE",W,"PAGES");
+ const C=[["PRESETS",["808 BOOM","ANALOG","",""]],["USER",["SLOT 3","LOAD","ERASE","SAVE"]],["SECTION",["SECT B","ERASE","LOAD","SAVE"]],["TOOLS",["CLRSQ","INIT","","NEW"]],["FILE",["30 S","MY TUNE","SAVED","\u2022"]]];
+ C.forEach(([t,v],i)=>{const x=1+(i%3)*26.3,y=4.4+Math.floor(i/3)*9,w=25.3,h=8.2;
+  s.r(x,y,w,h,G1);if(i==4)s.box(x,y,w,h,W);s.t(x+1,y+0.4,t,i==4?W:G4);
+  const L=i==4?["AUTOSAVE","NAME","LAST","CHANGES"]:["","","",""];
+  for(let q=0;q<4;q++){const qx=x+1+(q%2)*12,qy=y+2+Math.floor(q/2)*3;s.r(qx,qy,11,0.2,COL[q][0]);if(L[q])s.t(qx,qy+0.4,L[q],G3);s.t(qx,qy+1.4,v[q].slice(0,11),W);} });
+ s.t(54,13.4,"FILE IS THE NEXT'S",G3);s.t(54,14.4,"OWN CARD: AUTOSAVE",G3);s.t(54,15.4,"OFF 10S 30S 1M 5M",G4);
+ help(s,"\u2191\u2193 PICK  \u2190\u2192 TURN  C+O NEXT CARD  BREAK CLOSE");})();
+})();
+</script>
+</body></html>
