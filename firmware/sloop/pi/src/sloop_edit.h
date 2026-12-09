@@ -17,7 +17,7 @@ int  edit_clear(uint32_t k);                           /* SLC_CLEAR: track 0..3 
 int  edit_step(uint32_t step, uint32_t down);          /* SLC_STEP: step 0..63, 1 down / 0 up */
 int  edit_grid(uint32_t step);                         /* SLC_GRID: step 0..63 of the drum track */
 int  edit_erase(uint32_t kind, uint32_t n, uint32_t down);   /* SLC_ERASE: SLX_*, a note or lane, 1 down / 0 up */
-int  edit_section(uint32_t op, uint32_t s, uint32_t ok);   /* SLC_SECTION: SLS_SEC_*, the section 0..3, STORE confirmed */
+int  edit_section(uint32_t op, uint32_t s, uint32_t ok);   /* SLC_SECTION: SLS_SEC_*, section 0..3, a2 (R12) */
 int  edit_song(uint32_t op);                           /* SLC_SONG: SLG_* */
 int  edit_tool(uint32_t op);                           /* SLC_TOOL: SLT_* */
 int  edit_transport(uint32_t op);                      /* SLC_TRANSPORT: SLC_TR_* (song mode: EMPTY SECTION: REC) */

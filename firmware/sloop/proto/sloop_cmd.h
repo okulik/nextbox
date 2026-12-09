@@ -238,9 +238,11 @@
  *                  SLV_SAVE (SLC_VIEW) is SLOOP letting go of SAVE, and two or more taps then play in turn, round
  *                  and round, each for the bars of its longest pattern. A single tap, STOP, or PLAY in song mode
  *                  ends a chain. EMPTY A for an empty section, SONG PLAYS while the song plays.
- *   SLS_SEC_STORE  the loop into the section (SAVED A). a2 0 (the SAVE layer keys): over a used section the first
- *                  op says AGAIN: A and a second within 3 s stores. a2 1 (confirmed: the SECTION card after its own
- *                  GO): stores at once, no AGAIN. Another a2 is SLNX_RS_BADARG. Playing too.
+ *   SLS_SEC_STORE  the loop into the section. a2 0 (the SAVE layer keys, SLOOP LY_SONG): SAVED A, playing too; over
+ *                  a used section the first op says AGAIN: A and a second within 3 s stores. a2 1 (confirmed: the
+ *                  SECTION card after its own GO, SLOOP project.c project_save): stopped only (STOP BEFORE SAVE),
+ *                  stores at once with no AGAIN (SAVED SECTION A), and the section is not lit. Another a2 is
+ *                  SLNX_RS_BADARG.
  *   SLS_SEC_LOAD   the SECTION page LOAD: the section is the loop (LOADED SECTION A). Stopped only (STOP BEFORE
  *                  LOAD); EMPTY SECTION A.
  *   SLS_SEC_ERASE  the SECTION page ERASE: the section empty again, and the song entries that play it taken out

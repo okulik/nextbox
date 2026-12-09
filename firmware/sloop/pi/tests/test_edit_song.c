@@ -269,7 +269,8 @@ static uint64_t store_again_body(void)
 }
 static void test_store_again(void) { CHECK_FRESH(store_again_body); }
 
-/* R11: STORE with a2 1 (the SECTION card, confirmed by its GO) stores a used section at once */
+/* R12: STORE with a2 1 (the SECTION card, confirmed by its GO) is SLOOP SECTION page SAVE (project.c:583
+ * project_save): stopped only, at once over a used section (no AGAIN), SAVED SECTION A, the section not lit */
 static uint64_t store_confirmed_body(void)
 {
     setup();
@@ -281,13 +282,24 @@ static uint64_t store_confirmed_body(void)
     CHECK(SEC3(SLS_SEC_STORE, 0, 2) == BAD && SEC3(SLS_SEC_STORE, 0, 0xFF) == BAD);
     CHECK(core_state_digest() == d && msg_is(st(), "SAVED A"));
     CHECK(SEC3(SLS_SEC_STORE, 0, 1) == OK);     /* used A: no AGAIN */
-    CHECK(msg_is(st(), "SAVED A"));
+    CHECK(msg_is(st(), "SAVED SECTION A"));
     put_step(0, 4, 52);
     CHECK(SEC(SLS_SEC_PLAY, 0) == OK);
     blocks(2);
     CHECK(core_track_digest(0) == a2);          /* A holds the loop stored at once */
-    CHECK(SEC3(SLS_SEC_STORE, 1, 1) == OK && msg_is(st(), "SAVED B") && core_section_used(1));   /* empty B too */
+    CHECK(SEC3(SLS_SEC_STORE, 1, 1) == OK && msg_is(st(), "SAVED SECTION B") && core_section_used(1));   /* empty B */
+    CHECK((int8_t)st()[SLS_SEC_LIVE] == 0);     /* (B not lit: A stays the section played) */
     CHECK(SEC3(SLS_SEC_PLAY, 1, 7) == OK);      /* (a2 ignored by the other ops) */
+    blocks(2);
+    uint32_t b = core_track_digest(0);
+    play(1);
+    put_step(0, 6, 54);
+    CHECK(SEC3(SLS_SEC_STORE, 1, 1) == OK);     /* playing: nothing stored */
+    CHECK(msg_is(st(), "STOP BEFORE SAVE"));
+    play(0);
+    CHECK(SEC(SLS_SEC_PLAY, 1) == OK);
+    blocks(2);
+    CHECK(core_track_digest(0) == b);
     return fresh_ok();
 }
 static void test_store_confirmed(void) { CHECK_FRESH(store_confirmed_body); }
