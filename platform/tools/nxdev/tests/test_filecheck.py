@@ -92,7 +92,8 @@ class FilecheckTest(unittest.TestCase):
     def test_screen_changed_fails(self):
         self.result(block(scr_bad=4, what=2, first=7))
         self.assertEqual(self.run_check(), 1)
-        self.assertIn("screen CHANGED after 4 of 100 calls (first after call 7: a screen register)",
+        self.assertIn("screen CHANGED after 4 of 100 calls (first after call 7: a register "
+                      "(NR 0x68, 0x6B, 0x50-0x57, 0x8E))",
                       self.out.getvalue())
 
     def test_bad_timing_clock_fails(self):

@@ -192,7 +192,8 @@ def report_block(b, out):
     bad, n = u16(b, OFF_SCR_BAD), u16(b, OFF_SCR_N)
     if bad:
         what = b[OFF_SCR_WHAT]
-        parts = [p for bit, p in ((1, "screen memory"), (2, "a screen register")) if what & bit]
+        parts = [p for bit, p in ((1, "screen memory"), (2, "a register (NR 0x68, 0x6B, 0x50-0x57, 0x8E)"))
+                 if what & bit]
         print("screen CHANGED after %d of %d calls (first after call %d: %s)"
               % (bad, n, u16(b, OFF_SCR_FIRST), " and ".join(parts)), file=out)
         fails.append("screen")

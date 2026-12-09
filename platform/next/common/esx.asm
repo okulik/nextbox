@@ -46,7 +46,17 @@ ec_iff:
     in a, (c)
     ld (esx_c5), a
     nextreg 0xC5, 0x00
-    ; 3. the ROM into slots 0 and 1
+    ; 3. ROM 3 selected and the ROM into slots 0 and 1. NR 0x8E (nextreg.txt): bits 1-0 the ROM, bit 2 the paging
+    ;    mode (0 = normal), bit 3 on a write: 0 = the RAM bank (mmu6, mmu7, ports 0x7FFD, 0xDFFD) unchanged. A
+    ;    write acts as a paging port write, which also sets mmu0 = mmu1 = 0xFF (ports.txt), so the app pages go
+    ;    back after the restore.
+    dec b
+    ld a, 0x8E
+    out (c), a
+    inc b
+    in a, (c)
+    ld (esx_8e), a
+    nextreg 0x8E, 0x03              ; normal paging, ROM 3, bank unchanged
     nextreg 0x50, 0xFF
     nextreg 0x51, 0xFF
     ; 4. the registers from *r (SP walks the struct: interrupts are off), the call, the registers back into *r
@@ -79,7 +89,10 @@ esx_fn:
     push de
     push bc
     ld sp, (esx_sp)
-    ; 5. the app pages back, NR 0xC5 back, interrupts as they were
+    ; 5. the ROM selection back (bit 3 clear: the bank unchanged), the app pages, NR 0xC5, interrupts as they were
+    ld a, (esx_8e)
+    and 0xF7
+    nextreg 0x8E, a
     ld a, (_esx_mmu0)
     nextreg 0x50, a
     ld a, (_esx_mmu1)
@@ -131,4 +144,6 @@ esx_hl:
 esx_sp:
     defs 2
 esx_c5:
+    defs 1
+esx_8e:
     defs 1

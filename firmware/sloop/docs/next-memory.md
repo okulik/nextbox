@@ -79,27 +79,33 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   - `mb_open` with `MB_SLOT` < 2 turns interrupts off before it maps the page, so the ROM IM1 handler cannot run
     with half of the ROM hidden. `kbd_start` turns them back on in IM2.
   - The app calls `scr_init` after `kbd_start`.
-- **File I/O (milestone 4): esxDOS calls work from the running app with no more than the ROM in slots 0 and 1.**
+- **File I/O (milestone 4): esxDOS calls work from the running app with only ROM 3 in slots 0 and 1.**
   This is the one exception to "no ROM call after `mb_open`", and it goes only through `esx_call`
   (`platform/next/common/esx.{asm,h}`). Plan 4 task 1 settled it with the `filespike` app on the KS3
   (2026-12-09, pushed with `make run-next APP=filespike`, nextboxd attached, read back with `make filecheck`).
   - **What a call needs.** `esx_call` sets FILE BUSY, turns interrupts off, masks the CTC interrupt (NR 0xC5 = 0),
-    maps the ROM into slots 0 and 1 (NR 0x50 = NR 0x51 = 0xFF), does `RST 0x08` with the function code after it,
-    then maps the app's pages back (`esx_mmu0`, `esx_mmu1`), restores NR 0xC5 and interrupts, and clears FILE BUSY.
-    The pointer argument goes in IX, not HL (HL is only for dot commands).
+    selects ROM 3 (NR 0x8E = 0x03, see below), maps the ROM into slots 0 and 1 (NR 0x50 = NR 0x51 = 0xFF), does
+    `RST 0x08` with the function code after it, then restores NR 0x8E, maps the app's pages back (`esx_mmu0`,
+    `esx_mmu1`), restores NR 0xC5 and interrupts, and clears FILE BUSY. The pointer argument goes in IX, not HL
+    (HL is only for dot commands). `esx_call` is 193 bytes of code and 14 of data and BSS.
   - **What it does not need.** The candidate (1) of the design (swapping the system variables 0x5B00-0x5CFF back
     in, IY = 0x5C3A, stopping the CTC, the tilemap off) was not needed. 0x5B00-0x5CFF hold whatever the stack
     area holds, and the tilemap stays on.
-  - **ROM 3 must be the ROM selected.** The DivMMC entry point at 0x0008 maps esxDOS in only when the 48K BASIC
-    ROM is there (NR 0xB8 = 0x82, NR 0xB9 = 0x00 on the KS3). The app found NR 0x8E = 0x7B (ROM 3) as the dev
-    launcher leaves it, and nothing in the app changes ports 0x7FFD or 0x1FFD. A release build loaded by
-    `.nexload` must check the same.
+  - **ROM 3 must be the ROM selected, so `esx_call` selects it.** The DivMMC entry point at 0x0008 maps esxDOS in
+    only when the 48K BASIC ROM is there (NR 0xB8 = 0x82, NR 0xB9 = 0x00 on the KS3).
+    - NR 0x8E (nextreg.txt of the core): bits 1-0 the ROM, bit 2 the paging mode (0 = normal), and on a write
+      bit 3 = 0 leaves the RAM bank alone (mmu6, mmu7, ports 0x7FFD and 0xDFFD). A write acts like a paging port
+      write, so it also sets mmu0 = mmu1 = 0xFF (ports.txt).
+    - So `esx_call` reads NR 0x8E, writes 0x03 (normal paging, ROM 3, bank unchanged), and after the call writes
+      the old value back with bit 3 clear, then maps the app pages.
+    - The dev launcher leaves ROM 3 selected (NR 0x8E = 0x7B). A test build that selects ROM 0 first
+      (`FS_ROM0=1`, NR 0x8E = 0x78) passed too, with NR 0x8E unchanged after every call.
   - **The spike's run** (`filecheck`, folders already there): every step ok (mkdir of `C:/NEXTBOX` and
-    `C:/NEXTBOX/SLOOP`; create, 40 writes of 512 bytes, close; read back and compare, size exact; rename, list
-    with long names, delete), 96 calls, the tilemap, the tile definitions and NR 0x68, 0x6B, 0x50-0x57 unchanged
+    `C:/NEXTBOX/SPIKE`; create, 40 writes of 512 bytes, close; read back and compare, size exact; rename, list
+    with long names, delete), 96 calls, the tilemap, the tile definitions and NR 0x68, 0x6B, 0x50-0x57, 0x8E unchanged
     after every call, nextboxd attached all along with no detach, and `make smoke` passed after it.
   - **The longest call measured: 77 ms**, a mkdir that made the folder (the first run, on a card without
-    `C:/NEXTBOX`). Otherwise: create 52 ms, rename 63 ms, unlink 22 ms, opendir 10 ms, close 8 ms, write 7 ms
+    `C:/NEXTBOX`; 76 ms again when the spike first made `C:/NEXTBOX/SPIKE`). Otherwise: create 52 ms, rename 63 ms, unlink 22 ms, opendir 10 ms, close 8 ms, write 7 ms
     (512 bytes), read 2 ms, readdir 2 ms. Writing 20,480 bytes took 1.4 s and reading them 1.4 s, at one call per
     frame with the spike's screen check (about 19 ms) after each.
   - **The FILE BUSY timeout stays 3 s** (`MB_FBUSY_TIMEOUT_US`): the longest call is far under 1.5 s.

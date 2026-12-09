@@ -5,11 +5,13 @@
  * interrupt (kbd.h). esx_call, in order:
  *   1. sets ESX_FBUSY in *esx_flags (when esx_flags is not 0), so the Pi allows a longer heartbeat gap;
  *   2. turns interrupts off and masks the CTC interrupts (NR 0xC5 = 0), keeping NR 0xC5 to restore;
- *   3. maps the ROM into slots 0 and 1 (NR 0x50 = NR 0x51 = 0xFF): the DivMMC entry point at 0x0008 only maps
- *      esxDOS in while the 48K BASIC ROM (ROM 3) is at the bottom (NR 0xB9);
+ *   3. selects ROM 3, the 48K BASIC ROM (NR 0x8E = 0x03: normal paging, bit 3 clear so the RAM bank in slots
+ *      6-7 stays), keeping NR 0x8E to restore, and maps the ROM into slots 0 and 1 (NR 0x50 = NR 0x51 = 0xFF):
+ *      the DivMMC entry point at 0x0008 only maps esxDOS in while ROM 3 is at the bottom (NR 0xB9);
  *   4. loads A, BC, DE, HL and IX from *r, does RST 0x08 with fn as the byte after it, stores A, BC, DE, HL and IX
  *      back into *r;
- *   5. maps esx_mmu0 and esx_mmu1 back into slots 0 and 1, restores NR 0xC5, and interrupts as they were;
+ *   5. restores NR 0x8E (with bit 3 clear), maps esx_mmu0 and esx_mmu1 back into slots 0 and 1, restores
+ *      NR 0xC5, and interrupts as they were;
  *   6. clears ESX_FBUSY.
  * The wrapper, its stack and every buffer and name it is given must lie at 0x4000 or above, never in slots 0-1
  * (the ROM is there during the call). Pointers go in IX, not HL: HL is only for dot commands (NextZXOS and esxDOS

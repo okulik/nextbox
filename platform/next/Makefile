@@ -55,7 +55,8 @@ $(OUT)/kbdtest.nex: $(KBDTEST_SRC) common/kbd.h common/mailbox.h common/pages.h 
 # Every file that includes mailbox.h or kbd.h is built with the same flags (both IM2 flags: see kbd.h).
 FILESPIKE_SRC := filespike/filespike.c common/esx.asm common/mailbox.c common/pages.c common/pages_next.c \
   common/cmdring.c common/stread.c common/evring.c common/kbd.asm
-FILESPIKE_FLAGS := -DMB_SLOT=1 -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
+# FS_ROM0=1: a test build that selects ROM 0 before the calls (esx_call must select ROM 3 itself).
+FILESPIKE_FLAGS := -DMB_SLOT=1 -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58 $(if $(filter 1,$(FS_ROM0)),-DFS_ROM0)
 $(OUT)/filespike.nex: $(FILESPIKE_SRC) common/esx.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h \
   common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
 	$(call build,$(FILESPIKE_SRC) $(FILESPIKE_FLAGS),filespike,31)

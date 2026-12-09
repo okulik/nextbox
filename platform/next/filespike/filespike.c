@@ -7,7 +7,7 @@
  * After mb_open(0) and kbd_start it waits for nextboxd (PI_HB moving, at most 5 s), checks its timing clock
  * against kbd_ticks for 25 frames, then makes one esxDOS call per frame, the frame loop (APP_HB) moving between
  * calls:
- *   (a) F_MKDIR C:/NEXTBOX and C:/NEXTBOX/SLOOP (already there is fine);
+ *   (a) F_MKDIR C:/NEXTBOX and C:/NEXTBOX/SPIKE (already there is fine);
  *   (b) F_OPEN a new file with a long name, 40 F_WRITE calls of 512 bytes of a known pattern (20,480 bytes),
  *       F_CLOSE;
  *   (c) F_OPEN it again, 40 F_READ calls of 512 bytes compared with the pattern, one more F_READ that must
@@ -23,8 +23,9 @@
  * next channel: ports.txt of the Next core), read at any time, interrupts or not. 25 frames of it are compared
  * with kbd_ticks at the start (FS_CLK_*). The longest call is kept per kind.
  * Screen: after setup, a Fletcher sum of the tilemap and the tile definitions (0x4000-0x53FF, 0x6000-0x7FFF)
- * and NR 0x68, 0x6B and 0x50-0x57 are kept; after every call they are taken again (nothing draws between
- * calls, so this is also the state before the next call) and any difference counted.
+ * and NR 0x68, 0x6B, 0x50-0x57 and 0x8E (esx_call selects ROM 3 and puts the selection back) are kept; after
+ * every call they are taken again (nothing draws between calls, so this is also the state before the next call)
+ * and any difference counted.
  *
  * The result block at offset FS_OFF of the mailbox page (NR 0x7F names it), read by tools/filecheck.py: see the
  * FS_* offsets below; the bytes F S P K, F written last once every step has run. FS_NOW moves every frame
@@ -74,7 +75,7 @@
 #define FS_NRB9      56               /* u8: NR 0xB9 (entry points valid only with ROM 3) */
 #define FS_NDIR      57               /* u8: entries F_READDIR returned (255 at most) */
 #define FS_CALLS     58               /* u16: esxDOS calls made */
-#define FS_SCR_WHAT  60               /* u8: bit 0 = screen memory, bit 1 = a register, at the first difference */
+#define FS_SCR_WHAT  60               /* u8: bit 0 = screen memory, bit 1 = a register (NRS), at the first one */
 #define FS_SCR_FIRST 62               /* u16: the call number of the first difference (1 = the first call) */
 #define FS_LEN       64
 
@@ -113,16 +114,16 @@
 
 /* Every name and buffer esxDOS sees lies at 0x8000 or above (the app area) */
 static const char D1[] = "C:/NEXTBOX";
-static const char D2[] = "C:/NEXTBOX/SLOOP";
-static const char F1[] = "C:/NEXTBOX/SLOOP/SPIKE LONG NAME 0123456789.nxb";
-static const char F2[] = "C:/NEXTBOX/SLOOP/SPIKE RENAMED.nxb";
+static const char D2[] = "C:/NEXTBOX/SPIKE";
+static const char F1[] = "C:/NEXTBOX/SPIKE/SPIKE LONG NAME 0123456789.nxb";
+static const char F2[] = "C:/NEXTBOX/SPIKE/SPIKE RENAMED.nxb";
 #define N1 (F1 + sizeof(D2))          /* the name in the folder, after the slash */
 #define N2 (F2 + sizeof(D2))
 
 static const uint8_t PAL[16] = {      /* RRRGGGBB; 15 is transparent */
     0x00, 0xE0, 0xFC, 0x1C, 0x1F, 0x03, 0xE3, 0xFF, 0x92, 0xF0, 0x9C, 0x13, 0x8F, 0x6D, 0xB6, 0x00,
 };
-static const uint8_t NRS[10] = { 0x68, 0x6B, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57 };
+static const uint8_t NRS[11] = { 0x68, 0x6B, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x8E };
 
 /* Public: the map names them, for a look through pidbg */
 uint16_t fs_frames;
@@ -576,6 +577,13 @@ int main(void)
         for (;;)
             ;
     }
+#ifdef FS_ROM0
+    /* make filespike FS_ROM0=1: ROM 0 selected before the calls, so they work only if esx_call selects ROM 3.
+     * The NR 0x8E write sets mmu0 = mmu1 = 0xFF, so the mailbox goes back at once (interrupts are off here). */
+    nr_write(0x8E, 0x00);
+    ZXN_WRITE_MMU1(page);
+    nr8e = nr_read(0x8E);
+#endif
     for (i = 0; i < FS_LEN; i++)
         MB[FS_OFF + i] = 0;                       /* no result yet */
     MB[FS_OFF + FS_VER] = FS_VERSION;
