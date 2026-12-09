@@ -5,13 +5,14 @@
  *
  * Layout version SLS_VER, SLS_LEN bytes, multi-byte fields little-endian. A 16-byte header, then four tracks of
  * 24 bytes at SLS_TRK(k) (the 112 bytes of version 1, unchanged), then the edit state of version 2 at SLS_V2:
- * recording, undo, the screen, the message and the values the open screen shows. Bytes marked zero are written
- * as zero. */
+ * recording, undo, the screen, the message and the values the open screen shows, then the song of version 3 at
+ * SLS_V3: song mode, the sections, the quick chain, SONG REC and the song order. Bytes marked zero are written as
+ * zero. */
 #ifndef SLOOP_STATE_H
 #define SLOOP_STATE_H
 
-#define SLS_VER     2
-#define SLS_LEN     228
+#define SLS_VER     3
+#define SLS_LEN     292
 
 /* header */
 #define SLS_FLAGS   0      /* u8: SLS_F_* */
@@ -91,7 +92,60 @@
  *              (0..SL_NKITS-1), 7 LEVEL (G_DRLVL 0..127), 8 REVERB (G_DRREV 0..127), 9 PAN (track 3, -64..63); the
  *              sheet: 10 RATCHET 0..3 (0 when no hit), 11 NUDGE of the step, 12 FILL 0..2. TXT 0 the lane short name
  *              (KICK), TXT 1 the level name (NORM, GHOST, SOFT, HARD; -- when no hit)
- *   SLV_ERASE  0 LENGTH (steps) */
+ *   SLV_ERASE  0 LENGTH (steps)
+ *   SLV_SONG   0 ENTRY (the cursor), 1 SECTION (of the cursor entry, 0..3), 2 BARS (its bars), 3 LENGTH (the count) */
+
+/* version 3: the song, from SLS_V3 (SLOOP FELUCCA_ARRANGER: arranger.c, seq.c, project.c) */
+#define SLS_V3        228
+#define SLS_SONG      228  /* u8: SLS_G_* */
+#define SLS_G_SONGMODE 0x01 /* song mode: PLAY plays the song order (arrangement_enabled) */
+#define SLS_G_SREC    0x02 /* SONG REC is on, armed or recording (srec) */
+#define SLS_G_SONGRUN 0x04 /* the song plays (the arrangement clock runs) */
+#define SLS_G_FRESH   0x08 /* fresh: set when the engine starts, cleared by the first change counted (SLS_CHG or
+                            * SLS_CFG_CHG) or by a take (TAKEN OK) */
+#define SLS_SEC_USED  229  /* u8: bit s, section s holds a loop (arrangement_ready) */
+#define SLS_SEC_LIVE  230  /* i8: the section playing, lit (live_sec while the song does not play), -1 none */
+#define SLS_SEC_NEXT  231  /* i8: the section asked for at the next bar, framed (live_req, else the next of a quick
+                            * chain), -1 none */
+#define SLS_CHAIN_N   232  /* u8: the sections of the quick chain playing, or of the taps so far while two or more
+                            * were made on SLV_SAVE; 0 none */
+#define SLS_CHAIN     233  /* u8[8]: those sections, 0..3 (the first SLS_CHAIN_N; the others zero) */
+#define SLS_SONG_N    241  /* u8: the song order entry count, 1..16 */
+#define SLS_SONG_POS  242  /* u8: the entry playing, 0xFF when the song does not play */
+#define SLS_SONG_BAR  243  /* u8: its bar, from 0 (0 when the song does not play) */
+#define SLS_SONG_CUR  244  /* u8: the SONG cursor, the entry 0..SLS_SONG_N - 1 */
+#define SLS_SONG_E    245  /* u8[16][2]: every entry, its section 0..3 and its bars 1..64 (the ones past the count
+                            * too: they come back as the count grows) */
+/* the counters and the file job (sloop_cmd.h SLC_USER, SLC_FAV, SLC_FILE). The song is unsaved while SLS_CHG and
+ * SLS_CHG_SAVED differ, the settings while SLS_CFG_CHG and SLS_CFG_SAVED differ. SLS_CHG moves (one place,
+ * edit_changed) at SLC_GLOBAL, SLC_PARAM, SLC_SOUND, SLC_NEW, SLC_CLEAR, SLC_STEP, SLC_GRID, SLC_EDIT (every field
+ * but SLE_PEN, SLE_N_CURSOR and SLE_S_ENTRY), an SLC_UNDO that undid or redid, an erase that took something out,
+ * the end of a recording pass (a loop round while recording, the end of recording, a free take closed), a note of
+ * the NOTES step entry, SLC_SECTION STORE LOAD and ERASE, SLC_SECTION PLAY while stopped (a load; while playing
+ * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, and TAKEN OK of a song
+ * (which also sets SLS_CHG_SAVED to it). An op answered
+ * SLNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked
+ * AGAIN or said STOP FIRST, EMPTY or NOTHING TO UNDO; the other ops listed move it whenever taken (an SLC_EDIT field
+ * off its screen too). SLS_CFG_CHG moves at SLC_USER SAVE and ERASE, an SLC_FAV that added or removed, and TAKEN OK
+ * of the settings (which also sets SLS_CFG_SAVED to it). Both wrap at 65536. */
+#define SLS_CHG       277  /* u16: the change counter of the song */
+#define SLS_CHG_SAVED 279  /* u16: as the last SLF_SAVED set it, or a take */
+#define SLS_CFG_CHG   281  /* u16: the settings counter (the user sounds and favourites) */
+#define SLS_CFG_SAVED 283  /* u16: as the last SLF_CFG_SAVED set it, or a take */
+#define SLS_JOB       285  /* u8: the file job, SLS_J_* */
+#define SLS_J_IDLE    0    /* none (at start, and after a detach ended one MAKING or TAKING) */
+#define SLS_J_MAKING  1    /* an image made, the Pi writing it into the file area */
+#define SLS_J_MADE    2    /* the area holds it (SLS_JOB_RES OK; NOROOM: no image) */
+#define SLS_J_TAKING  3    /* the Pi reading the image the Next wrote */
+#define SLS_J_TAKEN   4    /* read and applied (SLS_JOB_RES OK), or not (BAD, NEWER) */
+#define SLS_JOB_KIND  286  /* u8: SLF_K_SONG or SLF_K_CFG (sloop_cmd.h), 0 when idle */
+#define SLS_JOB_RES   287  /* u8: SLF_R_* */
+#define SLF_R_OK      0
+#define SLF_R_BAD     1    /* BAD FILE: not an image of this kind, a bad CRC, a bad chunk, or the read failed */
+#define SLF_R_NEWER   2    /* NEWER FILE: made by a newer SLOOP */
+#define SLF_R_NOROOM  3    /* NO ROOM: the image does not fit the file area (not with the sizes of spec 10.5) */
+#define SLS_JOB_CHG   288  /* u16: the change counter a song image was made at (a settings image: the settings
+                            * counter); kept until the next make. 290..291 zero */
 
 #define SLS_ENGINE_DRUMS 0xFF
 #define SLS_SOUND_NONE   0xFFFF   /* the loaded preset is in no bank row */

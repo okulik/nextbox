@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v3, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
+/* SLNX mailbox v4, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
 #include <arch/zxn.h>
 #include <arch/zxn/esxdos.h>
 #include "mailbox.h"
@@ -29,6 +29,7 @@ static void mb_iy_sysvars(void) __naked
 #define MB_MAP1(s, p) MB_MAP2(s, p)
 
 uint8_t mb_bulk[2] = {0xFF, 0xFF};
+uint8_t mb_file[3] = {0xFF, 0xFF, 0xFF};
 uint16_t mb_session;
 static uint8_t mb_dev = 0xFF;
 static const uint8_t *mb_banks;
@@ -63,8 +64,18 @@ static uint8_t mb_alloc(void)
 
 uint8_t mb_alloc_page(void)
 {
+    uint8_t p;
+
+#if MB_SLOT < 2
+    MB_MAP1(MB_SLOT, 0xFF);           /* the ROM back under the mailbox page for the NextZXOS call: with the page */
+#endif                                /* there the call ran into it (the KS3, plan 4 task 16) */
     mb_iy_sysvars();
-    return mb_alloc();
+    p = mb_alloc();
+#if MB_SLOT < 2
+    intrinsic_di();                   /* as mb_open leaves them: off until kbd_start */
+    MB_MAP1(MB_SLOT, nr_read(NR_USER_7F));   /* mb_open put the page there */
+#endif
+    return p;
 }
 
 uint8_t mb_open(const char *fwid)
@@ -81,6 +92,8 @@ uint8_t mb_open(const char *fwid)
         return 0xFF;
     mb_bulk[0] = mb_alloc();
     mb_bulk[1] = mb_alloc();
+    for (i = 0; i < SLNX_FILE_PAGES; i++)
+        mb_file[i] = mb_alloc();
 
 #if MB_SLOT < 2
     intrinsic_di();                   /* the page hides the ROM: no IM1 handler from here on (see mailbox.h) */
@@ -108,6 +121,10 @@ uint8_t mb_open(const char *fwid)
     MB[SLNX_OFF_SESSION + 1] = (uint8_t)(s >> 8);
     MB[SLNX_OFF_BULK0] = mb_bulk[0];
     MB[SLNX_OFF_BULK1] = mb_bulk[1];
+    for (i = 0; i < SLNX_FILE_PAGES; i++)
+        MB[SLNX_OFF_FILE0 + i] = mb_file[i];
+    MB[SLNX_OFF_F_SEQ] = 0;           /* the whole header was cleared above; the file block starts with no image */
+    MB[SLNX_OFF_F_WHO] = SLNX_FW_NONE;
     kbd_tick_out = MB + SLNX_OFF_TICK;
     if (fwid != 0)
         for (i = 0; i < SLNX_FWID_LEN && fwid[i] != 0; i++)

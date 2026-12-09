@@ -34,6 +34,9 @@ int main(void)
     for (i = 0; i < SLNX_OFF_EVRING; i++)
         MB[i] = 0;
     MB[SLNX_OFF_VERSION] = SLNX_VERSION;
+    MB[SLNX_OFF_FILE0] = 0xFF;            /* no file pages: the clear above would advertise pages 0, 1, 2 */
+    MB[SLNX_OFF_FILE1] = 0xFF;
+    MB[SLNX_OFF_FILE2] = 0xFF;
     MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* the FWID bytes stay zero from the clear above: a generic app */
     MB[1] = SLNX_MAGIC1;
     MB[2] = SLNX_MAGIC2;

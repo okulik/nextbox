@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../proto/slnx.h"
+#include "../../proto/crc32.h"
 #include "mailbox.h"
 #include "pidbg.h"
 
@@ -61,6 +62,26 @@ struct mailbox {
         int have, seq_known;
         enum { SL_IDLE, SL_READ, SL_ODD, SL_DATA, SL_VL, SL_EVEN } stage;
     } slot[SLNX_BULK_SLOTS];
+    /* file area */
+    uint8_t fpage[SLNX_FILE_PAGES];     /* FILE0..FILE2 as read at the attach */
+    uint8_t fbusy;                      /* FLAGS has FBUSY, as of the last header check */
+    struct {                            /* put */
+        uint8_t img[SLNX_FILE_MAX];
+        uint16_t len, pos;
+        uint8_t kind, seq, odd;
+        uint32_t crc;
+        int done;
+        enum { FP_IDLE, FP_READ, FP_ODD, FP_DATA, FP_FIELDS, FP_EVEN } stage;
+    } fput;
+    struct {                            /* take */
+        uint8_t img[SLNX_FILE_MAX];
+        uint8_t fields[9];              /* F_SEQ, WHO, KIND, LEN(2), CRC(4) as first read */
+        uint16_t len, pos;
+        uint8_t kind;
+        uint32_t crc;
+        int res;
+        enum { FT_IDLE, FT_HDR, FT_DATA, FT_RECHECK } stage;
+    } ftake;
 };
 
 int mb_page_ok(int page)
@@ -158,10 +179,49 @@ void mb_put_slot(mailbox_t *m, uint8_t k, const uint8_t *buf, uint16_t len, uint
 uint32_t mb_slot_writes(const mailbox_t *m) { return m->slot_writes; }
 int      mb_same_session(const mailbox_t *m) { return m->same_session; }
 
+/* The pages the first len bytes of an image lie in must all be usable. */
+static int file_pages_ok(const mailbox_t *m, unsigned len)
+{
+    for (unsigned i = 0; i * SLNX_FILE_PAGE < len; i++)
+        if (!mb_page_ok(m->fpage[i])) return 0;
+    return 1;
+}
+
+int mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind)
+{
+    if (len > SLNX_FILE_MAX) len = SLNX_FILE_MAX;
+    m->fput.done = 0;
+    if (m->st != MB_ATTACHED || !file_pages_ok(m, len)) { m->fput.stage = FP_IDLE; return 0; }
+    memcpy(m->fput.img, img, len);
+    m->fput.len = len; m->fput.kind = kind; m->fput.pos = 0;
+    m->fput.crc = crc32_final(crc32_update(CRC32_INIT, m->fput.img, len));
+    if (m->fput.stage == FP_DATA || m->fput.stage == FP_FIELDS || m->fput.stage == FP_EVEN) m->fput.stage = FP_ODD;   /* seq stays odd */
+    else if (m->fput.stage == FP_IDLE) m->fput.stage = FP_READ;   /* F_SEQ is shared with the Next: read it again */
+    return 1;
+}
+int mb_file_put_done(const mailbox_t *m) { return m->fput.done; }
+
+void mb_file_take(mailbox_t *m)
+{
+    m->ftake.res = m->st == MB_ATTACHED ? 0 : -1;
+    m->ftake.stage = m->st == MB_ATTACHED ? FT_HDR : FT_IDLE;
+}
+int mb_file_taken(mailbox_t *m, const uint8_t **img, uint16_t *len, uint8_t *kind)
+{
+    if (m->ftake.res == 1) {
+        if (img) *img = m->ftake.img;
+        if (len) *len = m->ftake.len;
+        if (kind) *kind = m->ftake.kind;
+    }
+    return m->ftake.res;
+}
+
 void mb_detach(mailbox_t *m, const char *reason)
 {
     snprintf(m->reason, sizeof m->reason, "%s", reason);
     m->st = MB_IDLE; m->page = -1;
+    m->fput.stage = FP_IDLE; m->fput.done = 0;
+    if (m->ftake.stage != FT_IDLE) { m->ftake.stage = FT_IDLE; m->ftake.res = -1; }
     m->have_idle = 0;
     m->next_idle_us = m->last_now + MB_IDLE_US;
 }
@@ -219,10 +279,11 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     /* attach: STATUS for the had_reset baseline, the ring indexes and STATE_SEQ, the newest dropped command's
      * seq if any, then EV_TAIL = EV_HEAD and last CMD_TAIL = CMD_HEAD (with the DROPPED reply): when that write
      * has gone through, the attach is done. Busy or an error on the way: the next tick does it all again. */
-    uint8_t st, ab[11], *ring = ab + 6, sseq, cw[3];   /* ab: SESSION(2), BULK0, BULK1, TICK(2), then the ring:
+    uint8_t st, ab[11], *ring = ab + 6, sseq, cw[3], fp[SLNX_FILE_PAGES];   /* ab: SESSION(2), BULK0, BULK1, TICK(2), then the ring:
                                                            EV_HEAD, EV_TAIL, EV_DROP, CMD_HEAD, CMD_TAIL */
     if (bad(m, r = link_status(m->l, &st)) || bad(m, r = link_read(m->l, phys + SLNX_OFF_SESSION, ab, 11)) ||
-        bad(m, r = link_read(m->l, phys + SLNX_OFF_STATE_SEQ, &sseq, 1))) goto retry;
+        bad(m, r = link_read(m->l, phys + SLNX_OFF_STATE_SEQ, &sseq, 1)) ||
+        bad(m, r = link_read(m->l, phys + SLNX_OFF_FILE0, fp, SLNX_FILE_PAGES))) goto retry;
     uint16_t session = (uint16_t)(ab[0] | ab[1] << 8);
     int same = session != 0 && m->have_session && session == m->last_session;
     uint8_t ch = ring[3] & (SLNX_CMD_N - 1);
@@ -248,6 +309,10 @@ static int idle_tick(mailbox_t *m, uint64_t now)
         sl->seq_known = 0; sl->pos = 0;
         sl->stage = sl->have ? SL_READ : SL_IDLE;
     }
+    memcpy(m->fpage, fp, sizeof fp);
+    m->fput.stage = FP_IDLE; m->fput.done = 0;
+    m->ftake.stage = FT_IDLE;
+    m->fbusy = h[SLNX_OFF_FLAGS] & SLNX_FLAG_FBUSY;
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
     m->app_hb = hb; m->hb_seen_us = now; m->last_check_us = now;
     m->next_check_us = now + MB_CHECK_US;
@@ -271,6 +336,9 @@ static int check(mailbox_t *m, uint64_t now)
     if (reset && !was) { mb_detach(m, "had_reset"); return -1; }
     if (!header_ok(h)) { mb_detach(m, "magic"); return -1; }
     uint16_t hb = hdr_hb(h);
+    uint8_t was_busy = m->fbusy;
+    m->fbusy = h[SLNX_OFF_FLAGS] & SLNX_FLAG_FBUSY;
+    if (was_busy && !m->fbusy) m->hb_seen_us = now;   /* out of a file call: the normal timeout to move APP_HB, from now */
     /* APP_HB moved since the previous check, so the app's last bump came after that check: time the timeout
      * from there (capped at one check interval back, in case busy delayed this check), so the detach comes at
      * most MB_HB_TIMEOUT_US after the last bump instead of up to MB_CHECK_US later. A paused CPU is not a
@@ -282,7 +350,7 @@ static int check(mailbox_t *m, uint64_t now)
         m->app_hb = hb;
         m->hb_seen_us = now - prev > MB_CHECK_US ? now - MB_CHECK_US : prev;
     }
-    else if (now - m->hb_seen_us >= MB_HB_TIMEOUT_US) { mb_detach(m, "heartbeat"); return -1; }
+    else if (now - m->hb_seen_us >= (m->fbusy ? MB_FBUSY_TIMEOUT_US : MB_HB_TIMEOUT_US)) { mb_detach(m, "heartbeat"); return -1; }
     return 1;
 }
 
@@ -354,36 +422,120 @@ static int slot_step(mailbox_t *m)
             uint8_t v;
             if (bad(m, link_read(m->l, base + SLNX_SLOT_SEQ, &v, 1))) return 1;
             s->seq = v; s->seq_known = 1; s->odd = next_odd(v); s->stage = SL_ODD;
-            return 0;
+            return 2;
         }
         case SL_ODD:
             if (bad(m, link_write(m->l, base + SLNX_SLOT_SEQ, &s->odd, 1))) return 1;
             s->pos = 0; s->stage = s->len ? SL_DATA : SL_VL;
-            return 0;
+            return 2;
         case SL_DATA: {
             unsigned n = s->len - s->pos;
             if (n > SLNX_BULK_CHUNK) n = SLNX_BULK_CHUNK;
             if (bad(m, link_write(m->l, base + SLNX_BULK_HDR + s->pos, s->img + s->pos, (uint16_t)n))) return 1;
             s->pos = (uint16_t)(s->pos + n);
             if (s->pos >= s->len) s->stage = SL_VL;
-            return 0;
+            return 2;
         }
         case SL_VL: {
             uint8_t vl[3] = { s->ver, (uint8_t)s->len, (uint8_t)(s->len >> 8) };
             if (bad(m, link_write(m->l, base + SLNX_SLOT_VER, vl, 3))) return 1;
             s->stage = SL_EVEN;
-            return 0;
+            return 2;
         }
         case SL_EVEN: {
             uint8_t even = (uint8_t)(s->odd + 1);
             if (bad(m, link_write(m->l, base + SLNX_SLOT_SEQ, &even, 1))) return 1;
             s->seq = even; s->stage = SL_IDLE; m->slot_writes++;
-            return 0;
+            return 2;
         }
         default: return 0;
         }
     }
     return 0;
+}
+
+/* The file area's page and offset of image byte pos, and how many bytes (at most a chunk) fit before the page ends. */
+static uint32_t file_addr(const mailbox_t *m, unsigned pos, unsigned left, unsigned *n)
+{
+    unsigned in_page = SLNX_FILE_PAGE - pos % SLNX_FILE_PAGE;
+    *n = left < SLNX_FILE_CHUNK ? left : SLNX_FILE_CHUNK;
+    if (*n > in_page) *n = in_page;
+    return PIDBG_PAGE_PHYS(m->fpage[pos / SLNX_FILE_PAGE]) + pos % SLNX_FILE_PAGE;
+}
+
+/* One file transaction (a put, else a take): 0 nothing to do, 1 busy or error, 2 one transaction done. */
+static int file_step(mailbox_t *m)
+{
+    uint32_t base = m->phys;
+    if (m->fput.stage != FP_IDLE) {
+        switch (m->fput.stage) {
+        case FP_READ: {
+            uint8_t v;
+            if (bad(m, link_read(m->l, base + SLNX_OFF_F_SEQ, &v, 1))) return 1;
+            m->fput.seq = v; m->fput.odd = next_odd(v); m->fput.stage = FP_ODD;
+            return 2;
+        }
+        case FP_ODD:
+            if (bad(m, link_write(m->l, base + SLNX_OFF_F_SEQ, &m->fput.odd, 1))) return 1;
+            m->fput.pos = 0; m->fput.stage = m->fput.len ? FP_DATA : FP_FIELDS;
+            return 2;
+        case FP_DATA: {
+            unsigned n;
+            uint32_t a = file_addr(m, m->fput.pos, (unsigned)(m->fput.len - m->fput.pos), &n);
+            if (bad(m, link_write(m->l, a, m->fput.img + m->fput.pos, (uint16_t)n))) return 1;
+            m->fput.pos = (uint16_t)(m->fput.pos + n);
+            if (m->fput.pos >= m->fput.len) m->fput.stage = FP_FIELDS;
+            return 2;
+        }
+        case FP_FIELDS: {
+            uint8_t f[8] = { SLNX_FW_PI, m->fput.kind, (uint8_t)m->fput.len, (uint8_t)(m->fput.len >> 8),
+                             (uint8_t)m->fput.crc, (uint8_t)(m->fput.crc >> 8), (uint8_t)(m->fput.crc >> 16),
+                             (uint8_t)(m->fput.crc >> 24) };
+            if (bad(m, link_write(m->l, base + SLNX_OFF_F_WHO, f, sizeof f))) return 1;
+            m->fput.stage = FP_EVEN;
+            return 2;
+        }
+        case FP_EVEN: {
+            uint8_t even = (uint8_t)(m->fput.odd + 1);
+            if (bad(m, link_write(m->l, base + SLNX_OFF_F_SEQ, &even, 1))) return 1;
+            m->fput.seq = even; m->fput.stage = FP_IDLE; m->fput.done = 1;
+            return 2;
+        }
+        default: return 0;
+        }
+    }
+    switch (m->ftake.stage) {
+    case FT_HDR: {
+        uint8_t *f = m->ftake.fields;
+        if (bad(m, link_read(m->l, base + SLNX_OFF_F_SEQ, f, 9))) return 1;
+        unsigned len = f[3] | f[4] << 8;
+        if (f[1] != SLNX_FW_NEXT || (f[0] & 1) || len > SLNX_FILE_MAX || !file_pages_ok(m, len)) {
+            m->ftake.res = -1; m->ftake.stage = FT_IDLE;
+            return 2;
+        }
+        m->ftake.len = (uint16_t)len; m->ftake.kind = f[2];
+        m->ftake.crc = (uint32_t)f[5] | (uint32_t)f[6] << 8 | (uint32_t)f[7] << 16 | (uint32_t)f[8] << 24;
+        m->ftake.pos = 0; m->ftake.stage = len ? FT_DATA : FT_RECHECK;
+        return 2;
+    }
+    case FT_DATA: {
+        unsigned n;
+        uint32_t a = file_addr(m, m->ftake.pos, (unsigned)(m->ftake.len - m->ftake.pos), &n);
+        if (bad(m, link_read(m->l, a, m->ftake.img + m->ftake.pos, (uint16_t)n))) return 1;
+        m->ftake.pos = (uint16_t)(m->ftake.pos + n);
+        if (m->ftake.pos >= m->ftake.len) m->ftake.stage = FT_RECHECK;
+        return 2;
+    }
+    case FT_RECHECK: {
+        uint8_t f[9];
+        if (bad(m, link_read(m->l, base + SLNX_OFF_F_SEQ, f, 9))) return 1;
+        m->ftake.stage = FT_IDLE;
+        m->ftake.res = !memcmp(f, m->ftake.fields, 9) &&
+            crc32_final(crc32_update(CRC32_INIT, m->ftake.img, m->ftake.len)) == m->ftake.crc ? 1 : -1;
+        return 2;
+    }
+    default: return 0;
+    }
 }
 
 static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
@@ -444,7 +596,8 @@ static int attached_poll(mailbox_t *m, uint64_t now, mb_event_t *out, int max)
         if (bad(m, link_write(m->l, m->phys + SLNX_OFF_PI_HB, hbb, 2))) return nev;   /* due again next poll */
         m->pi_hb = hb; m->hb_polls = 0;
     }
-    if (slot_step(m)) return nev;
+    int st = slot_step(m);
+    if (st == 1 || (st == 0 && file_step(m) == 1)) return nev;
     if (now >= m->next_check_us && check(m, now) < 0) return -1;
     return nev;
 }

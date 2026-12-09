@@ -38,6 +38,11 @@
 #define LY_SOLO_X       74      /* SOLO while any track is soloed */
 #define LY_SOLO_Y       1
 #define LY_RULE_Y       3       /* the thin rule under the header */
+#define LY_FNAME_X      24      /* the song name under SONG: the unsaved dot, a blank, 36 characters (files_title) */
+#define LY_FNAME_Y      1
+#define LY_FNAME_W      38
+#define LY_CNR_X        55      /* the corner left of the title: SAVING, SAVED (files_cnr), 6 cells and a blank */
+#define LY_CNR_Y        0
 
 /* ---- the four track rows: track k from row LY_TRK_Y(k), 4 rows tall ---- */
 #define LY_TRK_Y(k)     (4 + 5 * (k))
@@ -127,15 +132,30 @@
 #define LC_HIT_VAL_W    25
 #define LC_HIT_VAL_H    9
 
-/* ---- the PRESETS card: the list in two columns of LC_LIST_ROWS rows, rows 2..28 ---- */
-#define LC_LIST_Y       2
-#define LC_LIST_ROWS    27
-#define LC_LIST_N       (2 * LC_LIST_ROWS)
-#define LC_COL_X(c)     (1 + 40 * (c))           /* column c: one row is LC_COL_W cells from here */
-#define LC_COL_W        38
+/* ---- SAVE page screen (spec 10.14, docs/mockups/m4-files.html screen 6): five cards in reading order, PRESETS
+ * down the left (its list wants the rows), then USER and SECTION over TOOLS and FILE ---- */
+/* The PRESETS card: its box on columns 0..LC_PBOX_X1, rows LC_CARD_Y0..LC_CARD_Y1, its title at LC_TITLE_X,
+ * LC_TITLE_Y; the list in one column of LC_LIST_N rows from row LC_LIST_Y, LC_COL_W cells from LC_LIST_X */
+#define LC_PBOX_X1      25
+#define LC_LIST_X       1
+#define LC_LIST_Y       4
+#define LC_LIST_ROWS    24
+#define LC_LIST_N       LC_LIST_ROWS
+#define LC_COL_W        24
 #define LC_MARK_DX      1       /* > on the sound the track has */
 #define LC_KIND_DX      2       /* the kind tag (BASS, KEYS ...) */
-#define LC_NAME_DX      7       /* the name */
+#define LC_NAME_DX      7       /* the name (at most 10 characters) */
+/* Card k = 1..4 (USER, SECTION, TOOLS, FILE): its box, 27 x 13 cells, its title at + 2, + 1 */
+#define LC_SCARD_X0(k)  (26 + 27 * (((k) - 1) & 1))
+#define LC_SCARD_X1(k)  (LC_SCARD_X0(k) + 26)
+#define LC_SCARD_Y0(k)  (2 + 14 * (((k) - 1) >> 1))
+#define LC_SCARD_Y1(k)  (LC_SCARD_Y0(k) + 12)
+/* Value i = 4 (k - 1) + q, q = 0..3 laid out 2 x 2 as the knobs sit: from column LC_SV_X(i), LC_SV_W cells, the bar
+ * in its knob colour on row LC_SV_Y(i), the label on + 1, the value on + 2; its white frame one cell round them
+ * (the frames of two values share a column or a row) */
+#define LC_SV_X(i)      (LC_SCARD_X0(1 + ((i) >> 2)) + 2 + 12 * ((i) & 1))
+#define LC_SV_Y(i)      (LC_SCARD_Y0(1 + ((i) >> 2)) + 3 + 4 * (((i) >> 1) & 1))
+#define LC_SV_W         11
 
 /* ---- the classic footer (inventory W4), its rule on row 29 ---- */
 #define LC_FRULE_Y      29
@@ -382,5 +402,103 @@
 #define LE_PANEL_W      28
 #define LE_PANEL_Y(i)   (4 + (i))
 #define LE_HELP_Y       31
+
+/* ==== the SAVE layer (spec 10.12, docs/mockups/m4-files.html screen 1): savel.c ==== */
+/* The header: SONG at 2 x (as SLOOP names the layer) from column LV_TITLE_X, rows 0..1; the sub line (PLAY  STORE,
+ * SONG MODE, SONG REC, or the quick chain CHAIN A B B C) at LV_SUB_X; the song name, after the unsaved dot and a
+ * blank, at LV_NAME_X; the tempo on row 0 and STOPPED or PLAYING on row LV_PLAY_Y from column LV_BPM_X; the rule
+ * on row LV_RULE_Y. SONG has the same header (song.c). */
+#define LV_TITLE_X      0
+#define LV_SUB_X        10
+#define LV_SUB_Y        1
+#define LV_SUB_W        21
+#define LV_NAME_X       32
+#define LV_NAME_Y       1
+#define LV_NAME_W       34      /* the dot, a blank, 32 characters of the name */
+#define LV_BPM_X        68
+#define LV_PLAY_Y       1
+#define LV_RULE_Y       2
+#define LV_CNR_X        60      /* the corner: SAVING, SAVED (files_cnr), 6 cells on row 0 */
+/* Tile i (0..15: 1 2 3 4 / Q W E R / A S D F / Z X C V) from column LV_TILE_X(i), rows LV_TILE_Y(i)..+3,
+ * LV_TILE_W cells with a blank column and a blank row between tiles: the band row (the next section, the colour of
+ * a row), the key letter on + LV_KEY_DY (first cell), the label on + LV_LABEL_DY (centred), a blank row. The panel
+ * beyond the rule on column LV_PRULE_X, from column LV_PANEL_X, rows LV_PANEL_Y(i). Under the rule on row
+ * LV_DRULE_Y the section playing as dial 1 of four centred on LV_DIAL_CX (label and value on the rows of STEPS,
+ * LS_DLABEL_Y and LS_DVALUE_Y). */
+#define LV_TILE_W       11
+#define LV_TILE_H       4
+#define LV_TILE_X(i)    (1 + 12 * ((i) & 3))
+#define LV_TILE_Y(i)    (3 + 5 * ((i) >> 2))
+#define LV_KEY_DY       1
+#define LV_LABEL_DY     2
+#define LV_PRULE_X      50
+#define LV_PANEL_X      52
+#define LV_PANEL_W      28
+#define LV_PANEL_Y(i)   (3 + (i))
+#define LV_DRULE_Y      22
+#define LV_DIAL_CX      10
+#define LV_HELP_Y       31
+
+/* ==== SONG (spec 10.13, docs/mockups/m4-files.html screen 2): song.c ==== */
+/* The header and its rule are those of the SAVE layer (LV_*). Entry i (0..15) on row LG_ENTRY_Y(i): the cursor
+ * marker at LG_MARK_X, its number (2 cells) at LG_NUM_X, its section tile (LG_SEC_W cells, the letter in the
+ * middle) at LG_SEC_X, its length as a bar from LG_BAR_X (a cell for two bars, 1..32 cells) with the playhead
+ * progress under it, and the bars after a blank; the marker of the entry playing at LG_PLAY_X. The sections from
+ * column LG_PANEL_X: SECTIONS on row LG_PANEL_Y, then a swatch and the state of section k on row LG_SW_Y(k). The
+ * four dials ENTRY SECTION BARS LENGTH centred on LG_DIAL_CX(k), label and value in the white frame on the rows of
+ * STEPS (LS_DFRAME_Y0 .. LS_DFRAME_Y1), under the rule on row LV_DRULE_Y. */
+#define LG_ENTRY_Y(i)   (3 + (i))
+#define LG_MARK_X       0
+#define LG_NUM_X        1
+#define LG_SEC_X        5
+#define LG_SEC_W        3
+#define LG_BAR_X        10
+#define LG_PLAY_X       77
+#define LG_PANEL_X      54
+#define LG_PANEL_Y      3
+#define LG_SW_Y(k)      (5 + (k))
+#define LG_DIAL_CX(k)   (10 + 20 * (k))
+#define LG_HELP_Y       31
+
+/* ==== OPEN (spec 10.16, docs/mockups/m4-files.html screen 3): open.c ==== */
+/* The header is that of the SAVE layer (LV_*): OPEN at 2 x, the folder as the sub line from LV_SUB_X, then n SHOWN
+ * from LO_SHOWN_X when the list stopped short, the tempo; its rule on LV_RULE_Y. The headings on row LO_HEAD_Y: NAME
+ * from column 1, SECTIONS at LO_SEC_X, SAVED at LO_DATE_X, the sort at LO_SORT_X. File row i (0..LO_ROWS - 1) on row
+ * LO_ROW_Y(i): the name from column 1 (up to 40 characters), OPEN at LO_MARK_X for the open song, the four sections
+ * from LO_SEC_X (a cell each, two apart; a ? for a header that does not read), the date at LO_DATE_X (with a clock
+ * only). The count on row LO_COUNT_Y; under the rule on LV_DRULE_Y the file under the cursor: its name on row
+ * LO_PANEL_Y, its sections two rows down, what ENTER does two more down; the key-help line on LV_HELP_Y. */
+#define LO_SHOWN_X      29
+#define LO_HEAD_Y       3
+#define LO_ROW_Y(i)     (4 + (i))
+#define LO_ROWS         16
+#define LO_MARK_X       43
+#define LO_SEC_X        48
+#define LO_DATE_X       60
+#define LO_SORT_X       72
+#define LO_COUNT_Y      20
+#define LO_PANEL_Y      24
+
+/* ==== SAVE AS (spec 10.17, docs/mockups/m4-files.html screen 4): saveas.c ==== */
+/* The header is that of OPEN (open_top): SAVE AS at 2 x, the folder as the sub line from LA_SUB_X, the tempo; its
+ * rule on LV_RULE_Y. NAME on row LA_LABEL_Y; the field in the white frame on rows LA_BOX_Y .. LA_BOX_Y + 2, columns 1
+ * .. LA_BOX_X1: the name on row LA_NAME_Y from column LA_NAME_X, the cursor a cell in black on white (the character
+ * after it, or a blank past the end), the length n/32 at LA_LEN_X; what ENTER does on row LA_NOTE_Y; SONGS IN THE
+ * FOLDER on row LA_HEAD_Y, then the names (as OPEN lists them) from row LA_LIST_Y, LA_LIST_ROWS a column, in
+ * LA_LIST_COLS columns LA_LIST_W apart from column 1 (up to LA_LIST_W - 1 characters each), the open song in G4; the
+ * key-help line on LV_HELP_Y. */
+#define LA_SUB_X        16
+#define LA_LABEL_Y      4
+#define LA_BOX_Y        5
+#define LA_BOX_X1       36
+#define LA_NAME_Y       6
+#define LA_NAME_X       3
+#define LA_LEN_X        38
+#define LA_NOTE_Y       9
+#define LA_HEAD_Y       11
+#define LA_LIST_Y       12
+#define LA_LIST_ROWS    18
+#define LA_LIST_COLS    2
+#define LA_LIST_W       40
 
 #endif

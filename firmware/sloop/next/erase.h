@@ -44,8 +44,8 @@
  * PAL_REC white on red for OFF) */
 #define PE_OFF  1                 /* G3 on G1: a white key or pad with nothing in the pattern */
 #define PE_ON   2                 /* white on G1: in the pattern */
-#define PE_KEY  3                 /* G2 on G1: the key letter */
-#define PE_BKEY 4                 /* G2 on black: the key letter of a black key */
+#define PE_KEY  3                 /* G3 on G1: the key letter (the mockup G2 is too dim on the KS3) */
+#define PE_BKEY 4                 /* G3 on black: the key letter of a black key */
 #define PE_HELD 12                /* black on red: a held key, the name of a muted sound */
 
 /* Its tiles, from TL_COUNT (163). A white key or pad: the band row (the red band on the top 2 pixel rows), its last

@@ -2,7 +2,8 @@
 /* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
- * cards.c, steps.c, notes.c, drums.c, erase.c) and what they use, through the host screen (scr_host.c). */
+ * cards.c, steps.c, notes.c, drums.c, erase.c; the rows of milestone 4, savel.c, song.c, open.c, saveas.c) and
+ * what they use, through the host screen (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -16,6 +17,11 @@
 #include "../notes.h"
 #include "../drums.h"
 #include "../erase.h"
+#include "../savel.h"
+#include "../song.h"
+#include "../open.h"
+#include "../saveas.h"
+#include "../files.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
 
@@ -27,6 +33,22 @@ sl_view_t app_view;
 vals_t app_vals;
 dials_t app_dials;
 al_t app_link;
+/* What main.c and files.c own on the Next (files.h): what the SAVE layer calls and shows */
+char files_title[41];
+char files_cnr[6];
+uint8_t files_opts, files_age;
+char app_fname[33];
+uint8_t app_again;
+/* The list page of OPEN (open.h): none here, so OPEN reads no card */
+uint8_t app_list_page;
+uint8_t files_host_list[OL_PAGE];
+
+uint8_t app_file(uint8_t job, uint16_t arg)
+{
+    (void)job;
+    (void)arg;
+    return FR_STARTED;
+}
 
 static uint8_t sent_n, sent_op;
 
@@ -80,6 +102,14 @@ static void show(uint8_t s, const sl_view_t *v)
         drums_open();
     else if (s == SCREEN_ERASE)
         erase_open();
+    else if (s == SCREEN_SAVE)
+        savel_open();
+    else if (s == SCREEN_SONG)
+        song_open();
+    else if (s == SCREEN_OPEN)
+        open_open();
+    else if (s == SCREEN_SAVEAS)
+        saveas_open();
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -90,12 +120,21 @@ static void test_rows(void)
 {
     uint8_t s, b;
 
+    CHECK(SCREEN_N == 11);
     for (s = 0; s < SCREEN_N; s++) {
         b = screen_tab[s].bank;
-        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES);
+        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES || b == SB_SONG ||
+              b == SB_OPEN);
         CHECK(screen_tab[s].draw != 0 && screen_tab[s].key != 0 && screen_tab[s].help != 0);
         CHECK(screen_map(s) == &screen_tab[s]);
     }
+    /* the screens of milestone 4 (plan 4 T9): the SAVE layer and SONG in bank 30, OPEN and SAVE AS in bank 32 (the
+     * list page); the file job (bank 31) is no screen */
+    CHECK(SB_SONG == 30 && SB_FILES == 31 && SB_OPEN == 32);
+    CHECK(screen_tab[SCREEN_SAVE].bank == SB_SONG && screen_tab[SCREEN_SONG].bank == SB_SONG);
+    CHECK(screen_tab[SCREEN_OPEN].bank == SB_OPEN && screen_tab[SCREEN_SAVEAS].bank == SB_OPEN);
+    CHECK(screen_tab[SCREEN_OPEN].leave == open_leave);   /* its own styles (open.h) */
+    CHECK(screen_tab[SCREEN_SAVEAS].leave == open_leave); /* the same: the folder closed, the styles (saveas.h) */
     /* REC shares the key-help line of TRACKS, in its bank (tracks.h) */
     CHECK(screen_tab[SCREEN_REC].bank == screen_tab[SCREEN_TRACKS].bank);
     CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);
@@ -110,11 +149,36 @@ static void test_rows(void)
     /* ERASE is in the bank of STEPS, with its own help and status, and leaves as STEPS does (erase.h) */
     CHECK(screen_tab[SCREEN_ERASE].bank == SB_LAYERS && screen_tab[SCREEN_ERASE].leave == erase_leave);
     CHECK(screen_tab[SCREEN_ERASE].status == erase_status && screen_tab[SCREEN_ERASE].help == erase_help);
-    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_N == SLV_N);
+    /* the SAVE layer and SONG share the key-help line of bank 30 (its status on the SAVE row), and leave as STEPS
+     * does (savel.h, song.h) */
+    CHECK(screen_tab[SCREEN_SAVE].status == savel_status && screen_tab[SCREEN_SONG].status == 0);
+    CHECK(screen_tab[SCREEN_SAVE].leave == savel_leave && screen_tab[SCREEN_SONG].leave == song_leave);
+    /* each screen is the SLV_* of its view (al_view sends it as it is) */
+    CHECK(SCREEN_TRACKS == SLV_TRACKS && SCREEN_CARDS == SLV_CARDS && SCREEN_REC == SLV_REC);
+    CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
+    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_SAVE == SLV_SAVE && SCREEN_SONG == SLV_SONG);
+    CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_N == SLV_N);
 }
 
-/* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
-static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y };
+/* DELETE as a tap at the press, no hold ring (main.c keys): OPEN (delete the file) and SAVE AS (rub out) only */
+static void test_deltap_rows(void)
+{
+    uint8_t s;
+
+    CHECK(SR_DELTAP == 0x01 && SR_KEEPLAYER == 0x02);
+    CHECK(screen_tab[SCREEN_OPEN].flags & SR_DELTAP);
+    CHECK(screen_tab[SCREEN_SAVEAS].flags & SR_DELTAP);
+    for (s = 0; s < SCREEN_N; s++)
+        if (s != SCREEN_OPEN && s != SCREEN_SAVEAS)
+            CHECK(!(screen_tab[s].flags & SR_DELTAP));
+}
+
+/* The line where each screen shows NO PI: the key-help line, the status bar of the cards; the SAVE layer and SONG
+ * share one (savel.h). OPEN and SAVE AS have no status entry (NO PI is what a refused ENTER says): not checked here. */
+#define STATUS_N SCREEN_OPEN
+static const uint8_t STATUS_Y[STATUS_N] = {
+    LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y, LV_HELP_Y, LG_HELP_Y,
+};
 
 /* NO PI reaches every screen, the one shown and the others, and goes from every screen */
 static void test_status(void)
@@ -124,7 +188,7 @@ static void test_status(void)
 
     app_screen = SCREEN_TRACKS;
     screens_status("NO PI");
-    for (s = 0; s < SCREEN_N; s++) {
+    for (s = 0; s < STATUS_N; s++) {
         show(s, &v);
         CHECK(has(STATUS_Y[s], 1, "NO PI"));
         if (screen_tab[s].leave)
@@ -132,7 +196,7 @@ static void test_status(void)
     }
     app_screen = SCREEN_TRACKS;
     screens_status(0);
-    for (s = 0; s < SCREEN_N; s++) {
+    for (s = 0; s < STATUS_N; s++) {
         show(s, &v);
         CHECK(!has(STATUS_Y[s], 1, "NO PI"));
         if (screen_tab[s].leave)
@@ -202,11 +266,43 @@ static void layer_key(uint8_t let)
     act_t a = act(ACT_LAYER, let);
 
     if (app_screen == SCREEN_TRACKS || !screen_map(app_screen)->key(a, 0)) {
-        if (let == LET_E)
+        if (let == LET_O)
+            savel_open();
+        else if (let == LET_E)
             erase_open();
         else
             steps_open();
     }
+}
+
+/* The SAVE layer over STEPS or ERASE: S+S (S+E) goes back to that layer as it was, so BREAK still leaves it to
+ * TRACKS; over the other layer, S+S (S+E) opens it with the origin kept (as from that layer) */
+static void test_save_layer_over_layers(void)
+{
+    kbd_track = 0;
+    app_screen = SCREEN_TRACKS;
+    layer_key(LET_S);
+    layer_key(LET_O);
+    CHECK(app_screen == SCREEN_SAVE);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    layer_key(LET_E);
+    layer_key(LET_O);
+    layer_key(LET_E);
+    CHECK(app_screen == SCREEN_ERASE);
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    /* the cross cases: over STEPS, S+E opens ERASE; over ERASE, S+S opens STEPS; BREAK: TRACKS */
+    layer_key(LET_S);
+    layer_key(LET_O);
+    layer_key(LET_E);
+    CHECK(app_screen == SCREEN_ERASE);
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    layer_key(LET_E);
+    layer_key(LET_O);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
 }
 
 /* The two layers replace each other and share the screen they were opened from: closing either goes back there,
@@ -300,9 +396,11 @@ int main(void)
     RUN(test_rows);
     if (t_fail)
         T_DONE();                 /* the tests below call through the rows */
+    RUN(test_deltap_rows);
     RUN(test_status);
     RUN(test_keys);
     RUN(test_layers_origin);
+    RUN(test_save_layer_over_layers);
     RUN(test_switched_steps_down);
     T_DONE();
 }

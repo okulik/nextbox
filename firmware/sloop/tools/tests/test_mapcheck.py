@@ -21,6 +21,9 @@ __BANK_25_tail                  = $32D000 ; const, public, def, , BANK_25,
 __BANK_26_size                  = $0000 ; const, public, def, , BANK_26,
 __BANK_27_size                  = $0000 ; const, public, def, , BANK_27,
 __BANK_29_size                  = $2C00 ; const, public, def, , BANK_29,
+__BANK_30_size                  = $0800 ; const, public, def, , BANK_30,
+__BANK_31_size                  = $1000 ; const, public, def, , BANK_31,
+__BANK_32_size                  = $0400 ; const, public, def, , BANK_32,
 __BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,
 __PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
 __PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
@@ -50,6 +53,9 @@ class MapcheckTest(unittest.TestCase):
         self.assertIn("BANK_26: 0 bytes, 16384 free", out)
         self.assertIn("BANK_27: 0 bytes, 16384 free", out)
         self.assertIn("BANK_29: 11264 bytes, 5120 free", out)             # NOTES (screens.h SB_NOTES)
+        self.assertIn("BANK_30: 2048 bytes, 14336 free", out)             # SB_SONG: 16 KB
+        self.assertIn("BANK_31: 4096 bytes, 4096 free", out)              # SB_FILES: 8 KB (slot 7 is its data)
+        self.assertIn("BANK_32: 1024 bytes, 7168 free", out)              # SB_OPEN: 8 KB (slot 7 the list page)
         self.assertIn("PAGE_56 0x0000-0x0A00: 1536 bytes free", out)      # 0x1000 - 0x0A00
 
     def test_resident_over(self):
@@ -78,6 +84,29 @@ class MapcheckTest(unittest.TestCase):
         rc, _, err = run(MAP.replace("__BANK_29_size", "__BANK_99_size"))
         self.assertEqual(rc, 1)
         self.assertIn("__BANK_29_size is not in the map", err)
+
+    def test_bank31_over_8k_fails(self):
+        size = "__BANK_31_size                  = "
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$2001"))   # 8,193 bytes
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_31: 8193 bytes is over 8192", err)
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$2000"))   # 8,192 bytes: at the limit
+        self.assertEqual(rc, 0, err)
+
+    def test_bank32_over_8k_fails(self):
+        size = "__BANK_32_size                  = "
+        rc, _, err = run(MAP.replace(size + "$0400", size + "$2001"))
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_32", err)
+
+    def test_bank30_16k_ok(self):
+        size = "__BANK_30_size                  = "
+        rc, out, err = run(MAP.replace(size + "$0800", size + "$4000"))   # 16,384 bytes: a full bank
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_30: 16384 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$0800", size + "$4001"))
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_30", err)
 
     def test_page_over(self):
         rc, _, err = run(MAP.replace("$380A00", "$381010"))

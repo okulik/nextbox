@@ -140,6 +140,7 @@ static void test_not_yet(void)
     CHECK(keys_ready(act(ACT_LAYER, LET_S)) == 1);   /* S+S: the SEQ layer since plan 3 T13 */
     CHECK(keys_ready(act(ACT_LAYER, LET_E)) == 1);   /* S+E: the ERASE layer since plan 3 T16 */
     CHECK(keys_ready(act(ACT_LAYER, LET_F)) == 0 && keys_ready(act(ACT_LAYER, LET_A)) == 0);
+    CHECK(keys_ready(act(ACT_LAYER, LET_O)) == 1);   /* S+O: the SAVE layer since plan 4 T9 */
     CHECK(keys_ready(act(ACT_SOUND, 1)) == 1);
     CHECK(keys_ready(act(ACT_REC, 0)) == 1);    /* ENTER: SLC_REC since plan 3 T12 */
     CHECK(keys_ready(act(ACT_UNDO, 0)) == 1);   /* EDIT, C+EDIT and DELETE since plan 3 T11 */
@@ -159,13 +160,15 @@ static void test_not_yet(void)
 }
 
 /* The pages: C+G (GLO) and C+P / S+P (PRESETS) are ready since T17, C+S (SEQ NOTES) on a synth track since plan 3
- * T14, C+S and C+E on the drum track (DRUMS) since T15, the other letters are not */
+ * T14, C+S and C+E on the drum track (DRUMS) since T15, C+O (SONG or SAVE pages) since plan 4 T9, the other
+ * letters are not */
 static void test_pages_ready(void)
 {
-    static const uint8_t no[] = { LET_F, LET_A, LET_K, LET_O, LET_N, LET_L };
+    static const uint8_t no[] = { LET_F, LET_A, LET_K, LET_N, LET_L };
     unsigned i;
 
     CHECK(keys_ready(keys_action(KC_G, 1, 0)) == 1);
+    CHECK(keys_ready(keys_action(KC_O, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_P, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_P, 0, 1)) == 1);
     CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 0);   /* S+G: the GLO layer, not yet */
@@ -483,6 +486,120 @@ static void test_pads_double(void)
     keys_apply_track(0);
 }
 
+/* KL_TEXT (SAVE AS, spec 10.17): the letters type as capitals, with Caps Shift or not */
+static void test_text_letters_capital(void)
+{
+    static const uint8_t code[26] = { KC_A, KC_B, KC_C, KC_D, KC_E, KC_F, KC_G, KC_H, KC_I, KC_J, KC_K, KC_L, KC_M,
+                                      KC_N, KC_O, KC_P, KC_Q, KC_R, KC_S, KC_T, KC_U, KC_V, KC_W, KC_X, KC_Y, KC_Z };
+    unsigned i;
+
+    keys_layer(KL_TEXT);
+    CHECK(keys_lmode == KL_TEXT);
+    CHECK(is(keys_action(KC_A, 0, 0), ACT_CHAR, 65));
+    CHECK(is(keys_action(KC_A, 1, 0), ACT_CHAR, 65));
+    for (i = 0; i < 26; i++) {
+        CHECK(is(keys_action(code[i], 0, 0), ACT_CHAR, (int)(65 + i)));
+        CHECK(is(keys_action(code[i], 1, 0), ACT_CHAR, (int)(65 + i)));
+        CHECK(is(keys_action(code[i] | KC_REL, 0, 0), ACT_NONE, 0));   /* a release types nothing */
+    }
+    CHECK(is(keys_feed(KC_Q), ACT_CHAR, 81));
+    keys_layer(KL_NONE);
+    CHECK(is(keys_action(KC_A, 0, 0), ACT_NONE, 0));
+}
+
+/* KL_TEXT: the digits unshifted, SPACE, S+J and S+0 (the Next keys for - and _), the full stop key; ENTER, BREAK,
+ * the arrows and DELETE keep the table */
+static void test_text_digits_and_marks(void)
+{
+    static const uint8_t digit[10] = { KC_0, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9 };
+    unsigned i;
+
+    keys_layer(KL_TEXT);
+    CHECK(is(keys_action(KC_7, 0, 0), ACT_CHAR, 55));
+    for (i = 0; i < 10; i++)
+        CHECK(is(keys_action(digit[i], 0, 0), ACT_CHAR, (int)(48 + i)));
+    CHECK(is(keys_action(KC_J, 0, 1), ACT_CHAR, 45));      /* S+J: - */
+    CHECK(is(keys_action(KC_0, 0, 1), ACT_CHAR, 95));      /* S+0: _ */
+    CHECK(is(keys_action(KC_DOT, 0, 0), ACT_CHAR, 46));    /* the full stop key: . */
+    CHECK(is(keys_action(KC_SPACE, 0, 0), ACT_CHAR, 32));
+    CHECK(is(keys_action(KC_ENTER, 0, 0), ACT_REC, 0));
+    CHECK(is(keys_action(KC_BREAK, 0, 0), ACT_HOME, 0));
+    CHECK(is(keys_action(KC_LEFT, 0, 0), ACT_DIAL_CHANGE, -1));
+    CHECK(is(keys_action(KC_RIGHT, 0, 0), ACT_DIAL_CHANGE, 1));
+    CHECK(is(keys_action(KC_UP, 0, 0), ACT_DIAL_PREV, 0));
+    CHECK(is(keys_action(KC_DELETE, 0, 0), ACT_CLEAR, 0));
+    CHECK(is(keys_action(KC_DOT | KC_REL, 0, 0), ACT_NONE, 0));
+    keys_layer(KL_NONE);
+    CHECK(is(keys_action(KC_DOT, 0, 0), ACT_SOUND, 1));    /* back: the table */
+    CHECK(is(keys_action(KC_7, 0, 0), ACT_NONE, 0));
+}
+
+/* KL_TEXT: an S+ letter gives nothing (no layer, no page: BREAK leaves), nor S+ the other keys */
+static void test_text_ss_letter_none(void)
+{
+    keys_layer(KL_TEXT);
+    CHECK(is(keys_action(KC_O, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_S, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_P, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_1, 0, 1), ACT_NONE, 0));       /* not a track */
+    CHECK(is(keys_action(KC_SPACE, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_ENTER, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_A, 1, 1), ACT_NONE, 0));       /* both shifts */
+    CHECK(is(keys_action(KC_SS, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_CS, 1, 0), ACT_NONE, 0));
+    keys_layer(KL_NONE);
+    CHECK(is(keys_action(KC_O, 0, 1), ACT_LAYER, LET_O));
+}
+
+/* KL_TEXT: C+ a digit gives nothing (C+5..8 are not the arrows, deviation 2), nor C+SPACE */
+static void test_text_cs_digit_none(void)
+{
+    keys_layer(KL_TEXT);
+    CHECK(is(keys_action(KC_5, 1, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_8, 1, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_0, 1, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_7, 1, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_SPACE, 1, 0), ACT_NONE, 0));
+    keys_layer(KL_NONE);
+}
+
+/* KL_LIST (OPEN, spec 10.16): the matrix keys give nothing but ENTER; the extended keys keep the table */
+static void test_list_matrix_none(void)
+{
+    keys_layer(KL_LIST);
+    CHECK(keys_lmode == KL_LIST);
+    CHECK(is(keys_action(KC_Z, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_Z | KC_REL, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_1, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_1, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_SPACE, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_O, 1, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_ENTER, 0, 0), ACT_REC, 0));
+    CHECK(is(keys_action(KC_COMMA, 0, 0), ACT_SOUND, -1));
+    CHECK(is(keys_action(KC_DOT, 0, 0), ACT_SOUND, 1));
+    CHECK(is(keys_action(KC_BREAK, 0, 0), ACT_HOME, 0));
+    CHECK(is(keys_action(KC_DOWN, 0, 0), ACT_DIAL_NEXT, 0));
+    CHECK(is(keys_action(KC_DELETE, 0, 0), ACT_CLEAR, 0));
+    keys_layer(KL_NONE);
+    CHECK(is(keys_action(KC_1, 0, 0), ACT_OCT_DN, 0));
+}
+
+/* The text and list modes stop the notes, as every mode but KL_NONE; KL_NONE brings them back */
+static void test_text_notes_off(void)
+{
+    keys_apply_track(0);
+    kbd_flags = KBD_F_NOTES | KBD_F_CLICK;
+    keys_layer(KL_TEXT);
+    CHECK(!(kbd_flags & KBD_F_NOTES));
+    CHECK(kbd_flags & KBD_F_CLICK);
+    keys_layer(KL_NONE);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    keys_layer(KL_LIST);
+    CHECK(!(kbd_flags & KBD_F_NOTES));
+    keys_layer(KL_NONE);
+    CHECK(kbd_flags & KBD_F_NOTES);
+}
+
 int main(void)
 {
     RUN(test_table);
@@ -496,5 +613,11 @@ int main(void)
     RUN(test_layer_tiles);
     RUN(test_layer_piano_note);
     RUN(test_pads_double);
+    RUN(test_text_letters_capital);
+    RUN(test_text_digits_and_marks);
+    RUN(test_text_ss_letter_none);
+    RUN(test_text_cs_digit_none);
+    RUN(test_list_matrix_none);
+    RUN(test_text_notes_off);
     T_DONE();
 }

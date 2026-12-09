@@ -199,6 +199,7 @@ static void test_four_blocks_frame_page(void)
     CHECK(host_styles[PS_NORM].bg == C_T2 && host_styles[PS_SOFT].bg == C_T2_MID);
     CHECK(host_styles[PS_GHOST].bg == C_T2_DIM && host_styles[PS_NORM].ink == C_BLACK);
     CHECK(host_styles[PS_TK].ink == C_T2 && host_styles[PS_TK].bg == C_BLACK);
+    CHECK(host_styles[PS_KEY].ink == C_G3 && host_styles[PS_KEY].bg == C_G1);   /* readable on the KS3 */
     CHECK(!steps_work.over);
 }
 

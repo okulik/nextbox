@@ -7,7 +7,8 @@
  * little-endian (low byte first). A track, a mode or an id out of range is answered SLNX_RS_BADARG and changes
  * nothing. Ids are SLOOP ids (sloop_ids.h); only the ids sloop_ids.h names are taken (a whitelist).
  *
- *   SLC_TRANSPORT  a0: SLC_TR_STOP, SLC_TR_PLAY or SLC_TR_TOGGLE.
+ *   SLC_TRANSPORT  a0: SLC_TR_STOP, SLC_TR_PLAY or SLC_TR_TOGGLE. In song mode a song with an empty section does not
+ *                  start (EMPTY SECTION: REC).
  *   SLC_SELECT     a0: track 0..3; a1 is ignored. The solos stay as they are (SLC_SOLO sets them). Recording
  *                  follows the track selected (SLOOP rec_follow); another track lets go of the held steps and
  *                  erase keys.
@@ -43,6 +44,19 @@
  *                  On the selected track: SLX_NOTE on a synth track only, the other kinds on the drum track only (else
  *                  SLNX_RS_BADARG, as a note or lane out of range). Only on SLV_ERASE: on another screen a key down
  *                  does nothing. ERASED says a key took something out.
+ *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D); a2: SLS_SEC_STORE only, 0 or 1 (below),
+ *                  ignored by the others. SLOOP ui_layers.c LY_SONG and the SECTION page.
+ *   SLC_SONG       a0: SLG_* (below). SLOOP ui_layers.c LY_SONG keys 13 and 14, and the SONG screen (ui_song.c).
+ *   SLC_TOOL       a0: SLT_* (below). SLOOP TOOLS (ui_input.c, the GO values). The Pi does not ask AGAIN for these:
+ *                  the Next asks first (its GO, and AGAIN: NEW SONG).
+ *   SLC_USER       a0: SLU_* (below); a1: the user slot 0..31 (U01..U32). On the selected track, as SLOOP USER page
+ *                  (upreset.c up_ui). The Pi does not ask AGAIN: the Next asks first.
+ *   SLC_FAV        a0: 1 add, 0 remove: the sound of the selected track as a favourite (SLOOP 2.7, ui.c fav_toggle).
+ *                  FAV ADDED, FAV: ALREADY, FAVS FULL (16), FAV REMOVED; the drum track, a sound in no bank row
+ *                  and not a user sound, or a remove of one not there do nothing.
+ *   SLC_FILE       a0: SLF_* (below). The song and settings images (spec 10.5) through the platform file area.
+ * The change counters (sloop_state.h SLS_CHG, SLS_CFG_CHG): every op that changes the song moves SLS_CHG, every op
+ * that changes the user sounds or favourites moves SLS_CFG_CHG (sloop_state.h says which).
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H
@@ -62,6 +76,12 @@
 #define SLC_STEP      0x1C
 #define SLC_GRID      0x1D
 #define SLC_ERASE     0x1E
+#define SLC_SECTION   0x1F
+#define SLC_SONG      0x20
+#define SLC_TOOL      0x21
+#define SLC_USER      0x22
+#define SLC_FAV       0x23
+#define SLC_FILE      0x24
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -78,7 +98,11 @@
 #define SLV_NOTES     4   /* SEQ NOTES */
 #define SLV_DRUMS     5   /* DRUMS */
 #define SLV_ERASE     6   /* the ERASE layer */
-#define SLV_N         7
+#define SLV_SAVE      7   /* the SAVE layer: closing it plays the quick chain (SLC_SECTION) */
+#define SLV_SONG      8   /* SONG */
+#define SLV_OPEN      9   /* OPEN, the file browser */
+#define SLV_SAVEAS    10  /* SAVE AS */
+#define SLV_N         11
 /* SLC_VIEW DRUMS groups */
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1
@@ -205,6 +229,103 @@
 #define SLE_E_SHIFT   35
 #define SLE_E_LENGTH  36
 #define SLE_E_TRANSP  37
+
+/* SLC_EDIT fields of SONG (SLOOP ui_song.c, the knobs ENTRY SECTION BARS LENGTH), on the song order. SET takes a value
+ * in range (else SLNX_RS_BADARG), ADD moves by the value, clamped; while the applied view is not SLV_SONG they change
+ * nothing. Every field but SLE_S_ENTRY needs the transport stopped: playing, STOP FIRST and nothing changes.
+ *   SLE_S_ENTRY    the cursor, the entry 0..15 (past the count: on the last entry).
+ *   SLE_S_SECTION  the section of the cursor entry, 0..3 (A..D).
+ *   SLE_S_BARS     its bars, 1..64.
+ *   SLE_S_COUNT    the number of entries, 1..16 (the cursor stays on one of them). */
+#define SLE_S_ENTRY   38
+#define SLE_S_SECTION 39
+#define SLE_S_BARS    40
+#define SLE_S_COUNT   41
+
+/* SLC_SECTION ops (SLOOP ui_layers.c:369 LY_SONG, project.c project_load and project_erase)
+ *   SLS_SEC_PLAY   a section key of the SAVE layer. Stopped: the section is the loop at once (LOADED A). Playing: it
+ *                  starts at the next bar (NEXT: A), and any quick chain stops. On SLV_SAVE, while playing, each
+ *                  further tap (up to 8, repeats allowed) is kept for the quick chain: a change of view away from
+ *                  SLV_SAVE (SLC_VIEW) is SLOOP letting go of SAVE, and two or more taps then play in turn, round
+ *                  and round, each for the bars of its longest pattern. A single tap, STOP, or PLAY in song mode
+ *                  ends a chain. EMPTY A for an empty section, SONG PLAYS while the song plays.
+ *   SLS_SEC_STORE  the loop into the section. a2 0 (the SAVE layer keys, SLOOP LY_SONG): SAVED A, playing too; over
+ *                  a used section the first op says AGAIN: A and a second within 3 s stores. a2 1 (confirmed: the
+ *                  SECTION card after its own GO, SLOOP project.c project_save): stopped only (STOP BEFORE SAVE),
+ *                  stores at once with no AGAIN (SAVED SECTION A), and the section is not lit. Another a2 is
+ *                  SLNX_RS_BADARG.
+ *   SLS_SEC_LOAD   the SECTION page LOAD: the section is the loop (LOADED SECTION A). Stopped only (STOP BEFORE
+ *                  LOAD); EMPTY SECTION A.
+ *   SLS_SEC_ERASE  the SECTION page ERASE: the section empty again, and the song entries that play it taken out
+ *                  (SLOOP 2.6; none left: the default song). Stopped only (STOP BEFORE ERASE); EMPTY SECTION A. */
+#define SLS_SEC_PLAY  0
+#define SLS_SEC_STORE 1
+#define SLS_SEC_LOAD  2
+#define SLS_SEC_ERASE 3
+
+/* SLC_SONG ops
+ *   SLG_MODE       loop / song mode (SONG MODE, LOOP MODE); REC IS ON while SONG REC is on. On SLV_SONG (the SONG
+ *                  screen 1 key, SLOOP OCT-) it needs the transport stopped (STOP FIRST) instead.
+ *   SLG_SREC       SONG REC on (REC: NEXT BAR, or PICK A PART before any section played; song mode goes off) or off
+ *                  again; STOP FIRST while the song plays. Playing, the sections played from the next bar are
+ *                  the song; SLG_SREC again or STOP ends it, the order played so far is the song (SONG PARTS n, NO
+ *                  SONG when nothing played).
+ *   SLG_STORE      SONG ENTER: the loop into the cursor entry section (SAVED SECTION A); over a used one the first op
+ *                  says ENTER AGAIN: REPLACE and a second within 3 s stores. Stopped only (STOP FIRST).
+ *   SLG_LOAD       SONG 0: the first op says 0 AGAIN: LOAD, a second within 3 s loads the cursor entry section as
+ *                  SLS_SEC_LOAD does. Stopped only (STOP FIRST). */
+#define SLG_MODE      0
+#define SLG_SREC      1
+#define SLG_STORE     2
+#define SLG_LOAD      3
+
+/* SLC_TOOL ops (SLOOP ui_input.c, the TOOLS GO values)
+ *   SLT_CLRSQ      the pattern of the selected track cleared (PATTERN CLEARED); undo brings it back.
+ *   SLT_INIT       the selected synth track: its engine defaults and first preset (SOUND INIT).
+ *   SLT_NEW        a new loop (SLOOP project_new): every track empty, the power-on sounds, 90 BPM; the sections A..D
+ *                  and the song order stay (NEW LOOP, A-D KEPT). While the song plays: STOP THE SONG FIRST.
+ *   SLT_NEWSONG    the loop as SLT_NEW, the sections A..D empty, the song order back to SLOOP defaults, loop mode,
+ *                  no SONG REC (NEW SONG). While the song plays: STOP THE SONG FIRST. */
+#define SLT_CLRSQ     0
+#define SLT_INIT      1
+#define SLT_NEW       2
+#define SLT_NEWSONG   3
+
+/* SLC_USER ops (SLOOP upreset.c up_ui, the SAVE > USER page GO values)
+ *   SLU_LOAD       the slot into the selected track: its engine and sound, not its mix or pattern values
+ *                  (up_load: LOADED U04). Playing too. EMPTY SLOT; DRUM TRACK: NO SOUND.
+ *   SLU_SAVE       the sound of the selected track into the slot, named as SLOOP names it (up_store: SAVED U04).
+ *                  Stopped only (STOP BEFORE SAVE); DRUM TRACK: NO SOUND.
+ *   SLU_ERASE      the slot empty again (ERASED U04); a track loaded from it keeps its sound. Stopped only (STOP
+ *                  BEFORE SAVE); EMPTY SLOT. */
+#define SLU_LOAD      0
+#define SLU_SAVE      1
+#define SLU_ERASE     2
+
+/* SLC_FILE ops. One file job at a time (sloop_state.h SLS_JOB): a MAKE or a TAKE is answered SLNX_RS_BADARG while
+ * the transport plays or a PLAY is asked, while REC is armed, a track records, the count-in or a free take runs, or
+ * while a job is MAKING or TAKING (a job MADE or TAKEN is over: a new one may start).
+ *   SLF_MAKE_SONG  the song image (.nxb) made now and written by the Pi into the file area (kind SLF_K_SONG): the
+ *                  job goes MAKING, then MADE once the area holds it, with SLS_JOB_CHG the change counter it was
+ *                  made at.
+ *   SLF_TAKE_SONG  the Next has written a song image into the file area: the Pi reads it and loads it (the
+ *                  transport stops, every sound released): the job goes TAKING, then TAKEN with the result. TAKEN
+ *                  OK is a load: SLS_CHG moves and SLS_CHG_SAVED takes it (saved). BAD and NEWER change nothing.
+ *   SLF_MAKE_CFG   the settings image (the user sounds and favourites, kind SLF_K_CFG), as SLF_MAKE_SONG, with
+ *                  SLS_JOB_CHG the settings counter it was made at.
+ *   SLF_TAKE_CFG   a settings image, as SLF_TAKE_SONG (TAKEN OK: SLS_CFG_CHG moves, SLS_CFG_SAVED takes it).
+ *   SLF_SAVED      a1..a2: u16, the change counter the song image saved was made at (SLS_JOB_CHG): SLS_CHG_SAVED.
+ *   SLF_CFG_SAVED  a1..a2: u16, the settings counter of the settings image saved: SLS_CFG_SAVED.
+ * A detach ends a job MAKING or TAKING (SLS_J_IDLE): the Next asks again. */
+#define SLF_MAKE_SONG 0
+#define SLF_TAKE_SONG 1
+#define SLF_MAKE_CFG  2
+#define SLF_TAKE_CFG  3
+#define SLF_SAVED     4
+#define SLF_CFG_SAVED 5
+/* the kinds of image in the file area (platform proto/slnx.h F_KIND) */
+#define SLF_K_SONG    1
+#define SLF_K_CFG     2
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

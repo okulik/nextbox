@@ -233,7 +233,7 @@ static void styles(uint8_t k)
     style(&t[PS_GHOST], r->dim, C_BLACK, r);
     style(&t[PS_SOFT], r->mid, C_BLACK, r);
     style(&t[PS_NORM], r->full, C_BLACK, r);
-    style(&t[PS_KEY], C_G1, C_G2, r);
+    style(&t[PS_KEY], C_G1, C_G3, r);
     style(&t[PS_TK], C_BLACK, r->full, r);
     scr_styles(t);
 }

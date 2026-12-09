@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include "t.h"
 #include "../../proto/slnx.h"
+#include "../../proto/crc32.h"
 #include "../src/link.h"
 #include "../src/mailbox.h"
 #include "../src/spilock.h"
@@ -33,6 +34,7 @@ static unsigned u16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
 static unsigned hdr_session;                 /* what header() publishes in SESSION, BULK0 and BULK1 */
 static uint8_t hdr_b0 = 0xFF, hdr_b1 = 0xFF;
+static uint8_t hdr_f[3] = { 0xFF, 0xFF, 0xFF };    /* FILE0..FILE2 as header() publishes them */
 
 static void header(int page, unsigned hb)
 {
@@ -43,6 +45,7 @@ static void header(int page, unsigned hb)
     p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
     p[SLNX_OFF_SESSION] = (uint8_t)hdr_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(hdr_session >> 8);
     p[SLNX_OFF_BULK0] = hdr_b0; p[SLNX_OFF_BULK1] = hdr_b1;
+    p[SLNX_OFF_FILE0] = hdr_f[0]; p[SLNX_OFF_FILE1] = hdr_f[1]; p[SLNX_OFF_FILE2] = hdr_f[2];
 }
 static void bump_hb(int page)            /* only APP_HB: the rest of the header is left as it is */
 {
@@ -91,8 +94,33 @@ typedef struct { int slot; unsigned off, n; uint8_t seq_before; } bw_t;
 static bw_t bw[256];
 static int bw_n, bulk_ops_tick, bulk_ops_max;
 static uint8_t *slot_p(int k) { return pg(k < 4 ? BP0 : BP1) + (k & 3) * SLNX_BULK_SLOT; }
+/* File pages 102..104 and the file block of page 120: every transaction counts for the tick, writes are logged. */
+#define FP0 102
+#define FP1 103
+#define FP2 104
+typedef struct { int kind; uint32_t off; unsigned n; uint8_t seq_before; } fw_t;   /* kind 0 F_SEQ, 1 fields, 2 data */
+static fw_t fw[512];
+static int fw_n, fr_n, hk_move_at;
+static void hk_file(int write, uint32_t phys, uint16_t n)
+{
+    uint32_t blk = ph(120) + SLNX_OFF_FILE0;
+    int in_pages = phys >= ph(FP0) && phys < ph(FP2) + 0x2000u;
+    int in_blk = phys >= blk && phys < ph(120) + 0x30u;
+    if (!in_pages && !in_blk) return;
+    bulk_ops_tick++;
+    if (!write) {
+        if (in_pages && ++fr_n == hk_move_at) pg(120)[SLNX_OFF_F_SEQ] = (uint8_t)(pg(120)[SLNX_OFF_F_SEQ] + 2);
+        return;
+    }
+    if (fw_n >= 512) return;
+    fw[fw_n].kind = in_pages ? 2 : phys == ph(120) + SLNX_OFF_F_SEQ ? 0 : 1;
+    fw[fw_n].off = in_pages ? phys - ph(FP0) : phys - ph(120);
+    fw[fw_n].n = n; fw[fw_n].seq_before = pg(120)[SLNX_OFF_F_SEQ];
+    fw_n++;
+}
 static void hk_bulk(int write, uint32_t phys, uint16_t n)
 {
+    hk_file(write, phys, n);
     if (phys < ph(BP0) || phys >= ph(BP1) + 0x2000u) return;
     bulk_ops_tick++;
     if (!write) return;
@@ -141,7 +169,8 @@ static void fx_init(void)
     nr[0x7F] = 0xFF;
     status = ST_RUNNING;
     lk = link_loopback_open(sram, nr, &status);
-    hdr_session = 0; hdr_b0 = hdr_b1 = 0xFF; bw_n = 0; bulk_ops_tick = bulk_ops_max = 0;
+    hdr_session = 0; hdr_b0 = hdr_b1 = 0xFF; hdr_f[0] = hdr_f[1] = hdr_f[2] = 0xFF;
+    fw_n = fr_n = 0; hk_move_at = 0; bw_n = 0; bulk_ops_tick = bulk_ops_max = 0;
     hk_mode = HK_NONE; hk_reads10 = 0; hk_ops = 0; hk_data_writes = 0; hk_data_n = 0; hk_data_odd = 1;
     link_loopback_hook(lk, hk, NULL);
     mb = mb_open(lk, NULL);
@@ -1116,6 +1145,318 @@ static void test_slots_in_order(void)
     fx_free();
 }
 
+/* ---- v4: the file area ---- */
+
+static void test_v3_refused(void)
+{
+    fx_init();
+    header(120, 1);
+    pg(120)[SLNX_OFF_VERSION] = 3;
+    nr[0x7F] = 120;
+    run(1000, 120);
+    CHECK(mb_state(mb) == MB_IDLE);
+    CHECK(strcmp(mb_reason(mb), "version") == 0);
+    fx_free();
+}
+
+static uint8_t fimg[SLNX_FILE_MAX];
+static void ffill(unsigned n, uint8_t base) { for (unsigned i = 0; i < n; i++) fimg[i] = (uint8_t)(base + i * 13 + (i >> 8)); }
+static uint8_t *fbyte(unsigned i) { return pg(i >> 13 == 0 ? FP0 : i >> 13 == 1 ? FP1 : FP2) + (i & 8191); }
+static uint32_t crc_of(const uint8_t *p, unsigned n) { return crc32_final(crc32_update(CRC32_INIT, p, (uint16_t)n)); }
+static unsigned u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
+
+static void file_setup(void)
+{
+    fx_init();
+    hdr_b0 = BP0; hdr_b1 = BP1; hdr_session = 7;
+    hdr_f[0] = FP0; hdr_f[1] = FP1; hdr_f[2] = FP2;
+    CHECK(attach(120) >= 0);
+    bw_n = 0; fw_n = 0; fr_n = 0;
+}
+
+/* The Next's side of a write: image, fields, then F_SEQ even. */
+static void next_write(unsigned n, uint8_t kind, uint8_t who, uint8_t seq)
+{
+    uint8_t *p = pg(120);
+    p[SLNX_OFF_F_SEQ] = (uint8_t)(seq - 1);
+    for (unsigned i = 0; i < n; i++) *fbyte(i) = fimg[i];
+    p[SLNX_OFF_F_WHO] = who; p[SLNX_OFF_F_KIND] = kind;
+    p[SLNX_OFF_F_LEN] = (uint8_t)n; p[SLNX_OFF_F_LEN + 1] = (uint8_t)(n >> 8);
+    uint32_t c = crc_of(fimg, n);
+    for (int i = 0; i < 4; i++) p[SLNX_OFF_F_CRC + i] = (uint8_t)(c >> (8 * i));
+    p[SLNX_OFF_F_SEQ] = seq;
+}
+
+static void test_file_put_in_pieces(void)
+{
+    file_setup();
+    ffill(1000, 5);
+    CHECK(mb_file_put(mb, fimg, 1000, 2) == 1);
+    CHECK(!mb_file_put_done(mb));
+    run(40, 120);
+    int data = 0, last = -1;
+    for (int i = 0; i < fw_n; i++) if (fw[i].kind == 2) { data++; CHECK(fw[i].n <= SLNX_FILE_CHUNK); last = i; }
+    CHECK(data == 8);
+    /* odd F_SEQ, 8 data pieces, the fields, F_SEQ even last */
+    CHECK(fw[0].kind == 0 && fw[1].kind == 2);
+    CHECK(fw[fw_n - 2].kind == 1 && fw[fw_n - 1].kind == 0 && last == fw_n - 3);
+    uint8_t *p = pg(120);
+    CHECK(p[SLNX_OFF_F_WHO] == SLNX_FW_PI && p[SLNX_OFF_F_KIND] == 2 && u16(p + SLNX_OFF_F_LEN) == 1000);
+    CHECK(u32(p + SLNX_OFF_F_CRC) == crc_of(fimg, 1000));
+    CHECK(!(p[SLNX_OFF_F_SEQ] & 1) && p[SLNX_OFF_F_SEQ] != 0);
+    CHECK(memcmp(fbyte(0), fimg, 1000) == 0);
+    CHECK(mb_file_put_done(mb) == 1);
+    fx_free();
+}
+
+static void test_file_put_seq_odd_while_data(void)
+{
+    file_setup();
+    pg(120)[SLNX_OFF_F_SEQ] = 8;
+    ffill(1000, 9);
+    mb_file_put(mb, fimg, 1000, 1);
+    run(40, 120);
+    CHECK(fw_n == 11);
+    CHECK(fw[0].kind == 0 && fw[0].seq_before == 8);
+    for (int i = 1; i < fw_n; i++) CHECK(fw[i].seq_before & 1);   /* odd until the last write, which makes it even */
+    CHECK(pg(120)[SLNX_OFF_F_SEQ] == 10);
+    fx_free();
+}
+
+static void test_file_put_across_pages(void)
+{
+    file_setup();
+    ffill(20000, 3);
+    mb_file_put(mb, fimg, 20000, 1);
+    run(400, 120);
+    CHECK(mb_file_put_done(mb) == 1);
+    CHECK(memcmp(pg(FP0), fimg, 8192) == 0);
+    CHECK(memcmp(pg(FP1), fimg + 8192, 8192) == 0);
+    CHECK(memcmp(pg(FP2), fimg + 16384, 20000 - 16384) == 0);
+    CHECK(pg(FP2)[20000 - 16384] == 0);
+    CHECK(u16(pg(120) + SLNX_OFF_F_LEN) == 20000);
+    for (int i = 0; i < fw_n; i++)               /* no piece straddles a page */
+        if (fw[i].kind == 2) CHECK(fw[i].off / 8192 == (fw[i].off + fw[i].n - 1) / 8192);
+    fx_free();
+}
+
+static void test_file_put_continues_from_next_write(void)
+{
+    file_setup();
+    pg(120)[SLNX_OFF_F_SEQ] = 4;
+    ffill(100, 1);
+    mb_file_put(mb, fimg, 100, 1);
+    run(30, 120);
+    CHECK(mb_file_put_done(mb) == 1 && pg(120)[SLNX_OFF_F_SEQ] == 6);
+    ffill(200, 2);
+    next_write(200, 1, SLNX_FW_NEXT, 10);        /* the Next writes: F_SEQ 9 then 10 */
+    fw_n = 0;
+    mb_file_put(mb, fimg, 100, 1);
+    run(30, 120);
+    CHECK(mb_file_put_done(mb) == 1);
+    CHECK(fw[0].kind == 0 && fw[0].seq_before == 10);                 /* read from the page, not the old 6 */
+    CHECK(pg(120)[SLNX_OFF_F_SEQ] == 12);                              /* 11 odd, 12 even: never back, never 10 */
+    for (int i = 1; i < fw_n; i++) CHECK(fw[i].seq_before == 11);
+    fx_free();
+}
+
+static void test_file_put_seq_wraps_skipping_zero(void)
+{
+    file_setup();
+    pg(120)[SLNX_OFF_F_SEQ] = 254;
+    ffill(10, 1);
+    mb_file_put(mb, fimg, 10, 1);
+    run(20, 120);
+    CHECK(mb_file_put_done(mb) == 1 && pg(120)[SLNX_OFF_F_SEQ] == 2);
+    fx_free();
+}
+
+static void test_file_put_no_page_none(void)
+{
+    file_setup();
+    mb_detach(mb, "test");
+    hdr_f[1] = 0xFF;                             /* FILE1 none: a 10,000-byte put cannot land */
+    CHECK(attach(120) >= 0);
+    fw_n = 0;
+    ffill(10000, 1);
+    CHECK(mb_file_put(mb, fimg, 10000, 1) == 0); /* dropped, and it says so */
+    run(100, 120);
+    CHECK(!mb_file_put_done(mb) && fw_n == 0);
+    CHECK(mb_file_put(mb, fimg, 100, 1) == 1);   /* one page is enough */
+    run(40, 120);
+    CHECK(mb_file_put_done(mb) == 1);
+    fx_free();
+}
+
+static void test_file_take_ok(void)
+{
+    file_setup();
+    ffill(5000, 0x40);
+    next_write(5000, 1, SLNX_FW_NEXT, 6);
+    const uint8_t *img = NULL; uint16_t len = 0; uint8_t kind = 0;
+    CHECK(mb_file_taken(mb, &img, &len, &kind) == 0);
+    mb_file_take(mb);
+    int r = 0;
+    for (int i = 0; i < 100 && !(r = mb_file_taken(mb, &img, &len, &kind)); i++) run(1, 120);
+    CHECK(r == 1 && len == 5000 && kind == 1 && memcmp(img, fimg, 5000) == 0);
+    CHECK(bulk_ops_max <= 1);
+    fx_free();
+}
+
+static int take_result(void)
+{
+    const uint8_t *img; uint16_t len; uint8_t kind;
+    int r = 0;
+    for (int i = 0; i < 100 && !(r = mb_file_taken(mb, &img, &len, &kind)); i++) run(1, 120);
+    return r;
+}
+
+static void test_file_take_bad_crc(void)
+{
+    file_setup();
+    ffill(3000, 0x41);
+    next_write(3000, 1, SLNX_FW_NEXT, 4);
+    pg(120)[SLNX_OFF_F_CRC] ^= 1;
+    mb_file_take(mb);
+    CHECK(take_result() == -1);
+    fx_free();
+}
+
+static void test_file_take_not_next(void)
+{
+    file_setup();
+    ffill(3000, 0x42);
+    next_write(3000, 1, SLNX_FW_PI, 4);
+    mb_file_take(mb);
+    CHECK(take_result() == -1);
+    next_write(3000, 1, SLNX_FW_NEXT, 5);
+    pg(120)[SLNX_OFF_F_SEQ] = 5 | 1;             /* odd: mid-write */
+    mb_file_take(mb);
+    CHECK(take_result() == -1);
+    fx_free();
+}
+
+static void test_file_take_seq_moved(void)
+{
+    file_setup();
+    ffill(3000, 0x43);
+    next_write(3000, 1, SLNX_FW_NEXT, 4);
+    hk_move_at = 5;                              /* the fake Next moves F_SEQ during the fifth data read */
+    mb_file_take(mb);
+    CHECK(take_result() == -1);
+    fx_free();
+}
+
+static void test_file_take_too_long(void)
+{
+    file_setup();
+    ffill(100, 0x44);
+    next_write(100, 1, SLNX_FW_NEXT, 4);
+    pg(120)[SLNX_OFF_F_LEN] = (uint8_t)((SLNX_FILE_MAX + 1) & 0xFF);
+    pg(120)[SLNX_OFF_F_LEN + 1] = (uint8_t)((SLNX_FILE_MAX + 1) >> 8);
+    mb_file_take(mb);
+    CHECK(take_result() == -1);
+    fx_free();
+}
+
+static void test_file_take_page_none(void)
+{
+    file_setup();
+    mb_detach(mb, "test");
+    hdr_f[0] = 0xFF;
+    CHECK(attach(120) >= 0);
+    ffill(100, 0x45);
+    next_write(100, 1, SLNX_FW_NEXT, 4);
+    mb_file_take(mb);
+    CHECK(take_result() == -1);
+    fx_free();
+}
+
+static void test_slots_before_file(void)
+{
+    file_setup();
+    fill(1, 600);
+    ffill(1000, 1);
+    mb_file_put(mb, fimg, 1000, 1);
+    mb_put_slot(mb, 0, img, 600, 1);
+    int slot_done_at = -1, file_started_at = -1;
+    for (int t = 0; t < 60; t++) {
+        int before_f = fw_n;
+        run(1, 120);
+        if (fw_n > before_f && file_started_at < 0) file_started_at = t;
+        if (slot_done_at < 0 && mb_slot_writes(mb) == 1) slot_done_at = t;
+    }
+    CHECK(mb_slot_writes(mb) == 1 && mb_file_put_done(mb) == 1);
+    CHECK(slot_done_at >= 0 && file_started_at > slot_done_at);
+    CHECK(bulk_ops_max <= 1);
+    CHECK(memcmp(slot_p(0) + SLNX_BULK_HDR, img, 600) == 0 && memcmp(fbyte(0), fimg, 1000) == 0);
+    fx_free();
+}
+
+static void test_fbusy_keeps_attached(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    CHECK(run(200, 120) < 0);
+    pg(120)[SLNX_OFF_FLAGS] = SLNX_FLAG_FBUSY;
+    CHECK(run(2500, -1) < 0);
+    CHECK(mb_state(mb) == MB_ATTACHED);
+    long t = run(1000, -1);
+    CHECK(t >= 1 && t <= 700);
+    CHECK(strcmp(mb_reason(mb), "heartbeat") == 0);
+    fx_free();
+}
+
+/* FBUSY set, APP_HB still for 2 s, then FBUSY cleared with APP_HB still (the app has not reached its next frame): the
+ * clear restarts the heartbeat clock, so it is still attached 400 ms later and detached once 500 ms pass with no move. */
+static void test_fbusy_cleared_restarts_hb_clock(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    pg(120)[SLNX_OFF_FLAGS] = SLNX_FLAG_FBUSY;
+    CHECK(run(2000, -1) < 0);
+    pg(120)[SLNX_OFF_FLAGS] = 0;
+    CHECK(run(400, -1) < 0);
+    CHECK(mb_state(mb) == MB_ATTACHED);
+    long t = run(1000, -1);
+    CHECK(t >= 100 && t <= 300);                 /* 500-700 ms after the clear (the clear is seen at a check) */
+    CHECK(strcmp(mb_reason(mb), "heartbeat") == 0);
+    fx_free();
+}
+
+static void test_no_fbusy_detaches_at_500ms(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    long t = run(2000, -1);
+    CHECK(t >= 500 && t <= 700);
+    CHECK(strcmp(mb_reason(mb), "heartbeat") == 0);
+    fx_free();
+}
+
+static void test_detach_drops_file_job(void)
+{
+    file_setup();
+    ffill(5000, 7);
+    CHECK(mb_file_put(mb, fimg, 5000, 1) == 1);
+    run(5, 120);
+    mb_detach(mb, "test");
+    CHECK(mb_file_put_done(mb) == 0);
+    CHECK(mb_file_put(mb, fimg, 5000, 1) == 0);  /* idle: dropped */
+    CHECK(attach(120) >= 0);
+    int n = fw_n;
+    run(100, 120);
+    CHECK(fw_n == n && mb_file_put_done(mb) == 0);
+    ffill(5000, 8);
+    next_write(5000, 1, SLNX_FW_NEXT, 4);
+    mb_file_take(mb);
+    run(5, 120);
+    mb_detach(mb, "test");
+    const uint8_t *im; uint16_t len; uint8_t kind;
+    CHECK(mb_file_taken(mb, &im, &len, &kind) == -1);
+    fx_free();
+}
+
 int main(void)
 {
     RUN(attaches_on_valid_magic);
@@ -1171,5 +1512,23 @@ int main(void)
     RUN(test_reattach_rewrites_slots);
     RUN(test_no_bulk_page_no_write);
     RUN(test_slots_in_order);
+    RUN(test_v3_refused);
+    RUN(test_file_put_in_pieces);
+    RUN(test_file_put_seq_odd_while_data);
+    RUN(test_file_put_across_pages);
+    RUN(test_file_put_continues_from_next_write);
+    RUN(test_file_put_seq_wraps_skipping_zero);
+    RUN(test_file_put_no_page_none);
+    RUN(test_file_take_ok);
+    RUN(test_file_take_bad_crc);
+    RUN(test_file_take_not_next);
+    RUN(test_file_take_seq_moved);
+    RUN(test_file_take_too_long);
+    RUN(test_file_take_page_none);
+    RUN(test_slots_before_file);
+    RUN(test_fbusy_keeps_attached);
+    RUN(test_fbusy_cleared_restarts_hb_clock);
+    RUN(test_no_fbusy_detaches_at_500ms);
+    RUN(test_detach_drops_file_job);
     T_DONE();
 }

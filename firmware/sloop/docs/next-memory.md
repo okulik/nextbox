@@ -79,12 +79,49 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   - `mb_open` with `MB_SLOT` < 2 turns interrupts off before it maps the page, so the ROM IM1 handler cannot run
     with half of the ROM hidden. `kbd_start` turns them back on in IM2.
   - The app calls `scr_init` after `kbd_start`.
-- **Milestone 4 (file I/O) needs its own answer.** esxDOS or NextZXOS calls need the ROM in slots 0-1, IY =
-  0x5C3A, the system variables and an IM1-compatible state. Two candidates:
-  - (1) Copy 0x5B00-0x5CFF away before `scr_init`. Around each file call: switch the tilemap off, swap the copy
-    back in, map ROM into slots 0 and 1 (slot 0 holds the shared page since plan 3 task 10), stop the CTC
-    (`kbd_stop`), make the call, then undo all of it.
-  - (2) Do the file I/O on the Pi side (SPI bulk pages) and leave NextZXOS out entirely.
+- **File I/O (milestone 4): esxDOS calls work from the running app with only ROM 3 in slots 0 and 1.**
+  This is the one exception to "no ROM call after `mb_open`", and it goes only through `esx_call`
+  (`platform/next/common/esx.{asm,h}`). Plan 4 task 1 settled it with the `filespike` app on the KS3
+  (2026-12-09, pushed with `make run-next APP=filespike`, nextboxd attached, read back with `make filecheck`).
+  - **What a call needs.** `esx_call` sets FILE BUSY, turns interrupts off, masks the CTC interrupt (NR 0xC5 = 0),
+    selects ROM 3 (NR 0x8E = 0x03, see below), maps the ROM into slots 0 and 1 (NR 0x50 = NR 0x51 = 0xFF), does
+    `RST 0x08` with the function code after it, then restores NR 0x8E, maps the app's pages back (`esx_mmu0`,
+    `esx_mmu1`), restores NR 0xC5 and interrupts, and clears FILE BUSY. The pointer argument goes in IX, not HL
+    (HL is only for dot commands). `esx_call` is 193 bytes of code and 14 of data and BSS.
+  - **What it does not need.** The candidate (1) of the design (swapping the system variables 0x5B00-0x5CFF back
+    in, IY = 0x5C3A, stopping the CTC, the tilemap off) is not needed, and the tilemap stays on.
+    - In the normal `filespike` build that area was simply left as NextZXOS left it (the stack stays above
+      0x5F00 and the IM2 table is at 0x5757-0x5900), so that build shows nothing about it.
+    - **The test build `filespike-sysvars` shows it.** It fills 0x5B00-0x5CFF (the NextZXOS paging stubs, TSTACK
+      and the system variables) with a pattern before the calls, and after each call checks it and fills it
+      again. Every step passed, and **the area was unchanged after all 96 calls**. So esxDOS works with that area
+      overwritten, and it does not write there. App data or stack in 0x5B00-0x5CFF is safe across `esx_call`.
+    - The same build painted the free stack from 0x5D00 to 24 bytes below the SP of main (0x5FDD). The lowest
+      byte written there was 0x5FB8, about 72 bytes under 0x6000, for the app, its ISR and esxDOS together. So a
+      call adds almost nothing to the stack depth.
+  - **ROM 3 must be the ROM selected, so `esx_call` selects it.** The DivMMC entry point at 0x0008 maps esxDOS in
+    only when the 48K BASIC ROM is there (NR 0xB8 = 0x82, NR 0xB9 = 0x00 on the KS3).
+    - NR 0x8E (nextreg.txt of the core): bits 1-0 the ROM, bit 2 the paging mode (0 = normal), and on a write
+      bit 3 = 0 leaves the RAM bank alone (mmu6, mmu7, ports 0x7FFD and 0xDFFD). A write acts like a paging port
+      write, so it also sets mmu0 = mmu1 = 0xFF (ports.txt).
+    - So `esx_call` reads NR 0x8E, writes 0x03 (normal paging, ROM 3, bank unchanged), and after the call writes
+      the old value back with bit 3 clear, then maps the app pages.
+    - The dev launcher leaves ROM 3 selected (NR 0x8E = 0x7B). The test build `filespike-rom0` selects ROM 0
+      first (NR 0x8E = 0x78). It passed too, with NR 0x8E unchanged after every call.
+  - **The spike's run** (`filecheck`, folders already there): every step ok (mkdir of `C:/NEXTBOX` and
+    `C:/NEXTBOX/SPIKE`; create, 40 writes of 512 bytes, close; read back and compare, size exact; rename, list
+    with long names, delete), 96 calls, the tilemap, the tile definitions and NR 0x68, 0x6B, 0x50-0x57, 0x8E unchanged
+    after every call, nextboxd attached all along with no detach, and `make smoke` passed after it.
+  - **The longest call measured: 77 ms**, a mkdir that made the folder (the first run, on a card without
+    `C:/NEXTBOX`; 76 ms again when the spike first made `C:/NEXTBOX/SPIKE`). Otherwise: create 52 ms, rename 63 ms, unlink 22 ms, opendir 10 ms, close 8 ms, write 7 ms
+    (512 bytes), read 2 ms, readdir 2 ms. Writing 20,480 bytes took 1.4 s and reading them 1.4 s, at one call per
+    frame with the spike's screen check (about 19 ms) after each.
+  - **The FILE BUSY timeout stays 3 s** (`MB_FBUSY_TIMEOUT_US`): the longest call is far under 1.5 s.
+  - **No clock:** `M_GETDATE` returns carry on the KS3.
+  - The call times come from CTC channels 1-3 counting channel 0 (kbd_ticks stops during a call).
+  - The owner had not yet looked at the screen during a run when this was written (checkpoint O1). The spike
+    checks the screen memory and registers after each call, so a flash during the call itself would not show
+    there.
 
 ## The stack
 
@@ -287,6 +324,45 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   `BANK_24` 210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974 (table in "Banked screens").
   DRUMS (task 15) went into bank 27 with `model.c`, ERASE (task 16) into bank 26 with `steps.c`, which has 68 bytes
   left. The resident area has 242 bytes free, so a new screen costs its row and its keys there and nothing more.
+- Plan 4 task 7 grew the state buffer (`st_buf[SLS_LEN]`, `SLS_LEN` 292, state v3): **7 bytes free** resident at
+  5f68689, built with the SLNX v4 mailbox (`mb_file[3]`).
+- **Plan 4 task 9: the room for milestone 4.** The candidates of the plan, in its order, measured by mapcheck after
+  each:
+  1. **The TRACKS dial tables** (`tracks.c`): **7 -> 586 bytes free (579 back)**, and bank 24 went from 210 to 431
+     free (221 bytes less code).
+     - `ring_pos` (255) was only needed by `ring_init` to sort the ring pixels: it now lives for that while in the
+       tile definitions of dial 0, which `ring_init` borrows. `tracks_draw` calls it after the clear of its first full
+       draw, when no cell shows a dial tile, and the first `dial_art` of each dial clears all its definitions.
+     - `ptr_off` (320) and `ptr_n` (4): the pointer of a dial is drawn from its fill alone, so `dial_ptr` draws the
+       old one again in black (byte 0) to erase it, instead of remembering its bytes. The ring is never touched (the
+       pointer stops at radius 24, the ring starts at 28), as before. tmax is 34 at most, so the old cap of 40
+       bytes never applied.
+  2. **Variables used by one bank only, moved into it**, as `erase.c`'s were (zsdcc has no bssseg, so the bytes are
+     reserved in an assembly file of the bank section):
+     - `st_buf` (292) and `next_view` (204), the state read and its decode: `model_ram.asm` (`SECTION BANK_27`,
+       `model_buf`, `model_next`). `main.c` `read_state` maps bank 27 first, then `st_read` writes `model_buf`,
+       `sl_decode` and `sl_diff` (bank 27) read it, and the result is copied to the resident `app_view`. Nothing
+       else uses them. **586 -> 1,091 bytes free (505 back: 496 of data, 9 of code)**; bank 27 5,646 -> 5,150 free.
+       `main.c` checks with a typedef that `SLS_LEN` and `sl_view_t` fit the reserved 292 and 204 bytes.
+     - `ring_at` (194) of `tracks.c`: `tracks_ram.asm` (`SECTION BANK_24`). **1,091 -> 1,285 bytes free (194
+       back)**; bank 24 431 -> 237 free.
+  3. Rodata used by one bank only: not needed.
+  - **1,285 bytes free before any milestone 4 code** (plan: at least 1,000).
+- **After the rows of plan 4 task 9** (the screens, the key modes, the DELETE taps, the file job hooks):
+  **660 bytes free** resident (625 more):
+  - `keys.c` +285 (the text and list modes: `text_of` 117, the mode test in `keys_action` about 125, the
+    character table 41). sdcc returns `act_t` through a copy, so each early return of `keys_action` is about 15
+    bytes;
+  - `main.c` +186 code (`app_file` about 90, `deltap`, the O branches of `act`, the key mode table `SCREEN_KL`
+    and the `files_frame` call), +33 BSS (`app_fname`), +11 rodata;
+  - `screentab.c` +55 (four rows of 12 bytes and a flags byte in each of the 11);
+  - `files_title` 41 (a variable of `files.c`, resident as all C data); `screen_cur` (1, `screens.c`, the bank
+    mapped last, which `app_file` maps back) and its store.
+  - Still to come resident in milestone 4: `esx_call` (193 bytes of code and 14 of data, Plan 4 task 1),
+    `files_hold` and `files_key` calls, `app_list_page`.
+- At plan 4 task 9, mapcheck's free bytes: **resident 660**, `PAGE_56` 80, `BANK_24` 237, `BANK_25` 11,582,
+  `BANK_26` 68, `BANK_27` 5,150, `BANK_29` 4,974, `BANK_30` 16,366, `BANK_31` 8,186 (of 8,192), `BANK_32` 8,174
+  (of 8,192).
 
 ## Banked screens (plan 3 task 10)
 
@@ -308,6 +384,112 @@ needs moved to a shared page.
   | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer, STEPS) and `erase.c` with its variables (ERASE) | 16,316 | 68 |
   | 27 | 54, 55 | `SB_DRUMS` | `drums.c` (DRUMS) and `model.c` (`SB_MODEL`) | 10,738 | 5,646 |
   | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN); bank 28 is the shared page | 11,410 | 4,974 |
+
+  Plan 4 task 9 laid the banks out: bank 24 also holds `ring_at` of `tracks.c` (`tracks_ram.asm`), bank 27 the
+  state buffers (`model_ram.asm`), and three banks are new. Banks 31 and 32 hold at most 8,192 bytes (code, rodata
+  and their variables; mapcheck): MMU slot 7 is their data window (a file page for `files.c`, the list page for
+  `open.c`), so only slot 6 holds them. The figures are mapcheck at the end of milestone 4, after the fixes of the
+  final review (the table "Milestone 4 at its end" below has the rest; at task 9 banks 31 and 32 were still empty).
+
+  | Bank | Pages | `screens.h` | What | Bytes | Free |
+  | --- | --- | --- | --- | --- | --- |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` and its `ring_at`, `rec.c` | 16,300 | 84 |
+  | 25 | 50, 51 | `SB_CARDS` | `cards.c` (with SAVE's pages) | 7,465 | 8,919 |
+  | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` with its variables | 16,316 | 68 |
+  | 27 | 54, 55 | `SB_DRUMS` | `drums.c`, `model.c` and the state buffers | 11,783 | 4,601 |
+  | 29 | 58, 59 | `SB_NOTES` | `notes.c` | 11,410 | 4,974 |
+  | 30 | 60, 61 | `SB_SONG` | `savel.c` (the SAVE layer), `song.c` (SONG), their variables (`song_ram.asm`, 17 bytes; plan 4 task 11) | 6,418 | 9,966 |
+  | 31 | 62, 63 | `SB_FILES` | `files.c` (the file job, no screen) with its variables and `files_tm`, the platform `farea.c` | 8,135 | 57 of 8,192 |
+  | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS), their variables | 7,628 | 564 of 8,192 |
+
+  Plan 4 task 13: bank 32 holds `open.c` (OPEN, with its copies of `fn_up` and `fn_eq`) and its variables
+  (`open_ram.asm`, 324 bytes: the esxDOS registers, the list state and a 288-byte buffer for a folder entry, a path or
+  a header); **5,932 bytes, 2,260 free** for `saveas.c` (task 14). The list page is one more 8 KB page from
+  `mb_alloc_page`, taken in `main.c` after `mb_open` and before `kbd_start` (`app_list_page`, 0 when NextZXOS has
+  none: OPEN then says NO MEMORY); `open.c` maps it into slot 7 at each use. Resident at task 13: 274 bytes free
+  (the allocation, 14 bytes). The library `memmove`, `memcmp` and `strcat` are resident when linked (96 bytes for
+  the three): bank code avoids them. Bank 31 at the task 13 fix round (ruling R19): 7,488 bytes, 704 free.
+
+  Plan 4 task 14: `saveas.c` joins bank 32 (with its copies of `fn_up` and `fn_ok`: `FN_OK_ONLY` in `fname.h`) and
+  its variables (`saveas_ram` in `open_ram.asm`, 12 bytes); it uses the header, the fields and the list of `open.c`
+  through `open.h` (the same bank), and edits the name in the resident `app_fname` itself. **Bank 32: 7,628 bytes,
+  564 free** (SAVE AS took 1,696). Resident unchanged: 274 bytes free.
+
+  **OPEN's list work per frame** (task 13 fix round). The list is built in steps, one a frame (`open_list_step`):
+  the folder opened; up to 8 folder entries (or up to the first name cut at 40, whose header is read there); or up
+  to 12 records sorted (binary insertion). A full page is 156 names of 40 characters or 255 of 21 (510 bytes of
+  index, 9 + the name a record), so the worst cases measured are 156 names with a 36-character common prefix and
+  252 with a 17-character one (252 = 21 full steps of 12), each in the reverse of the name order (every insert shifts
+  the whole sorted part) and scattered. Measured with z88dk-ticks (`-mz80n -b standard`) on the real `open.c` (only
+  its two section pragmas taken out) with stubs for what it calls; T-states, and ms at 28 MHz with no wait states:
+
+  | Work | Worst T-states | ms |
+  | --- | --- | --- |
+  | The blocking Shell sort before the fix (156 x 40, scattered) | 47,102,264 | 1,682 |
+  | One sort step, 12 records (156 x 40, reversed) | 1,123,432 | 40.1 |
+  | One sort step, 12 records (252 x 21, reversed) | 997,706 | 35.6 |
+  | The whole stepped sort (255 x 21, reversed; 22 steps) | 13,424,571 | 479 in all |
+  | One read step, 8 entries of 40 characters, CPU only (with the cost of the fake entries) | 406,114 | 14.5 |
+
+  esxDOS time comes on top in the read and header frames and was not measured here: from the plan 4 task 1 spike,
+  readdir 1-2 ms a call (so a read step about 25-30 ms in all), opendir 10 ms, a read 1-2 ms, a close 6-8 ms; the
+  open of an existing file by its long name was not measured (the create was 46-52 ms, an upper bound for it), so a
+  header frame (open, read 24 bytes, close) and a read step that ends on a name cut at 40 are estimated at under
+  about 60 and 90 ms.
+
+  **Measured on the KS3 (plan 4 task 16)**, with 13 songs of 32-character names in the folder (12 made by SAVE AS for
+  the run, deleted through OPEN after it) and `SETTINGS.CFG`, timing each frame of the app from the Pi (its heartbeat
+  through pidbg, ±20 ms; a frame is 20 ms of `kbd_ticks`, which stop during an esxDOS call, plus the calls): OPEN
+  listed the 13 in 1.2–1.4 s; the longest frame while it read and sorted the folder was 35–50 ms, and while it read
+  the headers of the rows on screen 57–68 ms. So a read step costs at most about 30 ms of esxDOS time and a header
+  frame (open, read, close) about 40–50 ms, inside the estimates. No name was cut at 40 (SAVE AS makes at most 32
+  characters), so that case stays an estimate.
+
+  **Timed by files.c itself (plan 4 task 16, fix round).** The figures above, and the frame and job times first
+  recorded at task 16 (spec row 122), are the Pi-side bound: the app's heartbeat polled through pidbg, ±20 ms.
+  files.c now times its own calls and jobs into `files_tm` (files.h `files_tm_t`, 34 bytes in bank 31 after
+  `files_ram`, never resident) in ticks of CTC channel 0 (1,003.4 Hz, 0.9966 ms), which CTC channels 1 and 2 count
+  as a 16-bit counter while interrupts are off, as the spike did. It times files.c's own calls only: OPEN and SAVE AS
+  read the folder and the headers through `esx_call` itself (`open.c`), untimed. `make filesmoke` reads and prints it. One run on the
+  KS3 (folders there, `SONG-001` and `SETTINGS.CFG` on the card), and the come-back after a nextboxd restart:
+
+  | What files.c timed | Ticks | Time |
+  | --- | --- | --- |
+  | The longest esxDOS call of files.c since the app started | 68 | 67.8 ms, a rename (`F_RENAME`, step RENAME) |
+  | SAVE, the whole job (19,200 bytes; from the key to its end) | 1,453–1,501 | 1.45–1.50 s |
+  | OPEN, the whole job (the folder read to the entry, the load, the settings write for the new name) | 1,940 | 1.93 s |
+  | NEW SONG (the folder scan, the settings write) | 853 | 0.85 s |
+  | The come-back to a fresh Pi (the settings file and the song read and taken) | 1,551 | 1.55 s |
+  | The settings file read at start | 245 | 0.24 s |
+
+  The longest call in the app (68 ms) is under the spike's 77 ms, a mkdir that made the folder, which the app does
+  only on a card without `C:/NEXTBOX/SLOOP`.
+
+- **Milestone 4 at its end (plan 4 task 16)**, mapcheck:
+
+  | Part | Bytes | Free |
+  | --- | --- | --- |
+  | resident (0x8000-0xBE1B, limit 0xBF00) | | 229 |
+  | `PAGE_56` (0x0000-0x0FB0) | | 80 |
+  | `BANK_24` TRACKS, REC | 16,300 | 84 |
+  | `BANK_25` the cards, SAVE's pages | 7,465 | 8,919 |
+  | `BANK_26` STEPS, ERASE | 16,316 | 68 |
+  | `BANK_27` DRUMS, the model | 11,783 | 4,601 |
+  | `BANK_29` NOTES | 11,410 | 4,974 |
+  | `BANK_30` the SAVE layer, SONG | 6,418 | 9,966 |
+  | `BANK_31` the file job (of 8,192) | 8,135 | 57 |
+  | `BANK_32` OPEN, SAVE AS (of 8,192) | 7,628 | 564 |
+
+  Resident went from 249 to 229 bytes at task 16: `mb_alloc_page` (platform `mailbox.c`) now maps the ROM back into
+  the mailbox slot for its NextZXOS call. With the mailbox in slot 1 (this app) the call had run into the mailbox page
+  over the upper half of the ROM and never returned, so the app hung at start; tasks 13 to 15, which allocate the list
+  page with it, had not run on the KS3. It maps the mailbox page back after the call and leaves interrupts off, as
+  `mb_open` does. `BANK_31` went from 555 to 294 bytes free in the fix round of task 16: `files_tm` (34 bytes) and
+  the code that times the calls and jobs; and from 294 to 57 in the fixes of the final review (spec rows 128-137):
+  the settings named before a song file is replaced, the temp song checked at start, SLF_SAVED sent again while the
+  ring is full, and the settings write kept off OPEN. Those fixes shrank some code of their own to fit (the SLF_* of
+  a kind by arithmetic, the CRC chunk checked once for the settings and the temp song). The tight parts are the
+  resident area, banks 24, 26, 31 and 32, and the shared page.
 
   **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
   210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),
@@ -353,8 +535,9 @@ needs moved to a shared page.
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
   `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-59 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
-  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27` or `BANK_29` section
-  is over 16,384 bytes, or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
+  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
+  section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), or `PAGE_56` is not at org
+  0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
@@ -365,6 +548,9 @@ needs moved to a shared page.
   typedef in `erase.c` fails the build if the struct outgrows it). Only `erase.c` reads them, with bank 26 mapped.
   They are zero when the NEX loads (the bank image) and survive a screen switch, since nothing else uses bank 26
   RAM. This kept the resident cost of ERASE to its screen row and the `main.c` and `keys.c` lines (60 bytes).
+  Plan 4 task 9 did the same for `ring_at` of `tracks.c` (`tracks_ram.asm`, bank 24) and the state buffers of
+  `main.c` `read_state` (`model_ram.asm`, bank 27, used only while it has bank 27 mapped). The NEX now holds banks
+  2 and 24 to 32 (`make run-next` printed `banks 2,24,25,26,27,28,29,30,31,32`).
 - **Mechanism (task 10 step 1)**: built once with only `tracks.c` moved, zsdcc honoured the pragmas: `_tracks_draw`
   went to 0x30D9AF in `BANK_24` (0xD9AF, at or above 0xC000), its strings and tables with it, and `__BSS_END_tail`
   fell from 0xEE30 to 0xD301 (by 7,076 bytes, the size of `BANK_24`). It was still above 0xC000 then, since
@@ -516,4 +702,4 @@ needs moved to a shared page.
   tile drawn in `ART_FULL` on `ART_DIM` (`scr_glyph_art`); the level bars of unselected tracks use `TL_BAR_G3`;
   the dials are drawn (above). The tilespike screen 2 is not updated: it draws the redefined step and bar tiles
   in its old cells.
-- **File I/O (milestone 4).** See "The ULA and the ROM" above.
+- **File I/O (milestone 4).** Settled by Plan 4 task 1: see "The ULA and the ROM" above.

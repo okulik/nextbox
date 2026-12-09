@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v3 (proto/slnx.h), the Pi side: find the Next app's page, attach, read the event and command
+/* SLNX mailbox v4 (proto/slnx.h), the Pi side: find the Next app's page, attach, read the event and command
  * rings, write the reply and the state block, detect when the app has gone. Not thread-safe: one polling thread
  * calls everything. Time comes from the caller (now_us, monotonic), so the tests can run a fake clock.
  *
  * Idle: every MB_IDLE_US, read NR 0x7F, refuse reserved pages, read the SLNX_HDR_LEN header bytes, check the
- * magic, the version (not 3: refused, reason "version") and the firmware id (FWID all zero, or equal to the
+ * magic, the version (not 4: refused, reason "version") and the firmware id (FWID all zero, or equal to the
  * fwid given to mb_open, NUL-padded; otherwise refused, reason "firmware", see mb_foreign). A refused page is
  * never written to. Then wait for APP_HB to move between two checks MB_LIVE_US apart: SRAM and NR 0x7F survive
  * a soft reset, so a header left by an app that is gone can still look valid (at start-up too). Attaching reads
@@ -32,6 +32,17 @@
  * write seq odd, write a data piece (at most SLNX_BULK_CHUNK bytes), write ver and len, write seq even (a
  * write of its own, so the even seq is the last byte to land). A put during a write restarts that slot at the
  * odd seq write, and seq stays odd. A slot whose bulk page is not usable (0xFF) is never written.
+ * File area (FILE0-FILE2 read at the attach; a page that fails mb_page_ok is none): mb_file_put and mb_file_take
+ * run one job at a time (a put first), in pieces of at most SLNX_FILE_CHUNK bytes that never cross a page. A tick
+ * does at most one bulk-slot or file transaction, and the slots go first. Put: read F_SEQ (first time), write it odd,
+ * the image, WHO PI + KIND + LEN + CRC (one write), then F_SEQ even in a write of its own (255 goes to 2, never 0).
+ * Take: read F_SEQ..CRC, check them (WHO NEXT, F_SEQ even, LEN within SLNX_FILE_MAX, the pages in use not none),
+ * read the image, read F_SEQ..CRC again and compare, check the CRC. A put or take asked of an idle mailbox, or
+ * under way at a detach, is dropped (take: result -1, put: mb_file_put_done stays 0); mb_file_put also says so when it
+ * drops a put (idle, or a page the image needs is none).
+ * Each header check keeps FLAGS: while SLNX_FLAG_FBUSY is set the heartbeat timeout is MB_FBUSY_TIMEOUT_US. The check
+ * that sees FBUSY go from set to clear restarts the heartbeat clock, so after a long file call the app has the normal
+ * MB_HB_TIMEOUT_US from then to move APP_HB (it clears FBUSY before its next frame bumps APP_HB).
  * Detach on: magic or version gone ("magic"), STATUS had_reset going 0 -> 1 ("had_reset"),
  * APP_HB unchanged for MB_HB_TIMEOUT_US while the CPU is not paused by the debugger ("heartbeat": timed from the
  * check before the one that saw APP_HB move, so it comes 400-500 ms after the app's last bump), or link
@@ -54,6 +65,7 @@
 #define MB_IDLE_US        250000u
 #define MB_CHECK_US       100000u
 #define MB_HB_TIMEOUT_US  500000u
+#define MB_FBUSY_TIMEOUT_US 3000000u   /* the heartbeat timeout while FLAGS has FBUSY (the Next is inside esxDOS) */
 #define MB_PI_HB_POLLS    10u      /* PI_HB every 10th attached poll: every 10 ms at 1 ms polls */
 #define MB_LIVE_US        60000u   /* idle: a valid header is read again after this to see APP_HB move */
 #define MB_STATE_US       20000u   /* state block: at most one write per 20 ms */
@@ -97,6 +109,16 @@ void mb_put_state(mailbox_t *m, const uint8_t *buf, uint16_t len, uint8_t ver);
 void        mb_put_slot(mailbox_t *m, uint8_t slot, const uint8_t *buf, uint16_t len, uint8_t ver);
 uint32_t    mb_slot_writes(const mailbox_t *m);    /* complete slot writes since the attach */
 int         mb_same_session(const mailbox_t *m);   /* 1 if the last attach had the same nonzero session as the one before */
+
+/* Put an image (copied; at most SLNX_FILE_MAX) of the given kind into the file area, in pieces. Returns 1 when the put
+ * started, 0 when it was dropped (the mailbox is idle, or a file page the image needs is none; mb_file_put_done then
+ * stays 0). */
+int         mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind);
+int         mb_file_put_done(const mailbox_t *m);   /* 1 once the even F_SEQ of that put has landed */
+/* Start reading the image the Next wrote. mb_file_taken: 0 while reading, 1 done and the CRC matches (img points
+ * at the copy, valid until the next take), -1 failed (see above). */
+void        mb_file_take(mailbox_t *m);
+int         mb_file_taken(mailbox_t *m, const uint8_t **img, uint16_t *len, uint8_t *kind);
 
 uint32_t    mb_bad(const mailbox_t *m);            /* bad events plus bad commands since the attach */
 uint32_t    mb_cmds(const mailbox_t *m);           /* valid commands since the attach */

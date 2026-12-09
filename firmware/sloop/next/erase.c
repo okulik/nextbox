@@ -278,8 +278,8 @@ static void styles(void)
     memcpy(t, scr_styles_m2, sizeof t);
     style(&t[PE_OFF], C_G1, C_G3);
     style(&t[PE_ON], C_G1, C_WHITE);
-    style(&t[PE_KEY], C_G1, C_G2);
-    style(&t[PE_BKEY], C_BLACK, C_G2);
+    style(&t[PE_KEY], C_G1, C_G3);
+    style(&t[PE_BKEY], C_BLACK, C_G3);
     style(&t[PE_HELD], C_RED, C_BLACK);
     scr_styles(t);
 }

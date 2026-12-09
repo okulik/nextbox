@@ -46,8 +46,8 @@ $(HOSTDIR)/test_pidbg: tests/test_pidbg.c tests/t.h src/pidbg.c src/pidbg.h
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_pidbg.c src/pidbg.c
 
-MAILBOX_SRC := src/mailbox.c src/link_loopback.c src/spilock.c
-$(HOSTDIR)/test_mailbox: tests/test_mailbox.c tests/t.h $(MAILBOX_SRC) src/mailbox.h src/link.h src/spilock.h src/pidbg.h ../proto/slnx.h
+MAILBOX_SRC := src/mailbox.c src/link_loopback.c src/spilock.c ../proto/crc32.c
+$(HOSTDIR)/test_mailbox: tests/test_mailbox.c tests/t.h $(MAILBOX_SRC) src/mailbox.h src/link.h src/spilock.h src/pidbg.h ../proto/slnx.h ../proto/crc32.h
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -DLINK_LOOPBACK_HOOK -o $@ tests/test_mailbox.c $(MAILBOX_SRC)
 
@@ -69,9 +69,9 @@ $(HOSTDIR)/test_opts: tests/test_opts.c tests/t.h tests/capture.h tests/parse.h 
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_opts.c src/nbopts.c tests/testeng.c
 
 # DAEMON_SRC is the daemon with no engine; each variant adds its engines and its table.
-LINK_SRC   := src/mailbox.c src/link_spi.c src/link_loopback.c src/spilock.c src/spidev.c src/pidbg.c
+LINK_SRC   := src/mailbox.c src/link_spi.c src/link_loopback.c src/spilock.c src/spidev.c src/pidbg.c ../proto/crc32.c
 DAEMON_SRC := src/nextboxd.c src/nbopts.c src/stats.c $(LINK_SRC)
-DAEMON_DEP := $(DAEMON_SRC) $(wildcard src/*.h) ../proto/slnx.h
+DAEMON_DEP := $(DAEMON_SRC) $(wildcard src/*.h) ../proto/slnx.h ../proto/crc32.h
 
 # test_attach: the daemon's attach mode with no main (NB_NO_MAIN), on a loopback link, testeng and null audio.
 $(HOSTDIR)/test_attach: tests/test_attach.c tests/t.h tests/capture.h tests/parse.h tests/testeng.c $(DAEMON_DEP) src/audio_null.c

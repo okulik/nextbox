@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* model: the SLOOP state block (proto/sloop_state.h, layout version 2) decoded into a view, and the diff of two
+/* model: the SLOOP state block (proto/sloop_state.h, layout version 3) decoded into a view, and the diff of two
  * views that tells the app which parts of the screen to draw again. Portable C: built by z88dk for the app and by
  * cc for the host test (tests/test_model.c). The code and rodata are in the bank SB_MODEL (screens.h), which main
  * maps to read the state; the views are resident, so main and every screen bank read them. No apostrophes in this
@@ -56,6 +56,25 @@ typedef struct {
     uint16_t dmute;             /* SLS_DMUTE */
     int16_t  vals[SLS_NVALS];   /* SLS_VAL(i): what they are depends on view (sloop_state.h) */
     char     txt[2][SLS_TXT_LEN + 1];   /* SLS_TXT(i), NUL terminated here */
+    /* version 3: the song (SLD_SONG) */
+    uint8_t  song;              /* SLS_SONG: SLS_G_* */
+    uint8_t  sec_used;          /* SLS_SEC_USED: bit s, section s holds a loop */
+    int8_t   sec_live;          /* SLS_SEC_LIVE: the section playing, -1 none */
+    int8_t   sec_next;          /* SLS_SEC_NEXT: the section asked for, -1 none */
+    uint8_t  chain_n;           /* SLS_CHAIN_N: 0 after a single tap (the Pi reports a chain from 2 taps) */
+    uint8_t  chain[8];          /* SLS_CHAIN */
+    uint8_t  song_n;            /* SLS_SONG_N: 1..16 */
+    uint8_t  song_pos;          /* SLS_SONG_POS: 0xFF when the song does not play */
+    uint8_t  song_bar;          /* SLS_SONG_BAR */
+    uint8_t  song_cur;          /* SLS_SONG_CUR */
+    uint8_t  song_e[16][2];     /* SLS_SONG_E: section, bars */
+    /* the counters and the file job (SLD_FILE) */
+    uint16_t chg, chg_saved;    /* SLS_CHG, SLS_CHG_SAVED */
+    uint16_t cfg_chg, cfg_saved;   /* SLS_CFG_CHG, SLS_CFG_SAVED */
+    uint8_t  job;               /* SLS_JOB: SLS_J_* (MADE and TAKEN linger until the next job) */
+    uint8_t  job_kind;          /* SLS_JOB_KIND */
+    uint8_t  job_res;           /* SLS_JOB_RES: SLF_R_* */
+    uint16_t job_chg;           /* SLS_JOB_CHG: keeps the last make counter */
 } sl_view_t;
 
 /* The parts of the screen a change touches (sl_diff, and SLD_PAT from al_slots, applink.h). 32 bits: there are
@@ -69,12 +88,19 @@ typedef uint32_t sl_diff_t;
 #define SLD_MSG      0x800UL                   /* a new message (SLS_MSG_SEQ moved) */
 #define SLD_VALS     0x1000UL                  /* the edit state: the values and texts, undo, the view and group, */
                                                /* the held steps, the erase state and the drum mutes */
+#define SLD_SONG     0x2000UL                  /* any song field (SLS_SONG .. SLS_SONG_E) */
+#define SLD_FILE     0x4000UL                  /* a counter or the file job (SLS_CHG .. SLS_JOB_CHG) */
 #define SLD_PAT(k)   (0x10000UL << (k))        /* the pattern copy of track k (PAT(k), shared.h) was taken again: */
                                                /* bits 16..19, so the al_slots bits shift in by whole bytes */
-#define SLD_ALL      0xF1FFFUL
+#define SLD_ALL      0xF7FFFUL
+
+/* the song is unsaved while its counter differs from the saved one; the same for the settings */
+#define SL_UNSAVED(v)     ((v)->chg != (v)->chg_saved)
+#define SL_CFG_UNSAVED(v) ((v)->cfg_chg != (v)->cfg_saved)
+#define SL_FRESH(v)       (((v)->song & SLS_G_FRESH) != 0)
 
 /* buf: len bytes of layout version ver (st_read). Returns 1 and fills v, or 0 (v untouched) if ver is not SLS_VER
- * (version 2: a version 1 block is refused) or len is less than SLS_LEN. */
+ * (version 3: a version 1 or 2 block is refused, the app shows NO PI) or len is less than SLS_LEN. */
 uint8_t  sl_decode(const uint8_t *buf, uint16_t len, uint8_t ver, sl_view_t *v);
 
 /* The SLD_* bits of the parts that differ between a and b (0: the same); never SLD_PAT. */

@@ -6,8 +6,9 @@
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
-- The screen banks BANK_24..BANK_27 and BANK_29 (MMU slots 6-7; bank 28 is the shared page): each section at most
-  16,384 bytes.
+- The screen banks BANK_24..BANK_27 and BANK_29..BANK_32 (MMU slots 6-7; bank 28 is the shared page): each section
+  at most 16,384 bytes, but BANK_31 and BANK_32 at most 8,192 (code, rodata and their variables): MMU slot 7 is
+  their data window (the file area, the list page), so only slot 6 holds them.
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
 
@@ -18,8 +19,9 @@ import sys
 
 RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
-BANKS = (24, 25, 26, 27, 29)
+BANKS = (24, 25, 26, 27, 29, 30, 31, 32)
 BANK_SIZE = 16384
+LIMITS = {31: 8192, 32: 8192}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
 # "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"
@@ -56,9 +58,10 @@ def check(syms):
         size = need(f"__BANK_{b}_size")
         if size is None:
             continue
-        out.append(f"BANK_{b}: {size} bytes, {BANK_SIZE - size} free")
-        if size > BANK_SIZE:
-            err.append(f"BANK_{b}: {size} bytes is over {BANK_SIZE}")
+        limit = LIMITS.get(b, BANK_SIZE)
+        out.append(f"BANK_{b}: {size} bytes, {limit - size} free")
+        if size > limit:
+            err.append(f"BANK_{b}: {size} bytes is over {limit}")
     head, tail = need(f"__PAGE_{PAGE}_head"), need(f"__PAGE_{PAGE}_tail")
     if head is not None and tail is not None:
         # the values carry the page in bits 16 and up (0x380A00: page 56, 0x0A00)

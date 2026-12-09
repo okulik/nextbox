@@ -24,6 +24,10 @@ vals_t app_vals;
 dials_t app_dials;
 al_t app_link;
 
+/* What files.c owns (resident): the song name and the corner TRACKS draws */
+char files_title[41];
+char files_cnr[6];
+
 static uint8_t ops[32], args[32][5];
 static int n_ops;
 

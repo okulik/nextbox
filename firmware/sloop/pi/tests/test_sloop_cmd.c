@@ -276,6 +276,9 @@ static uint64_t new_resets_body(void)
     CHECK(slc(SLC_NEW, 0, 0, 0, 0, 0) == SLNX_RS_OK);
     blocks(2);
     read_state(s);
+    CHECK(!(s[SLS_SONG] & SLS_G_FRESH) && s[SLS_CHG] != 0);   /* (the changes counted: those stay, as they are no song) */
+    s[SLS_SONG] |= SLS_G_FRESH;
+    memset(s + SLS_CHG, 0, 2);
     CHECK(!memcmp(fresh, s, SLS_LEN));
     return fresh_ok();
 }
@@ -368,11 +371,11 @@ static uint64_t new_whitelist_body(void)
 }
 static void test_new_whitelist(void) { CHECK_FRESH(new_whitelist_body); }
 
-static uint64_t state_v2_len_body(void)
+static uint64_t state_v3_len_body(void)
 {
     uint8_t s[SLS_LEN];
-    CHECK(SLS_VER == 2);
-    CHECK(SLS_LEN <= 256);
+    CHECK(SLS_VER == 3);
+    CHECK(SLS_LEN <= SLNX_STATE_MAX);
     /* version 1, where it was */
     CHECK(SLS_FLAGS == 0 && SLS_SEL == 1 && SLS_SOLO == 2 && SLS_CLICK == 3 && SLS_BPM == 4 && SLS_SWING == 6 &&
           SLS_TUNE == 8 && SLS_HDR_LEN == 16);
@@ -382,15 +385,24 @@ static uint64_t state_v2_len_body(void)
     CHECK(SLS_TRK(3) + SLS_TRK_LEN == SLS_V2 && SLS_V2 == 112);
     /* version 2 after it, in order, inside SLS_LEN */
     CHECK(SLS_REC == SLS_V2 && SLS_REC_TRK > SLS_REC && SLS_FT_BPM + 2 <= SLS_UNDO && SLS_DMUTE + 2 <= SLS_MSG);
-    CHECK(SLS_MSG + SLS_MSG_LEN <= SLS_VALS && SLS_VAL(SLS_NVALS) <= SLS_TXT(0) && SLS_TXT(2) == SLS_LEN);
+    CHECK(SLS_MSG + SLS_MSG_LEN <= SLS_VALS && SLS_VAL(SLS_NVALS) <= SLS_TXT(0) && SLS_TXT(2) == SLS_V3);
+    /* version 3 after it, in order, inside SLS_LEN (277..291: the counters and the file job) */
+    CHECK(SLS_V3 == 228 && SLS_SONG == SLS_V3 && SLS_SEC_USED == 229 && SLS_SEC_LIVE == 230 && SLS_SEC_NEXT == 231);
+    CHECK(SLS_CHAIN_N == 232 && SLS_CHAIN == 233 && SLS_SONG_N == SLS_CHAIN + 8 && SLS_SONG_POS == 242);
+    CHECK(SLS_SONG_BAR == 243 && SLS_SONG_CUR == 244 && SLS_SONG_E == 245 && SLS_SONG_E + 32 == 277 && SLS_LEN == 292);
     /* a fresh state: no message, nothing held, no undo */
     setup();
     read_state(s);
     CHECK(s[SLS_HELD_N] == 0 && s[SLS_HELD_STEP] == 0xFF && s[SLS_UNDO] == 0 && s[SLS_MSG] == 0);
     CHECK(s[SLS_REC] == SLS_R_EMPTY);
+    /* and no song yet: loop mode, no section, the default order (4 entries A B C D of 4 bars); fresh */
+    CHECK(s[SLS_SONG] == SLS_G_FRESH && s[SLS_SEC_USED] == 0 && s[SLS_SEC_LIVE] == 0xFF && s[SLS_SEC_NEXT] == 0xFF);
+    CHECK(s[SLS_CHAIN_N] == 0 && s[SLS_SONG_N] == 4 && s[SLS_SONG_POS] == 0xFF && s[SLS_SONG_CUR] == 0);
+    CHECK(s[SLS_SONG_E + 6] == 3 && s[SLS_SONG_E + 7] == 4);
+    for (int i = 277; i < SLS_LEN; i++) CHECK(s[i] == 0);   /* (no change counted, no file job) */
     return fresh_ok();
 }
-static void test_state_v2_len(void) { CHECK_FRESH(state_v2_len_body); }
+static void test_state_v3_len(void) { CHECK_FRESH(state_v3_len_body); }
 
 int main(void)
 {
@@ -407,6 +419,6 @@ int main(void)
     RUN(test_solo_mask);
     RUN(test_view_echo);
     RUN(test_new_whitelist);
-    RUN(test_state_v2_len);
+    RUN(test_state_v3_len);
     T_DONE();
 }

@@ -24,6 +24,7 @@
 
     PUBLIC _kbd_tick_out, _kbd_start, _kbd_stop, _nr_read, _nr_write16, _kbd_decode, _kbd_ui_pop
     PUBLIC _kbd_st, _kbd_ticks, _kbd_base, _kbd_fe, _kbd_map, _kbd_track, _kbd_flags, _kbd_keymap, _kbd_ui_drop
+    PUBLIC kbd_ui_head, kbd_ui_tail, kbd_ui_buf  ; for the map: a tool on the Pi types keys into the ring
     EXTERN _evr_push
 
 IFNDEF KBD_IM2_I
