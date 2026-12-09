@@ -91,10 +91,7 @@ uint8_t sloop_command(const uint8_t cmd[8])
     const uint8_t *a = cmd + 2;
     switch (cmd[1]) {
     case SLC_TRANSPORT:
-        if (a[0] > SLC_TR_TOGGLE) return SLNX_RS_BADARG;
-        /* toggle reads song.playing, which the next block sets from the request */
-        core_play(a[0] == SLC_TR_TOGGLE ? !core_playing() : a[0]);
-        return SLNX_RS_OK;
+        return rs(edit_transport(a[0]));
     case SLC_SELECT:   /* a1 ignored: the solos stay (Deviation 4) */
         return rs(edit_select(a[0]));
     case SLC_GLOBAL:
@@ -129,6 +126,12 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return rs(edit_grid(a[0]));
     case SLC_ERASE:
         return rs(edit_erase(a[0], a[1], a[2]));
+    case SLC_SECTION:
+        return rs(edit_section(a[0], a[1]));
+    case SLC_SONG:
+        return rs(edit_song(a[0]));
+    case SLC_TOOL:
+        return rs(edit_tool(a[0]));
     default:
         return SLNX_RS_BADOP;
     }

@@ -17,15 +17,20 @@ int  edit_clear(uint32_t k);                           /* SLC_CLEAR: track 0..3 
 int  edit_step(uint32_t step, uint32_t down);          /* SLC_STEP: step 0..63, 1 down / 0 up */
 int  edit_grid(uint32_t step);                         /* SLC_GRID: step 0..63 of the drum track */
 int  edit_erase(uint32_t kind, uint32_t n, uint32_t down);   /* SLC_ERASE: SLX_*, a note or lane, 1 down / 0 up */
+int  edit_section(uint32_t op, uint32_t s);            /* SLC_SECTION: SLS_SEC_*, the section 0..3 */
+int  edit_song(uint32_t op);                           /* SLC_SONG: SLG_* */
+int  edit_tool(uint32_t op);                           /* SLC_TOOL: SLT_* */
+int  edit_transport(uint32_t op);                      /* SLC_TRANSPORT: SLC_TR_* (song mode: EMPTY SECTION: REC) */
 
-/* The app detached: the held steps, a step entry and the erase keys let go, as a change of screen does. */
+/* The app detached: the held steps, a step entry and the erase keys let go, as a change of screen does; the section
+ * taps of the SAVE layer are dropped (the transport stops: no chain). */
 void edit_detached(void);
 
 /* A message for the state block: SLOOP's words, in capitals; an FM-1 button named in it becomes the Next key that
  * does the same (spec 10.6). Every call moves SLS_MSG_SEQ, even with the same text. */
 void edit_msg(const char *s);
 
-/* Once per frame, from sloop_state: SLOOP's one-shot flags become messages (as ui_draw does), then the version 2
+/* Once per frame, from sloop_state: SLOOP's one-shot flags become messages (as ui_draw does), then the version 2 and 3
  * fields (SLS_V2 .. SLS_LEN) are written into buf, which holds SLS_LEN bytes zeroed. */
 void edit_state(uint8_t *buf);
 

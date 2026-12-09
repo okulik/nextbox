@@ -208,6 +208,11 @@ $(HOSTDIR)/test_edit_drums: $(SLOOP_T)/test_edit_drums.c $(NB_PT)/t.h $(SLOOP_T)
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_drums.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
+$(HOSTDIR)/test_edit_song: $(SLOOP_T)/test_edit_song.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_song.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+
 $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
   $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
@@ -216,7 +221,7 @@ $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh
 	  -lm -lpthread
 
 SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_pattern test_song_core test_files
+  test_edit_song test_pattern test_song_core test_files
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the

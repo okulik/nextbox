@@ -16,8 +16,10 @@
  *   notes        SEQ > NOTES: the note under edit, PITCH LEN FORCE, the sheet, the step entry (ui.c, ui_input.c)
  *   drums        DRUMS: the grid keys and knobs, the sheet, SOUND TUNE and DECAY (ui_studio.c)
  *   erase        the ERASE layer: the erase keys, MUTE mode (seq.c, editor_live.c), SHIFT LENGTH TRANSP (ui_layers.c)
+ *   song         sections (play, the quick chain, store, load, erase), song mode, SONG REC, the SONG screen, TOOLS
+ *                (ui_layers.c LY_SONG, ui_song.c, project.c, ui_input.c), and PLAY in song mode
  *   fields       edit_field: the SLC_EDIT dispatch
- *   state        edit_state: the version 2 fields of the state block */
+ *   state        edit_state: the version 2 and 3 fields of the state block */
 #include <stdio.h>
 #include "sloop_edit.h"
 #include "sloop_cmd.h"
@@ -40,6 +42,12 @@ static struct {
     uint32_t ent_held[4];       /* the notes the entry took, still held (ui_input.c mi_held; fm1_in.notes) */
     uint8_t dcursor;            /* ui_studio.c drum_cursor: the DRUMS grid cursor, a step of the drum track */
     uint32_t msg_blk;           /* ed.blocks + 1 when the last message was set, 0 none (ui.msg_t, for ERASED) */
+    uint8_t sec_armed;          /* ui_layers.c:28 sec_armed: STORE over a used section s, again within 3 s (s + 1) */
+    uint32_t sec_armed_ms;      /* ui_layers.c:29 sec_armed_ms (ed_ms) */
+    uint8_t chain_tap[8], chain_taps;   /* ui_layers.c:30: the section keys tapped while playing on SLV_SAVE */
+    uint8_t song_cursor;        /* ui_song.c:4 song_cursor: the SONG entry under the cursor */
+    uint8_t song_store_armed, song_load_armed;   /* ui_song.c:4: ENTER (REC) and 0 (OCT+) asked for their again */
+    uint32_t song_store_t;      /* ui_song.c:5 song_store_t: when (ed_ms) */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
 
 /* ------------------------------------------------------------------------------------------------- messages --- */
@@ -47,7 +55,9 @@ static struct {
 static const char *const ED_KEYS[][2] = {
     {"OCT- UNDO", "EDIT: UNDO"}, {"OCT+ REDO", "C+EDIT: REDO"},
     {"PRESS REC", "PRESS ENTER"}, {"PRESS PLAY", "PRESS SPACE"},
+    {"REC: NEXT BAR", "REC: NEXT BAR"},         /* (SONG REC armed, not the REC key: kept, spec 10.12) */
     {"REC:", "ENTER:"}, {"PLAY:", "SPACE:"},
+    {"REC AGAIN", "ENTER AGAIN"}, {"OCT+ AGAIN", "0 AGAIN"},   /* (SONG: ENTER stores, 0 loads, spec 10.13) */
 };
 
 /* ui.c:91 ui_say / ui_message, for the state block: in capitals, the Next keys, cut to SLS_MSG_LEN */
@@ -105,6 +115,16 @@ static void ed_oneshots(void)
         er_flash = 0;
         if (!ed_msg_shown())
             edit_msg("ERASED");
+    }
+    if (srec_done) {                            /* ported from project.c:1171 sections_flush: SONG REC wrote the song */
+        char m[24];
+        if (srec_done != 0xFFu) {
+            snprintf(m, sizeof m, "SONG PARTS %u", (unsigned)srec_done);
+            edit_msg(m);
+        } else {
+            edit_msg("NO SONG");
+        }
+        srec_done = 0;
     }
 }
 
@@ -189,13 +209,21 @@ static void ed_release(void)
     fm1_irq_on();
 }
 
-void edit_detached(void) { ed_release(); }
+void edit_detached(void)
+{
+    ed_release();
+    ed.chain_taps = 0;                          /* (the transport stops: no chain to play) */
+}
+
+static void chain_release(void);                /* (song, below) */
 
 int edit_view(uint32_t view, uint32_t group)
 {
     if (view >= SLV_N || group > SLV_D_SOUND)
         return -1;
     if (view != ed.view) {
+        if (ed.view == SLV_SAVE)
+            chain_release();                    /* Deviation 3: leaving the SAVE layer is letting go of SAVE */
         ed_release();
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
@@ -233,17 +261,22 @@ int edit_solo(uint32_t mask)
 /* ------------------------------------------------------------------------------------------------------ REC --- */
 /* ported from ui_studio.c:148 rec_toggle. ft_owns_press (seq.c:1439): a free take owns the REC key, SLR_CLOSE
  * closes it; its 300 ms after a close time the FM-1's own key press (fm1_ms, never advanced headless) and are left
- * out. The song mode branch (STOP THE SONG FIRST) is not in the headless build (no FELUCCA_ARRANGER). */
+ * out. Song mode (FELUCCA_ARRANGER): the song playing does not record, and arming takes song mode off. */
 static void ed_rec_toggle(void)
 {
     if (ft_on)
         return;
+    if (song.playing && arrangement_enabled) {
+        edit_msg("STOP THE SONG FIRST");
+        return;
+    }
     if (song.rec || rec_wait) {
         song.rec = 0;
         rec_wait = 0;
         edit_msg("REC OFF");
         return;
     }
+    arrangement_enabled = 0;
     if (song.playing)
         rec_begin();                            /* playing: record now */
     else
@@ -420,13 +453,16 @@ static int step_is_on(const track_t *t, uint32_t idx)
     return is_drum(t) ? dstep_has(&t->dstep[idx], pen_lane) : step_on(&t->step[idx]);
 }
 
-/* ported from ui_layers.c:121 step_down (the song mode check, STOP THE SONG FIRST, is not in the headless build;
- * sync_reload is the FM-1 editor's) */
+/* ported from ui_layers.c:121 step_down (sync_reload is the FM-1 editor's) */
 static void step_down(uint32_t idx)
 {
     track_t *t = TSEL;
     if (idx >= trk_len(t))
         return;
+    if (song.playing && arrangement_enabled) {
+        edit_msg("STOP THE SONG FIRST");
+        return;
+    }
     if (step_is_on(t, idx)) {
         ed.step_pend_off |= 1ull << idx;
         return;
@@ -1150,8 +1186,8 @@ static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
  * NUDGE, FILL, MOVE, COPY, DELETE) and SOUND's TUNE and DECAY come as SLC_EDIT fields; the Next shows the sheet always,
  * so the field names the row (no ui.sheet). KIT's knobs are SLC_SOUND, SLC_GLOBAL and SLC_PARAM. On the FM-1 a GRID
  * edit with no layer held is one undo a frame (ui_input.c:920 ui.step_sess = 0 each frame no layer is held): here each
- * op is one undo. The arranger check (STOP THE SONG FIRST) is not in the headless build; sync_reload is the FM-1
- * editor's; DRUM PREVIEW (drum_hear, audition_step) is an FM-1 menu not in the headless build. */
+ * op is one undo. sync_reload is the FM-1 editor's; DRUM PREVIEW (drum_hear, audition_step) is an FM-1 menu not in
+ * the headless build. */
 
 /* ported from ui_studio.c:324 LV_NAME, by LV_* */
 static const char *const LV_NAME[4] = {"norm", "ghost", "soft", "hard"};
@@ -1171,6 +1207,10 @@ static void grid_key(uint32_t idx)
 {
     dstep_t *st = &TDRUM->dstep[idx];
     ed.dcursor = (uint8_t)idx;
+    if (song.playing && arrangement_enabled) {
+        edit_msg("STOP THE SONG FIRST");
+        return;
+    }
     undo_mark(TDRUM, (undo_sess += 4u) | 3u);
     fm1_irq_off();
     if (dstep_has(st, pen_lane)) {
@@ -1208,6 +1248,10 @@ static void drum_grid_knob(uint32_t k, int set, int32_t s)
     }
     if (k == 1u) {
         ed.dcursor = (uint8_t)clamp(set ? s : ed.dcursor + s, 0, (int32_t)trk_len(TDRUM) - 1);
+        return;
+    }
+    if (song.playing && arrangement_enabled) {
+        edit_msg("STOP THE SONG FIRST");
         return;
     }
     undo_mark(TDRUM, (undo_sess += 4u) | 3u);
@@ -1472,6 +1516,339 @@ static int ed_erase_field(uint32_t field, int32_t v)
     return 0;
 }
 
+/* ----------------------------------------------------------------------------------------------------- song --- */
+/* Song mode (SLOOP FELUCCA_ARRANGER): the sections A..D are project.c's proj_slot[], the song order is arranger.c's
+ * arrangement, the quick chain and SONG REC are seq.c's (chain_*, srec*, live_req, live_sec). The FM-1's ms timer of
+ * the AGAINs is ed_ms. Every op leaves an order arr_valid(&arrangement, 15) accepts (song_sane), so a song image made
+ * after it can be taken again (sloop_files.c nxb_take). The section keys of the SAVE layer act as the FM-1's with SAVE
+ * held: the view SLV_SAVE is SAVE held, another view is SAVE let go (Deviation 3). */
+static const char *const ED_SEC[4] = {"A", "B", "C", "D"};   /* project.c:582 SEC_NAME */
+
+/* ui.c:91 ui_say: two parts of a message */
+static void ed_say(const char *a, const char *b)
+{
+    char m[32];
+    snprintf(m, sizeof m, "%s%s", a, b);
+    edit_msg(m);
+}
+
+static int ed_stopped(void) { return !song.playing && !transport_req; }
+
+/* ported from ui_song.c:7 song_sane: a bad order (a damaged image, a test hook) back to the defaults, the cursor on an
+ * entry. SLOOP does not check loop there; arr_valid does, and an image needs it (sloop_files.c nxb_take) */
+static void song_sane(void)
+{
+    uint32_t i, ok = arrangement.count >= 1u && arrangement.count <= ARR_STEPS && arrangement.loop <= 1u;
+    for (i = 0; ok && i < arrangement.count; i++)
+        ok = arrangement.entry[i].scene < ARR_SCENES && arrangement.entry[i].bars >= 1u &&
+             arrangement.entry[i].bars <= 64u;
+    if (!ok)
+        arr_defaults(&arrangement);
+    if (ed.song_cursor >= arrangement.count)
+        ed.song_cursor = (uint8_t)(arrangement.count - 1u);
+}
+
+/* ported from ui_layers.c:453 chain_release: SAVE let go (the view leaves SLV_SAVE), two or more section taps while it
+ * was held play as a chain, from the one already asked for (the first), each for the bars of its pattern, looped; one
+ * tap was a plain jump (the audio thread is the only writer: no irq calls) */
+static void chain_release(void)
+{
+    uint32_t i;
+    if (ed.chain_taps >= 2u && song.playing && !arrangement_clock.running) {
+        for (i = 0; i < ed.chain_taps && i < CHAIN_MAX; i++)
+            chain_sec[i] = ed.chain_tap[i];
+        chain_i = 0;
+        chain_bars = (uint8_t)section_bars(ed.chain_tap[0]);   /* (the first plays already, or is asked for) */
+        chain_n = (uint8_t)(ed.chain_taps < CHAIN_MAX ? ed.chain_taps : CHAIN_MAX);
+    }
+    ed.chain_taps = 0;
+}
+
+/* ported from ui_layers.c:369 LY_SONG, keys 1..4: play a section */
+static void ed_sec_play(uint32_t s)
+{
+    if (arrangement_clock.running) {
+        edit_msg("SONG PLAYS");
+    } else if (!((arrangement_ready() >> s) & 1u)) {
+        ed_say("EMPTY ", ED_SEC[s]);
+    } else if (song.playing) {
+        if (!ed.chain_taps) {                   /* the first tap: as ever, and any chain stops */
+            chain_n = 0;
+            live_req = (int8_t)s;
+            ed_say("NEXT: ", ED_SEC[s]);
+        }                                       /* (SLOOP clears the message: its sub line shows the chain) */
+        if (ed.chain_taps < CHAIN_MAX && ed.view == SLV_SAVE)
+            ed.chain_tap[ed.chain_taps++] = (uint8_t)s;   /* (SAVE held: more taps make a chain) */
+    } else {
+        core_section_load(s);                   /* project.c:1132 section_load */
+        ed_say("LOADED ", ED_SEC[s]);
+    }
+}
+
+/* ported from ui_layers.c:395 LY_SONG, keys 5..8: store the loop into a section, a used one only at a second press
+ * within 3 s */
+static void ed_sec_store(uint32_t s)
+{
+    if (((arrangement_ready() >> s) & 1u) && !(ed.sec_armed == s + 1u && ed_ms() - ed.sec_armed_ms < 3000u)) {
+        ed.sec_armed = (uint8_t)(s + 1u);
+        ed.sec_armed_ms = ed_ms();
+        ed_say("AGAIN: ", ED_SEC[s]);
+    } else {
+        ed.sec_armed = 0;
+        core_section_store(s);                  /* project.c:1123 section_store */
+        ed_say("SAVED ", ED_SEC[s]);
+    }
+}
+
+/* ported from project.c:672 project_load (no flash to fetch from): stopped, the section is the loop */
+static void ed_project_load(uint32_t s)
+{
+    if (!ed_stopped()) {
+        edit_msg("STOP BEFORE LOAD");
+        return;
+    }
+    if (!proj_ok(&proj_slot[s])) {
+        ed_say("EMPTY SECTION ", ED_SEC[s]);
+        return;
+    }
+    core_project_apply(&proj_slot[s]);          /* project.c:650 project_apply */
+    ed_say("LOADED SECTION ", ED_SEC[s]);
+}
+
+/* ported from project.c:583 project_save: the loop into the section. SLOOP says SAVED SECTION A once the flash holds
+ * it; here the song file holds it (spec 10.5) */
+static void ed_project_save(uint32_t s)
+{
+    if (!ed_stopped()) {
+        edit_msg("STOP BEFORE SAVE");
+        return;
+    }
+    proj_capture(&proj_slot[s]);
+    ed_say("SAVED SECTION ", ED_SEC[s]);
+}
+
+/* ported from project.c:606 project_erase (no flash; song_dirty is the song file's change, task 8): stopped, the
+ * section empty again, the song entries that play it taken out (arr_drop_scene: none left, the default song) */
+static void ed_project_erase(uint32_t s)
+{
+    if (!ed_stopped()) {
+        edit_msg("STOP BEFORE ERASE");
+        return;
+    }
+    if (!proj_ok(&proj_slot[s])) {
+        ed_say("EMPTY SECTION ", ED_SEC[s]);
+        return;
+    }
+    memset(&proj_slot[s], 0, sizeof proj_slot[s]);
+    if (live_sec == (int8_t)s)
+        live_sec = -1;
+    arr_drop_scene(&arrangement, s);
+    song_sane();                                /* (the cursor on an entry still there) */
+    ed_say("ERASED SECTION ", ED_SEC[s]);
+}
+
+int edit_section(uint32_t op, uint32_t s)
+{
+    if (op > SLS_SEC_ERASE || s > 3u)
+        return -1;
+    switch (op) {
+    case SLS_SEC_PLAY:  ed_sec_play(s); break;
+    case SLS_SEC_STORE: ed_sec_store(s); break;
+    case SLS_SEC_LOAD:  ed_project_load(s); break;
+    default:            ed_project_erase(s); break;
+    }
+    return 0;
+}
+
+/* ported from ui_layers.c:406 LY_SONG key 13 (loop / song) and :413 key 14 (SONG REC), and ui_song.c:104-131
+ * song_screen_input (OCT- loop / song, REC store, OCT+ load, each needing the transport stopped) */
+int edit_song(uint32_t op)
+{
+    uint32_t scene;
+    if (op > SLG_LOAD)
+        return -1;
+    song_sane();
+    scene = arrangement.entry[ed.song_cursor].scene % ARR_SCENES;
+    switch (op) {
+    case SLG_MODE:
+        if (ed.view == SLV_SONG && !ed_stopped()) {
+            edit_msg("STOP FIRST");             /* (ui_song.c:106: the SONG screen OCT-) */
+        } else if (ed.view != SLV_SONG && srec) {
+            edit_msg("REC IS ON");
+        } else {
+            arrangement_enabled ^= 1u;
+            edit_msg(arrangement_enabled ? "SONG MODE" : "LOOP MODE");
+        }
+        break;
+    case SLG_SREC:
+        if (srec) {
+            fm1_irq_off();
+            srec_stop();                        /* (playing: the order so far is the song) */
+            fm1_irq_on();
+        } else if (arrangement_clock.running) {
+            edit_msg("STOP FIRST");
+        } else {
+            arrangement_enabled = 0;
+            srec = 1;
+            edit_msg(live_sec < 0 ? "PICK A PART" : "REC: NEXT BAR");
+        }
+        break;
+    case SLG_STORE:                             /* REC: a used section only at a second press within 3 s */
+        if (!ed_stopped()) {
+            edit_msg("STOP FIRST");
+        } else if (proj_ok(&proj_slot[scene]) &&
+                   (!ed.song_store_armed || ed_ms() - ed.song_store_t > 3000u)) {
+            ed.song_store_armed = 1;
+            ed.song_store_t = ed_ms();
+            edit_msg("REC AGAIN: REPLACE");
+        } else {
+            ed_project_save(scene);             /* (settings_save: the order is in the song file) */
+            ed.song_store_armed = 0;
+        }
+        break;
+    default:                                    /* OCT+: load at a second press within 3 s (unsaved work goes) */
+        if (!ed_stopped()) {
+            edit_msg("STOP FIRST");
+        } else if (ed.song_load_armed && ed_ms() - ed.song_store_t <= 3000u) {
+            ed.song_load_armed = 0;
+            ed_project_load(scene);
+        } else {
+            ed.song_load_armed = 1;
+            ed.song_store_armed = 0;
+            ed.song_store_t = ed_ms();
+            edit_msg("OCT+ AGAIN: LOAD");
+        }
+        break;
+    }
+    return 0;
+}
+
+/* SLC_EDIT on SONG: ported from ui_song.c:134-148 song_screen_input, KNOB 1 ENTRY (the cursor, playing too), 2 SECTION,
+ * 3 BARS, 4 LENGTH (the count), each needing the transport stopped. SET takes a value in range (else -1); ADD 0 changes
+ * nothing; off the SONG screen a field changes nothing. */
+static int ed_song_field(uint32_t field, uint32_t mode, int32_t v)
+{
+    int set = mode == SLC_MODE_SET;
+    int32_t lo = 0, hi = 0;
+    arr_entry_t *e;
+    switch (field) {
+    case SLE_S_ENTRY:   hi = ARR_STEPS - 1; break;
+    case SLE_S_SECTION: hi = ARR_SCENES - 1; break;
+    case SLE_S_BARS:    lo = 1; hi = 64; break;
+    default:            lo = 1; hi = ARR_STEPS; break;
+    }
+    if (set && (v < lo || v > hi))
+        return -1;
+    if (ed.view != SLV_SONG || (!set && !v))
+        return 0;
+    song_sane();
+    ed.song_store_armed = 0;
+    ed.song_load_armed = 0;
+    e = &arrangement.entry[ed.song_cursor];
+    if (field == SLE_S_ENTRY) {
+        ed.song_cursor = (uint8_t)clamp(set ? v : ed.song_cursor + v, 0, arrangement.count - 1);
+        return 0;
+    }
+    if (!ed_stopped()) {
+        edit_msg("STOP FIRST");
+        return 0;
+    }
+    if (field == SLE_S_SECTION)
+        e->scene = (uint8_t)clamp(set ? v : e->scene + v, 0, ARR_SCENES - 1);
+    else if (field == SLE_S_BARS)
+        e->bars = (uint8_t)clamp(set ? v : e->bars + v, 1, 64);
+    else
+        arrangement.count = (uint8_t)clamp(set ? v : arrangement.count + v, 1, ARR_STEPS);
+    song_sane();                                /* (LENGTH shorter: the cursor on the last entry) */
+    return 0;
+}
+
+/* ported from ui_input.c:462 project_new (core_new_project, sloop_core.c) with ui_input.c:604 G_NEWPRJ: while the song
+ * plays its stop would bring the old loop back. NEW SONG (spec 10.12) is the loop as NEW, then the sections empty as
+ * project_erase leaves them, the order SLOOP boots with (project.c persist_boot: arr_defaults), loop mode, no SONG REC
+ * and no chain: cleared now, so the stop NEW asks for (transport_req) writes no SONG REC order over them. */
+static void ed_new(int song_too)
+{
+    uint32_t s;
+    if (song.playing && arrangement_enabled) {
+        edit_msg("STOP THE SONG FIRST");
+        return;
+    }
+    core_new_project();
+    if (!song_too) {
+        edit_msg("NEW LOOP, A-D KEPT");
+        return;
+    }
+    for (s = 0; s < ARR_SCENES; s++)
+        memset(&proj_slot[s], 0, sizeof proj_slot[s]);
+    live_sec = -1;
+    live_req = -1;
+    chain_n = 0;
+    srec = 0;
+    srec_n = 0;
+    arrangement_enabled = 0;
+    arr_defaults(&arrangement);
+    ed.song_cursor = 0;
+    ed.sec_armed = 0;
+    ed.chain_taps = 0;
+    ed.song_store_armed = 0;
+    ed.song_load_armed = 0;
+    edit_msg("NEW SONG");
+}
+
+/* the TOOLS GO values: ported from ui_input.c:588-612 (edit_param, G_CLRSEQ, G_INITSND, G_NEWPRJ) */
+int edit_tool(uint32_t op)
+{
+    track_t *t = TSEL;
+    switch (op) {
+    case SLT_CLRSQ:                             /* (ui.c:586 track_defaults_steps is steps_clear) */
+        undo_mark(t, (undo_sess += 4u) | 3u);
+        fm1_irq_off();
+        steps_clear(t);
+        fm1_irq_on();
+        edit_msg("PATTERN CLEARED");
+        return 0;
+    case SLT_INIT:                              /* ported from ui.c:673 set_engine_of: the engine defaults, preset 0 */
+        if (!is_drum(t)) {
+            const engine_t *e = ENGINES[t->eng_req % NENGINES];
+            uint32_t i;
+            fm1_irq_off();
+            locks_restore(t);                   /* (a lock in force: its base first, then the new sound) */
+            sound_change(t);
+            for (i = 0; i < 8u; i++)
+                t->p[P_E0 + i] = e->edit[i].def;
+            core_track(song.sel, t->eng_req, 0);    /* ui.c apply_preset_to(t, 0), as the core loads a preset */
+            panic_req |= (uint8_t)(1u << song.sel); /* (apply_preset_to: MONO/POLY may change) */
+            fm1_irq_on();
+        }
+        edit_msg("SOUND INIT");
+        return 0;
+    case SLT_NEW:
+        ed_new(0);
+        return 0;
+    case SLT_NEWSONG:
+        ed_new(1);
+        return 0;
+    default:
+        return -1;
+    }
+}
+
+/* SLC_TRANSPORT: ported from ui_input.c:1231 (B_PLAY): in song mode a song with an empty section does not start */
+int edit_transport(uint32_t op)
+{
+    uint32_t on;
+    if (op > SLC_TR_TOGGLE)
+        return -1;
+    on = op == SLC_TR_TOGGLE ? !song.playing : op;   /* (song.playing: the next block sets it from the request) */
+    if (on && !song.playing && arrangement_enabled && !arr_valid(&arrangement, arrangement_ready())) {
+        edit_msg("EMPTY SECTION: REC");
+        return 0;
+    }
+    core_play(on);
+    return 0;
+}
+
 /* --------------------------------------------------------------------------------------------------- fields --- */
 int edit_field(uint32_t field, uint32_t mode, int32_t v)
 {
@@ -1521,6 +1898,11 @@ int edit_field(uint32_t field, uint32_t mode, int32_t v)
     case SLE_E_LENGTH:
     case SLE_E_TRANSP:
         return ed_erase_field(field, v);
+    case SLE_S_ENTRY:
+    case SLE_S_SECTION:
+    case SLE_S_BARS:
+    case SLE_S_COUNT:
+        return ed_song_field(field, mode, v);
     default:
         return -1;
     }
@@ -1689,8 +2071,43 @@ static void ed_vals(uint8_t *b)
         ed_put16(b + SLS_VAL(2), rec_count);
         ed_put16(b + SLS_VAL(3), !rec_quant_off);
         break;
+    case SLV_SONG:                              /* ui_song.c:71-77 song_screen_draw, the dials */
+        ed_put16(b + SLS_VAL(0), ed.song_cursor);
+        ed_put16(b + SLS_VAL(1), arrangement.entry[ed.song_cursor].scene);
+        ed_put16(b + SLS_VAL(2), arrangement.entry[ed.song_cursor].bars);
+        ed_put16(b + SLS_VAL(3), arrangement.count);
+        break;
     default:
         break;
+    }
+}
+
+/* the version 3 fields: ported from ui_layers.c:995-1031 (layer_screen_draw, LY_SONG: the sections lit and framed,
+ * the chain of its sub line, chain_sub ui_layers.c:468) and ui_song.c:20-79 (song_screen_draw: the entries, the entry
+ * playing and its bar) */
+static void ed_song_state(uint8_t *b)
+{
+    uint32_t i, run = arrangement_clock.running != 0, taps = ed.chain_taps >= 2u;
+    uint32_t m = taps ? ed.chain_taps : chain_n;
+    int32_t next = live_req >= 0 ? live_req
+                   : chain_n && live_req < 0 ? (int32_t)(chain_sec[((chain_i + 1u) % chain_n) % CHAIN_MAX] & 3u) : -1;
+    song_sane();
+    b[SLS_SONG] = (uint8_t)((arrangement_enabled ? SLS_G_SONGMODE : 0) | (srec ? SLS_G_SREC : 0) |
+                            (run ? SLS_G_SONGRUN : 0));
+    b[SLS_SEC_USED] = (uint8_t)arrangement_ready();
+    b[SLS_SEC_LIVE] = (uint8_t)(int8_t)(run ? -1 : live_sec);   /* (lit: playing, and the song does not play) */
+    b[SLS_SEC_NEXT] = (uint8_t)(int8_t)next;
+    m = m < CHAIN_MAX ? m : CHAIN_MAX;
+    b[SLS_CHAIN_N] = (uint8_t)m;
+    for (i = 0; i < m; i++)
+        b[SLS_CHAIN + i] = (uint8_t)((taps ? ed.chain_tap[i] : chain_sec[i]) & 3u);
+    b[SLS_SONG_N] = arrangement.count;
+    b[SLS_SONG_POS] = (uint8_t)(run ? arrangement_clock.index : 0xFFu);
+    b[SLS_SONG_BAR] = (uint8_t)(run ? arrangement_clock.bar : 0u);
+    b[SLS_SONG_CUR] = ed.song_cursor;
+    for (i = 0; i < ARR_STEPS; i++) {
+        b[SLS_SONG_E + 2u * i] = arrangement.entry[i].scene;
+        b[SLS_SONG_E + 2u * i + 1u] = arrangement.entry[i].bars;
     }
 }
 
@@ -1721,5 +2138,6 @@ void edit_state(uint8_t *b)
     b[SLS_ER] = (uint8_t)((er_mute ? SLS_ER_MUTE : 0) | (erasing(&trk[er_trk % NTRK]) ? SLS_ER_NOW : 0));
     ed_put16(b + SLS_DMUTE, drum_mute);
     memcpy(b + SLS_MSG, ed.msg, SLS_MSG_LEN);
+    ed_song_state(b);                           /* (song_sane first: the SONG values read the cursor entry) */
     ed_vals(b);
 }

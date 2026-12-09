@@ -7,7 +7,8 @@
  * little-endian (low byte first). A track, a mode or an id out of range is answered SLNX_RS_BADARG and changes
  * nothing. Ids are SLOOP ids (sloop_ids.h); only the ids sloop_ids.h names are taken (a whitelist).
  *
- *   SLC_TRANSPORT  a0: SLC_TR_STOP, SLC_TR_PLAY or SLC_TR_TOGGLE.
+ *   SLC_TRANSPORT  a0: SLC_TR_STOP, SLC_TR_PLAY or SLC_TR_TOGGLE. In song mode a song with an empty section does not
+ *                  start (EMPTY SECTION: REC).
  *   SLC_SELECT     a0: track 0..3; a1 is ignored. The solos stay as they are (SLC_SOLO sets them). Recording
  *                  follows the track selected (SLOOP rec_follow); another track lets go of the held steps and
  *                  erase keys.
@@ -43,6 +44,10 @@
  *                  On the selected track: SLX_NOTE on a synth track only, the other kinds on the drum track only (else
  *                  SLNX_RS_BADARG, as a note or lane out of range). Only on SLV_ERASE: on another screen a key down
  *                  does nothing. ERASED says a key took something out.
+ *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D). SLOOP ui_layers.c LY_SONG and the SECTION page.
+ *   SLC_SONG       a0: SLG_* (below). SLOOP ui_layers.c LY_SONG keys 13 and 14, and the SONG screen (ui_song.c).
+ *   SLC_TOOL       a0: SLT_* (below). SLOOP TOOLS (ui_input.c, the GO values). The Pi does not ask AGAIN for these:
+ *                  the Next asks first (its GO, and AGAIN: NEW SONG).
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H
@@ -62,6 +67,9 @@
 #define SLC_STEP      0x1C
 #define SLC_GRID      0x1D
 #define SLC_ERASE     0x1E
+#define SLC_SECTION   0x1F
+#define SLC_SONG      0x20
+#define SLC_TOOL      0x21
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -78,7 +86,11 @@
 #define SLV_NOTES     4   /* SEQ NOTES */
 #define SLV_DRUMS     5   /* DRUMS */
 #define SLV_ERASE     6   /* the ERASE layer */
-#define SLV_N         7
+#define SLV_SAVE      7   /* the SAVE layer: closing it plays the quick chain (SLC_SECTION) */
+#define SLV_SONG      8   /* SONG */
+#define SLV_OPEN      9   /* OPEN, the file browser */
+#define SLV_SAVEAS    10  /* SAVE AS */
+#define SLV_N         11
 /* SLC_VIEW DRUMS groups */
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1
@@ -205,6 +217,64 @@
 #define SLE_E_SHIFT   35
 #define SLE_E_LENGTH  36
 #define SLE_E_TRANSP  37
+
+/* SLC_EDIT fields of SONG (SLOOP ui_song.c, the knobs ENTRY SECTION BARS LENGTH), on the song order. SET takes a value
+ * in range (else SLNX_RS_BADARG), ADD moves by the value, clamped; while the applied view is not SLV_SONG they change
+ * nothing. Every field but SLE_S_ENTRY needs the transport stopped: playing, STOP FIRST and nothing changes.
+ *   SLE_S_ENTRY    the cursor, the entry 0..15 (past the count: on the last entry).
+ *   SLE_S_SECTION  the section of the cursor entry, 0..3 (A..D).
+ *   SLE_S_BARS     its bars, 1..64.
+ *   SLE_S_COUNT    the number of entries, 1..16 (the cursor stays on one of them). */
+#define SLE_S_ENTRY   38
+#define SLE_S_SECTION 39
+#define SLE_S_BARS    40
+#define SLE_S_COUNT   41
+
+/* SLC_SECTION ops (SLOOP ui_layers.c:369 LY_SONG, project.c project_load and project_erase)
+ *   SLS_SEC_PLAY   a section key of the SAVE layer. Stopped: the section is the loop at once (LOADED A). Playing: it
+ *                  starts at the next bar (NEXT: A), and any quick chain stops. On SLV_SAVE, while playing, each
+ *                  further tap (up to 8, repeats allowed) is kept for the quick chain: a change of view away from
+ *                  SLV_SAVE (SLC_VIEW) is SLOOP letting go of SAVE, and two or more taps then play in turn, round
+ *                  and round, each for the bars of its longest pattern. A single tap, STOP, or PLAY in song mode
+ *                  ends a chain. EMPTY A for an empty section, SONG PLAYS while the song plays.
+ *   SLS_SEC_STORE  the loop into the section (SAVED A); over a used section the first op says AGAIN: A and a second
+ *                  within 3 s stores. Playing too.
+ *   SLS_SEC_LOAD   the SECTION page LOAD: the section is the loop (LOADED SECTION A). Stopped only (STOP BEFORE
+ *                  LOAD); EMPTY SECTION A.
+ *   SLS_SEC_ERASE  the SECTION page ERASE: the section empty again, and the song entries that play it taken out
+ *                  (SLOOP 2.6; none left: the default song). Stopped only (STOP BEFORE ERASE); EMPTY SECTION A. */
+#define SLS_SEC_PLAY  0
+#define SLS_SEC_STORE 1
+#define SLS_SEC_LOAD  2
+#define SLS_SEC_ERASE 3
+
+/* SLC_SONG ops
+ *   SLG_MODE       loop / song mode (SONG MODE, LOOP MODE); REC IS ON while SONG REC is on. On SLV_SONG (the SONG
+ *                  screen 1 key, SLOOP OCT-) it needs the transport stopped (STOP FIRST) instead.
+ *   SLG_SREC       SONG REC on (REC: NEXT BAR, or PICK A PART before any section played; song mode goes off) or off
+ *                  again; STOP FIRST while the song plays. Playing, the sections played from the next bar are
+ *                  the song; SLG_SREC again or STOP ends it, the order played so far is the song (SONG PARTS n, NO
+ *                  SONG when nothing played).
+ *   SLG_STORE      SONG ENTER: the loop into the cursor entry section (SAVED SECTION A); over a used one the first op
+ *                  says ENTER AGAIN: REPLACE and a second within 3 s stores. Stopped only (STOP FIRST).
+ *   SLG_LOAD       SONG 0: the first op says 0 AGAIN: LOAD, a second within 3 s loads the cursor entry section as
+ *                  SLS_SEC_LOAD does. Stopped only (STOP FIRST). */
+#define SLG_MODE      0
+#define SLG_SREC      1
+#define SLG_STORE     2
+#define SLG_LOAD      3
+
+/* SLC_TOOL ops (SLOOP ui_input.c, the TOOLS GO values)
+ *   SLT_CLRSQ      the pattern of the selected track cleared (PATTERN CLEARED); undo brings it back.
+ *   SLT_INIT       the selected synth track: its engine defaults and first preset (SOUND INIT).
+ *   SLT_NEW        a new loop (SLOOP project_new): every track empty, the power-on sounds, 90 BPM; the sections A..D
+ *                  and the song order stay (NEW LOOP, A-D KEPT). While the song plays: STOP THE SONG FIRST.
+ *   SLT_NEWSONG    the loop as SLT_NEW, the sections A..D empty, the song order back to SLOOP defaults, loop mode,
+ *                  no SONG REC (NEW SONG). While the song plays: STOP THE SONG FIRST. */
+#define SLT_CLRSQ     0
+#define SLT_INIT      1
+#define SLT_NEW       2
+#define SLT_NEWSONG   3
 
 #define SLC_NTRACKS   4   /* tracks 0..2 synth, 3 drums */
 #define SLC_DRUMS     3

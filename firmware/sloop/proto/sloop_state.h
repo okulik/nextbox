@@ -5,13 +5,14 @@
  *
  * Layout version SLS_VER, SLS_LEN bytes, multi-byte fields little-endian. A 16-byte header, then four tracks of
  * 24 bytes at SLS_TRK(k) (the 112 bytes of version 1, unchanged), then the edit state of version 2 at SLS_V2:
- * recording, undo, the screen, the message and the values the open screen shows. Bytes marked zero are written
- * as zero. */
+ * recording, undo, the screen, the message and the values the open screen shows, then the song of version 3 at
+ * SLS_V3: song mode, the sections, the quick chain, SONG REC and the song order. Bytes marked zero are written as
+ * zero. */
 #ifndef SLOOP_STATE_H
 #define SLOOP_STATE_H
 
-#define SLS_VER     2
-#define SLS_LEN     228
+#define SLS_VER     3
+#define SLS_LEN     292
 
 /* header */
 #define SLS_FLAGS   0      /* u8: SLS_F_* */
@@ -91,7 +92,30 @@
  *              (0..SL_NKITS-1), 7 LEVEL (G_DRLVL 0..127), 8 REVERB (G_DRREV 0..127), 9 PAN (track 3, -64..63); the
  *              sheet: 10 RATCHET 0..3 (0 when no hit), 11 NUDGE of the step, 12 FILL 0..2. TXT 0 the lane short name
  *              (KICK), TXT 1 the level name (NORM, GHOST, SOFT, HARD; -- when no hit)
- *   SLV_ERASE  0 LENGTH (steps) */
+ *   SLV_ERASE  0 LENGTH (steps)
+ *   SLV_SONG   0 ENTRY (the cursor), 1 SECTION (of the cursor entry, 0..3), 2 BARS (its bars), 3 LENGTH (the count) */
+
+/* version 3: the song, from SLS_V3 (SLOOP FELUCCA_ARRANGER: arranger.c, seq.c, project.c) */
+#define SLS_V3        228
+#define SLS_SONG      228  /* u8: SLS_G_* */
+#define SLS_G_SONGMODE 0x01 /* song mode: PLAY plays the song order (arrangement_enabled) */
+#define SLS_G_SREC    0x02 /* SONG REC is on, armed or recording (srec) */
+#define SLS_G_SONGRUN 0x04 /* the song plays (the arrangement clock runs) */
+#define SLS_G_FRESH   0x08 /* (task 8) */
+#define SLS_SEC_USED  229  /* u8: bit s, section s holds a loop (arrangement_ready) */
+#define SLS_SEC_LIVE  230  /* i8: the section playing, lit (live_sec while the song does not play), -1 none */
+#define SLS_SEC_NEXT  231  /* i8: the section asked for at the next bar, framed (live_req, else the next of a quick
+                            * chain), -1 none */
+#define SLS_CHAIN_N   232  /* u8: the sections of the quick chain playing, or of the taps so far while two or more
+                            * were made on SLV_SAVE; 0 none */
+#define SLS_CHAIN     233  /* u8[8]: those sections, 0..3 (the first SLS_CHAIN_N; the others zero) */
+#define SLS_SONG_N    241  /* u8: the song order entry count, 1..16 */
+#define SLS_SONG_POS  242  /* u8: the entry playing, 0xFF when the song does not play */
+#define SLS_SONG_BAR  243  /* u8: its bar, from 0 (0 when the song does not play) */
+#define SLS_SONG_CUR  244  /* u8: the SONG cursor, the entry 0..SLS_SONG_N - 1 */
+#define SLS_SONG_E    245  /* u8[16][2]: every entry, its section 0..3 and its bars 1..64 (the ones past the count
+                            * too: they come back as the count grows) */
+/* 277..291: task 8 */
 
 #define SLS_ENGINE_DRUMS 0xFF
 #define SLS_SOUND_NONE   0xFFFF   /* the loaded preset is in no bank row */

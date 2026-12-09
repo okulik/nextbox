@@ -110,7 +110,7 @@ static void test_rows(void)
     /* ERASE is in the bank of STEPS, with its own help and status, and leaves as STEPS does (erase.h) */
     CHECK(screen_tab[SCREEN_ERASE].bank == SB_LAYERS && screen_tab[SCREEN_ERASE].leave == erase_leave);
     CHECK(screen_tab[SCREEN_ERASE].status == erase_status && screen_tab[SCREEN_ERASE].help == erase_help);
-    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_N == SLV_N);
+    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_N <= SLV_N);   /* (SLV_SAVE..SLV_SAVEAS come before their screens) */
 }
 
 /* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
