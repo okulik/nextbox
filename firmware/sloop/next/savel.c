@@ -445,7 +445,10 @@ uint8_t savel_key(act_t a, uint8_t rep)
         if (a.arg != LET_O && a.arg != LET_S && a.arg != LET_E)
             return 0;                     /* (main: NOT YET, the layer stays) */
         shut();
-        return a.arg == LET_O;
+        /* over that same layer: back to it, as it is (opening it again from itself would make it its own origin,
+         * steps_from, and BREAK could never leave it) */
+        return a.arg == LET_O || (a.arg == LET_S && S.from == SCREEN_STEPS) ||
+               (a.arg == LET_E && S.from == SCREEN_ERASE);
     case ACT_HOME:
         shut();
         return 1;

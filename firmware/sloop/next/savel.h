@@ -21,7 +21,7 @@
  *   MODE; X: SLC_SONG SREC; C nothing; V: the layer closes and SONG opens (song_open, the same bank). A release,
  *   5-8 and the arrows do nothing (SLOOP: the layer owns the knobs and gives them nothing). S+O or BREAK close the
  *   layer (app_screen back to the screen it was opened from); another built layer key (S+S, S+E) closes it and
- *   goes on to main, which opens that layer from there (the others go to main with the layer open: NOT YET). Closing the layer is SLOOP letting go of SAVE: the view leaves
+ *   goes on to main, which opens that layer from there (over that same layer it only goes back to it) (the others go to main with the layer open: NOT YET). Closing the layer is SLOOP letting go of SAVE: the view leaves
  *   SLV_SAVE, and the Pi plays the quick chain (sloop_cmd.h SLS_SEC_PLAY). SPACE, ENTER and the rest go to main.
  *
  * Text styles: the layer loads its own table right after the clear of its full draw (the milestone 2 table but for

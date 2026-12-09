@@ -258,11 +258,43 @@ static void layer_key(uint8_t let)
     act_t a = act(ACT_LAYER, let);
 
     if (app_screen == SCREEN_TRACKS || !screen_map(app_screen)->key(a, 0)) {
-        if (let == LET_E)
+        if (let == LET_O)
+            savel_open();
+        else if (let == LET_E)
             erase_open();
         else
             steps_open();
     }
+}
+
+/* The SAVE layer over STEPS or ERASE: S+S (S+E) goes back to that layer as it was, so BREAK still leaves it to
+ * TRACKS; over the other layer, S+S (S+E) opens it with the origin kept (as from that layer) */
+static void test_save_layer_over_layers(void)
+{
+    kbd_track = 0;
+    app_screen = SCREEN_TRACKS;
+    layer_key(LET_S);
+    layer_key(LET_O);
+    CHECK(app_screen == SCREEN_SAVE);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    layer_key(LET_E);
+    layer_key(LET_O);
+    layer_key(LET_E);
+    CHECK(app_screen == SCREEN_ERASE);
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    /* the cross cases: over STEPS, S+E opens ERASE; over ERASE, S+S opens STEPS; BREAK: TRACKS */
+    layer_key(LET_S);
+    layer_key(LET_O);
+    layer_key(LET_E);
+    CHECK(app_screen == SCREEN_ERASE);
+    CHECK(screen_map(SCREEN_ERASE)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    layer_key(LET_E);
+    layer_key(LET_O);
+    layer_key(LET_S);
+    CHECK(app_screen == SCREEN_STEPS);
+    CHECK(screen_map(SCREEN_STEPS)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
 }
 
 /* The two layers replace each other and share the screen they were opened from: closing either goes back there,
@@ -360,6 +392,7 @@ int main(void)
     RUN(test_status);
     RUN(test_keys);
     RUN(test_layers_origin);
+    RUN(test_save_layer_over_layers);
     RUN(test_switched_steps_down);
     T_DONE();
 }
