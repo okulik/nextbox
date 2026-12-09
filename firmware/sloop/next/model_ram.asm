@@ -13,4 +13,4 @@
 _model_buf:
     defs 292                    ; MODEL_BUF in main.c: at least SLS_LEN
 _model_next:
-    defs 204                    ; MODEL_NEXT in main.c: at least sizeof (sl_view_t)
+    defs 272                    ; MODEL_NEXT in main.c: at least sizeof (sl_view_t)

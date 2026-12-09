@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 2), as
+/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 3), as
  * the engine writes them (pi/src/sloop_engine_cmd.c, sloop_state), then decoded and diffed. */
 #include <stdint.h>
 #include <string.h>
@@ -16,6 +16,10 @@ typedef struct {
     int undo, view, vgroup, held_n, held_step, msg_seq, er, dmute;
     const char *msg, *txt0, *txt1;
     int vals[SLS_NVALS];
+    /* version 3 */
+    int song, sec_used, sec_live, sec_next, chain_n, chain[8], song_n, song_pos, song_bar, song_cur;
+    int song_e[16][2];
+    int chg, chg_saved, cfg_chg, cfg_saved, job, job_kind, job_res, job_chg;
 } proj_t;
 
 static void put16(uint8_t *b, int v)
@@ -72,6 +76,29 @@ static void enc(const proj_t *p, uint8_t *buf)
         memcpy(buf + SLS_TXT(1), p->txt1, strlen(p->txt1));
     for (int i = 0; i < SLS_NVALS; i++)
         put16(buf + SLS_VAL(i), p->vals[i]);
+    buf[SLS_SONG] = (uint8_t)p->song;
+    buf[SLS_SEC_USED] = (uint8_t)p->sec_used;
+    buf[SLS_SEC_LIVE] = (uint8_t)p->sec_live;
+    buf[SLS_SEC_NEXT] = (uint8_t)p->sec_next;
+    buf[SLS_CHAIN_N] = (uint8_t)p->chain_n;
+    for (int i = 0; i < 8; i++)
+        buf[SLS_CHAIN + i] = (uint8_t)p->chain[i];
+    buf[SLS_SONG_N] = (uint8_t)p->song_n;
+    buf[SLS_SONG_POS] = (uint8_t)p->song_pos;
+    buf[SLS_SONG_BAR] = (uint8_t)p->song_bar;
+    buf[SLS_SONG_CUR] = (uint8_t)p->song_cur;
+    for (int i = 0; i < 16; i++) {
+        buf[SLS_SONG_E + 2 * i] = (uint8_t)p->song_e[i][0];
+        buf[SLS_SONG_E + 2 * i + 1] = (uint8_t)p->song_e[i][1];
+    }
+    put16(buf + SLS_CHG, p->chg);
+    put16(buf + SLS_CHG_SAVED, p->chg_saved);
+    put16(buf + SLS_CFG_CHG, p->cfg_chg);
+    put16(buf + SLS_CFG_SAVED, p->cfg_saved);
+    buf[SLS_JOB] = (uint8_t)p->job;
+    buf[SLS_JOB_KIND] = (uint8_t)p->job_kind;
+    buf[SLS_JOB_RES] = (uint8_t)p->job_res;
+    put16(buf + SLS_JOB_CHG, p->job_chg);
 }
 
 /* A new project: 90 BPM, the four default sounds, stopped */
@@ -93,6 +120,10 @@ static proj_t fresh(void)
     p.held_step = 0xFF;
     p.rec_quant = 1;
     p.rec_trk = 0;
+    p.sec_live = -1;
+    p.sec_next = -1;
+    p.song_n = 1;
+    p.song_pos = 0xFF;
     return p;
 }
 
@@ -316,6 +347,134 @@ static void test_diff_bits(void)
     CHECK(sl_diff(&b, &a) == (SLD_HEAD | SLD_TRK(1) | SLD_STEPS(2) | SLD_POS));
 }
 
+static proj_t song_proj(void)
+{
+    proj_t p = fresh();
+    p.song = SLS_G_SONGMODE | SLS_G_SREC | SLS_G_SONGRUN | SLS_G_FRESH;
+    p.sec_used = 0x0B;
+    p.sec_live = 2;
+    p.sec_next = 3;
+    p.chain_n = 3;
+    for (int i = 0; i < 8; i++)
+        p.chain[i] = i < 3 ? (i * 2) % 4 : 0;
+    p.song_n = 9;
+    p.song_pos = 4;
+    p.song_bar = 17;
+    p.song_cur = 8;
+    for (int i = 0; i < 16; i++) {
+        p.song_e[i][0] = i & 3;
+        p.song_e[i][1] = 1 + i * 4;
+    }
+    p.chg = 0xFFFE;
+    p.chg_saved = 0x1234;
+    p.cfg_chg = 300;
+    p.cfg_saved = 299;
+    p.job = SLS_J_MADE;
+    p.job_kind = 2;
+    p.job_res = SLF_R_NEWER;
+    p.job_chg = 0xABCD;
+    return p;
+}
+
+static void test_decode_v3_song(void)
+{
+    proj_t p = song_proj();
+    sl_view_t v = view_of(&p);
+    CHECK(v.song == (SLS_G_SONGMODE | SLS_G_SREC | SLS_G_SONGRUN | SLS_G_FRESH));
+    CHECK(v.sec_used == 0x0B && v.sec_live == 2 && v.sec_next == 3);
+    CHECK(v.chain_n == 3 && v.chain[0] == 0 && v.chain[1] == 2 && v.chain[2] == 0 && v.chain[7] == 0);
+    CHECK(v.song_n == 9 && v.song_pos == 4 && v.song_bar == 17 && v.song_cur == 8);
+    for (int i = 0; i < 16; i++)
+        CHECK(v.song_e[i][0] == (i & 3) && v.song_e[i][1] == 1 + i * 4);
+    CHECK(v.chg == 0xFFFE && v.chg_saved == 0x1234 && v.cfg_chg == 300 && v.cfg_saved == 299);
+    CHECK(v.job == SLS_J_MADE && v.job_kind == 2 && v.job_res == SLF_R_NEWER && v.job_chg == 0xABCD);
+    CHECK(SL_FRESH(&v));
+    p = fresh();
+    p.sec_live = -1;
+    v = view_of(&p);
+    CHECK((int8_t)v.sec_live == -1 && (int8_t)v.sec_next == -1 && v.song_pos == 0xFF);
+    CHECK(!SL_FRESH(&v));
+}
+
+static void test_decode_v2_refused(void)
+{
+    proj_t p = song_proj();
+    uint8_t buf[SLS_LEN];
+    sl_view_t v, before;
+    enc(&p, buf);
+    memset(&v, 0x55, sizeof v);
+    memcpy(&before, &v, sizeof v);
+    CHECK(sl_decode(buf, SLS_LEN, 2, &v) == 0);
+    CHECK(sl_decode(buf, 228, 2, &v) == 0);
+    CHECK(sl_decode(buf, 228, SLS_VER, &v) == 0);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+}
+
+static void test_diff_song_and_file(void)
+{
+    proj_t p = fresh(), q;
+    sl_view_t a = view_of(&p), b;
+    CHECK(sl_diff(&a, &a) == 0);
+    q = p; q.song = SLS_G_SONGRUN; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.sec_used = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.sec_live = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.sec_next = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.chain_n = 2; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.chain[7] = 3; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.song_n = 2; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.song_pos = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.song_bar = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.song_cur = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.song_e[15][1] = 7; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_SONG);
+    q = p; q.chg = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.chg_saved = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.cfg_chg = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.cfg_saved = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.job = SLS_J_MAKING; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.job_kind = 1; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.job_res = SLF_R_BAD; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.job_chg = 9; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_FILE);
+    q = p; q.song = 1; q.chg = 5; b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == (SLD_SONG | SLD_FILE));
+    CHECK((SLD_ALL & (SLD_SONG | SLD_FILE)) == (SLD_SONG | SLD_FILE));
+}
+
+static void test_unsaved_macro(void)
+{
+    proj_t p = fresh();
+    sl_view_t v = view_of(&p);
+    CHECK(!SL_UNSAVED(&v) && !SL_CFG_UNSAVED(&v));
+    p.chg = 1;
+    v = view_of(&p);
+    CHECK(SL_UNSAVED(&v) && !SL_CFG_UNSAVED(&v));
+    p.chg_saved = 1;
+    p.cfg_chg = 65535;
+    v = view_of(&p);
+    CHECK(!SL_UNSAVED(&v) && SL_CFG_UNSAVED(&v));
+    p.cfg_saved = 65535;
+    v = view_of(&p);
+    CHECK(!SL_CFG_UNSAVED(&v));
+}
+
 int main(void)
 {
     RUN(test_decode_roundtrip);
@@ -324,5 +483,9 @@ int main(void)
     RUN(test_decode_v2);
     RUN(test_diff_bits);
     RUN(test_diff_v2_bits);
+    RUN(test_decode_v3_song);
+    RUN(test_decode_v2_refused);
+    RUN(test_diff_song_and_file);
+    RUN(test_unsaved_macro);
     T_DONE();
 }

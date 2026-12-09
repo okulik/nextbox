@@ -108,7 +108,7 @@ char app_fname[33];               /* a typed name on its way to the file job (fi
 
 /* The state read and its decode: in bank 27 with model.c (model_ram.asm), mapped by read_state, not resident */
 #define MODEL_BUF  292            /* the bytes model_ram.asm reserves for each */
-#define MODEL_NEXT 204
+#define MODEL_NEXT 272
 extern uint8_t model_buf[MODEL_BUF];
 extern sl_view_t model_next;
 typedef char model_fits[SLS_LEN <= MODEL_BUF && sizeof(sl_view_t) <= MODEL_NEXT ? 1 : -1];

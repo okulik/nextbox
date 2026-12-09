@@ -60,6 +60,22 @@ uint8_t sl_decode(const uint8_t *buf, uint16_t len, uint8_t ver, sl_view_t *v)
         memcpy(v->txt[k], buf + SLS_TXT(k), SLS_TXT_LEN);
         v->txt[k][SLS_TXT_LEN] = 0;
     }
+    /* version 3. song_n .. song_e are 4 uint8_t then the entries, in the layout order */
+    v->song = buf[SLS_SONG];
+    v->sec_used = buf[SLS_SEC_USED];
+    v->sec_live = (int8_t)buf[SLS_SEC_LIVE];
+    v->sec_next = (int8_t)buf[SLS_SEC_NEXT];
+    v->chain_n = buf[SLS_CHAIN_N];
+    memcpy(v->chain, buf + SLS_CHAIN, sizeof v->chain);
+    memcpy(&v->song_n, buf + SLS_SONG_N, 4 + sizeof v->song_e);   /* song_n, pos, bar, cur, then the entries */
+    v->chg = (uint16_t)get16(buf + SLS_CHG);
+    v->chg_saved = (uint16_t)get16(buf + SLS_CHG_SAVED);
+    v->cfg_chg = (uint16_t)get16(buf + SLS_CFG_CHG);
+    v->cfg_saved = (uint16_t)get16(buf + SLS_CFG_SAVED);
+    v->job = buf[SLS_JOB];
+    v->job_kind = buf[SLS_JOB_KIND];
+    v->job_res = buf[SLS_JOB_RES];
+    v->job_chg = (uint16_t)get16(buf + SLS_JOB_CHG);
     return 1;
 }
 
@@ -93,5 +109,13 @@ sl_diff_t sl_diff(const sl_view_t *a, const sl_view_t *b)
     if (memcmp(&a->undo, &b->undo, 6) || a->dmute != b->dmute || memcmp(a->vals, b->vals, sizeof a->vals) ||
         memcmp(a->txt, b->txt, sizeof a->txt))
         d |= SLD_VALS;
+    if (a->song != b->song || a->sec_used != b->sec_used || a->sec_live != b->sec_live ||
+        a->sec_next != b->sec_next || a->chain_n != b->chain_n || memcmp(a->chain, b->chain, sizeof a->chain) ||
+        memcmp(&a->song_n, &b->song_n, 4 + sizeof a->song_e))
+        d |= SLD_SONG;
+    if (a->chg != b->chg || a->chg_saved != b->chg_saved || a->cfg_chg != b->cfg_chg ||
+        a->cfg_saved != b->cfg_saved || a->job != b->job || a->job_kind != b->job_kind ||
+        a->job_res != b->job_res || a->job_chg != b->job_chg)
+        d |= SLD_FILE;
     return d;
 }
