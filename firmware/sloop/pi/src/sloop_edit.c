@@ -1618,6 +1618,7 @@ static void ed_sec_play(uint32_t s)
     } else {
         core_section_load(s);                   /* project.c:1132 section_load */
         ed_say("LOADED ", ED_SEC[s]);
+        edit_changed();                         /* (R14: a load into the loop; a jump while playing is not) */
     }
 }
 

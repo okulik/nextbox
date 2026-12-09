@@ -205,9 +205,8 @@ static uint64_t counter_bumps_body(void)
     CHECK(slc(SLC_NEW, 0, 0, 0, 0, 0) == OK && bumped("NEW", 1));
     blocks(2);
     /* SONG REC: the parts it writes */
-    CHECK(SEC3(SLS_SEC_PLAY, 0, 0) == OK);      /* (stopped: A is the loop) */
+    CHECK(SEC3(SLS_SEC_PLAY, 0, 0) == OK && msg_is(st(), "LOADED A") && bumped("SECTION PLAY stopped", 1));   /* R14 */
     blocks(2);
-    g_last = chg();
     CHECK(SONG(SLG_SREC) == OK && bumped("SONG REC on", 0));
     play(1);
     bars(1.5);
@@ -222,6 +221,11 @@ static uint64_t counter_bumps_body(void)
     CHECK((st()[SLS_REC] & SLS_R_REC) && bumped("recording", 0));
     play(0);
     CHECK(!(st()[SLS_REC] & SLS_R_REC) && bumped("recording pass ended", 1));
+    /* R14: a section PLAY while playing (the next bar) is no change */
+    play(1);
+    CHECK(SEC3(SLS_SEC_PLAY, 0, 0) == OK && msg_is(st(), "NEXT: A") && bumped("SECTION PLAY playing", 0));
+    play(0);
+    CHECK(bumped("stop", 0));
     return fresh_ok();
 }
 static void test_counter_bumps(void) { CHECK_FRESH(counter_bumps_body); }
@@ -532,7 +536,8 @@ static uint64_t fav_body(void)
     CHECK(cfg_chg() == cc + 3);
     CHECK(slc(SLC_SELECT, 3, 0, 0, 0, 0) == OK && slc(SLC_FAV, 1, 0, 0, 0, 0) == OK && cfg_chg() == cc + 3);
     CHECK(slc(SLC_SELECT, 0, 0, 0, 0, 0) == OK);
-    for (uint8_t r = 0; r < 20; r++) CHECK(slc(SLC_SOUND, 0, SLC_MODE_SET, r, 0, 0) == OK && slc(SLC_FAV, 1, 0, 0, 0, 0) == OK);
+    for (uint8_t r = 0; r < 20; r++)
+        CHECK(slc(SLC_SOUND, 0, SLC_MODE_SET, r, 0, 0) == OK && slc(SLC_FAV, 1, 0, 0, 0, 0) == OK);
     CHECK(msg_is(st(), "FAVS FULL (16)"));
     CHECK(slc(SLC_FAV, 2, 0, 0, 0, 0) == BAD);
     return fresh_ok();

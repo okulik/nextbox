@@ -121,8 +121,9 @@
  * edit_changed) at SLC_GLOBAL, SLC_PARAM, SLC_SOUND, SLC_NEW, SLC_CLEAR, SLC_STEP, SLC_GRID, SLC_EDIT (every field
  * but SLE_PEN, SLE_N_CURSOR and SLE_S_ENTRY), an SLC_UNDO that undid or redid, an erase that took something out,
  * the end of a recording pass (a loop round while recording, the end of recording, a free take closed), a note of
- * the NOTES step entry, SLC_SECTION STORE LOAD and ERASE, SLC_SONG MODE STORE and LOAD, the parts SONG REC writes,
- * SLC_TOOL, SLC_USER LOAD, and TAKEN OK of a song (which also sets SLS_CHG_SAVED to it). An op answered
+ * the NOTES step entry, SLC_SECTION STORE LOAD and ERASE, SLC_SECTION PLAY while stopped (a load; while playing
+ * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, and TAKEN OK of a song
+ * (which also sets SLS_CHG_SAVED to it). An op answered
  * SLNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked
  * AGAIN or said STOP FIRST, EMPTY or NOTHING TO UNDO; the other ops listed move it whenever taken (an SLC_EDIT field
  * off its screen too). SLS_CFG_CHG moves at SLC_USER SAVE and ERASE, an SLC_FAV that added or removed, and TAKEN OK
