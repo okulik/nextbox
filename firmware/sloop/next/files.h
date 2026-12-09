@@ -8,11 +8,20 @@
  *   - a song save: SLC_FILE SLF_MAKE_SONG; MADE trusted only after MAKING or the ack of this request, F_SEQ moved
  *     since the request, F_WHO the Pi, the kind and the result right (else SAVE ERROR after a bounded wait); the
  *     folders made once a run; ~SAVING.TMP created, one F_WRITE of at most 512 bytes a frame (the CRC-32 of the
- *     image checked against the one of the Pi as it goes, before anything is renamed), closed; the old file
- *     removed, the temp file renamed to it; SLF_SAVED with the counter the image was made at; then the settings
- *     file when the settings changed or the name did;
+ *     image checked against the one of the Pi as it goes, before anything is renamed), closed; then, when the name
+ *     is new to the settings file (SAVE AS; a SONG-nnn the folder scan picked), the song takes the name and the
+ *     settings file is saved naming it (a failure there removes the temp file and ends the save: the song keeps
+ *     the new name, unsaved, and the settings file follows by itself); the old file removed, the temp file renamed
+ *     to it; SLF_SAVED with the counter the image was made at (sent again while the
+ *     ring is full); then the settings file when the settings changed and were not saved with the name. So a power
+ *     cut or a restart never finds the settings naming another song than the file being replaced. OPEN names its
+ *     song in the settings after the load, as a failed load keeps the old song;
  *   - the settings save: the same with SLF_MAKE_CFG, ~SETTING.TMP and SETTINGS.CFG, the Pi image followed by the
- *     OPTS, NAME and CRC chunks of the Next (the CRC over the whole file before it); SLF_CFG_SAVED;
+ *     OPTS, NAME and CRC chunks of the Next (the CRC over the whole file before it); SLF_CFG_SAVED. None starts
+ *     while OPEN is on screen (its rename would move the folder places of OPEN's rows): the one files.c starts by
+ *     itself waits, and that of a job is left to it. It waits too for 10 frames with no key (a play key that
+ *     cancelled it reaches the state first). After a failure it starts again by itself only when the settings do
+ *     not name the song (after 10 s with no key), otherwise after the next attach or save;
  *   - a load: F_OPEN, F_FSTAT (over SLNX_FILE_MAX or under 64 bytes: BAD FILE before any read), fa_begin, F_READ of
  *     512 bytes a frame into the area, F_CLOSE, fa_end with the CRC-32, SLF_TAKE_SONG; TAKEN trusted only after
  *     TAKING was seen; OK takes the name, BAD FILE or NEWER FILE keep the song.
@@ -21,7 +30,8 @@
  * cannot be made or opened). The song stays unsaved.
  *
  * Start (files_start, after scr_init): the temp files of spec 10.5 recovered (~SETTING.TMP first), SETTINGS.CFG
- * read (its CRC checked; OPTS and NAME taken), then ~SAVING.TMP against the song it names. At each attach, once
+ * read (its CRC checked; OPTS and NAME taken), then ~SAVING.TMP against the song it names: it becomes the song file
+ * only when that is missing and its own CRC chunk checks (a write cut short is removed). At each attach, once
  * stopped and a state is in: a fresh Pi gets the settings image (SLF_TAKE_CFG) and the song NAME (a missing or bad
  * file gives a new song, SLT_NEWSONG and the next SONG-nnn); a Pi that is not fresh keeps its song and settings,
  * the song keeps the name, and the settings file is written once stopped when the Pi counter says it changed.
@@ -95,10 +105,12 @@ extern uint16_t app_frames;       /* the frames since start (files_age counts it
  * only files.c writes it. The unit is a tick of CTC channel 0 (1,003.4 Hz, 0.9966 ms; kbd.asm), counted by CTC
  * channels 1 and 2 as a 16-bit counter, since kbd_ticks stops during a call (esx.h). files_start clears it. */
 typedef struct {
-    uint16_t call_max;            /* the longest esxDOS call since files_start, of a job or not */
+    uint16_t call_max;            /* the longest esxDOS call of files.c since files_start, of a job or not (OPEN
+                                     and SAVE AS read the folder through esx_call itself: not timed) */
     uint8_t call_fn;              /* its function code (ESX_*) */
     uint8_t call_st;              /* the step of the job it was made in (files.c S_*, L_*, D_*, U_DEL), 0 none */
-    uint16_t job[15];             /* by job number (FJ_*, and files.c J_BACK 11, J_KEEP 12, J_START 13, J_ACFG 14):
+    uint16_t job[15];             /* by job number (FJ_*, and files.c J_CHECK 8, J_BACK 11, J_KEEP 12, J_START 13,
+                                     J_ACFG 14):
                                      the last such job, from its start (files_request, files_frame) to its end */
 } files_tm_t;
 extern files_tm_t files_tm;

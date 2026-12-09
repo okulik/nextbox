@@ -129,6 +129,8 @@ static uint8_t seq_sent, seq_acked;
 static uint8_t pi_cmd = 0xFF, pi_arg, pi_phase;   /* the file job the Pi runs */
 static uint8_t pi_take_res;                       /* SLF_R_* of the next take */
 static uint8_t pi_dead;                           /* the Pi takes the commands but never answers them */
+static uint8_t pi_cfg_bad;                        /* the Pi answers a settings make with SLF_R_NOROOM */
+static uint8_t ring_full_a0, ring_full_n;         /* the ring refuses the next ring_full_n SLC_FILE ring_full_a0 */
 static uint8_t taken[SLNX_FILE_MAX];
 static uint16_t taken_len;
 static uint8_t taken_kind;
@@ -136,6 +138,10 @@ static int n_taken;
 
 uint8_t cr_send(uint8_t op, const uint8_t *a5)
 {
+    if (ring_full_n && op == SLC_FILE && a5[0] == ring_full_a0) {
+        ring_full_n--;
+        return 0;
+    }
     ops[n_ops & 255] = op;
     memcpy(args[n_ops & 255], a5, 5);
     n_ops++;
@@ -217,7 +223,7 @@ static void pi_step(void)
                SLNX_FW_PI);
         seq_even();
         app_view.job = SLS_J_MADE;
-        app_view.job_res = SLF_R_OK;
+        app_view.job_res = kind == SLF_K_CFG && pi_cfg_bad ? SLF_R_NOROOM : SLF_R_OK;
         app_view.job_chg = kind == SLF_K_SONG ? app_view.chg : app_view.cfg_chg;
     } else {
         len = (uint16_t)(CTL[SLNX_OFF_F_LEN] | CTL[SLNX_OFF_F_LEN + 1] << 8);
@@ -302,6 +308,14 @@ static void put32(uint8_t *p, uint32_t v)
     p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16);
     p[3] = (uint8_t)(v >> 24);
+}
+
+/* The last 12 bytes of an n-byte image: its CRC chunk, as nxb_make ends a song (the CRC of all before the chunk) */
+static void seal(uint8_t *b, uint32_t n)
+{
+    memcpy(b + n - 12, "CRC ", 4);
+    put32(b + n - 8, 4);
+    put32(b + n - 4, crc32_final(crc32_update(CRC32_INIT, b, (uint16_t)(n - 12))));
 }
 
 /* SETTINGS.CFG as the Next writes it: the Pi image, OPTS, NAME, CRC */
@@ -414,12 +428,16 @@ static void setup_bare(void)
     put32(pi_cfg + 3036, 3000);
     memcpy(pi_cfg + 6040, "FAVS", 4);
     put32(pi_cfg + 6044, 192);
+    seal(pi_song, SONG_LEN);
     for (i = 0; i < sizeof old_song; i++)
         old_song[i] = (uint8_t)(0xA5 ^ i);
+    seal(old_song, sizeof old_song);
     n_ops = 0;
     pi_cmd = 0xFF;
     pi_take_res = SLF_R_OK;
     pi_dead = 0;
+    pi_cfg_bad = 0;
+    ring_full_n = 0;
     n_taken = 0;
     n_fa_end = 0;
     n_replayed = 0;
@@ -1330,6 +1348,270 @@ static void test_timing_longest_call_kept(void)
     CHECK(files_tm.call_max == 0 && files_tm.job[FJ_SAVE] == 0 && files_tm.job[FJ_OPEN] == 0);
 }
 
+/* ---- the name before the rename (final review, Important 1) ---- */
+
+/* SETTINGS.CFG names name (its NAME chunk, just before the CRC chunk) */
+static int cfg_names(const char *name)
+{
+    const uint8_t *d;
+    uint32_t len, k = (uint32_t)strlen(name);
+
+    return esx_fake_get(CFG, &d, &len) && len > 12 + 8 + k && memcmp(d + len - 12 - k - 8, "NAME", 4) == 0 &&
+           le32(d + len - 12 - k - 4) == k && memcmp(d + len - 12 - k, name, k) == 0;
+}
+
+static uint8_t other_song[900];
+
+static void put_other(void)
+{
+    uint32_t j;
+
+    for (j = 0; j < sizeof other_song; j++)
+        other_song[j] = (uint8_t)(j * 3 + 1);
+    seal(other_song, sizeof other_song);
+    esx_fake_put(DIR "/OTHER.nxb", other_song, sizeof other_song);
+}
+
+/* A SAVE AS that replaces another file, and the first save of a SONG-nnn the settings do not name yet: the settings
+ * name the file before it is removed or made */
+static void test_name_before_rename(void)
+{
+    int i, seen = 0;
+
+    setup();
+    unsaved();
+    put_other();
+    strcpy(app_fname, "OTHER");
+    CHECK(files_request(FJ_SAVEAS_FORCE, 0) == FR_STARTED);
+    for (i = 0; i < 400 && !seen; i++) {
+        frame();
+        if (!same(DIR "/OTHER.nxb", other_song, sizeof other_song)) {
+            seen = 1;
+            CHECK(cfg_names("OTHER"));
+        }
+    }
+    CHECK(seen);
+    run(100);
+    CHECK(same(DIR "/OTHER.nxb", pi_song, SONG_LEN) && cfg_names("OTHER") && strcmp(files_title, "OTHER") == 0);
+    CHECK(same(SONG1, old_song, sizeof old_song));
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);   /* once, before the rename */
+    /* the first save of a SONG-nnn picked by the folder scan (the settings named none) */
+    setup_bare();
+    esx_fake_mkdir("C:/NEXTBOX");
+    esx_fake_mkdir(DIR);
+    esx_fake_put(SONG1, old_song, sizeof old_song);
+    files_start();
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    for (i = 0, seen = 0; i < 400 && !seen; i++) {
+        frame();
+        if (esx_fake_exists(DIR "/SONG-002.nxb")) {
+            seen = 1;
+            CHECK(cfg_names("SONG-002"));
+        }
+    }
+    CHECK(seen);
+    run(100);
+    CHECK(same(DIR "/SONG-002.nxb", pi_song, SONG_LEN) && strcmp(files_title, "SONG-002") == 0);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+}
+
+/* A power cut after any frame of a SAVE AS that replaces OTHER, then the next start: OTHER is whole (its old bytes
+ * or the new), the song the settings name has its file, SONG-001 is untouched, no temp file is left */
+static void test_saveas_cut_at_each_frame(void)
+{
+    int k, ok, done = 0, cuts = 0, unlinked = 0;
+
+    for (k = 1; !done && k < 400; k++) {
+        setup();
+        unsaved();
+        put_other();
+        strcpy(app_fname, "OTHER");
+        CHECK(files_request(FJ_SAVEAS_FORCE, 0) == FR_STARTED);
+        run(k);
+        done = count_op(SLC_FILE, SLF_SAVED) == 1;
+        if (!esx_fake_exists(DIR "/OTHER.nxb"))
+            unlinked++;                         /* a cut between the unlink and the rename */
+        files_start();                          /* the cut: the next start, on what the card holds */
+        cuts++;
+        ok = same(SONG1, old_song, sizeof old_song) && !esx_fake_exists(TMP) &&
+             (same(DIR "/OTHER.nxb", other_song, sizeof other_song) ||
+              same(DIR "/OTHER.nxb", pi_song, SONG_LEN)) &&
+             (strcmp(files_title, "SONG-001") == 0 || strcmp(files_title, "OTHER") == 0);
+        if (!ok)
+            printf("  cut after frame %d: the title %s\n", k, files_title);
+        CHECK(ok);
+        if (same(DIR "/OTHER.nxb", pi_song, SONG_LEN))
+            CHECK(strcmp(files_title, "OTHER") == 0);   /* the new bytes are the song that comes back */
+    }
+    CHECK(done && cuts > 30 && unlinked == 1);
+}
+
+/* At start a temp song cut short (its CRC chunk missing or wrong) never becomes the song file, a whole one does */
+static void test_recover_checks_temp_crc(void)
+{
+    static uint8_t cut[SONG_LEN];
+
+    setup_bare();
+    esx_fake_mkdir("C:/NEXTBOX");
+    esx_fake_mkdir(DIR);
+    card_cfg(1, "SONG-002");                    /* a new song, never saved: no file */
+    esx_fake_put(SONG1, old_song, sizeof old_song);
+    esx_fake_put(TMP, pi_song, 5000);           /* the write cut after 5,000 bytes */
+    files_start();
+    CHECK(!esx_fake_exists(TMP));
+    CHECK(!esx_fake_exists(DIR "/SONG-002.nxb"));
+    CHECK(strcmp(files_title, "SONG-002") == 0);
+    CHECK(esx_fake_open_handles() == 0);
+    memcpy(cut, pi_song, SONG_LEN);
+    cut[4000] ^= 1;                             /* whole in length, a byte wrong */
+    esx_fake_put(TMP, cut, SONG_LEN);
+    files_start();
+    CHECK(!esx_fake_exists(TMP) && !esx_fake_exists(DIR "/SONG-002.nxb"));
+    esx_fake_put(TMP, pi_song, 40);             /* under the 64 bytes of a load */
+    files_start();
+    CHECK(!esx_fake_exists(TMP) && !esx_fake_exists(DIR "/SONG-002.nxb"));
+    esx_fake_put(TMP, pi_song, SONG_LEN);       /* whole: it becomes the file */
+    files_start();
+    CHECK(!esx_fake_exists(TMP) && same(DIR "/SONG-002.nxb", pi_song, SONG_LEN));
+    CHECK(!files_say);
+    CHECK(same(SONG1, old_song, sizeof old_song));
+}
+
+/* SAVE AS whose settings write fails: the file is not replaced and the temp file goes; the song has the new name
+ * (unsaved), so SONG-001 is never written again with its changes, and the settings follow by themselves later */
+static void test_saveas_name_write_fails(void)
+{
+    int i;
+
+    setup();
+    unsaved();
+    put_other();
+    pi_cfg_bad = 1;
+    strcpy(app_fname, "OTHER");
+    CHECK(files_request(FJ_SAVEAS_FORCE, 0) == FR_STARTED);
+    for (i = 0; i < 400 && !files_say; i++)
+        frame();
+    CHECK(said("SAVE ERROR"));
+    CHECK(same(DIR "/OTHER.nxb", other_song, sizeof other_song));
+    CHECK(!esx_fake_exists(TMP) && !esx_fake_exists(TMPC));
+    CHECK(cfg_names("SONG-001") && strcmp(files_title, "OTHER") == 0);
+    CHECK(count_op(SLC_FILE, SLF_SAVED) == 0 && SL_UNSAVED(&app_view));
+    CHECK(cnr_is(""));
+    CHECK(esx_fake_open_handles() == 0);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+    files_start();                              /* a cut now: SONG-001 comes back, whole */
+    CHECK(strcmp(files_title, "SONG-001") == 0 && same(SONG1, old_song, sizeof old_song));
+}
+
+/* OPEN of another song whose settings write fails: the settings file is written again by itself (after 10 s with
+ * no key), not only after the next attach, so a restart of the app never gives the other song the old name */
+static void test_failed_name_write_retried(void)
+{
+    int i;
+
+    setup();
+    esx_fake_put(DIR "/OTHER.nxb", pi_song, SONG_LEN);
+    list_rec(0, "OTHER.nxb");
+    pi_cfg_bad = 1;
+    CHECK(files_request(FJ_OPEN, 0) == FR_STARTED);
+    for (i = 0; i < 400 && !files_say; i++)
+        frame();
+    CHECK(said("SAVE ERROR"));
+    CHECK(strcmp(files_title, "OTHER") == 0 && cfg_names("SONG-001"));
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+    pi_cfg_bad = 0;
+    for (i = 0; i < 700 && !cfg_names("OTHER"); i++)
+        frame();
+    CHECK(cfg_names("OTHER"));
+    CHECK(i > 490);                             /* not at once: after RETRY_FRAMES */
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 2);
+    run(1000);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 2);
+    /* a settings change alone that failed is not retried by itself (as before) */
+    setup();
+    pi_cfg_bad = 1;
+    app_view.cfg_chg++;
+    run(400);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1 && said("SAVE ERROR"));
+    pi_cfg_bad = 0;
+    run(1000);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+}
+
+/* ---- the minors of the final review ---- */
+
+/* Minor 3: no settings write while OPEN is on screen (its rename would move the folder places of OPEN's rows):
+ * neither the one files.c starts by itself nor that of a come-back; it follows once OPEN closes */
+static void test_no_cfg_write_on_open(void)
+{
+    setup();
+    app_screen = SCREEN_OPEN;
+    app_view.cfg_chg++;
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0);
+    app_screen = SCREEN_TRACKS;
+    run(200);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1 && !SL_CFG_UNSAVED(&app_view));
+    /* a come-back to a fresh Pi whose song is missing, on OPEN: the new song, its name written after OPEN */
+    setup_bare();
+    esx_fake_mkdir("C:/NEXTBOX");
+    esx_fake_mkdir(DIR);
+    card_cfg(1, "GONE");
+    esx_fake_put(SONG1, old_song, sizeof old_song);
+    files_start();
+    app_screen = SCREEN_OPEN;
+    attach(1);
+    run(300);
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1 && strcmp(files_title, "SONG-002") == 0);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0 && cfg_names("GONE"));
+    app_screen = SCREEN_TRACKS;
+    run(200);
+    CHECK(cfg_names("SONG-002"));
+}
+
+/* Minor 6: SLF_SAVED and SLF_CFG_SAVED are sent again while the ring is full, so a good save clears the dot */
+static void test_saved_sent_when_ring_full(void)
+{
+    setup();
+    unsaved();
+    ring_full_a0 = SLF_SAVED;
+    ring_full_n = 3;
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    run(200);
+    CHECK(ring_full_n == 0 && count_op(SLC_FILE, SLF_SAVED) == 1);
+    CHECK(!SL_UNSAVED(&app_view) && !files_say);
+    run(700);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_SONG) == 1);   /* no autosave of a saved song */
+    setup();
+    app_view.cfg_chg++;
+    ring_full_a0 = SLF_CFG_SAVED;
+    ring_full_n = 2;
+    CHECK(files_request(FJ_CFG, 0) == FR_STARTED);
+    run(200);
+    CHECK(ring_full_n == 0 && count_op(SLC_FILE, SLF_CFG_SAVED) == 1 && !SL_CFG_UNSAVED(&app_view));
+}
+
+/* D1: the settings write a play key cancelled does not start again in the frames before the state says playing */
+static void test_cancelled_cfg_waits_for_state(void)
+{
+    int i;
+
+    setup();
+    app_view.cfg_chg++;
+    for (i = 0; i < 100 && esx_fake_count(ESX_F_WRITE) == 0; i++)
+        frame();
+    CHECK(files_hold(key(ACT_PLAY)) == 0);
+    run(3);                                     /* the state has not caught up yet: still stopped */
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+    app_view.flags = SLS_F_PLAYING;
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1 && !files_say);
+    app_view.flags = 0;
+    run(100);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 2 && !SL_CFG_UNSAVED(&app_view));
+}
+
 int main(void)
 {
     RUN(test_save_writes_file);
@@ -1368,5 +1650,13 @@ int main(void)
     RUN(test_cfg_new_choice);
     RUN(test_last_saved_age);
     RUN(test_timing_longest_call_kept);
+    RUN(test_name_before_rename);
+    RUN(test_saveas_cut_at_each_frame);
+    RUN(test_recover_checks_temp_crc);
+    RUN(test_saveas_name_write_fails);
+    RUN(test_failed_name_write_retried);
+    RUN(test_no_cfg_write_on_open);
+    RUN(test_saved_sent_when_ring_full);
+    RUN(test_cancelled_cfg_waits_for_state);
     T_DONE();
 }

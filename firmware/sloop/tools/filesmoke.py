@@ -23,7 +23,7 @@ one pause. It reads the app (the screen, the song name, the file job, OPEN's lis
   5. SAVE again: one new made-N.nxb.
 Expected: the image taken equals the first one made, byte for byte (the card gave back what was written), and the
 second one made equals the first (load and save change nothing). The image taken, the card's bytes as the app read
-them, is copied to --out for the acceptance test on the Mac (make filesmoke: test_files --accept).
+them, is copied to --out for the acceptance test on the Mac (make filesmoke: test_sloop_files --accept).
 
 It also prints what it measured: each job's time (from the key to the end of the file job, and SAVING to SAVED as the
 corner shows it), the longest frame while it ran (the app's heartbeat, polled: a frame is 20 ms of kbd_ticks, which
@@ -87,8 +87,8 @@ NOTE = 48                                                     # C3, through the 
 # files_tm (files.h files_tm_t, in bank 31): the timing files.c keeps, in ticks of CTC channel 0 (kbd.asm)
 TM_LEN, TM_JOB = 34, 4       # call_max u16, call_fn, call_st, then job[15] u16 by job number
 CTC_HZ = 1003.4
-JOBS = {1: "SAVE", 2: "SAVE AS", 3: "OPEN", 4: "NEW SONG", 5: "SETTINGS", 6: "DELETE", 7: "AUTOSAVE", 10: "SAVE AS",
-        11: "COME-BACK", 12: "KEEP", 13: "START", 14: "SETTINGS (by itself)"}   # files.h FJ_*, files.c J_*
+JOBS = {1: "SAVE", 2: "SAVE AS", 3: "OPEN", 4: "NEW SONG", 5: "SETTINGS", 6: "DELETE", 7: "AUTOSAVE", 8: "TEMP CHECK",
+        10: "SAVE AS", 11: "COME-BACK", 12: "KEEP", 13: "START", 14: "SETTINGS (by itself)"}   # FJ_*, files.c J_*
 FJ_SAVE, FJ_OPEN, FJ_NEW = 1, 3, 4
 ESX = {0x8E: "M_GETDATE", 0x9A: "F_OPEN", 0x9B: "F_CLOSE", 0x9D: "F_READ", 0x9E: "F_WRITE", 0xA1: "F_FSTAT",
        0xA3: "F_OPENDIR", 0xA4: "F_READDIR", 0xAA: "F_MKDIR", 0xAD: "F_UNLINK", 0xB0: "F_RENAME"}   # esx.h

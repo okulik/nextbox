@@ -46,17 +46,21 @@ uint8_t files_age;
 #define BITS        (SCRATCH + 288)         /* of a load), never while it holds an image. The SONG-nnn used, 1,000 bits */
 #define ESX_ENOSPC  9             /* esxDOS: no space */
 #define MIN_FRAMES  3000          /* a minute at 50 frames per second (files_age) */
+#define RETRY_FRAMES 500          /* 10 s with no key: the settings write again after it failed with a new name */
 
 /* The phases */
 #define P_END    0
 #define P_FIND   1                /* the full name of a list record: the folder read to its dirpos (F.path) */
 #define P_SCAN   2                /* the next free SONG-nnn, when the song has no name (F.name) */
-#define P_MKSONG 3                /* the song saved */
-#define P_MKCFG  4                /* the settings file saved, when the settings or the name changed */
-#define P_LDCFG  5                /* SETTINGS.CFG read (OPTS, NAME); a fresh Pi takes it (J_BACK) */
-#define P_LDSONG 6                /* a song loaded and taken */
-#define P_NEW    7                /* SLC_TOOL SLT_NEWSONG, the song without a name */
-#define P_UNLINK 8                /* a file deleted */
+#define P_MKSONG 3                /* the song into ~SAVING.TMP, closed (its CRC checked) */
+#define P_NAME   4                /* the song takes the name of F.path; the settings file names it, if not yet */
+#define P_PUTSONG 5               /* the old song file removed and ~SAVING.TMP renamed to it */
+#define P_MKCFG  6                /* the settings file saved, when the settings or the name changed (not on OPEN) */
+#define P_LDCFG  7                /* SETTINGS.CFG read (OPTS, NAME); a fresh Pi takes it (J_BACK) */
+#define P_LDSONG 8                /* a song loaded and taken */
+#define P_NEW    9                /* SLC_TOOL SLT_NEWSONG, the song without a name */
+#define P_UNLINK 10               /* a file deleted */
+#define P_CHECK  11               /* files_start: ~SAVING.TMP read and its CRC chunk checked (recover) */
 
 /* The steps */
 #define S_MAKE   1
@@ -79,16 +83,20 @@ uint8_t files_age;
 #define D_CLOSE  18
 #define U_DEL    19
 #define N_SEND   20
+#define S_SAID   21               /* SLF_SAVED or SLF_CFG_SAVED sent (again next frame while the ring is full) */
 
-/* The jobs of files.c itself, after the FJ_* */
+/* The jobs of files.c itself, after the FJ_* (and J_CHECK in the place of FJ_OPEN_SCREEN, never a job) */
+#define J_CHECK 8                 /* files_start: a temp song checked before it becomes the song file */
 #define J_BACK  11                /* an attach to a fresh Pi */
 #define J_KEEP  12                /* an attach to a Pi that is not fresh */
 #define J_START 13                /* files_start */
 #define J_ACFG  14                /* the settings file written by itself: gives way to a play key, as FJ_AUTO */
 
-static const uint8_t PR_SAVE[] = { P_SCAN, P_MKSONG, P_MKCFG, P_END };
-static const uint8_t PR_SAVEAS[] = { P_MKSONG, P_MKCFG, P_END };   /* its own name: no SCAN over F.path */
-static const uint8_t PR_AUTO[] = { P_SCAN, P_MKSONG, P_END };
+/* A song save names its file in the settings before the rename (P_NAME), so a power cut or a later start never
+ * finds the settings naming another song than the one replaced; OPEN names its song after the load */
+static const uint8_t PR_SAVE[] = { P_SCAN, P_MKSONG, P_NAME, P_PUTSONG, P_MKCFG, P_END };
+static const uint8_t PR_SAVEAS[] = { P_MKSONG, P_NAME, P_PUTSONG, P_MKCFG, P_END };   /* its own name: no SCAN */
+static const uint8_t PR_AUTO[] = { P_SCAN, P_MKSONG, P_NAME, P_PUTSONG, P_END };
 static const uint8_t PR_OPEN[] = { P_FIND, P_LDSONG, P_MKCFG, P_END };
 static const uint8_t PR_NEW[] = { P_NEW, P_SCAN, P_MKCFG, P_END };
 static const uint8_t PR_CFG[] = { P_MKCFG, P_END };
@@ -96,8 +104,13 @@ static const uint8_t PR_DEL[] = { P_FIND, P_UNLINK, P_END };
 static const uint8_t PR_BACK[] = { P_LDCFG, P_LDSONG, P_MKCFG, P_END };
 static const uint8_t PR_KEEP[] = { P_SCAN, P_END };
 static const uint8_t PR_START[] = { P_LDCFG, P_END };
+static const uint8_t PR_CHECK[] = { P_CHECK, P_END };
 static const uint8_t *const PROG[] = { 0, PR_SAVE, PR_SAVEAS, PR_OPEN, PR_NEW, PR_CFG, PR_DEL, PR_AUTO, 0, 0,
                                        PR_SAVEAS };
+
+/* The SLF_* of a kind by arithmetic (step): MAKE (kind - 1) * 2, TAKE one more, SAVED SLF_SAVED + kind - 1 */
+typedef char slf_order[SLF_MAKE_SONG == 0 && SLF_TAKE_SONG == 1 && SLF_MAKE_CFG == 2 && SLF_TAKE_CFG == 3 &&
+                       SLF_CFG_SAVED == SLF_SAVED + 1 && SLF_K_CFG == SLF_K_SONG + 1 ? 1 : -1];
 
 /* The autosave idle time of OPTS 0..4 in frames: OFF, 10 S, 30 S, 1 MIN, 5 MIN */
 static const uint16_t IDLE[5] = { 0, 500, 1500, 3000, 15000 };
@@ -138,7 +151,9 @@ typedef struct {
     uint8_t wait;                 /* frames waiting for the Pi */
     uint8_t dirs;                 /* the folders made this run */
     uint8_t named;                /* SETTINGS.CFG names the song as it is now (0 too after a new autosave choice) */
-    uint8_t cfgfail;              /* a settings save failed: none by itself again before the next attach */
+    uint8_t cfgfail;              /* a settings save failed: by itself again only for a name (RETRY_FRAMES), or
+                                     after the next attach or save */
+    uint8_t pre;                  /* P_NAME wrote the settings in this job (P_MKCFG has nothing more to write) */
     uint8_t back;                 /* frames to the come-back job after an attach, 0 none */
     uint8_t fresh;                /* the come-back job ran for this fresh Pi (cleared when the Pi is not fresh) */
     uint8_t held;                 /* hold is a key held back */
@@ -150,6 +165,7 @@ typedef struct {
     uint16_t ilen;                /* the length of the image of the Pi */
     uint16_t idle;                /* frames since the last key */
     uint16_t chg;                 /* the counter the image was made at */
+    uint16_t schg;                /* that of the song image while P_NAME makes the settings image */
     uint16_t age_at;              /* app_frames when files_age last counted (or the song was saved) */
     uint16_t dirpos, cnt;         /* P_FIND: the entry asked for, the entries read */
     uint8_t cut;                  /* P_FIND: the record kept only the start of the name (OLR_CUT) */
@@ -348,7 +364,12 @@ static uint8_t xrename(const char *from, const char *to)
     return call(ESX_F_RENAME);
 }
 
-/* Spec 10.5 at start: a temp file left behind becomes the file if that is missing, else it goes */
+static void start_job(uint8_t job, const uint8_t *prog);
+static void step(void);
+
+/* Spec 10.5 at start: a temp file left behind becomes the file if that is missing, else it goes. A temp song only
+ * once its CRC chunk checks (J_CHECK: a write cut before its end is removed); a temp settings file as it is (a bad
+ * one reads as no settings file: SETTINGS.CFG is checked when read). With no file area a temp song stays. */
 static void recover(const char *tmp, const char *path)
 {
     if (xpath(ESX_F_OPEN, tmp, ESX_MODE_READ))
@@ -357,8 +378,12 @@ static void recover(const char *tmp, const char *path)
     if (!xpath(ESX_F_OPEN, path, ESX_MODE_READ)) {
         xclose();
         xpath(ESX_F_UNLINK, tmp, 0);
-    } else {
+    } else if (tmp == TMP_CFG) {
         xrename(tmp, path);
+    } else if (mem()) {
+        start_job(J_CHECK, PR_CHECK);
+        while (F.job)
+            step();
     }
 }
 
@@ -425,20 +450,12 @@ static uint16_t chunk(void)
     return n > m ? m : n;
 }
 
-/* The settings image read (F.len bytes, F.icrc the CRC of all before its CRC chunk): the CRC chunk last and right,
- * then OPTS and NAME taken; 0 for a bad file */
+/* The settings image read, its CRC chunk checked (L_CLOSE): OPTS and NAME taken; 0 for a bad file */
 static uint8_t cfg_parse(void)
 {
     uint16_t off = 0, end = F.len - 12, n;
     uint8_t t[8];
 
-    get(end, t, 8);
-    if (memcmp(t, "CRC ", 4))
-        return 0;
-    get(end + 8, t, 4);
-    if (t[0] != (uint8_t)F.icrc || t[1] != (uint8_t)(F.icrc >> 8) || t[2] != (uint8_t)(F.icrc >> 16) ||
-        t[3] != (uint8_t)(F.icrc >> 24))
-        return 0;
     while (off < end) {
         if (end - off < 8)
             return 0;
@@ -504,13 +521,15 @@ static void fail(const char *m)
     xclose();
     if (F.tmp == 1)
         xpath(ESX_F_UNLINK, F.tmpp, 0);
+    if (F.ph == P_NAME)                    /* the settings lack the name: the song file is not replaced */
+        xpath(ESX_F_UNLINK, TMP_SONG, 0);
     F.tmp = 0;
     F.idle = 0;
-    if (F.ph == P_MKSONG)
+    if ((uint8_t)(F.ph - P_MKSONG) < 3)    /* P_MKSONG, P_NAME, P_PUTSONG: the corner said SAVING */
         cnr(0);
-    if (F.ph == P_MKCFG)
+    if (F.ph == P_NAME || F.ph == P_MKCFG)
         F.cfgfail = 1;
-    if (F.ph == P_LDCFG) {                 /* no settings file, or a bad one: the defaults */
+    if (F.ph == P_LDCFG || F.ph == P_CHECK) {   /* no settings file, or a bad one: the defaults; a temp song gone */
         next();
         return;
     }
@@ -531,6 +550,7 @@ static void start_job(uint8_t job, const uint8_t *prog)
     F.t0 = clk();
     F.prog = prog;
     F.pi = 0;
+    F.pre = 0;
     next();
 }
 
@@ -556,14 +576,31 @@ static void next(void)
             if (F.job == FJ_SAVE || F.job == FJ_AUTO)
                 fn_path(F.path, F.name, FN_EXT);   /* SAVE AS: the path of app_fname, from files_request */
             cnr(C_SAVING);
+            F.st = S_MAKE;
+            goto song;
+        case P_PUTSONG:
+            if (F.pre)
+                F.chg = F.schg;
+            F.tmp = 1;                              /* the temp song made: removed on an error before the unlink */
+            F.st = S_UNLINK;
+        song:
             F.kind = SLF_K_SONG;
             F.tgt = F.path;
             F.tmpp = TMP_SONG;
-            F.st = S_MAKE;
             return;
-        case P_MKCFG:
-            if (F.named && !SL_CFG_UNSAVED(&app_view))
+        case P_NAME:                                /* the song takes the name of its file (SAVE AS), and the settings
+                                                       get it unless they have it (a SONG-nnn of P_SCAN) */
+            path_name();
+            if (F.named)
                 continue;
+            F.tmp = 0;                              /* (the temp song: fail removes it in this phase) */
+            F.pre = 1;
+            F.schg = F.chg;
+            goto cfg;
+        case P_MKCFG:                               /* (on OPEN later: a rename would move its folder places) */
+            if (app_screen == SCREEN_OPEN || (F.named && (F.pre || !SL_CFG_UNSAVED(&app_view))))
+                continue;
+        cfg:
             F.kind = SLF_K_CFG;
             F.tgt = PATH_CFG;
             F.tmpp = TMP_CFG;
@@ -584,6 +621,12 @@ static void next(void)
         case P_NEW:
             F.st = N_SEND;
             return;
+        case P_CHECK:
+            F.tmp = 1;                              /* removed unless it checks */
+            F.tmpp = F.tgt = TMP_SONG;
+            F.kind = SLF_K_SONG;
+            F.st = L_OPEN;
+            return;
         default:                                    /* P_UNLINK */
             F.st = U_DEL;
             return;
@@ -596,7 +639,7 @@ static void append(void)
 {
     uint8_t n = (uint8_t)strlen(F.name);
 
-    fa_begin();                                     /* the Next writes in the area */
+    fa_begin();                                     /* the Next writes in the area (and ends no write: farea.h) */
     put("OPTS", 4);
     put4(1);
     put(&files_opts, 1);
@@ -608,20 +651,19 @@ static void append(void)
     F.len += 4;                                     /* the CRC itself, once the bytes before it are counted */
 }
 
-/* The rename done: the file holds the image */
+/* The rename done, the Pi told (S_SAID): the file holds the image */
 static void saved(void)
 {
     if (F.kind == SLF_K_SONG) {
-        send(SLC_FILE, SLF_SAVED, F.chg);
         path_name();
         files_age = 0;
         F.age_at = app_frames;
         cnr(C_SAVED);
         F.saved_t = FILES_SAVED_FRAMES;
     } else {
-        send(SLC_FILE, SLF_CFG_SAVED, F.chg);
         F.named = 1;
     }
+    F.tmp = 0;
     F.cfgfail = 0;
     next();
 }
@@ -645,12 +687,13 @@ static void step(void)
     uint16_t n;
     uint8_t *p;
     char *q;
+    uint8_t t[12];
 
     switch (F.st) {
     /* ---- a save ---- */
     case S_MAKE:
         F.seq = CTL[SLNX_OFF_F_SEQ];
-        F.cs = send(SLC_FILE, F.kind == SLF_K_SONG ? SLF_MAKE_SONG : SLF_MAKE_CFG, 0);
+        F.cs = send(SLC_FILE, (uint8_t)((F.kind - SLF_K_SONG) * 2), 0);   /* SLF_MAKE_SONG, SLF_MAKE_CFG */
         if (F.cs)
             F.st = S_MADE;
         else if (++F.wait > WAIT_FRAMES)
@@ -667,9 +710,9 @@ static void step(void)
                 break;
             }
             F.ilen = F.mark = F.len;
-            F.chg = app_view.job_chg;
             F.pos = 0;
             F.crc = CRC32_INIT;
+            F.chg = app_view.job_chg;
             if (F.kind == SLF_K_CFG)
                 append();
             F.st = F.dirs ? S_OPEN : S_DIR1;
@@ -726,7 +769,10 @@ static void step(void)
             break;
         }
         F.fh = NOFH;
-        F.st = S_UNLINK;
+        if (F.kind == SLF_K_SONG)
+            next();                                 /* P_NAME, then P_PUTSONG */
+        else
+            F.st = S_UNLINK;
         break;
     case S_UNLINK:
         e = xpath(ESX_F_UNLINK, F.tgt, 0);
@@ -742,8 +788,12 @@ static void step(void)
             fail(M_SAVE);
             break;
         }
-        F.tmp = 0;
-        saved();
+        F.wait = 0;
+        F.st = S_SAID;
+        /* fall through */
+    case S_SAID:                                    /* F.tmp stays 2 till saved: no play key cancels this */
+        if (send(SLC_FILE, SLF_SAVED - SLF_K_SONG + F.kind, F.chg) || ++F.wait > WAIT_FRAMES)
+            saved();
         break;
 
     /* ---- a load ---- */
@@ -765,7 +815,7 @@ static void step(void)
             break;
         }
         F.len = n;
-        F.mark = F.kind == SLF_K_CFG ? n - 12 : 0;
+        F.mark = F.ph != P_LDSONG ? n - 12 : 0;     /* the settings, a temp song: up to the CRC chunk */
         F.pos = 0;
         F.crc = CRC32_INIT;
         fa_begin();                                 /* F_SEQ odd before the first read into the area */
@@ -788,9 +838,17 @@ static void step(void)
     case L_CLOSE:
         xclose();
         F.crc = crc32_final(F.crc);
-        if (F.kind == SLF_K_CFG) {
-            if (!cfg_parse()) {
+        if (F.ph != P_LDSONG) {                     /* the settings, a temp song (P_CHECK): their CRC chunk last and
+                                                       right (F.icrc little-endian in memory, as on the host) */
+            get(F.len - 12, t, 12);
+            if (memcmp(t, "CRC ", 4) || memcmp(t + 8, &F.icrc, 4) || (F.ph == P_LDCFG && !cfg_parse())) {
                 fail(M_BAD);
+                break;
+            }
+            if (F.ph == P_CHECK) {
+                xrename(TMP_SONG, F.path);
+                F.tmp = 0;
+                next();
                 break;
             }
             if (F.job != J_BACK) {                  /* the Pi takes the settings only when fresh */
@@ -802,7 +860,7 @@ static void step(void)
         F.st = L_TAKE;
         break;
     case L_TAKE:
-        if (send(SLC_FILE, F.kind == SLF_K_SONG ? SLF_TAKE_SONG : SLF_TAKE_CFG, 0))
+        if (send(SLC_FILE, (uint8_t)((F.kind - SLF_K_SONG) * 2 + 1), 0))   /* SLF_TAKE_SONG, SLF_TAKE_CFG */
             F.st = L_TAKEN;
         else if (++F.wait > WAIT_FRAMES)
             fail(M_LOAD);
@@ -980,7 +1038,10 @@ void files_frame(void)
     t = IDLE[files_opts];
     if (t && SL_UNSAVED(v) && F.idle >= t && !app_again && app_screen != SCREEN_OPEN && app_screen != SCREEN_SAVEAS)
         start_job(FJ_AUTO, PR_AUTO);
-    else if (F.name[0] && !F.cfgfail && (!F.named || SL_CFG_UNSAVED(v)))
+    /* the settings: not on OPEN (the rename moves its folder places); not in the frames a key needs to reach the
+     * state (a play key that cancelled it); after a failure again only for a name, after RETRY_FRAMES */
+    else if (F.name[0] && app_screen != SCREEN_OPEN && F.idle >= (F.cfgfail ? RETRY_FRAMES : BACK_FRAMES) &&
+             (!F.named || (!F.cfgfail && SL_CFG_UNSAVED(v))))
         start_job(J_ACFG, PR_CFG);
 }
 
@@ -1011,9 +1072,9 @@ uint8_t files_request(uint8_t job, uint16_t arg)
         return refuse(M_STOP);
     if (!mem() || ((job == FJ_OPEN || job == FJ_DELETE) && !app_list_page))
         return refuse(M_NOMEM);
-    if ((job == FJ_SAVEAS || job == FJ_SAVEAS_FORCE) && !fn_ok(app_fname))
-        return refuse(M_NAME);
     if (job == FJ_SAVEAS || job == FJ_SAVEAS_FORCE) {
+        if (!fn_ok(app_fname))
+            return refuse(M_NAME);
         fn_path(F.path, app_fname, FN_EXT);         /* the name copied now */
         if (job == FJ_SAVEAS && !fn_eq(app_fname, F.name) && !xpath(ESX_F_OPEN, F.path, ESX_MODE_READ)) {
             xclose();
