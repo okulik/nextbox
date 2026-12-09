@@ -152,6 +152,28 @@ $(HOSTDIR)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_
 	$(NB_HOSTCC) $(NB_HOSTBASE) -w -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -o $@ \
 	  $(SLOOP_MOD)/tools/nxb_render.c -lm -lpthread
 
+# sloop-golden-song: SLOOP's golden renders (tests/regress.c against tests/golden.txt) with song mode built in, as the
+# core has it (FELUCCA_ARRANGER 1, project.c, arranger_scene.c: tools/regress_song.c), from the submodule's sources
+# only. Spec 8: every golden still matches with the flag on. The CPU part of regress is not judged here (a copy of the
+# baseline is rewritten, BUDGET_UPDATE=1): only the sounds. Built -ffp-contract=off (NB_HOSTBASE), as the core and
+# bench-pi's regress. About 3 s on the Mac (the build, then 182 renders in 8 jobs, ~1 s). Not part of `make test`:
+# SLOOP's goldens are made on a Mac, and CI's gcc on x86_64 has not been checked against them.
+.PHONY: sloop-golden-song
+sloop-golden-song: $(HOSTDIR)/regress_song
+	cp $(SLOOP)/tests/cpu_baseline.txt $(HOSTDIR)/regress_song_cpu.txt
+	BUDGET_UPDATE=1 $(HOSTDIR)/regress_song $(SLOOP)/tests/golden.txt $(HOSTDIR)/regress_song_cpu.txt \
+	  > $(HOSTDIR)/regress_song.out 2>&1; rc=$$?; grep '^regress: [0-9]* golden renders' $(HOSTDIR)/regress_song.out; \
+	  grep -E '^regress: (GOLDEN|CRASH|HEALTH|NOT DET)|renders not in' $(HOSTDIR)/regress_song.out; \
+	  test $$rc = 0 && grep -q '^regress: [0-9]* golden renders (0 changed, 0 gone)' $(HOSTDIR)/regress_song.out && \
+	  ! grep -q 'renders not in' $(HOSTDIR)/regress_song.out || { echo "sloop-golden-song: FAIL (rc $$rc, \
+	  $(HOSTDIR)/regress_song.out)"; exit 1; }
+
+$(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/regress.c \
+  $(SLOOP)/tests/hostsim.c $(SLOOP)/tests/cpu1_host.c
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(NB_HOSTBASE) -w -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -o $@ \
+	  $(SLOOP_MOD)/tools/regress_song.c -lm -lpthread
+
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
 $(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
