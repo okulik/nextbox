@@ -202,6 +202,10 @@ static uint8_t cmd_file(const uint8_t *a)
     }
     if (op > SLF_CFG_SAVED || edit_busy() || g_job.state == SLS_J_MAKING || g_job.state == SLS_J_TAKING)
         return SLNX_RS_BADARG;
+    /* A fresh engine has nothing to save: a make that reaches it (sent in the frames after a quick nextboxd restart,
+     * before the Next has seen it fresh) is refused, so its empty song or settings never reach a file */
+    if (edit_fresh() && (op == SLF_MAKE_SONG || op == SLF_MAKE_CFG))
+        return SLNX_RS_BADARG;
     g_job.kind = song ? SLF_K_SONG : SLF_K_CFG;
     g_job.res = SLF_R_OK;
     if (op == SLF_TAKE_SONG || op == SLF_TAKE_CFG) {

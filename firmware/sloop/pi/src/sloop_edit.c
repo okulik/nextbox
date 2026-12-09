@@ -80,6 +80,7 @@ void edit_saved(uint16_t chg) { fl.chg_saved = chg; }
 void edit_cfg_saved(uint16_t chg) { fl.cfg_saved = chg; }
 uint16_t edit_chg(void) { return fl.chg; }
 uint16_t edit_cfg_chg(void) { return fl.cfg_chg; }
+int edit_fresh(void) { return fl.fresh; }
 
 /* ------------------------------------------------------------------------------------------------- messages --- */
 /* spec 10.6: SLOOP's words for an FM-1 button, and the Next key that does the same; every other word stays */

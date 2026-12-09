@@ -420,7 +420,12 @@ static uint64_t fresh_until_first_change_body(void)
     play(1);
     play(0);
     CHECK(fresh());
-    CHECK(FILEOP(SLF_MAKE_SONG) == OK && poll() == NB_FILE_SEND && poll() == NB_FILE_NONE && fresh());
+    /* (final review, minor 2) a fresh engine makes no image to save: its empty song or settings would go over a file */
+    CHECK(FILEOP(SLF_MAKE_SONG) == BAD && FILEOP(SLF_MAKE_CFG) == BAD && job() == SLS_J_IDLE);
+    CHECK(poll() == NB_FILE_NONE && fresh());
+    CHECK(FILEOP(SLF_TAKE_CFG) == OK && job() == SLS_J_TAKING);   /* a take is the come-back: allowed */
+    sloop_engine.detached();                    /* (ends the take asked) */
+    CHECK(job() == SLS_J_IDLE && fresh());
     CHECK(SAVED(SLF_SAVED, 0) == OK && fresh());
     sloop_engine.detached();
     CHECK(fresh());

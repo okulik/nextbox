@@ -36,6 +36,7 @@ void     edit_cfg_saved(uint16_t chg);
 void     edit_taken(int cfg);
 uint16_t edit_chg(void);
 uint16_t edit_cfg_chg(void);
+int      edit_fresh(void);                             /* 1 while fresh (SLS_G_FRESH) */
 /* 1 while a file job may not start (spec 10.15): playing or a PLAY asked, REC armed, a track recording, the count-in
  * or a free take */
 int      edit_busy(void);
