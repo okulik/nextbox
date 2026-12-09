@@ -349,6 +349,7 @@ static void name(const sl_view_t *v)
 
     scr_tiles_diff(LV_NAME_X, LV_NAME_Y, &d, 1, PAL_G4);
     sv_put(LV_NAME_X + 2, LV_NAME_Y, LV_NAME_W - 2, 0, files_title, PAL_G4);
+    scr_tiles_diff(LV_CNR_X, 0, (const uint8_t *)files_cnr, sizeof files_cnr, PAL_WHITE);   /* SAVING, SAVED */
 }
 
 void savel_draw(const sl_view_t *v, sl_diff_t d, uint8_t full)
@@ -412,6 +413,7 @@ static void tile_key(uint8_t i)
         if (i == 11 && SL_UNSAVED(&app_view) && !S.again_t) {
             savel_help("AGAIN: NEW SONG");
             S.again_t = (uint8_t)(SAVEL_AGAIN_FRAMES + 1);   /* + 1: the draw of this frame counts down once */
+            app_again = SAVEL_AGAIN_FRAMES;                  /* no autosave while it asks (files.h) */
             return;
         }
         shut();                          /* then the job, and nothing after it that maps a bank (files.h) */

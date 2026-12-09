@@ -13,6 +13,7 @@
 #include "names.h"
 #include "shared.h"
 #include "screens.h"
+#include "files.h"                 /* files_title, files_cnr: the name and the corner */
 #include "../proto/sloop_cmd.h"
 
 /* The screen bank (screens.h SB_TRACKS): code and rodata; the data and BSS stay resident */
@@ -675,6 +676,22 @@ static void draw_recmark(uint8_t r)
     }
 }
 
+/* The song name under SONG after the unsaved dot, and the corner left of the title (files.h, resident): each frame,
+ * scr_tiles_diff writes only the cells that changed */
+static void draw_file(const sl_view_t *v)
+{
+    uint8_t b[LY_FNAME_W], i, c;
+
+    b[0] = v && SL_UNSAVED(v) ? TL_LIGHT_WHITE : 0;
+    b[1] = 0;
+    for (i = 2; i < LY_FNAME_W; i++) {
+        c = (uint8_t)files_title[i - 2];
+        b[i] = c > CH_SPACE && c < 128 ? (uint8_t)(c - CH_SPACE) : 0;   /* the glyph of c is tile c - 32 */
+    }
+    scr_tiles_diff(LY_FNAME_X, LY_FNAME_Y, b, LY_FNAME_W, PAL_G4);
+    scr_tiles_diff(LY_CNR_X, LY_CNR_Y, (const uint8_t *)files_cnr, sizeof files_cnr, PAL_WHITE);
+}
+
 void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {
     uint8_t k;
@@ -696,6 +713,7 @@ void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         diff = SLD_ALL;
     }
     trk_help_tick();
+    draw_file(v);
     if (app_dials.sel != c_dsel) {
         if (c_dsel < DIAL_N)
             trk_frame(c_dsel, 0);

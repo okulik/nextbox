@@ -16,6 +16,9 @@ uint8_t kbd_track, kbd_base = 48;
 /* What main.c owns on the Next (screens.h): the dials TRACKS frames, the link cards_tab_key sends through */
 dials_t app_dials;
 al_t app_link;
+/* What files.c owns (resident): the song name and the corner, as tiles */
+char files_title[41];
+char files_cnr[6];
 
 /* A new project, as the engine reports it: 90 BPM, the four default sounds, stopped, track 1 (index 0) selected */
 static sl_view_t fresh(void)
@@ -390,6 +393,37 @@ static void test_rec_marks(void)
     CHECK(has(LY_TRK_Y(1), LY_BADGE_X + 1, "SOLO"));
 }
 
+/* The song name under SONG after the unsaved dot (files_title), and the corner left of the title (files_cnr, tiles) */
+static void test_song_name_and_corner(void)
+{
+    sl_view_t v = fresh();
+    static const char C[] = "SAVING";
+    uint8_t i;
+
+    memset(files_title, 0, sizeof files_title);
+    strcpy(files_title, "My Tune");
+    memset(files_cnr, 0, sizeof files_cnr);
+    v.chg = 2;
+    v.chg_saved = 1;
+    show(&v);
+    CHECK(host_ch[LY_FNAME_Y][LY_FNAME_X] == TL_LIGHT_WHITE);
+    CHECK(has(LY_FNAME_Y, LY_FNAME_X + 2, "My Tune "));
+    CHECK(host_pal[LY_FNAME_Y][LY_FNAME_X + 2] == PAL_G4);
+    CHECK(has(LY_CNR_Y, LY_CNR_X, "       TRACKS"));
+    for (i = 0; i < 6; i++)
+        files_cnr[i] = (char)(C[i] - 32);
+    v.chg_saved = 2;                       /* saved: no dot */
+    tracks_draw(&v, 0, 0);                 /* each frame, with no new state too */
+    CHECK(host_ch[LY_FNAME_Y][LY_FNAME_X] == 0);
+    CHECK(has(LY_CNR_Y, LY_CNR_X, "SAVING TRACKS"));
+    memset(files_cnr, 0, sizeof files_cnr);
+    strcpy(files_title, "SONG-002");
+    tracks_draw(&v, 0, 0);
+    CHECK(has(LY_CNR_Y, LY_CNR_X, "       TRACKS"));
+    CHECK(has(LY_FNAME_Y, LY_FNAME_X + 2, "SONG-002 "));
+    memset(files_title, 0, sizeof files_title);
+}
+
 int main(void)
 {
     RUN(test_names);
@@ -404,5 +438,6 @@ int main(void)
     RUN(test_dial_incremental);
     RUN(test_dials_after_cards_no_debris);
     RUN(test_rec_marks);
+    RUN(test_song_name_and_corner);
     T_DONE();
 }

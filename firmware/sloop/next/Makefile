@@ -34,16 +34,19 @@ tilespike: $(OUT)/tilespike.nex
 # Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24 (with ring_at of tracks.c,
 # tracks_ram.asm), cards.c to 25, steps.c and erase.c to 26 (with the variables of erase.c, erase_ram.asm), drums.c
 # to 27 (with model.c and the state buffers, model_ram.asm), notes.c to 29, savel.c and song.c to 30 (with their
-# variables, song_ram.asm), files.c to 31, open.c and saveas.c to 32; names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56, bank 28),
-# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy) stays resident. The IM2 table
+# variables, song_ram.asm), files.c to 31 (with its variables, files_ram.asm, and the platform farea.c, which it
+# includes: only the file job uses it), open.c and saveas.c to 32; names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56, bank 28),
+# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy) and esx.asm (esx_call: files.c,
+# open.c and saveas.c call it from two banks) stay resident. The IM2 table
 # moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00),
 # since slot 7 is now the screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each
 # bank 16 KB but banks 31 and 32 8 KB, the shared page code under 0x1000) and fails the build past it.
 SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm rec.c \
   steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c song.c \
-  song_ram.asm files.c open.c saveas.c $(PNC)/bulk.c $(COMMON_SRC)
+  song_ram.asm files.c files_ram.asm open.c saveas.c $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
 SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h notes.h drums.h \
-  erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h open.h saveas.h $(PNC)/bulk.h \
+  erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h $(PNC)/bulk.h \
+  $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h \
   $(GEN)/sloop_font8.h ../tools/mapcheck.py
 SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
@@ -58,13 +61,15 @@ $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
 # tests/: the portable C (model.c, keys.c, dials.c, names.c, shared.c, screens.c, screentab.c, tracks.c, rec.c,
-# cards.c, notes.c, drums.c, erase.c, savel.c, song.c, open.c, saveas.c, mouse.c, vals.c, applink.c, hold.c) and what
+# cards.c, notes.c, drums.c, erase.c, savel.c, song.c, open.c, saveas.c, mouse.c, vals.c, applink.c, hold.c, files.c,
+# fname.h) and what
 # the app draws, through the host
 # screen (tests/scr_host.c), built with the host cc. screen_bank and shared_map do nothing there.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
-  test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song
+  test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song test_fname \
+  test_files
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
@@ -153,6 +158,19 @@ $(HOST)/test_applink: tests/test_applink.c $(LINK_DEP)
 $(HOST)/test_hold: tests/test_hold.c $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_hold.c applink.c hold.c shared.c tests/scr_host.c $(PNC)/bulk.c
+
+$(HOST)/test_fname: tests/test_fname.c fname.h $(PT)/t.h
+	@mkdir -p $(HOST)
+	$(HOSTCC) -o $@ tests/test_fname.c
+
+# files.c on the fake card (tests/esx_fake.c), with the real CRC-32; the file area and the command ring are doubles
+# in the test
+FILES_DEP := files.c files.h fname.h open.h model.h applink.h hold.h keys.h cards.h screens.h tests/esx_fake.c \
+  tests/esx_fake.h $(PNC)/esx.h $(PNC)/farea.h $(PNC)/cmdring.h $(PNC)/kbd.h $(PPROTO)/crc32.c $(PPROTO)/crc32.h \
+  $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
+$(HOST)/test_files: tests/test_files.c $(FILES_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -I$(PPROTO) -o $@ tests/test_files.c files.c tests/esx_fake.c $(PPROTO)/crc32.c
 
 $(HOST)/test_vals: tests/test_vals.c vals.c vals.h ../proto/sloop_cmd.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)

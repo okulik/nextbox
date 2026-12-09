@@ -38,6 +38,11 @@
 #define LY_SOLO_X       74      /* SOLO while any track is soloed */
 #define LY_SOLO_Y       1
 #define LY_RULE_Y       3       /* the thin rule under the header */
+#define LY_FNAME_X      24      /* the song name under SONG: the unsaved dot, a blank, 36 characters (files_title) */
+#define LY_FNAME_Y      1
+#define LY_FNAME_W      38
+#define LY_CNR_X        55      /* the corner left of the title: SAVING, SAVED (files_cnr), 6 cells and a blank */
+#define LY_CNR_Y        0
 
 /* ---- the four track rows: track k from row LY_TRK_Y(k), 4 rows tall ---- */
 #define LY_TRK_Y(k)     (4 + 5 * (k))
@@ -398,6 +403,7 @@
 #define LV_BPM_X        68
 #define LV_PLAY_Y       1
 #define LV_RULE_Y       2
+#define LV_CNR_X        60      /* the corner: SAVING, SAVED (files_cnr), 6 cells on row 0 */
 /* Tile i (0..15: 1 2 3 4 / Q W E R / A S D F / Z X C V) from column LV_TILE_X(i), rows LV_TILE_Y(i)..+3,
  * LV_TILE_W cells with a blank column and a blank row between tiles: the band row (the next section, the colour of
  * a row), the key letter on + LV_KEY_DY (first cell), the label on + LV_LABEL_DY (centred), a blank row. The panel

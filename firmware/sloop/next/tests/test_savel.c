@@ -26,7 +26,9 @@ vals_t app_vals;
 al_t app_link;
 uint8_t app_screen;
 char files_title[41];
+char files_cnr[6];
 char app_fname[33];
+uint8_t app_again;
 
 static uint8_t ops[64], args[64][5];
 static int n_ops;
@@ -258,6 +260,26 @@ static void test_title_dot_when_unsaved(void)
     savel_leave();
 }
 
+/* The corner of the title line: SAVING, SAVED (files_cnr, tiles), each frame */
+static void test_corner(void)
+{
+    sl_view_t v = state();
+    static const char C[] = "SAVED";
+    uint8_t i;
+
+    show(&v);
+    CHECK(has(0, LV_CNR_X, "      "));
+    for (i = 0; i < 5; i++)
+        files_cnr[i] = (char)(C[i] - 32);
+    again(&v, 0);
+    CHECK(has(0, LV_CNR_X, "SAVED "));
+    CHECK(host_pal[0][LV_CNR_X] == PAL_WHITE);
+    memset(files_cnr, 0, sizeof files_cnr);
+    again(&v, 0);
+    CHECK(has(0, LV_CNR_X, "      "));
+    savel_leave();
+}
+
 /* The quick chain on the sub line from two taps (the Pi reports none after one) */
 static void test_chain_sub_line(void)
 {
@@ -308,9 +330,11 @@ static void test_new_song_again_when_unsaved(void)
 
     v.chg = 9;
     show(&v);
+    app_again = 0;
     CHECK(key(ACT_TILE, 11) == 1);
     CHECK(n_files == 0 && app_screen == SCREEN_SAVE);
     CHECK(has(LV_HELP_Y, 1, "AGAIN: NEW SONG"));
+    CHECK(app_again == SAVEL_AGAIN_FRAMES);   /* no autosave while it asks (files.h) */
     CHECK(key(ACT_TILE, 11) == 1);
     CHECK(n_files == 1 && file_job == FJ_NEW && file_arg == 0 && file_screen == SCREEN_TRACKS);
     /* 3 s later (150 frames) it asks again */
@@ -427,6 +451,7 @@ int main(void)
     RUN(test_tile_2_plays_b);
     RUN(test_row4_song_keys);
     RUN(test_title_dot_when_unsaved);
+    RUN(test_corner);
     RUN(test_chain_sub_line);
     RUN(test_row3_closes_layer_then_file);
     RUN(test_new_song_again_when_unsaved);

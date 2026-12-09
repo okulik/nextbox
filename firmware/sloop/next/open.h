@@ -11,6 +11,21 @@
 #include "model.h"
 #include "keys.h"
 
+/* The list page (app_list_page, main.c; T13 builds it, files.c reads a record of it for FJ_OPEN and FJ_DELETE),
+ * one 8 KB page seen through MMU slot 7: from offset 0 an index of u16 offsets (LE, from the start of the page), one
+ * per record, OL_IDX(i) for record i. A record: the length of the name kept (up to 40), 1 if the name was cut at 40,
+ * its place in the folder listing (dirpos: the F_READDIR entries before it, the . and .. entries counted), the FAT
+ * date and time, the sections byte (0xFF until its header is read), then the name kept (no NUL). files.c reads the
+ * full name again from the folder at dirpos, and checks that it starts with the name kept. */
+#define OL_IDX(i)   (2 * (uint16_t)(i))
+#define OLR_LEN     0
+#define OLR_CUT     1
+#define OLR_DIRPOS  2
+#define OLR_DATE    4
+#define OLR_SEC     8
+#define OLR_NAME    9
+extern uint8_t app_list_page;     /* main.c: the page, 0 none */
+
 /* Opens it: app_screen becomes SCREEN_OPEN (main sets the key mode, KL_LIST, at the switch) */
 void open_open(void);
 

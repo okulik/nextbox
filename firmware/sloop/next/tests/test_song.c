@@ -27,7 +27,9 @@ vals_t app_vals;
 al_t app_link;
 uint8_t app_screen;
 char files_title[41];
+char files_cnr[6];
 char app_fname[33];
+uint8_t app_again;
 
 uint8_t app_file(uint8_t job, uint16_t arg)
 {

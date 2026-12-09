@@ -37,6 +37,11 @@
  * KEEP HOLDING and its fill); at 2.0 s the track is cleared. A SLOOP message (SLS_MSG, on a new SLS_MSG_SEQ) shows
  * for 1.5 s through help().
  *
+ * The file job (files.h, bank 31): files_start once after scr_init; files_frame each frame after the state; every
+ * key goes through files_hold first (a play key waits while a job the user asked for runs, and comes back through
+ * files_held once it ends; during an autosave it cancels it and acts at once); a message the job leaves in app_msg
+ * shows through help (fsay). Banks reach the jobs only through app_file.
+ *
  * The selected track: kbd_track (keys_apply_track) is the one the keys play and the dials change. S+1..4 change
  * it at once and send SLC_SELECT (again each frame until the ring takes it); the solos stay (SLOOP track_select
  * keeps them; SLC_SOLO sets them, from the GLO layer later). The state block says which track the engine has
@@ -105,6 +110,9 @@ uint8_t app_full_ms;              /* and the last full draw; 255: that long or l
 uint8_t app_shown;                /* the screen drawn (app_screen, cards.h, is the one to show) */
 mouse_t app_mouse;                /* the Kempston mouse: raw reads, the pointer, live */
 char app_fname[33];               /* a typed name on its way to the file job (files.h) */
+char app_msg[SLS_MSG_LEN + 1];    /* the message on the screen (help keeps the pointer): SLOOP or the file job */
+uint8_t app_again;                /* frames an AGAIN question stays open: no autosave (files.h) */
+uint8_t app_list_page;            /* the OPEN list page (open.h), 0 none: T13 allocates it */
 
 /* The state read and its decode: in bank 27 with model.c (model_ram.asm), mapped by read_state, not resident */
 #define MODEL_BUF  292            /* the bytes model_ram.asm reserves for each */
@@ -112,7 +120,6 @@ char app_fname[33];               /* a typed name on its way to the file job (fi
 extern uint8_t model_buf[MODEL_BUF];
 extern sl_view_t model_next;
 typedef char model_fits[SLS_LEN <= MODEL_BUF && sizeof(sl_view_t) <= MODEL_NEXT ? 1 : -1];
-static char msg_buf[SLS_MSG_LEN + 1];   /* the message on the screen (help keeps the pointer) */
 static char ring_buf[HOLD_TEXT_LEN + 1];   /* the clear ring on the screen (hold_text) */
 static uint8_t sel_wait;
 static uint8_t grab = HIT_NONE;   /* the dial or value the left button went down on, while it is held */
@@ -174,6 +181,15 @@ static void follow_sel(void)
 static void help(const char *msg)
 {
     screen_map(app_screen)->help(msg);
+}
+
+/* The message the file job left in app_msg (files.h), on the screen to show */
+static void fsay(void)
+{
+    if (files_say) {
+        files_say = 0;
+        help(app_msg);
+    }
 }
 
 /* kbd_ticks whole: the ISR may move it between the two bytes of one read */
@@ -302,6 +318,9 @@ static void keys(void)
     while ((k = kbd_ui_pop()) != 0xFF) {
         a = keys_feed(k);
         keys_hold(k, now);
+        screen_bank(SB_FILES);
+        if (files_hold(a))            /* a play key waits for the file job (files.h): files_held gives it back */
+            a.k = ACT_NONE;
         if ((uint8_t)(k & (uint8_t)~KC_REL) == KC_DELETE && !deltap())
             del((k & KC_REL) ? 0 : 1, now);
         else
@@ -338,6 +357,7 @@ uint8_t app_file(uint8_t job, uint16_t arg)
     } else {
         screen_bank(SB_FILES);
         r = files_request(job, arg);
+        fsay();
     }
     screen_bank(b);
     return r;
@@ -504,6 +524,8 @@ int main(void)
     shared_map();                /* the shared page over the ROM (no ROM call after kbd_start) */
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
+    screen_bank(SB_FILES);
+    files_start();               /* the temp files recovered, SETTINGS.CFG read (files.h) */
     mouse_init();                /* the pointer hidden until the mouse moves (mouse.h) */
     draw(0, 1);
 
@@ -522,11 +544,16 @@ int main(void)
         al_frame(&app_link, MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
         diff |= slots();
         if ((diff & SLD_MSG) && !full && app_view.msg[0]) {   /* a new SLOOP message (not the one of the start) */
-            memcpy(msg_buf, app_view.msg, sizeof msg_buf);
-            help(msg_buf);
+            memcpy(app_msg, app_view.msg, sizeof app_msg);
+            help(app_msg);
         }
         screen_bank(SB_FILES);        /* the file job, a step a frame (files.h), after the state, before the keys */
         files_frame();
+        fsay();
+        if (files_held.k != ACT_NONE) {   /* the play key held during the job, now that it ended */
+            act(files_held, 0);
+            files_held.k = ACT_NONE;
+        }
         follow_sel();
         switched();                   /* a track from the state: NOTES and DRUMS follow it */
         keys();
