@@ -4,7 +4,26 @@
 #include <stdio.h>                   /* (for sloop_edit.c, before the define: glibc fortify headers need __attribute__) */
 #include <string.h>
 #define __attribute__(x)
-#include "sloopfw/host/preview.c"   /* the generated mirror (module.mk): SLOOP's tree, REC_LAT from the build */
+#define FELUCCA_ARRANGER 1           /* song mode: sections, the quick chain, SONG REC (seq.c), as SLOOP's firmware */
+#include "sloopfw/host/preview.c"   /* the generated mirror (module.mk): SLOOP's tree, REC_LAT from the build, and
+                                      * arranger.c before seq.c */
+
+/* SLOOP's ui.c:581 TRK_DEF, the parts' power-on sounds (engine, preset): ANALOG 808 BOOM, DIGITAL RHODES,
+ * SAMPLE LOFI FLUTE. ui.c is UI code, not built headless: copied. */
+static const uint8_t TRK_DEF[NPART][2] = {{0, 0}, {1, 0}, {4, 5}};
+
+/* Song mode, built as SLOOP's tests/song_audio_test.c builds it: project.c's PROJ_HOST part (proj_slot[], proj_ok,
+ * proj_capture, proj_apply, proj_import), then arranger_scene.c (arrangement_ready, arrangement_apply, section_bars,
+ * song_backup, song_restore), with what they take from UI code: trk_def_engine (ui.c:582), and ui.force and
+ * sync_reload, the FM-1's screen and editor flags (written, never read here). */
+#define PROJ_HOST 1
+static uint32_t trk_def_engine(uint32_t i) { return i < NPART ? TRK_DEF[i][0] : 0u; }   /* ui.c:582 */
+#include "sloopfw/src/project.c"
+static struct { uint8_t force; } ui;
+static uint8_t sync_reload;
+#include "sloopfw/src/arranger_scene.c"
+static void core_project_apply(const project_t *p);   /* project.c:650 project_apply (below) */
+
 #include <stddef.h>
 #include "sloop_core.h"
 #include "sloop_pattern.h"
@@ -126,10 +145,6 @@ int core_parse_preset(const char *spec, uint32_t *engine, uint32_t *preset)
     *engine = e; *preset = p;
     return 0;
 }
-
-/* SLOOP's ui.c:581 TRK_DEF, the parts' power-on sounds (engine, preset): ANALOG 808 BOOM, DIGITAL RHODES,
- * SAMPLE LOFI FLUTE. ui.c is UI code, not built headless: copied. */
-static const uint8_t TRK_DEF[NPART][2] = {{0, 0}, {1, 0}, {4, 5}};
 
 /* the globals SLOOP's new project leaves alone (ui_input.c:462 project_new): the FM-1's own settings */
 static int core_global_kept(uint32_t i)
@@ -297,3 +312,61 @@ uint32_t core_track_digest(uint32_t k)
 
 uint32_t core_panic_req(void) { return panic_req; }
 uint32_t core_midi_drum_lane(uint32_t note) { return midi_drum_lane(note); }
+
+/* ---------------------------------------------------------------------------------------------- song mode --- */
+/* ported from project.c:650 project_apply: a project into the working one, the transport stops, everything sounding
+ * is released. Without the irq calls (the audio thread is the only writer). apply_preset_to and set_engine_of are UI
+ * code (ui.c): core_track stands for them, a format 1 project's parts on their engine with the default preset, and
+ * proj_foreign_parts's (an engine this build lacks) on their default sound. */
+static void core_project_apply(const project_t *p)
+{
+    uint32_t k;
+    transport_req = 2;
+    panic_req = (1u << NTRK) - 1u;
+    drum_mute = 0;                                      /* (the live mutes: a performance's, not the project's) */
+    for (k = 0; k < NTRK; k++)
+        ex_off[k] = 0;                                  /* (2.7.1) MIDI EXPRESSION: full again, as after CC 121 */
+    proj_apply(p, 1);
+    song.sel = (uint8_t)(p->sel < NTRK ? p->sel : 0u);
+    for (k = 0; k < NPART; k++)                         /* a format 1 project: the default sounds of tracks 2, 3 */
+        if (p->t[k].preset == 0xFFu) {
+            core_track(k, trk[k].eng_req, TRK_DEF[k][1]);
+            steps_clear(&trk[k]);
+        }
+    for (k = 0; k < NPART; k++)                         /* project.c:639 proj_foreign_parts */
+        if (p->t[k].preset != 0xFFu && p->t[k].engine >= NENGINES)
+            core_track(k, TRK_DEF[k][0], TRK_DEF[k][1]);
+    sync_reload = 1;
+    ui.force = 1;
+}
+
+/* ported from project.c:1123 section_store, without the irq calls (the audio thread is the only writer) and the
+ * flash's sec_dirty */
+void core_section_store(uint32_t s)
+{
+    s &= 3u;
+    proj_capture(&proj_slot[s]);
+    live_sec = (int8_t)s;
+}
+/* ported from project.c:1132 section_load: stopped, the section is the loop now. As SLOOP's, no check: its callers
+ * check that the section is used (core_section_used) */
+void core_section_load(uint32_t s)
+{
+    s &= 3u;
+    core_project_apply(&proj_slot[s]);
+    live_sec = (int8_t)s;
+}
+int core_section_used(uint32_t s) { return proj_ok(&proj_slot[s & 3u]); }   /* project.c:866 project_used */
+const arr_config_t *core_song(void) { return &arrangement; }
+uint8_t core_song_mode(void) { return arrangement_enabled; }
+int core_song_pos(uint8_t *entry, uint8_t *bar)
+{
+    int run = arrangement_clock.running != 0;
+    if (entry) *entry = run ? arrangement_clock.index : 0;
+    if (bar) *bar = run ? arrangement_clock.bar : 0;
+    return run;
+}
+int8_t core_live_sec(void) { return live_sec; }
+int8_t core_next_sec(void) { return live_req; }
+void core_set_song(const arr_config_t *c) { arrangement = *c; }
+void core_set_song_mode(uint8_t on) { arrangement_enabled = on ? 1 : 0; }

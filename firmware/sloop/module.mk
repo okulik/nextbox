@@ -59,20 +59,32 @@ SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC
 # -I$(GEN), and preview.c reaches the rest by its ../src/ paths, so it gets the copy. The checks fail the build
 # unless SLOOP still has exactly one REC_LAT line (512u) and the copy has at most one line changed (none at 512).
 # $(GEN)/sloopfw.reclat holds the value the tree was made with: another value makes the tree again.
+# Song mode (FELUCCA_ARRANGER 1, sloop_core.c): SLOOP's firmware (felucca.c:57) and its host tests (tests/hostsim.c:47)
+# include arranger.c just before seq.c, which uses it; host/preview.c has no such line. The mirror's host/preview.c
+# is a copy with `#if FELUCCA_ARRANGER / #include "../src/arranger.c" / #endif` added before its seq.c include. The
+# checks fail the build unless preview.c has exactly one seq.c include and the copy adds those 3 lines, nothing else.
 # 320: the measured average key to DAC, 7.0 ms x 44.1 = 309 samples, to a multiple of 32 (docs/spikes/spi-stalls.md).
 SLOOP_REC_LAT ?= 320
 SLOOPFW      := $(GEN)/sloopfw
 SLOOPFW_DONE := $(SLOOPFW)/.done
 SLOOPFW_VAL  := $(GEN)/sloopfw.reclat
 SLOOP_SEQ_C  := $(SLOOP)/firmware/src/seq.c
+SLOOP_PREVIEW_C := $(SLOOP)/firmware/host/preview.c
 
 $(SLOOPFW_VAL): FORCE
 	@mkdir -p $(GEN)
 	@echo $(SLOOP_REC_LAT) | cmp -s - $@ || echo $(SLOOP_REC_LAT) > $@
 
-$(SLOOPFW_DONE): $(SLOOPFW_VAL) $(SLOOP_FW) $(SLOOP_MOD)/tools/mirror_fw.py
+$(SLOOPFW_DONE): $(SLOOPFW_VAL) $(SLOOP_FW) $(SLOOP_MOD)/tools/mirror_fw.py $(SLOOP_MOD)/module.mk
 	@echo $(SLOOP_REC_LAT) | grep -Eq '^[0-9]+$$' || { echo "SLOOP_REC_LAT must be a number: $(SLOOP_REC_LAT)"; exit 1; }
-	python3 $(SLOOP_MOD)/tools/mirror_fw.py $(SLOOP)/firmware $(SLOOPFW) --skip src/seq.c
+	python3 $(SLOOP_MOD)/tools/mirror_fw.py $(SLOOP)/firmware $(SLOOPFW) --skip src/seq.c --skip host/preview.c
+	awk '/^#include "\.\.\/src\/seq\.c"$$/ { print "#if FELUCCA_ARRANGER"; print "#include \"../src/arranger.c\""; \
+	  print "#endif" } { print }' $(SLOOP_PREVIEW_C) > $(SLOOPFW)/host/preview.c
+	@test "$$(grep -c '^#include "../src/seq.c"$$' $(SLOOP_PREVIEW_C))" = 1 || \
+	  { echo "sloopfw: SLOOP's preview.c has not exactly one seq.c include line (did preview.c change?)"; exit 1; }
+	@test "$$(diff $(SLOOP_PREVIEW_C) $(SLOOPFW)/host/preview.c | grep -c '^>')" = 3 && \
+	  test "$$(diff $(SLOOP_PREVIEW_C) $(SLOOPFW)/host/preview.c | grep -c '^<')" = 0 || \
+	  { echo "sloopfw: the preview.c copy does not add exactly the 3 arranger lines"; exit 1; }
 	sed 's|^#define REC_LAT 512u$$|#define REC_LAT $(SLOOP_REC_LAT)u|' $(SLOOP_SEQ_C) > $(SLOOPFW)/src/seq.c
 	@test "$$(grep -c '^#define REC_LAT 512u$$' $(SLOOP_SEQ_C))" = 1 || \
 	  { echo "sloopfw: SLOOP's seq.c has not exactly one '#define REC_LAT 512u' line (did seq.c change?)"; exit 1; }
@@ -112,6 +124,11 @@ $(HOSTDIR)/test_demo: $(SLOOP_T)/test_demo.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(S
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(NB_PSRC)/stats.h
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE) -lm
+
+$(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h $(GEN)/sloop_ids.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_song_core.c $(HOSTCORE) -lm
 
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
@@ -154,7 +171,8 @@ $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_pattern.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
 	  -lm -lpthread
 
-SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums test_pattern
+SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
+  test_pattern test_song_core
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the

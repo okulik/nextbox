@@ -3,6 +3,12 @@
 #ifndef SLOOP_CORE_H
 #define SLOOP_CORE_H
 #include <stdint.h>
+/* SLOOP's song order (arr_config_t, arr_entry_t, ARR_STEPS, ARR_SCENES). arranger.h also defines static functions,
+ * which a file other than sloop_core.c does not use: no warning for them. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "arranger.h"
+#pragma GCC diagnostic pop
 
 #define CORE_FRAMES 32          /* == SLOOP CTL */
 #define CORE_RATE   44100       /* == SLOOP FS  */
@@ -68,7 +74,22 @@ uint32_t core_state_digest(void);
 uint16_t core_pattern_image(uint32_t k, uint8_t *buf, uint16_t max);
 uint32_t core_track_digest(uint32_t k);
 
+/* Song mode (SLOOP's FELUCCA_ARRANGER): sections A..D are 0..3 (s is taken modulo 4). Called on the audio thread,
+ * between blocks (the command hook), as SLOOP's UI calls them with the IRQ off. */
+void     core_section_store(uint32_t s);       /* project.c section_store: the loop into section s, live_sec s */
+void     core_section_load(uint32_t s);        /* project.c section_load: section s is the loop, the transport stops */
+int      core_section_used(uint32_t s);        /* proj_ok(&proj_slot[s]) */
+const arr_config_t *core_song(void);           /* &arrangement: the song order */
+uint8_t  core_song_mode(void);                 /* arrangement_enabled: PLAY plays the song */
+/* 1 while the arrangement clock runs (the song playing), with the entry playing and its bar; 0 (and 0, 0) if not.
+ * entry or bar may be 0. */
+int      core_song_pos(uint8_t *entry, uint8_t *bar);
+int8_t   core_live_sec(void);                  /* live_sec: the section last jumped to, loaded or stored, -1 none */
+int8_t   core_next_sec(void);                  /* live_req: the section asked for at the next bar, -1 none */
+
 /* test hooks */
+void     core_set_song(const arr_config_t *c); /* the song order as is, unchecked (arr_valid is the player's) */
+void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
 uint32_t core_panic_req(void);
 uint32_t core_midi_drum_lane(uint32_t note);
