@@ -23,7 +23,9 @@
  * the page number, retried while zero. Two more pages, under the same rules, go to BULK0 and BULK1 (mb_bulk; 0xFF
  * if NextZXOS has none: the app still runs); the slot headers in them are cleared. mb_open sets kbd_tick_out. */
 uint8_t mb_open(const char *fwid);
-/* One more 8 KB page under the same rules as the mailbox page, 0xFF if none. Only before kbd_start. */
+/* One more 8 KB page under the same rules as the mailbox page, 0xFF if none. Only after mb_open and before kbd_start.
+ * With MB_SLOT below 2 it maps the ROM back into that slot for the NextZXOS call, then the mailbox page again, and
+ * returns with interrupts off, as mb_open does. */
 uint8_t mb_alloc_page(void);
 extern uint8_t  mb_bulk[2];
 /* Version 4 also allocates three file pages under the same rules, into FILE0-FILE2 (mb_file; 0xFF if NextZXOS has

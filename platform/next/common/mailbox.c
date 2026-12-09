@@ -64,8 +64,18 @@ static uint8_t mb_alloc(void)
 
 uint8_t mb_alloc_page(void)
 {
+    uint8_t p;
+
+#if MB_SLOT < 2
+    MB_MAP1(MB_SLOT, 0xFF);           /* the ROM back under the mailbox page for the NextZXOS call: with the page */
+#endif                                /* there the call ran into it (the KS3, plan 4 task 16) */
     mb_iy_sysvars();
-    return mb_alloc();
+    p = mb_alloc();
+#if MB_SLOT < 2
+    intrinsic_di();                   /* as mb_open leaves them: off until kbd_start */
+    MB_MAP1(MB_SLOT, nr_read(NR_USER_7F));   /* mb_open put the page there */
+#endif
+    return p;
 }
 
 uint8_t mb_open(const char *fwid)
