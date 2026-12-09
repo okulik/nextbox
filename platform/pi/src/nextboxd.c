@@ -211,7 +211,22 @@ static int run_demo(const nb_opts_t *o)
  * thread to drop an attach it cannot serve (player lock busy, or audio failing: then for AUDIO_BACKOFF_NS). The
  * mailbox re-attaches once APP_HB moves, and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
  * xruns, events, render/period, key_to_dac_us_max, attached, page), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
- * link_errors, bad, cmds, state_writes). */
+ * link_errors, bad, cmds, state_writes).
+ * Files (the engine's file_poll and file_taken): one SLNX_FILE_MAX hand-off buffer each way and two flags, g_fsend and
+ * g_ftake, each set by the audio thread (a send or a take asked) and cleared by the mailbox thread (it has ended), as
+ * the slots go from one thread to the other without either waiting. A send: file_poll fills g_fsend_buf, the audio
+ * thread writes g_fsend_len, g_fsend_kind and the attach number g_fsend_gen, then sets g_fsend; the mailbox thread
+ * hands the buffer to mb_file_put (which copies it) and clears g_fsend once mb_file_put_done says the image landed.
+ * A take: the audio thread writes g_ftake_gen and sets g_ftake; the mailbox thread calls mb_file_take, and when
+ * mb_file_taken gives 1 or -1 it copies the image into g_ftake_buf, writes g_ftake_len, g_ftake_kind and g_ftake_ok,
+ * and clears g_ftake. The audio thread, seeing g_ftake clear for the take it asked (g_ftake_out), calls file_taken.
+ * The plain fields are written only by the side that is about to set (audio) or clear (mailbox) the flag, before
+ * it does, and read by the other side only after it sees that. file_poll is called only while both flags are clear
+ * and no take result is waiting. A send or take ends unfinished (a take with ok 0) when the mailbox is idle as it is
+ * picked up, when it belongs to an earlier attach, or at a detach; the mailbox thread ends it before it clears
+ * g_attached, so the audio thread hands the failed take to the engine before the detached hook (after it when the
+ * audio thread itself had the attach refused, in refuse_attach). A put the mailbox drops while attached (a file page
+ * the app gave as none) ends only at the detach. */
 #define AUDIO_BACKOFF_NS 5000000000ULL
 static evq_t g_q;
 static cmdq_t g_cq;
@@ -222,6 +237,13 @@ static atomic_uint g_gen, g_cgen, g_reply;
 #define NB_CMDS_PER_PERIOD 16                  /* commands applied per period; the rest wait for the next one */
 #define K2S_KNOWN_US 200000u                   /* a key older than this when read: its time is unknown */
 #define REPLY_SET (1u << 16)                   /* g_reply holds an answer (0 = none) */
+static uint8_t g_fsend_buf[SLNX_FILE_MAX], g_ftake_buf[SLNX_FILE_MAX];
+static uint16_t g_fsend_len, g_ftake_len;
+static uint8_t g_fsend_kind, g_ftake_kind;
+static unsigned g_fsend_gen, g_ftake_gen;
+static int g_ftake_ok;
+static atomic_int g_fsend, g_ftake;            /* set by the audio thread, cleared by the mailbox thread */
+static int g_ftake_out;                        /* audio thread only: a take asked, file_taken not called yet */
 
 static uint64_t now_us(void) { return now_ns() / 1000u; }
 
@@ -236,6 +258,51 @@ static void log_ts(const char *fmt, ...)
 
 typedef struct { mailbox_t *mb; link_t *link; int need_rt; } mbt_args_t;
 
+/* The mailbox thread's side of the file hand-off: put and take say whether the mailbox has been handed the send or
+ * the take that g_fsend or g_ftake asks for. */
+typedef struct { int put, take; } fhand_t;
+
+static void ftake_end(fhand_t *f, const uint8_t *img, uint16_t len, uint8_t kind, int ok)
+{
+    if (ok) memcpy(g_ftake_buf, img, len);
+    g_ftake_len = ok ? len : 0; g_ftake_kind = kind; g_ftake_ok = ok;
+    f->take = 0;
+    atomic_store(&g_ftake, 0);
+}
+
+/* At a detach, before g_attached is cleared: a send or a take asked ends now (the mailbox has dropped its own). */
+static void file_detached(fhand_t *f)
+{
+    if (atomic_load(&g_fsend)) { f->put = 0; atomic_store(&g_fsend, 0); }
+    if (atomic_load(&g_ftake)) ftake_end(f, NULL, 0, 0, 0);
+}
+
+/* Each tick, after mb_tick: start what the audio thread asked (gen: this thread's attach number), end what is done. */
+static void file_handoff(mailbox_t *mb, fhand_t *f, unsigned gen)
+{
+    int live = mb_state(mb) == MB_ATTACHED;
+    if (atomic_load(&g_fsend)) {
+        if (f->put) {
+            if (mb_file_put_done(mb)) { f->put = 0; atomic_store(&g_fsend, 0); }
+        } else if (!live || g_fsend_gen != gen) {
+            atomic_store(&g_fsend, 0);               /* asked of an attach that has ended */
+        } else {
+            mb_file_put(mb, g_fsend_buf, g_fsend_len, g_fsend_kind);
+            f->put = 1;
+        }
+    }
+    if (atomic_load(&g_ftake)) {
+        if (!f->take) {
+            if (!live || g_ftake_gen != gen) { ftake_end(f, NULL, 0, 0, 0); return; }
+            mb_file_take(mb);                        /* also resets what mb_file_taken gives */
+            f->take = 1;
+        }
+        const uint8_t *img = NULL; uint16_t len = 0; uint8_t kind = 0;
+        int r = mb_file_taken(mb, &img, &len, &kind);
+        if (r) ftake_end(f, img, len, kind, r > 0);
+    }
+}
+
 static void *mailbox_thread(void *arg)
 {
     mbt_args_t *a = arg;
@@ -249,11 +316,13 @@ static void *mailbox_thread(void *arg)
     static uint8_t slbuf[SLOTLOCK_MAX];
     uint32_t z80_dropped = 0, gen = 0, cgen = 0, sseq = 0, slseq[SLNX_BULK_SLOTS] = {0};
     int handed[SLNX_BULK_SLOTS] = {0};
+    fhand_t fh = {0, 0};
     struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     while (!g_stop) {
         mb_state_t before = mb_state(a->mb);
         if (atomic_exchange(&g_refuse, 0) && before == MB_ATTACHED) {
             mb_detach(a->mb, "refused");
+            file_detached(&fh);
             atomic_store(&g_attached, 0);
             before = MB_IDLE;
         }
@@ -279,6 +348,7 @@ static void *mailbox_thread(void *arg)
             log_ts("refused page=%d: firmware \"%s\", this " NB_DAEMON " runs \"%s\"",
                    mb_foreign_page(a->mb), mb_foreign(a->mb), g_eng->fwid ? g_eng->fwid : g_eng->name);
         if (n < 0) {
+            file_detached(&fh);
             atomic_store(&g_attached, 0);
             if (!strcmp(mb_reason(a->mb), "link")) log_ts("detached (link: last error %d, %s)", last_err, strerror(-last_err));
             else log_ts("detached (%s)", mb_reason(a->mb));
@@ -311,6 +381,7 @@ static void *mailbox_thread(void *arg)
             mb_put_slot(a->mb, (uint8_t)k, slbuf, blen, bver);
             handed[k] = 1;
         }
+        file_handoff(a->mb, &fh, gen);
         if (mb_state(a->mb) == MB_ATTACHED && mb_z80_dropped(a->mb) != z80_dropped) {
             g_st.ev_dropped += mb_z80_dropped(a->mb) - z80_dropped;
             z80_dropped = mb_z80_dropped(a->mb);
@@ -347,10 +418,36 @@ static void bulk_snapshot(unsigned mask)
     }
 }
 
+/* Audio thread: a take it asked has ended (the mailbox thread cleared g_ftake): hand the result to the engine. */
+static void file_taken_check(void)
+{
+    if (!g_ftake_out || atomic_load(&g_ftake)) return;
+    g_ftake_out = 0;
+    if (g_eng->file_taken) g_eng->file_taken(g_ftake_buf, g_ftake_len, g_ftake_kind, g_ftake_ok);
+}
+
+/* Audio thread, once per period after the bulk images: an ended take to the engine, then, with nothing in flight,
+ * file_poll; a send or a take it asks for goes to the mailbox thread (see the note on g_fsend). gen: this attach. */
+static void file_service(unsigned gen)
+{
+    file_taken_check();
+    if (!g_eng->file_poll || g_ftake_out || atomic_load(&g_fsend)) return;
+    uint16_t len = 0; uint8_t kind = 0;
+    int r = g_eng->file_poll(g_fsend_buf, SLNX_FILE_MAX, &len, &kind);
+    if (r == NB_FILE_SEND) {
+        g_fsend_len = len > SLNX_FILE_MAX ? SLNX_FILE_MAX : len; g_fsend_kind = kind; g_fsend_gen = gen;
+        atomic_store(&g_fsend, 1);
+    } else if (r == NB_FILE_TAKE) {
+        g_ftake_gen = gen; g_ftake_out = 1;
+        atomic_store(&g_ftake, 1);
+    }
+}
+
 /* Once per period, before its first block: at most NB_CMDS_PER_PERIOD of the commands of this session (PING is the
- * platform's), in ring order, the latest answer into g_reply; then the engine's state into g_stl and its dirty
- * bulk images into g_slot. A command from an earlier session is dropped unanswered (it does not count). */
-static void apply_commands(void)
+ * platform's), in ring order, the latest answer into g_reply; then the engine's state into g_stl, its dirty
+ * bulk images into g_slot and its file hooks (file_service). A command from an earlier session is dropped unanswered
+ * (it does not count). */
+static void apply_commands(unsigned gen)
 {
     static uint8_t buf[STLOCK_MAX];
     cmdq_item_t it;
@@ -368,6 +465,7 @@ static void apply_commands(void)
         stl_write(&g_stl, buf, n, ver);
     }
     if (g_eng->bulk && g_eng->bulk_dirty) bulk_snapshot(g_eng->bulk_dirty());
+    file_service(gen);
 }
 
 /* Before each block: at the period start the commands and state (apply_commands); then the events that
@@ -376,7 +474,7 @@ static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
 {
     attach_ctx_t *c = ctx;
     if (c->demo) g_eng->demo_tick();           /* --attach-demo: the demo load, on top of the app's notes */
-    if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(); }
+    if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(c->gen); }
     evq_item_t it;
     while (evq_pop(&g_q, &it)) {
         if (it.gen != c->gen || !evq_apply(&it.ev, note_cb, NULL)) continue;
@@ -441,6 +539,7 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     }
     g_st.attached = 0;
     o->eng->panic();                       /* all notes off */
+    file_taken_check();                    /* a take the detach cut (the mailbox thread ended it first) */
     if (o->eng->detached) o->eng->detached();
     audio_close(c.au);
     if (lock >= 0) close(lock);
@@ -455,6 +554,7 @@ static void refuse_attach(void)
     atomic_store(&g_refuse, 1);
     while (!g_stop && atomic_load(&g_attached)) usleep(1000);
     drain_queue();
+    file_taken_check();                    /* a take this refusal cut */
 }
 
 #ifdef NB_NO_MAIN
@@ -477,6 +577,7 @@ NB_TESTED int nb_run_attach(const nb_opts_t *o, link_t *link)
     atomic_store(&g_cgen, 0);
     memset(&g_stl, 0, sizeof g_stl);
     memset(g_slot, 0, sizeof g_slot);
+    atomic_store(&g_fsend, 0); atomic_store(&g_ftake, 0); g_ftake_out = 0;
     atomic_store(&g_attached, 0); atomic_store(&g_refuse, 0); atomic_store(&g_page, 0); atomic_store(&g_reply, 0);
     mailbox_t *mb = mb_open(link, eng->fwid);   /* NULL: generic apps only */
     if (!mb) return 1;

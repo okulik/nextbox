@@ -1,19 +1,22 @@
 /* SPDX-License-Identifier: MIT */
 /* nextboxd's attach mode end to end, in real time: nextboxd.c built with -DNB_NO_MAIN runs nb_run_attach on a
  * thread over a loopback link, with testeng and the null audio device. A fake app thread plays the Next: it
- * publishes a v3 header in page 50, sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
+ * publishes a v4 header in page 50 (bulk pages 60, 61; file pages 70-72), sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
  * nb_run_attach; the daemon's stderr is captured and shown when a test fails. The time bounds are generous.
  * Commands go through the app's command ring (seq from 1 in each test) and come back in REPLY_ST/REPLY_SEQ; the
- * engine's state comes back in the state block. */
+ * engine's state comes back in the state block. File images go through the file area and testeng's file hooks. */
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <time.h>
 #include <unistd.h>
 #include "t.h"
 #include "capture.h"
 #include "parse.h"
+#include "../../proto/crc32.h"
 #include "../../proto/slnx.h"
 #include "../src/link.h"
 #include "../src/pidbg.h"
@@ -33,11 +36,18 @@ extern atomic_int testeng_hold, testeng_held;
 extern _Atomic unsigned testeng_blocks, testeng_cmd_n, testeng_bulk_mask, testeng_dirty_calls, testeng_bulk_calls[8],
                         testeng_detached_calls;
 extern unsigned testeng_cmd_a0[256], testeng_cmd_blk[256];
+extern _Atomic unsigned testeng_file_ask, testeng_file_polls, testeng_taken_n;
+extern unsigned testeng_taken_len, testeng_taken_kind, testeng_taken_ok, testeng_taken_det;
+extern uint8_t testeng_taken_buf[SLNX_FILE_MAX];
+uint8_t testeng_file_byte(unsigned i);
+#define TESTENG_FILE_LEN  10000                 /* testeng.c: its image */
+#define TESTENG_FILE_KIND 0x5C
 static const engine_t *const engines[] = { &testeng_engine, &testdemo_engine, NULL };
 
 #define PAGE       50
 #define BULK_P0    60                           /* the app's bulk pages */
 #define BULK_P1    61
+#define FILE_P0    70                           /* the app's file pages: 70, 71, 72 */
 #define ST_RUNNING 0x18                         /* STATUS: dma_active_n = 1, halted_n = 1, busrq 00, no reset */
 
 static uint8_t *sram, nr[256], status;
@@ -59,7 +69,7 @@ static uint64_t now_ms(void)
     return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
 }
 
-/* A v3 header with the given FWID (NULL: generic) and APP_HB = hb; the ring indexes are left as they are. */
+/* A v4 header with the given FWID (NULL: generic) and APP_HB = hb; the ring indexes are left as they are. */
 static void header(const char *fwid, unsigned hb)
 {
     uint8_t *p = pg();
@@ -68,6 +78,7 @@ static void header(const char *fwid, unsigned hb)
     p[SLNX_OFF_FLAGS] = 0;
     p[SLNX_OFF_SESSION] = (uint8_t)app_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(app_session >> 8);
     p[SLNX_OFF_BULK0] = BULK_P0; p[SLNX_OFF_BULK1] = BULK_P1;
+    for (int i = 0; i < SLNX_FILE_PAGES; i++) p[SLNX_OFF_FILE0 + i] = (uint8_t)(FILE_P0 + i);
     p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
     memset(p + SLNX_OFF_FWID, 0, SLNX_FWID_LEN);
     if (fwid) memcpy(p + SLNX_OFF_FWID, fwid, strlen(fwid) < SLNX_FWID_LEN ? strlen(fwid) : SLNX_FWID_LEN);
@@ -186,6 +197,7 @@ static void start(const char *fwid)
     app_seq = 0;
     atomic_store(&testeng_cmd_n, 0); atomic_store(&testeng_bulk_mask, 0); atomic_store(&testeng_counter, 0);
     atomic_store(&testeng_hold, 0);
+    atomic_store(&testeng_file_ask, NB_FILE_NONE); atomic_store(&testeng_taken_n, 0);
     atomic_store(&app_bump, 1);
     atomic_store(&app_quit, 0);
     cap_begin(STDERR_FILENO);
@@ -637,6 +649,179 @@ static void test_command_cap(void)
     finish();
 }
 
+/* ---- Plan 4: the file area and the engine's file hooks ---- */
+static volatile uint8_t *farea(unsigned i) { return sram + PIDBG_PAGE_PHYS(FILE_P0 + i / SLNX_FILE_PAGE) + i % SLNX_FILE_PAGE; }
+static uint8_t timg[SLNX_FILE_MAX];             /* the fake Next's image */
+static void fill_timg(void) { for (unsigned i = 0; i < SLNX_FILE_MAX; i++) timg[i] = (uint8_t)((i * 13u + 5u) ^ (i >> 8)); }
+static uint32_t crc_of(const uint8_t *b, unsigned n)
+{
+    uint32_t c = CRC32_INIT;
+    for (unsigned i = 0; i < n; i += 4096) c = crc32_update(c, b + i, (uint16_t)(n - i < 4096 ? n - i : 4096));
+    return crc32_final(c);
+}
+
+/* The Next writes timg's first len bytes into the file area as it would (F_SEQ odd, the image, WHO NEXT + KIND + LEN +
+ * CRC, F_SEQ even last); crc_xor spoils the CRC. */
+static void next_put_image(unsigned len, uint8_t kind, uint32_t crc_xor)
+{
+    volatile uint8_t *p = pg();
+    uint8_t odd = (uint8_t)(p[SLNX_OFF_F_SEQ] | 1u), even = (uint8_t)(odd + 1u);
+    if (!even) even = 2;
+    p[SLNX_OFF_F_SEQ] = odd;
+    atomic_thread_fence(memory_order_release);
+    for (unsigned i = 0; i < len; i++) *farea(i) = timg[i];
+    uint32_t crc = crc_of(timg, len) ^ crc_xor;
+    p[SLNX_OFF_F_WHO] = SLNX_FW_NEXT; p[SLNX_OFF_F_KIND] = kind;
+    p[SLNX_OFF_F_LEN] = (uint8_t)len; p[SLNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
+    for (int i = 0; i < 4; i++) p[SLNX_OFF_F_CRC + i] = (uint8_t)(crc >> (8 * i));
+    atomic_thread_fence(memory_order_release);
+    p[SLNX_OFF_F_SEQ] = even;
+}
+
+/* Poll until v reads want, at most `ms`; returns the ms it took, or -1. */
+static long wait_atomic(_Atomic unsigned *v, unsigned want, long ms)
+{
+    uint64_t t0 = now_ms();
+    for (;;) {
+        long dt = (long)(now_ms() - t0);
+        if (atomic_load(v) == want) return dt;
+        if (dt > ms) return -1;
+        usleep(1000);
+    }
+}
+
+/* The engine asks (testeng_file_ask); returns once its file_poll has taken the ask, with the poll count then. */
+static unsigned engine_asks(unsigned what)
+{
+    atomic_store(&testeng_file_ask, what);
+    CHECK(wait_atomic(&testeng_file_ask, NB_FILE_NONE, 500) >= 0);
+    return atomic_load(&testeng_file_polls);
+}
+
+/* The engine's image lands in the file area, WHO PI, F_SEQ even, the CRC right. file_poll is not called while the
+ * send is in flight (the poll count is read before the area: an incomplete area means no poll since the ask), and
+ * is called again after it. */
+static void test_engine_image_reaches_area(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    unsigned c1 = engine_asks(NB_FILE_SEND), early = 0;
+    volatile uint8_t *p = pg();
+    uint64_t t0 = now_ms();
+    for (;;) {
+        unsigned polls = atomic_load(&testeng_file_polls);
+        uint8_t seq = p[SLNX_OFF_F_SEQ];
+        atomic_thread_fence(memory_order_acquire);
+        if (seq && !(seq & 1) && p[SLNX_OFF_F_WHO] == SLNX_FW_PI) break;
+        if (polls != c1) early = 1;
+        if (now_ms() - t0 > 1000) break;
+        usleep(1000);
+    }
+    CHECK(early == 0);
+    CHECK(p[SLNX_OFF_F_SEQ] == 2 && p[SLNX_OFF_F_WHO] == SLNX_FW_PI && p[SLNX_OFF_F_KIND] == TESTENG_FILE_KIND);
+    CHECK((p[SLNX_OFF_F_LEN] | p[SLNX_OFF_F_LEN + 1] << 8) == TESTENG_FILE_LEN);
+    static uint8_t want[TESTENG_FILE_LEN];
+    int same = 1;
+    for (unsigned i = 0; i < TESTENG_FILE_LEN; i++) { want[i] = testeng_file_byte(i); same &= *farea(i) == want[i]; }
+    CHECK(same);
+    uint32_t crc = (uint32_t)p[SLNX_OFF_F_CRC] | (uint32_t)p[SLNX_OFF_F_CRC + 1] << 8 |
+                   (uint32_t)p[SLNX_OFF_F_CRC + 2] << 16 | (uint32_t)p[SLNX_OFF_F_CRC + 3] << 24;
+    CHECK(crc == crc_of(want, TESTENG_FILE_LEN));
+    t0 = now_ms();
+    while (atomic_load(&testeng_file_polls) == c1 && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_file_polls) > c1);   /* polled again once the send ended */
+    finish();
+}
+
+static void test_take_reaches_engine(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    fill_timg();
+    next_put_image(20000, 0x33, 0);
+    engine_asks(NB_FILE_TAKE);
+    CHECK(wait_atomic(&testeng_taken_n, 1, 1000) >= 0);
+    CHECK(testeng_taken_ok == 1 && testeng_taken_len == 20000 && testeng_taken_kind == 0x33);
+    CHECK(!memcmp(testeng_taken_buf, timg, 20000));
+    usleep(100000);
+    CHECK(atomic_load(&testeng_taken_n) == 1);
+    finish();
+}
+
+static void test_take_bad_crc_reaches_engine_not_ok(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    fill_timg();
+    next_put_image(5000, 0x33, 1);
+    engine_asks(NB_FILE_TAKE);
+    CHECK(wait_atomic(&testeng_taken_n, 1, 1000) >= 0);
+    CHECK(testeng_taken_ok == 0 && testeng_taken_len == 0);
+    usleep(100000);
+    CHECK(atomic_load(&testeng_taken_n) == 1);
+    finish();
+}
+
+/* Mid-take the app goes into a file call: FBUSY set, APP_HB still for 2 s (a 500 ms timeout would detach), then it
+ * goes on. Still attached, the take completes, and file_poll is not called while it is in flight. 24 KB in 128-byte pieces, one per 1 ms tick, take about 200 ms: the stall starts while it is in flight. */
+static void test_slow_file_call_stays_attached(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    fill_timg();
+    next_put_image(SLNX_FILE_MAX, 0x33, 0);
+    unsigned c1 = engine_asks(NB_FILE_TAKE);
+    pg()[SLNX_OFF_FLAGS] |= SLNX_FLAG_FBUSY;
+    atomic_store(&app_bump, 0);
+    unsigned polls = atomic_load(&testeng_file_polls);
+    CHECK(atomic_load(&testeng_taken_n) == 0);  /* still in flight ... */
+    CHECK(polls == c1);                         /* ... and file_poll not called since the ask */
+    usleep(2000000);
+    CHECK(nb_stats()->attached == 1);
+    CHECK(atomic_load(&testeng_taken_n) == 1);
+    CHECK(testeng_taken_ok == 1 && testeng_taken_len == SLNX_FILE_MAX && testeng_taken_kind == 0x33);
+    CHECK(!memcmp(testeng_taken_buf, timg, SLNX_FILE_MAX));
+    CHECK(atomic_load(&testeng_file_polls) > c1);
+    /* The call returns. APP_HB moves before FBUSY clears: the mailbox times the heartbeat from the last move it saw,
+     * so a header check between the clear and a later bump would find 2 s without one and detach. */
+    bump_hb();
+    pg()[SLNX_OFF_FLAGS] &= (uint8_t)~SLNX_FLAG_FBUSY;
+    atomic_store(&app_bump, 1);
+    usleep(500000);
+    CHECK(nb_stats()->attached == 1);
+    const char *log = finish();
+    CHECK(count(log, "detached") == 0);
+}
+
+/* A detach cuts a take: the test holds the SPI lock (the link is busy, the mailbox stands still) while the engine asks,
+ * clears the magic, and lets go; the next tick reads the area header, then the header check detaches. file_taken comes
+ * once, ok 0, before the detached hook of that attach, and not again after a new attach. */
+static void test_take_cut_by_detach(void)
+{
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    fill_timg();
+    next_put_image(SLNX_FILE_MAX, 0x33, 0);
+    unsigned det = atomic_load(&testeng_detached_calls);
+    int fd = open(lock_path, O_RDWR | O_CLOEXEC);
+    CHECK(fd >= 0 && flock(fd, LOCK_EX) == 0);
+    engine_asks(NB_FILE_TAKE);
+    usleep(20000);                              /* the mailbox thread has asked for the take (no link needed) */
+    pg()[0] = 0;                                /* the magic goes */
+    flock(fd, LOCK_UN);
+    close(fd);
+    CHECK(wait_attached(0, 1000) >= 0);
+    CHECK(wait_atomic(&testeng_taken_n, 1, 500) >= 0);
+    CHECK(testeng_taken_ok == 0 && testeng_taken_len == 0);
+    CHECK(testeng_taken_det == det);            /* before the detached hook */
+    header(NULL, 1000);                         /* the app publishes again: a new attach */
+    CHECK(wait_attached(1, 1000) >= 0);
+    usleep(200000);
+    CHECK(atomic_load(&testeng_taken_n) == 1);
+    const char *log = finish();
+    CHECK(count(log, "detached (magic)") == 1);
+}
+
 int main(void)
 {
     snprintf(sock_path, sizeof sock_path, "/tmp/nb-attach-%d.sock", (int)getpid());
@@ -665,6 +850,11 @@ int main(void)
     RUN(test_bulk_dirty_rewrites_slot);
     RUN(test_detached_called_once);
     RUN(test_command_cap);
+    RUN(test_engine_image_reaches_area);
+    RUN(test_take_reaches_engine);
+    RUN(test_take_bad_crc_reaches_engine_not_ok);
+    RUN(test_slow_file_call_stays_attached);
+    RUN(test_take_cut_by_detach);
     printf("test_attach: %llu ms\n", (unsigned long long)(now_ms() - t0));
     free(sram);
     unlink(lock_path);

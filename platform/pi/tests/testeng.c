@@ -3,7 +3,10 @@
  * One option, --level N (0..127), which only the tests read. note and panic are counted for the tests.
  * Firmware id "testeng". Commands: op 0x10 sets a counter to a0 (a0 = 0xFF: RS_BADARG); any other op RS_BADOP.
  * State: 4 bytes { counter, 0xA5, 0x5A, notes on }, version 1. testeng_hold parks render (the audio thread)
- * until it is cleared; testeng_held says it is parked. */
+ * until it is cleared; testeng_held says it is parked.
+ * Files: file_poll returns what the test put in testeng_file_ask (once): NB_FILE_SEND with TESTENG_FILE_LEN bytes
+ * (testeng_file_byte(i)) of kind TESTENG_FILE_KIND, or NB_FILE_TAKE; each call is counted. file_taken records its
+ * arguments (the image copied) and counts its calls. */
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +27,10 @@ unsigned testeng_cmd_a0[256], testeng_cmd_blk[256];
 _Atomic unsigned testeng_cmd_n;
 /* bulk hooks: the tests set bits in testeng_bulk_mask; each call is counted */
 _Atomic unsigned testeng_bulk_mask, testeng_dirty_calls, testeng_bulk_calls[8], testeng_detached_calls;
+/* file hooks: the test sets testeng_file_ask; file_taken's arguments land in testeng_taken_* before the count moves */
+_Atomic unsigned testeng_file_ask, testeng_file_polls, testeng_taken_n;
+unsigned testeng_taken_len, testeng_taken_kind, testeng_taken_ok, testeng_taken_det;   /* det: detached calls then */
+uint8_t testeng_taken_buf[SLNX_FILE_MAX];
 static unsigned notes_on;
 
 static int te_init(void) { return 0; }
@@ -83,6 +90,28 @@ static uint16_t te_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver)
 }
 static void te_detached(void) { atomic_fetch_add(&testeng_detached_calls, 1); }
 
+#define TESTENG_FILE_LEN  10000
+#define TESTENG_FILE_KIND 0x5C
+uint8_t testeng_file_byte(unsigned i) { return (uint8_t)(i * 7u + (i >> 8) + 3u); }
+static int te_file_poll(uint8_t *buf, uint16_t max, uint16_t *len, uint8_t *kind)
+{
+    atomic_fetch_add(&testeng_file_polls, 1);
+    unsigned ask = atomic_exchange(&testeng_file_ask, NB_FILE_NONE);
+    if (ask != NB_FILE_SEND) return (int)ask;
+    if (max < TESTENG_FILE_LEN) return NB_FILE_NONE;
+    for (unsigned i = 0; i < TESTENG_FILE_LEN; i++) buf[i] = testeng_file_byte(i);
+    *len = TESTENG_FILE_LEN; *kind = TESTENG_FILE_KIND;
+    return NB_FILE_SEND;
+}
+static void te_file_taken(const uint8_t *buf, uint16_t len, uint8_t kind, int ok)
+{
+    if (len > SLNX_FILE_MAX) len = SLNX_FILE_MAX;
+    memcpy(testeng_taken_buf, buf, len);
+    testeng_taken_len = len; testeng_taken_kind = kind; testeng_taken_ok = (unsigned)ok;
+    testeng_taken_det = atomic_load(&testeng_detached_calls);
+    atomic_fetch_add(&testeng_taken_n, 1);
+}
+
 static int te_option(int argc, char **argv, int i)
 {
     if (strcmp(argv[i], "--level")) return 0;
@@ -113,6 +142,7 @@ const engine_t testeng_engine = {
     .demo_init = NULL, .demo_tick = NULL,
     .fwid = "testeng", .command = te_command, .state = te_state,
     .bulk_dirty = te_bulk_dirty, .bulk = te_bulk, .detached = te_detached,
+    .file_poll = te_file_poll, .file_taken = te_file_taken,
 };
 
 /* testdemo: testeng plus a demo pair that counts its calls (--attach-demo in tests/test_attach.c) */

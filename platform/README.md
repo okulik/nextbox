@@ -67,6 +67,17 @@ The hook contract (`pi/src/engine.h`, each hook optional):
   current attach's commands. Returns an `SLNX_RS_*` code. NULL: every op but PING is answered `SLNX_RS_BADOP`.
 - `state(buf, max, ver)`: called on the audio thread once per period, after that period's commands; fills the
   state block and its version, returns the length (0: no state).
+- `file_poll(buf, max, len, kind)` and `file_taken(buf, len, kind, ok)`: the file area (`proto/slnx.h`, mailbox v4),
+  one image at a time either way. `file_poll` is called on the audio thread once per period, after `bulk_dirty`,
+  and never while a send or a take it asked for is in flight. It returns `NB_FILE_NONE`; `NB_FILE_SEND` with an
+  image in `buf` (`*len` bytes, at most `max` = `SLNX_FILE_MAX`) and its kind in `*kind`, which nextboxd writes
+  into the file area (WHO PI); or `NB_FILE_TAKE`, to read the image the Next wrote there (WHO NEXT). The engine
+  learns that a send has ended from the next `file_poll` call: the image has landed, or a detach dropped it (the
+  `detached` hook comes first). `file_taken` is called on the audio thread once per take: `ok` 1 with the image
+  (`buf` is valid during the call only), or `ok` 0 with `len` 0 when the take failed (bad CRC, no image from the
+  Next, the area changed while read) or a detach cut it (then just before the `detached` hook of that attach, or
+  just after it when nextboxd drops the attach itself, e.g. on an audio failure). nextboxd copies each image
+  between the audio thread and the mailbox thread through one 24 KB buffer each way.
 
 **PING (`SLNX_OP_PING`, op 0x00) is the platform's**: nextboxd answers it `SLNX_RS_OK` itself and never passes it
 to the engine. Modules use ops 0x10 and up.
