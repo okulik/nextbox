@@ -22,6 +22,49 @@ What it is built and tested on:
 builds both halves and loads them (see [platform/docs/devloop.md](platform/docs/devloop.md)). A single
 `nextbox-sloop.nex` that launches on a stock AlpineNext is the last milestone.
 
+## Sound
+
+**None of the sound comes from the Next's own sound chips.** The AY/Turbosound chips, the beeper and the 8-bit
+sample DACs are not used: they are far below what SLOOP needs, and the Z80 runs only the screens and the keys. All the
+sound is SLOOP 2.8.5's own engines, rendered on the Pi.
+
+**The engines.** Each of the three synth tracks plays one of SLOOP's twelve engines:
+
+| Engine | What it is |
+|---|---|
+| ANALOG | virtual-analog subtractive: oscillators, filter, drive |
+| DIGITAL | operator (FM-style) synthesis |
+| FM6 | six-operator FM with algorithms |
+| PHASE | phase-distortion synthesis |
+| LOFI | chip-style, bit-crushed sounds |
+| SAMPLE | a built-in sample set |
+| VOICE | formant (vowel) synthesis |
+| TRIO | a three-oscillator voice |
+| WHEEL | drawbar organ |
+| GRAIN | granular synthesis |
+| PHYS | physical modelling: a body and an exciter (plucked, struck, bowed) |
+| NOISE | noise-based sounds |
+
+The drum track has sampled kits (a General MIDI kit, ACOUSTIC, and four treatments of it: DEEP, TIGHT, BRIGHT,
+DUST) and synthesised kits (SLOOP's own, among them 808-style kits, and SYN1–SYN4), up to six drum voices at once.
+On top of the tracks come SLOOP's effects: reverb, delay, filter, slicer and inserts. Your own samples (the FM-1's
+user sample slots) are not in this version.
+
+**From the Pi to your ears** (read from the Next's FPGA core,
+[ZX_Spectrum_Next_FPGA](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA), `cores/zxnext/src`):
+
+1. The Pi renders 16-bit stereo at 44.1 kHz and sends it to the Next over **I2S**, digitally; the Pi Zero has no
+   analogue audio output of its own. The app turns the Pi's I2S input on with Next register 0xA2.
+2. The FPGA keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`) and adds it to the Next's other sources
+   in its mixer (`audio/audio_mixer.vhd`), running at 28 MHz.
+3. **The 3.5 mm jack and the internal speaker:** a first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`,
+   after Xilinx XAPP154), clocked at 28 MHz, turns the 12-bit mix into a 1-bit stream on one pin per channel; an RC
+   low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
+4. **HDMI:** the mix goes to the TV as digital PCM at 48 kHz, and the TV does the conversion.
+
+So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
+16 bits SLOOP renders: that is a limit of the Next's Pi audio input.
+
 ## What SLOOP on the Next does today
 
 Milestones 2 and 3 are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
