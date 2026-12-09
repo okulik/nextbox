@@ -26,6 +26,7 @@ uint8_t app_page = 0x40;
 char app_fname[33];
 char app_msg[SLS_MSG_LEN + 1];
 uint8_t app_again;
+uint16_t app_frames;
 uint8_t app_list_page = 70;
 uint8_t mb_file[SLNX_FILE_PAGES] = { 1, 2, 3 };
 volatile uint8_t files_host_ctl[SLNX_HDR_LEN + 16];
@@ -249,6 +250,7 @@ static int n_replayed;
 
 static void frame(void)
 {
+    app_frames++;
     pi_step();
     files_frame();
     if (files_held.k != ACT_NONE) {
@@ -1211,6 +1213,75 @@ static void test_held_key_dropped_on_screen_change(void)
     CHECK(n_replayed == 0);
 }
 
+/* FJ_CFG with a new autosave choice (FJ_CFG_OPTS, the FILE card): taken at once and written into OPTS; while
+ * playing it is taken without a word, and the settings file follows by itself once stopped */
+static void test_cfg_new_choice(void)
+{
+    const uint8_t *d;
+    uint32_t len, n = CFGI_LEN;
+
+    setup();
+    CHECK(files_opts == 1);
+    CHECK(files_request(FJ_CFG, FJ_CFG_OPTS(3)) == FR_STARTED && files_opts == 3);
+    run(200);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+    CHECK(esx_fake_get(CFG, &d, &len) && memcmp(d + n, "OPTS", 4) == 0 && d[n + 8] == 3);
+    files_start();
+    CHECK(files_opts == 3);                     /* read back */
+    app_view.flags = SLS_F_PLAYING;
+    files_say = 0;
+    CHECK(files_request(FJ_CFG, FJ_CFG_OPTS(0)) == FR_STARTED && files_opts == 0 && !files_say);
+    run(50);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 1);
+    app_view.flags = 0;
+    run(200);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 2);
+    CHECK(esx_fake_get(CFG, &d, &len) && d[n + 8] == 0);
+    run(200);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 2);
+    /* a choice past 5 MIN changes nothing */
+    CHECK(files_request(FJ_CFG, FJ_CFG_OPTS(5)) == FR_STARTED && files_opts == 0);
+}
+
+/* files_age, for the FILE card LAST: -- for a song read from its file, 0 at a save, a minute more each 3,000
+ * frames (app_frames, across its wrap) up to FILES_AGE_MAX, NOT SAVED for a new song */
+static void test_last_saved_age(void)
+{
+    int i;
+
+    setup();
+    CHECK(files_age == FILES_AGE_FILE);         /* SETTINGS.CFG names a song */
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    for (i = 0; i < 200 && !count_op(SLC_FILE, SLF_SAVED); i++)
+        frame();
+    CHECK(files_age == 0);
+    run(2999);
+    CHECK(files_age == 0);
+    run(1);
+    CHECK(files_age == 1);
+    run(3000 * 5);
+    CHECK(files_age == 6);
+    for (i = 0; i < 260; i++)
+        run(3000);
+    CHECK(files_age == FILES_AGE_MAX);
+    files_key(key(ACT_TEMPO));                  /* the idle time from here: no autosave of the new song yet */
+    CHECK(files_request(FJ_NEW, 0) == FR_STARTED);
+    run(300);
+    CHECK(files_age == FILES_AGE_NONE);
+    run(100);
+    CHECK(files_age == FILES_AGE_NONE);
+    esx_fake_put(DIR "/OTHER.nxb", pi_song, SONG_LEN);
+    list_rec(0, "OTHER.nxb");
+    CHECK(files_request(FJ_OPEN, 0) == FR_STARTED);
+    run(300);
+    CHECK(strcmp(files_title, "OTHER") == 0 && files_age == FILES_AGE_FILE);
+    /* no settings file: a new song, NOT SAVED */
+    setup_bare();
+    files_start();
+    CHECK(files_age == FILES_AGE_NONE);
+}
+
 int main(void)
 {
     RUN(test_save_writes_file);
@@ -1246,5 +1317,7 @@ int main(void)
     RUN(test_busy_during_comeback);
     RUN(test_play_cancels_auto_cfg);
     RUN(test_held_key_dropped_on_screen_change);
+    RUN(test_cfg_new_choice);
+    RUN(test_last_saved_age);
     T_DONE();
 }

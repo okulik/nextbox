@@ -2,7 +2,8 @@
 /* files: see files.h. Each job is a program of phases (PR_*), each phase a few steps (F.st), one step a frame.
  * No apostrophes in this file (z88dk pragma pre-pass). */
 /* The bank SB_FILES (screens.h): code and rodata; the variables of the job in files_ram.asm (below). C data stays
- * resident: files_title, files_cnr, files_say, files_held are read by main and the screen banks. Before the includes:
+ * resident: files_title, files_cnr, files_say, files_held, files_opts, files_age are read by main and the screen
+ * banks. Before the includes:
  * the static functions of fname.h go to the bank too (a literal in one of them set back the default section). */
 #ifdef __SDCC
 #pragma codeseg BANK_31
@@ -33,6 +34,8 @@ char files_title[41];
 char files_cnr[6];
 uint8_t files_say;
 act_t files_held;
+uint8_t files_opts;
+uint8_t files_age;
 
 #define NOFH        0xFF          /* no file or folder open */
 #define CHUNK       512           /* the most one F_READ or F_WRITE moves (one a frame) */
@@ -42,6 +45,7 @@ act_t files_held;
 #define SCRATCH     (SLNX_FILE_MAX - 512)   /* the top of the file area: a folder entry, F_FSTAT (before the reads */
 #define BITS        (SCRATCH + 288)         /* of a load), never while it holds an image. The SONG-nnn used, 1,000 bits */
 #define ESX_ENOSPC  9             /* esxDOS: no space */
+#define MIN_FRAMES  3000          /* a minute at 50 frames per second (files_age) */
 
 /* The phases */
 #define P_END    0
@@ -132,9 +136,8 @@ typedef struct {
     uint8_t cs;                   /* the command seq of the make */
     uint8_t seen;                 /* MAKING, the ack or TAKING seen for this request; P_FIND: the entry found */
     uint8_t wait;                 /* frames waiting for the Pi */
-    uint8_t opts;                 /* the autosave choice, 0..4 */
     uint8_t dirs;                 /* the folders made this run */
-    uint8_t named;                /* SETTINGS.CFG names the song as it is now */
+    uint8_t named;                /* SETTINGS.CFG names the song as it is now (0 too after a new autosave choice) */
     uint8_t cfgfail;              /* a settings save failed: none by itself again before the next attach */
     uint8_t back;                 /* frames to the come-back job after an attach, 0 none */
     uint8_t fresh;                /* the come-back job ran for this fresh Pi (cleared when the Pi is not fresh) */
@@ -147,6 +150,7 @@ typedef struct {
     uint16_t ilen;                /* the length of the image of the Pi */
     uint16_t idle;                /* frames since the last key */
     uint16_t chg;                 /* the counter the image was made at */
+    uint16_t age_at;              /* app_frames when files_age last counted (or the song was saved) */
     uint16_t dirpos, cnt;         /* P_FIND: the entry asked for, the entries read */
     uint8_t cut;                  /* P_FIND: the record kept only the start of the name (OLR_CUT) */
     uint32_t crc, icrc;           /* the CRC so far; that of the Pi (save) or of the settings before CRC (load) */
@@ -394,7 +398,7 @@ static uint8_t cfg_parse(void)
         if (t[6] || t[7] || n > end - off)
             return 0;
         if (!memcmp(t, "OPTS", 4) && n == 1 && *fa_ptr(off) <= 4) {
-            F.opts = *fa_ptr(off);
+            files_opts = *fa_ptr(off);
         } else if (!memcmp(t, "NAME", 4) && n < 256) {
             get(off, F.path, n);
             set_name(F.path, (uint8_t)n);
@@ -536,7 +540,7 @@ static void append(void)
     fa_begin();                                     /* the Next writes in the area */
     put("OPTS", 4);
     put4(1);
-    put(&F.opts, 1);
+    put(&files_opts, 1);
     put("NAME", 4);
     put4(n);
     put(F.name, n);
@@ -551,6 +555,8 @@ static void saved(void)
     if (F.kind == SLF_K_SONG) {
         send(SLC_FILE, SLF_SAVED, F.chg);
         path_name();
+        files_age = 0;
+        F.age_at = app_frames;
         cnr(C_SAVED);
         F.saved_t = FILES_SAVED_FRAMES;
     } else {
@@ -751,8 +757,10 @@ static void step(void)
                 fail(k == SLF_R_NEWER ? M_NEWER : M_BAD);
                 break;
             }
-            if (F.kind == SLF_K_SONG)
+            if (F.kind == SLF_K_SONG) {
                 path_name();
+                files_age = FILES_AGE_FILE;
+            }
             next();
             break;
         }
@@ -833,6 +841,7 @@ static void step(void)
     default:                                        /* N_SEND */
         if (send(SLC_TOOL, SLT_NEWSONG, 0)) {
             F.name[0] = 0;
+            files_age = FILES_AGE_NONE;
             next();
         } else if (++F.wait > WAIT_FRAMES) {
             fail(M_SAVE);
@@ -847,7 +856,7 @@ void files_start(void)
 {
     memset(&F, 0, sizeof F);
     F.fh = NOFH;
-    F.opts = 1;                                     /* no settings file: 10 S */
+    files_opts = 1;                                 /* no settings file: 10 S */
     memset(files_title, 0, sizeof files_title);
     cnr(0);
 #ifdef __SDCC
@@ -861,6 +870,7 @@ void files_start(void)
         while (F.job)
             step();
     }
+    files_age = F.name[0] ? FILES_AGE_FILE : FILES_AGE_NONE;
     if (F.name[0]) {
         fn_path(F.path, F.name, FN_EXT);
         recover(TMP_SONG, F.path);
@@ -874,6 +884,10 @@ void files_frame(void)
 
     if (F.saved_t && !--F.saved_t)
         cnr(0);
+    if (files_age < FILES_AGE_MAX && (uint16_t)(app_frames - F.age_at) >= MIN_FRAMES) {
+        F.age_at += MIN_FRAMES;
+        files_age++;
+    }
     if (app_again)
         app_again--;
     if (F.idle != 0xFFFF)
@@ -902,7 +916,7 @@ void files_frame(void)
         }
         return;
     }
-    t = IDLE[F.opts];
+    t = IDLE[files_opts];
     if (t && SL_UNSAVED(v) && F.idle >= t && !app_again && app_screen != SCREEN_OPEN && app_screen != SCREEN_SAVEAS)
         start_job(FJ_AUTO, PR_AUTO);
     else if (F.name[0] && !F.cfgfail && (!F.named || SL_CFG_UNSAVED(v)))
@@ -920,6 +934,14 @@ uint8_t files_request(uint8_t job, uint16_t arg)
 {
     uint8_t *r;
 
+    if (job == FJ_CFG && arg >> 8) {            /* a new autosave choice (the FILE card): taken now */
+        if ((uint8_t)arg <= 4) {
+            files_opts = (uint8_t)arg;
+            F.named = 0;                        /* the settings file is behind: files_frame writes it by itself */
+        }
+        if (F.job || F.back || !stopped())
+            return FR_STARTED;                  /* once stopped and free, without a word */
+    }
     if (F.job || F.back)                        /* a come-back pending: a save would write the fresh empty song */
         return refuse(M_BUSY);
     if (job != FJ_DELETE && !(app_link.pi_ok && app_link.have))

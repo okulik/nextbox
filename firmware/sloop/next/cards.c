@@ -9,7 +9,11 @@
  * the white frame, the unit at 2 x in G3, centred in the quarter (owner O2, layout.h). The PRESETS row in the
  * frame is black on white; the sound the track has is marked > and its name is white, the other names G4 and the
  * kind tags G3. The footer steps are in the colour of the selected track, the step playing white; the engine white,
- * the sound G4 (C_AMB of the default MONO screen palette), the button and card G3. */
+ * the sound G4 (C_AMB of the default MONO screen palette), the button and card G3.
+ *
+ * SAVE pages (mock-up screen 6): the card with the frame has the G3 box and a white title, the others a G2 box and
+ * a G4 title; each value a bar in its knob colour, its label in G3, the value in G4, white in the white frame. The
+ * PRESETS list keeps its black on white row only while PRESETS has the frame. */
 #include <stdint.h>
 #include <string.h>
 #include "scr.h"
@@ -20,6 +24,7 @@
 #include "shared.h"
 #include "screens.h"
 #include "kbd.h"
+#include "files.h"
 #include "../proto/sloop_cmd.h"
 #define SL_IDS_NO_NAMES           /* the ids only: the names come through names.h */
 #define SL_IDS_NO_LANES
@@ -39,6 +44,7 @@
 #define TC_QUAD    ((uint8_t)174) /* + p, p = 0..15: the 4 x characters (owner O2), each cell 2 x 2 glyph pixels: */
                                   /* top left 8, top right 4, bottom left 2, bottom right 1; ink 1 on 0 */
 #define TC_BIG2    ((uint8_t)190) /* + 4 i: the 2 x character BIG2[i], 2 x 2 tiles (scr_glyph_big), to 249 */
+#define TC_BOX1    TC_QUAD        /* SAVE pages: + 0..7, the box of a card without the frame, ART_G2 (no 4 x there) */
 
 #define NONE   0xFF
 #define NOVAL  (-32767 - 1)        /* no value on the screen */
@@ -54,13 +60,55 @@ static const card_val_t GLOBAL_VALS[4] = {
     { "TUNE", 1, SL_G_TUNE, FMT_CT },
 };
 static const card_t GLOBAL = { "GLOBAL", 4, GLOBAL_VALS };
-static const card_t PRESETS = { "PRESETS", 0, 0 };
 static const char *const CLICK_NAME[3] = { "OFF", "REC", "ON" };
 static const char BIG2[] = "BPMSWINGCLKTUE%";   /* the characters of the labels and the units, at 2 x */
 
-static const card_t *card = &GLOBAL;   /* the card open */
+/* ---- SAVE pages (spec 10.14): the ids of their values ---- */
+#define CH_SLOT  0                /* FMT_CHOICE: the user slot 0..31 (SLOT 1-32) */
+#define CH_SECT  1                /* the section 0..3 (SECT A-D) */
+#define CH_AUTO  2                /* the autosave choice files_opts 0..4 */
+#define TX_NAME  0                /* FMT_TEXT: files_title */
+#define TX_LAST  1                /* files_age */
+#define TX_CHG   2                /* the unsaved changes (SL_UNSAVED) */
+#define SAVE_N   5                /* cards: PRESETS, USER, SECTION, TOOLS, FILE */
+#define SV_N     16               /* values of cards 1..4: value i = 4 (card - 1) + q */
+
+/* A GO: the command and its op; a1 is the SLOT (SLC_USER) or the SECT (SLC_SECTION), a2 1 for the SECTION SAVE
+ * (SLS_SEC_STORE confirmed: this GO was the question, sloop_cmd.h) */
+typedef struct { uint8_t op, a0; const char *again; } go_t;
+static const go_t GO[9] = {
+    { SLC_USER, SLU_LOAD, "AGAIN: LOAD" }, { SLC_USER, SLU_ERASE, "AGAIN: ERASE" },
+    { SLC_USER, SLU_SAVE, "AGAIN: SAVE" }, { SLC_SECTION, SLS_SEC_ERASE, "AGAIN: ERASE" },
+    { SLC_SECTION, SLS_SEC_LOAD, "AGAIN: LOAD" }, { SLC_SECTION, SLS_SEC_STORE, "AGAIN: SAVE" },
+    { SLC_TOOL, SLT_CLRSQ, "AGAIN: CLRSQ" }, { SLC_TOOL, SLT_INIT, "AGAIN: INIT" }, { SLC_TOOL, SLT_NEW, "AGAIN: NEW" },
+};
+static const card_val_t USER_VALS[4] = {
+    { "SLOT", 0, CH_SLOT, FMT_CHOICE }, { "LOAD", 0, 0, FMT_GO }, { "ERASE", 0, 1, FMT_GO }, { "SAVE", 0, 2, FMT_GO },
+};
+static const card_val_t SECT_VALS[4] = {
+    { "SECT", 0, CH_SECT, FMT_CHOICE }, { "ERASE", 0, 3, FMT_GO }, { "LOAD", 0, 4, FMT_GO }, { "SAVE", 0, 5, FMT_GO },
+};
+static const card_val_t TOOL_VALS[4] = {          /* as SLOOP: the third place empty (mock-up screen 6) */
+    { "CLRSQ", 0, 6, FMT_GO }, { "INIT", 0, 7, FMT_GO }, { 0, 0, 0, 0 }, { "NEW", 0, 8, FMT_GO },
+};
+static const card_val_t FILE_VALS[4] = {
+    { "AUTOSAVE", 0, CH_AUTO, FMT_CHOICE }, { "NAME", 0, TX_NAME, FMT_TEXT }, { "LAST", 0, TX_LAST, FMT_TEXT },
+    { "CHANGES", 0, TX_CHG, FMT_TEXT },
+};
+static const card_t SAVE_CARD[SAVE_N] = {
+    { "PRESETS", 0, 0 }, { "USER", 4, USER_VALS }, { "SECTION", 4, SECT_VALS }, { "TOOLS", 4, TOOL_VALS },
+    { "FILE", 4, FILE_VALS },
+};
+static const char *const AUTO_NAME[5] = { "OFF", "10 S", "30 S", "1 MIN", "5 MIN" };
+static const char M_STOP[] = "STOP FIRST";
+
+static const card_t *card = &GLOBAL;   /* the card open: GLOBAL, or PRESETS (SAVE_CARD[0], n 0) for SAVE */
 uint8_t cards_btn;                /* its button, the letter (cards.h) */
 static uint8_t frame;             /* the value in the white frame (GLOBAL), the row in the frame (PRESETS) */
+static uint8_t scard;             /* SAVE: the card with the frame, 0 PRESETS .. 4 FILE */
+static uint8_t vsel;              /* SAVE: the value in the frame on cards 1..4 */
+static uint8_t slot, sect;        /* SAVE: the SLOT and SECT values; they stay from one opening to the next */
+static uint8_t arm_t;             /* frames the GO in the frame stays asked (AGAIN), 0 none */
 static uint8_t redo;              /* opened: the next cards_draw draws in full */
 static const sl_view_t *cv;       /* the state of the last cards_draw */
 static const char *help_msg, *status_msg;
@@ -68,6 +116,8 @@ static uint8_t help_t;
 
 /* What is on the screen */
 static uint8_t c_frame, c_sel, c_bsel, c_play, c_len, c_fpos, c_eng, c_n, c_cur, c_first;
+static uint8_t c_scard, c_vsel;   /* SAVE: the card with the G3 box, the value framed (NONE: PRESETS) */
+static uint8_t c_sv[SV_N];        /* SAVE: what each value shows (sv_key) */
 static int8_t c_oct;
 static int16_t c_bpm, c_val[4];
 static uint16_t c_snd;
@@ -314,12 +364,12 @@ static void draw_val(uint8_t i, int16_t val)
 /* List row i (bank row or kit), if it is on the page shown */
 static void row(uint8_t i)
 {
-    uint8_t s = (uint8_t)(i - c_first), x, y, on = i == c_frame, pal = on ? PAL_INV_WHITE : PAL_WHITE;
+    uint8_t s = (uint8_t)(i - c_first), x, y, on = i == c_frame && !scard, pal = on ? PAL_INV_WHITE : PAL_WHITE;
 
     if (i < c_first || s >= LC_LIST_N)
         return;
-    x = LC_COL_X(s >= LC_LIST_ROWS);
-    y = LC_LIST_Y + (s >= LC_LIST_ROWS ? s - LC_LIST_ROWS : s);
+    x = LC_LIST_X;
+    y = LC_LIST_Y + s;
     scr_fill(x, y, LC_COL_W, 1, CH_SPACE, pal);
     if (i >= c_n)
         return;
@@ -365,21 +415,26 @@ static void draw_list(const sl_view_t *v, uint8_t chg)
     }
 }
 
-/* ---- the whole screen ---- */
+/* ---- the tiles ---- */
 
-/* The tiles of this screen: the box from the white frame tiles, in G3; the rule down the cell; the 16 quadrant
- * tiles of the 4 x characters and the 2 x characters of BIG2 */
-static void def_tiles(void)
+/* The 8 box tiles from t0: the white frame tiles in colour art */
+static void def_box(uint8_t t0, uint8_t art)
 {
     const uint8_t *s = scr_tiledef(TL_FRAME_TL);
-    uint8_t *d = scr_tiledef(TC_BOX), b, i, j;
+    uint8_t *d = scr_tiledef(t0), b, i, j;
 
     for (i = 0; i < 8; i++)
         for (j = 0; j < 32; j++, s++, d++) {
             b = *s;
-            *d = (uint8_t)(((b & 0xF0) ? ART_G3 << 4 : 0) | ((b & 0x0F) ? ART_G3 : 0));
+            *d = (uint8_t)(((b & 0xF0) ? art << 4 : 0) | ((b & 0x0F) ? art : 0));
         }
-    d = scr_tiledef(TC_VRULE);
+}
+
+/* GLO: the rule down the cell, the 16 quadrant tiles of the 4 x characters and the 2 x characters of BIG2 */
+static void def_glo(void)
+{
+    uint8_t *d = scr_tiledef(TC_VRULE), b, i, j;
+
     memset(d, 0, 32);
     for (i = 0; i < 8; i++) {
         d[i * 4 + 1] = ART_G1;            /* pixels 3 and 4 */
@@ -400,6 +455,233 @@ static void def_tiles(void)
         scr_glyph_big((uint8_t)(TC_BIG2 + 4 * i), (uint8_t)BIG2[i], ART_INK, ART_BG);
 }
 
+/* The tiles of this screen: the box from the white frame tiles, in G3; SAVE the box of the other cards, in G2; GLO
+ * its own (def_glo) */
+static void def_tiles(void)
+{
+    def_box(TC_BOX, ART_G3);
+    if (cards_btn == LET_P)
+        def_box(TC_BOX1, ART_G2);
+    else
+        def_glo();
+}
+
+/* ---- SAVE pages ---- */
+
+static const card_val_t *sval(uint8_t i)
+{
+    return &SAVE_CARD[1 + (i >> 2)].vals[i & 3];
+}
+
+/* The button, the pages and the title of the card with the frame, on the footer */
+static void foot_page(void)
+{
+    scr_fill(LC_FPAGE_X, LC_FTEXT_Y, SCR_W - LC_FPAGE_X, 1, CH_SPACE, PAL_WHITE);
+    if (cards_btn != LET_P) {
+        scr_text(LC_FPAGE_X, LC_FTEXT_Y, "GLO  1 PAGE  GLOBAL", PAL_G3);
+        return;
+    }
+    scr_text(LC_FPAGE_X, LC_FTEXT_Y, "SAVE  5 PAGES", PAL_G3);
+    scr_text(LC_FPAGE_X + 15, LC_FTEXT_Y, SAVE_CARD[scard].title, PAL_G3);
+}
+
+/* The box and title of card k, as the card with the frame (sel) or not */
+static void scard_box(uint8_t k, uint8_t sel)
+{
+    uint8_t x0 = k ? LC_SCARD_X0(k) : 0, y0 = k ? LC_SCARD_Y0(k) : LC_CARD_Y0;
+
+    box(x0, y0, k ? LC_SCARD_X1(k) : LC_PBOX_X1, k ? LC_SCARD_Y1(k) : LC_CARD_Y1, sel ? TC_BOX : TC_BOX1);
+    scr_text(x0 + 2, y0 + 1, SAVE_CARD[k].title, sel ? PAL_WHITE : PAL_G4);
+}
+
+static void sv_frame(uint8_t i, uint8_t t0)
+{
+    box(LC_SV_X(i) - 1, LC_SV_Y(i) - 1, LC_SV_X(i) + LC_SV_W, LC_SV_Y(i) + 3, t0);
+}
+
+static uint8_t stopped(const sl_view_t *v)
+{
+    return !v || (!(v->flags & SLS_F_PLAYING) && !(v->rec & (SLS_R_ARMED | SLS_R_REC | SLS_R_COUNT | SLS_R_FREE)));
+}
+
+/* What value i shows, as a byte: a change draws it again (the name is drawn every frame) */
+static uint8_t sv_key(const card_val_t *c, const sl_view_t *v)
+{
+    if (c->fmt == FMT_CHOICE)
+        return c->id == CH_SLOT ? slot : c->id == CH_SECT ? sect : files_opts;
+    if (c->fmt == FMT_TEXT)
+        return c->id == TX_LAST ? files_age : c->id == TX_CHG ? (uint8_t)(v && SL_UNSAVED(v)) : 0;
+    return 0;
+}
+
+/* s at the start of b, at most LC_SV_W characters; its length. (A literal goes straight here: a banked address
+ * kept in a local makes z80asm warn on its high byte.) */
+static uint8_t cpy(char *b, const char *s)
+{
+    uint8_t n = (uint8_t)strlen(s);
+
+    if (n > LC_SV_W)
+        n = LC_SV_W;
+    memcpy(b, s, n);
+    return n;
+}
+
+/* Value i on its LC_SV_W cells, blank after it (one write: no flicker); c_sv[i] holds its key */
+static void sv_draw(uint8_t i)
+{
+    const card_val_t *c = sval(i);
+    uint8_t x = LC_SV_X(i), y = LC_SV_Y(i) + 2, id = c->id, n;
+    char b[LC_SV_W + 1], t[7];
+
+    if (!c->label)
+        return;
+    memset(b, CH_SPACE, LC_SV_W);
+    b[LC_SV_W] = 0;
+    if (c->fmt == FMT_GO) {
+        cpy(b, "GO");
+    } else if (c->fmt == FMT_CHOICE) {
+        if (id == CH_SLOT)
+            cpy(b, sh_int(t, (int16_t)(slot + 1)));
+        else if (id == CH_SECT)
+            b[0] = (char)(CH_A + sect);
+        else
+            cpy(b, AUTO_NAME[files_opts > 4 ? 4 : files_opts]);
+    } else if (id == TX_NAME) {
+        cpy(b, files_title);
+    } else if (id == TX_LAST) {
+        if (files_age == FILES_AGE_NONE) {
+            cpy(b, "NOT SAVED");
+        } else if (files_age == FILES_AGE_FILE) {
+            cpy(b, "--");
+        } else {
+            n = cpy(b, sh_int(t, files_age));
+            memcpy(b + n + 1, "MIN AGO", 7);       /* 253 MIN AGO: 11 */
+        }
+    } else if (c_sv[i]) {
+        cpy(b + 2, "UNSAVED");                     /* the dot in the first cell */
+    } else {
+        cpy(b, "NONE");
+    }
+    scr_text(x, y, b, i == c_vsel ? PAL_WHITE : PAL_G4);
+    if (c->fmt == FMT_TEXT && id == TX_CHG && c_sv[i])
+        scr_tile(x, y, TL_LIGHT_WHITE, PAL_WHITE);
+}
+
+/* The card and the value with the frame, when they moved */
+static void save_frame(void)
+{
+    uint8_t f = scard ? vsel : NONE, o = c_scard;
+
+    if (scard != o) {
+        c_scard = scard;
+        scard_box(o, 0);
+        scard_box(scard, 1);
+        if ((!o || !scard) && c_frame != NONE)
+            row(c_frame);                         /* the PRESETS row in the frame, black on white or not */
+        foot_page();
+    }
+    if (f != c_vsel) {
+        o = c_vsel;
+        c_vsel = f;
+        if (o != NONE) {
+            sv_frame(o, 0);
+            sv_draw(o);
+        }
+        if (f != NONE) {
+            sv_frame(f, TL_FRAME_TL);
+            sv_draw(f);
+        }
+    }
+}
+
+static void save_vals(const sl_view_t *v, uint8_t all)
+{
+    const card_val_t *c;
+    uint8_t i, k;
+
+    for (i = 0; i < SV_N; i++) {
+        c = sval(i);
+        k = sv_key(c, v);
+        if (all || k != c_sv[i] || (c->fmt == FMT_TEXT && c->id == TX_NAME)) {
+            c_sv[i] = k;
+            sv_draw(i);
+        }
+    }
+}
+
+/* The GO asked is no longer: its AGAIN goes */
+static void disarm(void)
+{
+    if (!arm_t)
+        return;
+    arm_t = 0;
+    app_again = 0;
+    cards_help(0);
+}
+
+/* RIGHT (arg > 0) or LEFT on GO g: ask, or do it when asked */
+static uint8_t go_key(const go_t *g, int8_t arg, cards_send_t send)
+{
+    uint8_t b[5];
+
+    if (arg <= 0 || (g->op == SLC_SECTION && g->a0 == SLS_SEC_ERASE && !stopped(cv))) {
+        disarm();
+        if (arg > 0)
+            cards_help(M_STOP);                   /* SECTION ERASE: stopped only, nothing asked */
+        return 1;
+    }
+    if (!arm_t) {
+        arm_t = CARDS_AGAIN_FRAMES;
+        app_again = CARDS_AGAIN_FRAMES;           /* no autosave while it asks (files.h) */
+        cards_help(g->again);
+        return 1;
+    }
+    disarm();
+    b[0] = g->a0;
+    b[1] = g->op == SLC_USER ? slot : g->op == SLC_SECTION ? sect : 0;
+    b[2] = g->op == SLC_SECTION && g->a0 == SLS_SEC_STORE;
+    b[3] = b[4] = 0;
+    send(g->op, b);
+    return 1;
+}
+
+/* A key on cards 1..4 (the frame on a value); 0 for cards_key */
+static uint8_t save_key(act_t a, cards_send_t send)
+{
+    const card_val_t *c = sval(vsel);
+    uint8_t *p, m;
+    int16_t n;
+
+    switch (a.k) {
+    case ACT_DIAL_PREV:
+    case ACT_DIAL_NEXT:
+        disarm();
+        do
+            vsel = (uint8_t)((vsel + (a.k == ACT_DIAL_NEXT ? 1 : SV_N - 1)) % SV_N);
+        while (!sval(vsel)->label);
+        scard = (uint8_t)(1 + (vsel >> 2));
+        return 1;
+    case ACT_DIAL_CHANGE:
+        if (c->fmt == FMT_GO)
+            return go_key(&GO[c->id], a.arg, send);
+        if (c->fmt != FMT_CHOICE)
+            return 1;
+        p = c->id == CH_SLOT ? &slot : c->id == CH_SECT ? &sect : 0;
+        m = c->id == CH_SLOT ? 31 : c->id == CH_SECT ? 3 : 4;
+        n = (int16_t)(p ? *p : files_opts) + a.arg;
+        n = n < 0 ? 0 : n > m ? m : n;
+        if (p)
+            *p = (uint8_t)n;
+        else if (n != files_opts)
+            app_file(FJ_CFG, FJ_CFG_OPTS(n));    /* files.c takes it into files_opts (nothing mapped before) */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* ---- the whole screen ---- */
+
 static void draw_static(void)
 {
     uint8_t i, x;
@@ -410,9 +692,18 @@ static void draw_static(void)
         scr_tile(x, LC_RULE_Y, TL_RULE, PAL_WHITE);
         scr_tile(x, LC_FRULE_Y, TL_RULE, PAL_WHITE);
     }
-    scr_text(LC_FPAGE_X, LC_FTEXT_Y, cards_btn == LET_P ? "SAVE  1 PAGE  PRESETS" : "GLO  1 PAGE  GLOBAL",
-             PAL_G3);
-    if (card->n) {
+    foot_page();
+    if (cards_btn == LET_P) {
+        for (i = 0; i < SAVE_N; i++)
+            scard_box(i, i == scard);
+        for (i = 0; i < SV_N; i++) {
+            scr_tfill(LC_SV_X(i), LC_SV_Y(i), LC_SV_W, 1, TL_BAR_ON, PAL_T(i & 3));
+            if (sval(i)->label)
+                scr_text(LC_SV_X(i), LC_SV_Y(i) + 1, sval(i)->label, PAL_G3);
+        }
+        c_scard = scard;
+        c_vsel = NONE;
+    } else if (card->n) {
         box(0, LC_CARD_Y0, SCR_W - 1, LC_CARD_Y1, TC_BOX);
         scr_text(LC_TITLE_X, LC_TITLE_Y, card->title, PAL_WHITE);
         for (i = LC_VRULE_Y0; i <= LC_VRULE_Y1; i++)
@@ -431,13 +722,20 @@ static void draw_static(void)
 
 void cards_open(uint8_t button)
 {
-    if (button == LET_O)              /* C+O off TRACKS and DRUMS: SAVE pages, which C+P opens (plan 4 T15: five) */
+    if (button == LET_O)              /* C+O off TRACKS and DRUMS: SAVE pages, which C+P opens */
         button = LET_P;
-    if (app_screen == SCREEN_CARDS && button == cards_btn)
+    if (app_screen == SCREEN_CARDS && button == cards_btn) {
+        if (button == LET_P) {        /* SAVE again: the next card, the frame on its first value */
+            disarm();
+            scard = (uint8_t)((scard + 1) % SAVE_N);
+            vsel = (uint8_t)(4 * (scard - 1));
+        }
         return;
+    }
     cards_btn = button;
-    card = button == LET_P ? &PRESETS : &GLOBAL;
+    card = button == LET_P ? &SAVE_CARD[0] : &GLOBAL;
     frame = 0;
+    scard = vsel = arm_t = 0;
     help_t = 0;
     redo = 1;
     app_screen = SCREEN_CARDS;
@@ -445,16 +743,19 @@ void cards_open(uint8_t button)
 
 void cards_draw(const sl_view_t *v, uint8_t full)
 {
-    uint8_t i, sel, chg;
+    uint8_t i, sel, chg, all = 0;
     int16_t val;
 
     cv = v;
     if (full || redo) {
         redo = 0;
         draw_static();
+        all = 1;
     }
     if (help_t && !--help_t)
         bar();
+    if (arm_t)
+        arm_t--;                          /* the AGAIN on the bar goes with help_t, as long */
     if (card->n && frame != c_frame) {
         i = c_frame;
         c_frame = frame;
@@ -466,6 +767,10 @@ void cards_draw(const sl_view_t *v, uint8_t full)
         val_frame(frame, TL_FRAME_TL);
         if (c_val[frame] != NOVAL)
             draw_val(frame, c_val[frame]);
+    }
+    if (cards_btn == LET_P) {
+        save_frame();
+        save_vals(v, all);
     }
     if (!v)
         return;
@@ -500,10 +805,13 @@ uint8_t cards_key(act_t a, cards_send_t send)
 {
     uint8_t b[5], n = card->n ? card->n : c_n;
 
+    if (cards_btn == LET_P && scard && a.k != ACT_HOME)
+        return save_key(a, send);
     if (a.k == ACT_REC && !card->n)
         a.k = ACT_DIAL_CHANGE;            /* ENTER loads the framed sound, as LEFT and RIGHT do */
     switch (a.k) {
     case ACT_HOME:
+        disarm();
         app_screen = SCREEN_TRACKS;
         return 1;
     case ACT_DIAL_PREV:
@@ -542,7 +850,7 @@ void cards_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 
 uint8_t cards_tab_key(act_t a, uint8_t rep)
 {
-    if (rep && a.k == ACT_DIAL_CHANGE && cards_btn == LET_P)
-        return 1;                         /* no repeated sound load (cards.h) */
+    if (rep && a.k == ACT_DIAL_CHANGE && cards_btn == LET_P && !(scard && sval(vsel)->fmt == FMT_CHOICE))
+        return 1;                         /* no repeated sound load, no GO answering itself (cards.h) */
     return cards_key(a, app_link.send);
 }

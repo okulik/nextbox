@@ -16,9 +16,20 @@ uint8_t kbd_track, kbd_base = 48;
 /* What main.c owns on the Next (screens.h): the dials TRACKS frames, the link cards_tab_key sends through */
 dials_t app_dials;
 al_t app_link;
-/* What files.c owns (resident): the song name and the corner, as tiles */
+/* What files.c owns (resident): the song name and the corner, as tiles; the autosave choice and the age of the
+ * last save (the FILE card of cards.c) */
 char files_title[41];
 char files_cnr[6];
+uint8_t files_opts, files_age;
+/* What main.c owns (files.h): the file job and the AGAIN time, which the SAVE pages of cards.c use */
+uint8_t app_again;
+
+uint8_t app_file(uint8_t job, uint16_t arg)
+{
+    (void)job;
+    (void)arg;
+    return 1;
+}
 
 /* A new project, as the engine reports it: 90 BPM, the four default sounds, stopped, track 1 (index 0) selected */
 static sl_view_t fresh(void)

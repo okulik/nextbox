@@ -47,6 +47,9 @@
 #define FJ_OPEN_SCREEN   8        /* app_file only: opens OPEN */
 #define FJ_SAVEAS_SCREEN 9        /* app_file only: opens SAVE AS */
 #define FJ_SAVEAS_FORCE  10       /* the song under the name in app_fname, replacing a file without asking */
+/* The arg of FJ_CFG with a new autosave choice c (0..4, the FILE card): files_opts takes it at once, and the
+ * settings file is written now, or by itself once stopped (no STOP FIRST, no BUSY for it); arg 0: the file as is */
+#define FJ_CFG_OPTS(c)   (0x100 | (c))
 
 /* What files_request answers */
 #define FR_REFUSED 0              /* not started; the reason in app_msg (files_say) */
@@ -73,12 +76,20 @@ extern char files_cnr[6];         /* the corner of the title line as tiles (scr_
 extern uint8_t files_say;         /* 1: a message waits in app_msg; main shows it (help) and clears this */
 extern act_t files_held;          /* a play key held during a job, given back at its end: main acts on it, then sets
                                      its k to ACT_NONE */
+extern uint8_t files_opts;        /* the autosave choice 0..4 (OPTS: OFF, 10 S, 30 S, 1 MIN, 5 MIN) */
+extern uint8_t files_age;         /* the minutes since this run saved the song (counted from app_frames), up to
+                                     FILES_AGE_MAX; or one of: */
+#define FILES_AGE_MAX  253
+#define FILES_AGE_FILE 254        /* the song came from its file (or a Pi kept it) and is not saved since: no clock
+                                     on the KS3 tells when the file was written */
+#define FILES_AGE_NONE 255        /* a new song, never written (NOT SAVED) */
 /* main.c */
 extern char app_fname[33];        /* a typed name on its way to the job (SAVE AS: FJ_SAVEAS, FJ_SAVEAS_FORCE) */
 extern char app_msg[];            /* the message on the screen (help keeps the pointer): SLS_MSG_LEN + 1 */
 extern uint8_t app_again;         /* frames an AGAIN question stays open (a screen sets it; files_frame counts it
                                      down): no autosave meanwhile */
 extern uint8_t app_page;          /* the mailbox page (MMU slot 1): esx_call maps it back */
+extern uint16_t app_frames;       /* the frames since start (files_age counts its minutes from it) */
 
 /* Once, after scr_init, SB_FILES mapped: esx_call set up, the temp files recovered, SETTINGS.CFG read */
 void files_start(void);

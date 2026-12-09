@@ -36,6 +36,7 @@ al_t app_link;
 /* What main.c and files.c own on the Next (files.h): what the SAVE layer calls and shows */
 char files_title[41];
 char files_cnr[6];
+uint8_t files_opts, files_age;
 char app_fname[33];
 uint8_t app_again;
 /* The list page of OPEN (open.h): none here, so OPEN reads no card */

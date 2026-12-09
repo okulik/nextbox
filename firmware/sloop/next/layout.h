@@ -132,15 +132,30 @@
 #define LC_HIT_VAL_W    25
 #define LC_HIT_VAL_H    9
 
-/* ---- the PRESETS card: the list in two columns of LC_LIST_ROWS rows, rows 2..28 ---- */
-#define LC_LIST_Y       2
-#define LC_LIST_ROWS    27
-#define LC_LIST_N       (2 * LC_LIST_ROWS)
-#define LC_COL_X(c)     (1 + 40 * (c))           /* column c: one row is LC_COL_W cells from here */
-#define LC_COL_W        38
+/* ---- SAVE page screen (spec 10.14, docs/mockups/m4-files.html screen 6): five cards in reading order, PRESETS
+ * down the left (its list wants the rows), then USER and SECTION over TOOLS and FILE ---- */
+/* The PRESETS card: its box on columns 0..LC_PBOX_X1, rows LC_CARD_Y0..LC_CARD_Y1, its title at LC_TITLE_X,
+ * LC_TITLE_Y; the list in one column of LC_LIST_N rows from row LC_LIST_Y, LC_COL_W cells from LC_LIST_X */
+#define LC_PBOX_X1      25
+#define LC_LIST_X       1
+#define LC_LIST_Y       4
+#define LC_LIST_ROWS    24
+#define LC_LIST_N       LC_LIST_ROWS
+#define LC_COL_W        24
 #define LC_MARK_DX      1       /* > on the sound the track has */
 #define LC_KIND_DX      2       /* the kind tag (BASS, KEYS ...) */
-#define LC_NAME_DX      7       /* the name */
+#define LC_NAME_DX      7       /* the name (at most 10 characters) */
+/* Card k = 1..4 (USER, SECTION, TOOLS, FILE): its box, 27 x 13 cells, its title at + 2, + 1 */
+#define LC_SCARD_X0(k)  (26 + 27 * (((k) - 1) & 1))
+#define LC_SCARD_X1(k)  (LC_SCARD_X0(k) + 26)
+#define LC_SCARD_Y0(k)  (2 + 14 * (((k) - 1) >> 1))
+#define LC_SCARD_Y1(k)  (LC_SCARD_Y0(k) + 12)
+/* Value i = 4 (k - 1) + q, q = 0..3 laid out 2 x 2 as the knobs sit: from column LC_SV_X(i), LC_SV_W cells, the bar
+ * in its knob colour on row LC_SV_Y(i), the label on + 1, the value on + 2; its white frame one cell round them
+ * (the frames of two values share a column or a row) */
+#define LC_SV_X(i)      (LC_SCARD_X0(1 + ((i) >> 2)) + 2 + 12 * ((i) & 1))
+#define LC_SV_Y(i)      (LC_SCARD_Y0(1 + ((i) >> 2)) + 3 + 4 * (((i) >> 1) & 1))
+#define LC_SV_W         11
 
 /* ---- the classic footer (inventory W4), its rule on row 29 ---- */
 #define LC_FRULE_Y      29
