@@ -127,7 +127,7 @@ uint8_t sloop_command(const uint8_t cmd[8])
     case SLC_ERASE:
         return rs(edit_erase(a[0], a[1], a[2]));
     case SLC_SECTION:
-        return rs(edit_section(a[0], a[1]));
+        return rs(edit_section(a[0], a[1], a[2]));
     case SLC_SONG:
         return rs(edit_song(a[0]));
     case SLC_TOOL:

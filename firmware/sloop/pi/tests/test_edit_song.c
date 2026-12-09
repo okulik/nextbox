@@ -40,6 +40,7 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define EDIT_ADD(f, v) slc(SLC_EDIT, (f), SLC_MODE_ADD, LO(v), HI(v), 0)
 #define VIEW(v)        slc(SLC_VIEW, (v), 0, 0, 0, 0)
 #define SEC(op, s)     slc(SLC_SECTION, (op), (s), 0, 0, 0)
+#define SEC3(op, s, c) slc(SLC_SECTION, (op), (s), (c), 0, 0)
 #define SONG(op)       slc(SLC_SONG, (op), 0, 0, 0, 0)
 #define TOOL(op)       slc(SLC_TOOL, (op), 0, 0, 0, 0)
 #define OK             SLNX_RS_OK
@@ -267,6 +268,29 @@ static uint64_t store_again_body(void)
     return fresh_ok();
 }
 static void test_store_again(void) { CHECK_FRESH(store_again_body); }
+
+/* R11: STORE with a2 1 (the SECTION card, confirmed by its GO) stores a used section at once */
+static uint64_t store_confirmed_body(void)
+{
+    setup();
+    put_step(0, 0, 48);
+    CHECK(SEC(SLS_SEC_STORE, 0) == OK);
+    put_step(0, 2, 50);
+    uint32_t a2 = core_track_digest(0);
+    uint32_t d = core_state_digest();
+    CHECK(SEC3(SLS_SEC_STORE, 0, 2) == BAD && SEC3(SLS_SEC_STORE, 0, 0xFF) == BAD);
+    CHECK(core_state_digest() == d && msg_is(st(), "SAVED A"));
+    CHECK(SEC3(SLS_SEC_STORE, 0, 1) == OK);     /* used A: no AGAIN */
+    CHECK(msg_is(st(), "SAVED A"));
+    put_step(0, 4, 52);
+    CHECK(SEC(SLS_SEC_PLAY, 0) == OK);
+    blocks(2);
+    CHECK(core_track_digest(0) == a2);          /* A holds the loop stored at once */
+    CHECK(SEC3(SLS_SEC_STORE, 1, 1) == OK && msg_is(st(), "SAVED B") && core_section_used(1));   /* empty B too */
+    CHECK(SEC3(SLS_SEC_PLAY, 1, 7) == OK);      /* (a2 ignored by the other ops) */
+    return fresh_ok();
+}
+static void test_store_confirmed(void) { CHECK_FRESH(store_confirmed_body); }
 
 /* ---------------------------------------------------------------------------------- song mode, SONG REC --- */
 static uint64_t song_mode_and_srec_body(void)
@@ -610,6 +634,7 @@ int main(void)
     RUN(test_chain_on_leaving_layer);
     RUN(test_one_tap_no_chain);
     RUN(test_store_again);
+    RUN(test_store_confirmed);
     RUN(test_song_mode_and_srec);
     RUN(test_srec_pick_a_part);
     RUN(test_song_plays_state);

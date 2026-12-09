@@ -44,7 +44,8 @@
  *                  On the selected track: SLX_NOTE on a synth track only, the other kinds on the drum track only (else
  *                  SLNX_RS_BADARG, as a note or lane out of range). Only on SLV_ERASE: on another screen a key down
  *                  does nothing. ERASED says a key took something out.
- *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D). SLOOP ui_layers.c LY_SONG and the SECTION page.
+ *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D); a2: SLS_SEC_STORE only, 0 or 1 (below),
+ *                  ignored by the others. SLOOP ui_layers.c LY_SONG and the SECTION page.
  *   SLC_SONG       a0: SLG_* (below). SLOOP ui_layers.c LY_SONG keys 13 and 14, and the SONG screen (ui_song.c).
  *   SLC_TOOL       a0: SLT_* (below). SLOOP TOOLS (ui_input.c, the GO values). The Pi does not ask AGAIN for these:
  *                  the Next asks first (its GO, and AGAIN: NEW SONG).
@@ -237,8 +238,9 @@
  *                  SLV_SAVE (SLC_VIEW) is SLOOP letting go of SAVE, and two or more taps then play in turn, round
  *                  and round, each for the bars of its longest pattern. A single tap, STOP, or PLAY in song mode
  *                  ends a chain. EMPTY A for an empty section, SONG PLAYS while the song plays.
- *   SLS_SEC_STORE  the loop into the section (SAVED A); over a used section the first op says AGAIN: A and a second
- *                  within 3 s stores. Playing too.
+ *   SLS_SEC_STORE  the loop into the section (SAVED A). a2 0 (the SAVE layer keys): over a used section the first
+ *                  op says AGAIN: A and a second within 3 s stores. a2 1 (confirmed: the SECTION card after its own
+ *                  GO): stores at once, no AGAIN. Another a2 is SLNX_RS_BADARG. Playing too.
  *   SLS_SEC_LOAD   the SECTION page LOAD: the section is the loop (LOADED SECTION A). Stopped only (STOP BEFORE
  *                  LOAD); EMPTY SECTION A.
  *   SLS_SEC_ERASE  the SECTION page ERASE: the section empty again, and the song entries that play it taken out

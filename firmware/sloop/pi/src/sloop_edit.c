@@ -1586,10 +1586,11 @@ static void ed_sec_play(uint32_t s)
 }
 
 /* ported from ui_layers.c:395 LY_SONG, keys 5..8: store the loop into a section, a used one only at a second press
- * within 3 s */
-static void ed_sec_store(uint32_t s)
+ * within 3 s. confirmed (R11, the SECTION card after its own GO): at once, as SLOOP page SAVE never asks */
+static void ed_sec_store(uint32_t s, uint32_t confirmed)
 {
-    if (((arrangement_ready() >> s) & 1u) && !(ed.sec_armed == s + 1u && ed_ms() - ed.sec_armed_ms < 3000u)) {
+    if (!confirmed && ((arrangement_ready() >> s) & 1u) &&
+        !(ed.sec_armed == s + 1u && ed_ms() - ed.sec_armed_ms < 3000u)) {
         ed.sec_armed = (uint8_t)(s + 1u);
         ed.sec_armed_ms = ed_ms();
         ed_say("AGAIN: ", ED_SEC[s]);
@@ -1647,13 +1648,13 @@ static void ed_project_erase(uint32_t s)
     ed_say("ERASED SECTION ", ED_SEC[s]);
 }
 
-int edit_section(uint32_t op, uint32_t s)
+int edit_section(uint32_t op, uint32_t s, uint32_t ok)
 {
-    if (op > SLS_SEC_ERASE || s > 3u)
+    if (op > SLS_SEC_ERASE || s > 3u || (op == SLS_SEC_STORE && ok > 1u))
         return -1;
     switch (op) {
     case SLS_SEC_PLAY:  ed_sec_play(s); break;
-    case SLS_SEC_STORE: ed_sec_store(s); break;
+    case SLS_SEC_STORE: ed_sec_store(s, ok); break;
     case SLS_SEC_LOAD:  ed_project_load(s); break;
     default:            ed_project_erase(s); break;
     }
