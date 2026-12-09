@@ -11,4 +11,4 @@
     PUBLIC _open_ram
 
 _open_ram:
-    defs 320
+    defs 324

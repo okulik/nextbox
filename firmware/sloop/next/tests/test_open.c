@@ -337,8 +337,8 @@ static void test_sections_from_header(void)
     nxb("A.nxb", 0x05);
     nxb("B.nxb", 0x0F);
     nxb("C.nxb", 0x00);
-    show(0);
-    CHECK(rec(0)[OLR_SEC] == OL_SEC_NONE);              /* the folder was read this frame, no header yet */
+    show(1);
+    CHECK(rec(0)[OLR_SEC] == OL_SEC_NONE);              /* the folder read, then sorted: no header yet */
     o = esx_fake_count(ESX_F_OPEN);
     frames(1);
     CHECK(esx_fake_count(ESX_F_OPEN) == o + 1);         /* one file a frame */
@@ -505,6 +505,35 @@ static void test_open_song_marked(void)
     memset(files_title, 0, sizeof files_title);
 }
 
+/* A cut name is the open song only when the title is 37..40 long and the tail kept is the start of .nxb (no case):
+ * SONG is not SONG.backup-... (a name from elsewhere), so that file deletes and the panel says what ENTER replaces */
+static void test_open_song_cut_tail(void)
+{
+    card();
+    nxb("SONG.backup-copied-from-another-card-long.nxb", 1);
+    nxb("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A.NXB", 1);    /* 37, then .NX kept */
+    nxb("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A.nqq.nxb", 1);
+    strcpy(files_title, "SONG");
+    show(5);
+    CHECK(name_is(2, "SONG.backup-copied-from-another-card-lon"));
+    CHECK(!has(LO_ROW_Y(2), LO_MARK_X, "OPEN"));
+    key(ACT_DIAL_NEXT, 0);
+    key(ACT_DIAL_NEXT, 0);
+    frames(1);
+    CHECK(row_has(LO_PANEL_Y + 4, "(REPLACES SONG)"));
+    key(ACT_CLEAR, 0);
+    frames(1);
+    CHECK(row_has(LV_HELP_Y, "DELETE AGAIN: GONE"));
+    key(ACT_CLEAR, 0);
+    CHECK(n_files == 1 && file_job == FJ_DELETE && file_arg == 2);
+    strcpy(files_title, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A");
+    show(5);
+    CHECK(name_is(1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A.NX"));   /* .nq sorts before .NX */
+    CHECK(!has(LO_ROW_Y(0), LO_MARK_X, "OPEN"));
+    CHECK(has(LO_ROW_Y(1), LO_MARK_X, "OPEN"));
+    memset(files_title, 0, sizeof files_title);
+}
+
 /* The keys it takes (nothing from here reaches main as a record toggle, a sound or a tempo change), the arrows at
  * the ends, BREAK back where it came from, the full draw and the leave */
 static void test_keys_taken(void)
@@ -569,6 +598,63 @@ static void test_keys_taken(void)
     open_leave();
 }
 
+
+/* The list in steps (open_list_step, a frame each): never more than OPEN_DIR_BATCH folder entries, one header (a
+ * name cut at 40) or OPEN_SORT_BATCH records sorted in one step; a sort asked runs in steps too, the rows stay as
+ * they were meanwhile, and the cursor stays on its file */
+static void test_steps_bounded(void)
+{
+    char n[64];
+    int i, steps = 0, sorting = 0;
+    uint16_t rd, op;
+
+    card();
+    for (i = 0; i < 100; i++) {
+        snprintf(n, sizeof n, "SONG-%03d.nxb", 99 - i);       /* the card order against the name order */
+        nxb(n, 1);
+    }
+    for (i = 0; i < 3; i++) {
+        snprintf(n, sizeof n, "A NAME FROM A PC THAT GOES ON PAST FORTY CHARACTERS %d.nxb", i);
+        nxb(n, 1);
+    }
+    open_list_start();
+    do {
+        rd = esx_fake_count(ESX_F_READDIR);
+        op = esx_fake_count(ESX_F_OPEN);
+        i = open_list_step();
+        CHECK(esx_fake_count(ESX_F_READDIR) - rd <= OPEN_DIR_BATCH);
+        CHECK(esx_fake_count(ESX_F_OPEN) - op <= 1);
+        if (esx_fake_count(ESX_F_READDIR) == rd && !i)
+            sorting++;
+        steps++;
+    } while (!i && steps < 1000);
+    CHECK(i == 1);
+    /* 103 records: the last sort step ends the list, so ceil(103 / 16) - 1 steps without a read before it */
+    CHECK(sorting == (103 + OPEN_SORT_BATCH - 1) / OPEN_SORT_BATCH - 1);
+    CHECK(name_is(0, "A NAME FROM A PC THAT GOES ON PAST FORTY") && name_is(3, "SONG-000.nxb"));
+    CHECK(name_is(102, "SONG-099.nxb"));
+    CHECK(esx_fake_open_handles() == 0);
+    /* on the screen: full stop sorts by date (the card order) in steps; the cursor stays on SONG-001 */
+    show(40);
+    for (i = 0; i < 4; i++)
+        key(ACT_DIAL_NEXT, 0);
+    frames(1);
+    CHECK(has(LO_PANEL_Y, 1, "SONG-001"));
+    key(ACT_SOUND, 1);
+    frames(1);
+    CHECK(row_has(LO_COUNT_Y, "READING"));
+    CHECK(has(LO_ROW_Y(4), 1, "SONG-001"));             /* the rows as they were */
+    key(ACT_DIAL_NEXT, 0);                              /* nothing while it sorts */
+    frames(10);
+    CHECK(row_has(LO_COUNT_Y, "103 SONGS"));
+    CHECK(name_is(0, "SONG-099.nxb") && name_is(98, "SONG-001.nxb"));
+    CHECK(has(LO_PANEL_Y, 1, "SONG-001"));
+    CHECK(host_pal[LO_ROW_Y(LO_ROWS - 1)][1] == PO_CURW);   /* the cursor scrolled into view at the bottom */
+    key(ACT_SOUND, -1);
+    frames(10);
+    CHECK(has(LO_PANEL_Y, 1, "SONG-001"));
+}
+
 int main(void)
 {
     RUN(test_list_only_nxb);
@@ -584,6 +670,8 @@ int main(void)
     RUN(test_delete_again_then_gone);
     RUN(test_delete_open_song_refused);
     RUN(test_open_song_marked);
+    RUN(test_open_song_cut_tail);
     RUN(test_keys_taken);
+    RUN(test_steps_bounded);
     T_DONE();
 }

@@ -401,13 +401,35 @@ needs moved to a shared page.
   | 31 | 62, 63 | `SB_FILES` | `files.c` (the file job, no screen): empty until task 12 | 6 | 8,186 of 8,192 |
   | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS): empty rows until tasks 13, 14 | 18 | 8,174 of 8,192 |
 
-  Plan 4 task 13: bank 32 holds `open.c` (OPEN, 5,557 bytes with its copies of `fn_up` and `fn_eq`) and its
-  variables (`open_ram.asm`, 320 bytes: the esxDOS registers and a 288-byte buffer for a folder entry, a path or a
-  header); **5,886 bytes, 2,306 free** for `saveas.c` (task 14). The list page is one more 8 KB page from
+  Plan 4 task 13: bank 32 holds `open.c` (OPEN, with its copies of `fn_up` and `fn_eq`) and its variables
+  (`open_ram.asm`, 324 bytes: the esxDOS registers, the list state and a 288-byte buffer for a folder entry, a path or
+  a header); **5,932 bytes, 2,260 free** for `saveas.c` (task 14). The list page is one more 8 KB page from
   `mb_alloc_page`, taken in `main.c` after `mb_open` and before `kbd_start` (`app_list_page`, 0 when NextZXOS has
   none: OPEN then says NO MEMORY); `open.c` maps it into slot 7 at each use. Resident at task 13: 274 bytes free
   (the allocation, 14 bytes). The library `memmove`, `memcmp` and `strcat` are resident when linked (96 bytes for
-  the three): bank code avoids them.
+  the three): bank code avoids them. Bank 31 at the task 13 fix round (ruling R19): 7,488 bytes, 704 free.
+
+  **OPEN's list work per frame** (task 13 fix round). The list is built in steps, one a frame (`open_list_step`):
+  the folder opened; up to 8 folder entries (or up to the first name cut at 40, whose header is read there); or up
+  to 12 records sorted (binary insertion). A full page is 156 names of 40 characters or 255 of 21 (510 bytes of
+  index, 9 + the name a record), so the worst cases measured are 156 names with a 36-character common prefix and
+  252 with a 17-character one (252 = 21 full steps of 12), each in the reverse of the name order (every insert shifts
+  the whole sorted part) and scattered. Measured with z88dk-ticks (`-mz80n -b standard`) on the real `open.c` (only
+  its two section pragmas taken out) with stubs for what it calls; T-states, and ms at 28 MHz with no wait states:
+
+  | Work | Worst T-states | ms |
+  | --- | --- | --- |
+  | The blocking Shell sort before the fix (156 x 40, scattered) | 47,102,264 | 1,682 |
+  | One sort step, 12 records (156 x 40, reversed) | 1,123,432 | 40.1 |
+  | One sort step, 12 records (252 x 21, reversed) | 997,706 | 35.6 |
+  | The whole stepped sort (255 x 21, reversed; 22 steps) | 13,424,571 | 479 in all |
+  | One read step, 8 entries of 40 characters, CPU only (with the cost of the fake entries) | 406,114 | 14.5 |
+
+  esxDOS time comes on top in the read and header frames and was not measured here: from the plan 4 task 1 spike,
+  readdir 1-2 ms a call (so a read step about 25-30 ms in all), opendir 10 ms, a read 1-2 ms, a close 6-8 ms; the
+  open of an existing file by its long name was not measured (the create was 46-52 ms, an upper bound for it), so a
+  header frame (open, read 24 bytes, close) and a read step that ends on a name cut at 40 are estimated at under
+  about 60 and 90 ms. A KS3 run with a full folder should confirm them (plan 4 T16).
 
   **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
   210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),

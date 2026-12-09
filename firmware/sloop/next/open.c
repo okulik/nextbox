@@ -27,8 +27,9 @@
 #endif
 
 #define OS_DONE  0                /* the listing: done (or none) */
-#define OS_BEGIN 1                /* to read from the next draw */
+#define OS_BEGIN 1                /* to read from the next step */
 #define OS_READ  2                /* the folder open, entries still to read */
+#define OS_SORT  3                /* the index being sorted, OPEN_SORT_BATCH records a step */
 #define ASK_ENTER 1               /* the AGAIN asked */
 #define ASK_DEL   2
 #define ATTR_DIR  0x10
@@ -36,6 +37,8 @@
 #define HDR_MASK  9
 #define CH_DOT    46
 #define CH_Q      63
+#define CH_N      78
+#define CH_X      88
 
 /* The variables of the screen. On the Next they are open_ram (open_ram.asm), OPEN_RAM bytes in bank 32: only the
  * code of open.c reads them, with the bank mapped (main maps it before every call here); the registers and the buffer
@@ -51,13 +54,15 @@ typedef struct {
     uint8_t clock, sort;          /* M_GETDATE answered; 1 by date, 0 by name */
     uint8_t cur, top;             /* the cursor, the first row shown */
     uint8_t dirty;                /* the rows, the count and the panel to draw again */
+    uint8_t sorted, track;        /* OS_SORT: the index entries in order so far; 1: the cursor follows its file */
+    uint16_t keep;                /* the record of the cursor while a sort runs (track) */
     uint8_t ask, ask_t;           /* the AGAIN asked (ASK_*), the frames it waits */
     uint16_t used, pos;           /* the next free byte of the page; the folder entries read */
     char buf[FN_DIR_N + ESX_DIRENT_MAX + 1];   /* a folder entry at buf + FN_DIR_N - 1 (its name lands at
                                                 * buf + FN_DIR_N, after the folder), a path, a header */
 } op_t;
 #ifdef __SDCC
-#define OPEN_RAM 320              /* the bytes of open_ram.asm: at least sizeof (op_t), checked here */
+#define OPEN_RAM 324              /* the bytes of open_ram.asm: at least sizeof (op_t), checked here */
 typedef char op_fits[sizeof(op_t) <= OPEN_RAM ? 1 : -1];
 extern op_t open_ram;
 #define XP(p) ((uint16_t)(p))
@@ -103,14 +108,19 @@ static uint8_t base_len(const uint8_t *e)
     return (uint8_t)(e[OLR_LEN] - (e[OLR_CUT] ? 0 : 4));
 }
 
-/* 1 when record e is the open song: its name equal to files_title, no case (a name cut at 40: its first n, then the
- * dot of .nxb when the title is shorter than 40) */
+/* 1 when record e is the open song: its name equal to files_title, no case. A title is at most 40 and a cut record
+ * keeps 40, so a cut record is the song only when its first n are the title and, for n < 40, n is 37 or more and the
+ * rest kept is the start of .nxb (title + .nxb is then over 40: cut) */
 static uint8_t is_open(const uint8_t *e)
 {
     uint8_t n = (uint8_t)strlen(files_title), i;
+    const uint8_t *t = e + OLR_NAME + n;
 
-    if (!n || n > base_len(e) || (!e[OLR_CUT] && n != base_len(e)) ||
-        (e[OLR_CUT] && n < OL_KEEP && e[OLR_NAME + n] != CH_DOT))
+    if (!n || n > base_len(e) || (!e[OLR_CUT] && n != base_len(e)))
+        return 0;
+    if (e[OLR_CUT] && n < OL_KEEP &&
+        (n < OL_KEEP - 3 || t[0] != CH_DOT || (n < OL_KEEP - 1 && fn_up((char)t[1]) != CH_N) ||
+         (n < OL_KEEP - 2 && fn_up((char)t[2]) != CH_X)))
         return 0;
     for (i = 0; i < n; i++)
         if (fn_up((char)e[OLR_NAME + i]) != fn_up(files_title[i]))
@@ -120,10 +130,12 @@ static uint8_t is_open(const uint8_t *e)
 
 /* 1 when record x comes after record y in the sort: by name (no case, a name before a longer one it starts), by
  * date newest first (with a clock; without one the card order); the card order breaks a tie. The records lie in the
- * page in the card order, so a later record is later in the folder. */
+ * page in the card order, so a later record is later in the folder. The names compare as bytes, folded only where
+ * they differ, with no call per character (the step stays short: OPEN_SORT_BATCH, open.h). */
 static uint8_t after(const uint8_t *x, const uint8_t *y)
 {
-    uint8_t i, a, b, lx = base_len(x), ly = base_len(y);
+    const uint8_t *p, *q;
+    uint8_t i, a, b, lx, ly, n;
 
     if (S.sort) {
         if (S.clock)
@@ -131,11 +143,22 @@ static uint8_t after(const uint8_t *x, const uint8_t *y)
                 if (x[i] != y[i])
                     return x[i] < y[i];
     } else {
-        for (i = 0; i < lx && i < ly; i++) {
-            a = (uint8_t)fn_up((char)x[OLR_NAME + i]);
-            b = (uint8_t)fn_up((char)y[OLR_NAME + i]);
-            if (a != b)
-                return a > b;
+        lx = base_len(x);
+        ly = base_len(y);
+        n = lx < ly ? lx : ly;
+        p = x + OLR_NAME;
+        q = y + OLR_NAME;
+        for (; n; n--) {
+            a = *p++;
+            b = *q++;
+            if (a != b) {
+                if ((uint8_t)(a - FN_C_LA) < 26)
+                    a -= 32;
+                if ((uint8_t)(b - FN_C_LA) < 26)
+                    b -= 32;
+                if (a != b)
+                    return a > b;
+            }
         }
         if (lx != ly)
             return lx > ly;
@@ -143,26 +166,53 @@ static uint8_t after(const uint8_t *x, const uint8_t *y)
     return x > y;
 }
 
-/* The index in the sort (a shell sort, Knuth gaps: a full list in a frame or so); the cursor stays on its file */
-static void sort(void)
+/* One step of the sort: OPEN_SORT_BATCH more index entries put in place among those sorted before them (binary
+ * insertion: a full page in at most 22 steps, each bounded); at its end the cursor goes to its file (a sort asked on
+ * a list) or to the top (a new list) */
+static void sort_step(void)
 {
-    uint8_t *p = page();
-    uint16_t t, c = S.n ? get16(p + OL_IDX(S.cur)) : 0;
-    uint8_t g = 1, i, j;
+    uint8_t *p = page(), *d, k, lo, hi, mid;
+    uint16_t t, m;
 
-    while (g < S.n / 3)
-        g = (uint8_t)(3 * g + 1);
-    for (; g; g /= 3)
-        for (i = g; i < S.n; i++) {
-            t = get16(p + OL_IDX(i));
-            for (j = i; j >= g && after(p + get16(p + OL_IDX(j - g)), p + t); j -= g)
-                set16(p + OL_IDX(j), get16(p + OL_IDX(j - g)));
-            set16(p + OL_IDX(j), t);
+    for (k = OPEN_SORT_BATCH; k && S.sorted < S.n; k--) {
+        t = get16(p + OL_IDX(S.sorted));
+        lo = 0;
+        hi = S.sorted;
+        while (lo < hi) {
+            mid = (uint8_t)(lo + ((uint8_t)(hi - lo) >> 1));
+            if (after(p + get16(p + OL_IDX(mid)), p + t))
+                hi = mid;
+            else
+                lo = (uint8_t)(mid + 1);
         }
-    for (i = 0; i < S.n; i++)
-        if (get16(p + OL_IDX(i)) == c)
-            S.cur = i;
+        d = p + OL_IDX(S.sorted) + 1;            /* entries lo..sorted - 1 up one (no library memmove) */
+        for (m = OL_IDX(S.sorted - lo); m; m--, d--)
+            *d = d[-2];
+        set16(p + OL_IDX(lo), t);
+        S.sorted++;
+    }
+    if (S.sorted < S.n)
+        return;
+    S.st = OS_DONE;
+    S.cur = 0;
+    if (S.track)
+        for (k = 0; k < S.n; k++)
+            if (get16(p + OL_IDX(k)) == S.keep)
+                S.cur = k;
     S.dirty = 1;
+}
+
+/* The sort again (comma, full stop), from the next step; the cursor stays on its file */
+static void resort(void)
+{
+    if (S.st == OS_DONE && S.n) {
+        S.keep = get16(page() + OL_IDX(S.cur));
+        S.track = 1;
+    }
+    if (S.st == OS_DONE || S.st == OS_SORT) {
+        S.sorted = 0;
+        S.st = OS_SORT;
+    }
 }
 
 /* ---- esxDOS ---- */
@@ -211,19 +261,20 @@ static void begin(void)
     S.st = OS_READ;
 }
 
-/* The folder closed if it is still being read (OPEN gone or opened again before the end) */
-static void stop(void)
+void open_list_stop(void)
 {
-    if (S.st == OS_READ)
+    if (S.st == OS_READ) {
         call(ESX_F_CLOSE, S.fh, 0, 0);
-    S.st = OS_DONE;
+        S.st = OS_DONE;
+    }
 }
 
+/* The folder read: the sort next (a new list, the cursor to the top at its end) */
 static void finish(void)
 {
-    stop();
-    sort();
-    S.cur = 0;                                   /* a new list: the cursor at the top */
+    call(ESX_F_CLOSE, S.fh, 0, 0);
+    S.st = OS_SORT;
+    S.sorted = S.track = 0;
 }
 
 /* Up to k entries of the folder into the list: each .nxb (no case) a record; the end of the folder, OPEN_MAX files
@@ -260,21 +311,41 @@ static void step(uint8_t k)
         e[OLR_SEC] = OL_SEC_NONE;
         memcpy(e + OLR_NAME, q, kl);
         S.used += OLR_NAME + kl;
-        if (cut) {                               /* the full name is here only now: its header at once */
-            memcpy(S.buf, FN_DIR, FN_DIR_N);
-            header(S.n);
+        if (cut) {                               /* the full name is here only now: its header at once, and the */
+            memcpy(S.buf, FN_DIR, FN_DIR_N);     /* step ends (one file a step) */
+            header(S.n++);
+            return;
         }
         S.n++;
     }
 }
 
+void open_list_start(void)
+{
+    open_list_stop();
+    S.st = OS_BEGIN;
+}
+
+uint8_t open_list_step(void)
+{
+    if (S.st == OS_BEGIN)
+        begin();
+    if (S.st == OS_READ)
+        step(OPEN_DIR_BATCH);
+    else if (S.st == OS_SORT)
+        sort_step();
+    return S.st == OS_DONE;
+}
+
+#ifndef __SDCC
 uint8_t open_list_build(void)
 {
-    begin();
-    while (S.st == OS_READ)
-        step(255);
+    open_list_start();
+    while (!open_list_step())
+        ;
     return S.n;
 }
+#endif
 
 /* The header of the first row on screen not read yet, if any: one file a frame */
 static void headers(void)
@@ -382,23 +453,13 @@ static void row(uint8_t i)
     field(LO_SEC_X + 8, y, SCR_W - LO_SEC_X - 8, LO_DATE_X - LO_SEC_X - 8, b, c ? PO_CUR3 : PAL_G3);
 }
 
-/* Everything the list shows: the rows, n SHOWN, the sort, the count, the panel of the file under the cursor (its
- * name, its sections, what ENTER does) */
+/* Everything the list shows: the sort, the count, then (once read and sorted: until then the rows stay as they
+ * are) the rows, n SHOWN, the panel of the file under the cursor (its name, its sections, what ENTER does) */
 static void rows(void)
 {
     uint8_t i, *e = 0, sec, k = 0;
     char b[72];
 
-    if (S.cur < S.top)
-        S.top = S.cur;
-    if (S.cur >= S.top + LO_ROWS)
-        S.top = (uint8_t)(S.cur - LO_ROWS + 1);
-    for (i = 0; i < LO_ROWS; i++)
-        row(i);
-    b[0] = 0;
-    if (S.more)
-        num(b, S.n, " SHOWN");
-    field(LO_SHOWN_X, LV_SUB_Y, 12, 0, b, PAL_G4);
     field(LO_SORT_X, LO_HEAD_Y, SCR_W - LO_SORT_X, 0, S.sort ? "BY DATE" : "BY NAME", PAL_G4);
     if (!app_list_page)
         strcpy(b, "NO MEMORY");
@@ -409,7 +470,19 @@ static void rows(void)
     else
         num(b, S.n, S.n == 1 ? " SONG" : " SONGS");
     field(0, LO_COUNT_Y, 20, 1, b, PAL_G3);
-    if (S.n && S.st == OS_DONE)
+    if (S.st != OS_DONE)
+        return;
+    if (S.cur < S.top)
+        S.top = S.cur;
+    if (S.cur >= S.top + LO_ROWS)
+        S.top = (uint8_t)(S.cur - LO_ROWS + 1);
+    for (i = 0; i < LO_ROWS; i++)
+        row(i);
+    b[0] = 0;
+    if (S.more)
+        num(b, S.n, " SHOWN");
+    field(LO_SHOWN_X, LV_SUB_Y, 12, 0, b, PAL_G4);
+    if (S.n)
         e = rec(S.cur);
     b[0] = 0;
     if (e)
@@ -512,10 +585,8 @@ void open_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
         full();
         d = SLD_ALL;
     }
-    if (S.st == OS_BEGIN)
-        begin();
-    if (S.st == OS_READ)
-        step(OPEN_DIR_BATCH);
+    if (S.st != OS_DONE)
+        open_list_step();
     else
         headers();
     if (S.ask_t && !--S.ask_t)
@@ -534,7 +605,7 @@ void open_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
 
 void open_leave(void)
 {
-    stop();
+    open_list_stop();
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     scr_styles(scr_styles_m2);
     S.shown = 0;
@@ -547,8 +618,7 @@ void open_open(void)
     if (app_screen != SCREEN_OPEN)
         S.from = app_screen;
     app_screen = SCREEN_OPEN;
-    stop();
-    S.st = OS_BEGIN;
+    open_list_start();
     S.ask = S.ask_t = S.help_t = 0;
     S.shown = 0;
 }
@@ -621,20 +691,20 @@ uint8_t open_key(act_t a, uint8_t rep)
     S.ask = 0;                                   /* any other key between: the question goes */
     S.ask_t = 0;
     switch (a.k) {
-    case ACT_DIAL_PREV:                          /* UP, DOWN (they repeat) */
-        if (S.cur)
+    case ACT_DIAL_PREV:                          /* UP, DOWN (they repeat), on a list read and sorted */
+        if (ready && S.cur)
             S.cur--;
         S.dirty = 1;
         break;
     case ACT_DIAL_NEXT:
-        if (S.cur + 1 < S.n)
+        if (ready && S.cur + 1 < S.n)
             S.cur++;
         S.dirty = 1;
         break;
     case ACT_SOUND:                              /* comma by name, full stop by date */
         S.sort = a.arg > 0;
-        if (S.st == OS_DONE)
-            sort();
+        resort();
+        S.dirty = 1;
         break;
     case ACT_REC:                                /* ENTER */
         if (ready)

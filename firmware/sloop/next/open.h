@@ -4,8 +4,8 @@
  * screen it came from.
  *
  * The list: every .nxb (no case) in C:/NEXTBOX/SLOOP/, read once on opening through esxDOS (F_OPENDIR with long
- * names, then F_READDIR, OPEN_DIR_BATCH entries a frame: a full folder never holds the frame loop for long), into the
- * list page (below). Folders, other files, and names over 255 bytes are skipped (they still count in dirpos). The list
+ * names, then F_READDIR, OPEN_DIR_BATCH entries a frame, then sorted OPEN_SORT_BATCH records a frame: a full folder
+ * never holds the frame loop for long), into the list page (below). Folders, other files, and names over 255 bytes are skipped (they still count in dirpos). The list
  * stops at OPEN_MAX files, or when the next record does not fit in the page: the title then says n SHOWN. Each row:
  * the name (up to 40 characters), OPEN for the open song (the name equal to files_title, no case), the sections it
  * holds as four coloured letters, and the date saved (only with a clock: M_GETDATE answered). The sections come from
@@ -46,8 +46,9 @@
  * (up to OL_KEEP), 1 if the name was cut at OL_KEEP, its place in the folder listing (dirpos: the F_READDIR entries
  * before it, the . and .. entries counted), the FAT date and time (the time in the low half), the sections byte
  * (OL_SEC_NONE until its header is read, OL_SEC_BAD when it does not read, else the NXB1 mask), then the name kept
- * (no NUL). files.c reads the full name again from the folder at dirpos, and checks that it starts with the name
- * kept. The index is in the order shown: list index i is row i. */
+ * (no NUL). files.c reads the full name again from the folder at dirpos, and checks that it is the name kept
+ * (a name not cut) or starts with it (a name cut; ruling R19). The index is in the order shown: list index i is row
+ * i. */
 #define OL_IDX(i)   (2 * (uint16_t)(i))
 #define OLR_LEN     0
 #define OLR_CUT     1
@@ -63,7 +64,9 @@
 #define OL_SEC_BAD  63              /* the character ? */
 extern uint8_t app_list_page;     /* main.c: the page, 0 none */
 
-#define OPEN_DIR_BATCH    8       /* folder entries read a frame */
+#define OPEN_DIR_BATCH    8       /* folder entries read a step (a frame) */
+#define OPEN_SORT_BATCH   12      /* records sorted in a step: the worst step measured with z88dk-ticks is in
+                                     firmware/sloop/docs/next-memory.md (plan 4 task 13) */
 #define OPEN_HELP_FRAMES  75      /* a message shows 1.5 s */
 #define OPEN_AGAIN_FRAMES 150     /* ENTER AGAIN, DELETE AGAIN wait 3 s for the second key */
 
@@ -88,8 +91,20 @@ uint8_t open_key(act_t a, uint8_t rep);
 void open_help(const char *msg);
 void open_leave(void);
 
-/* The whole list at once, sorted (the draws do it a batch a frame): the files listed (0 without a list page or a
- * folder). For the host test, and for SAVE AS (saveas.c, the same bank) */
+/* The list in steps, one a frame, so no frame holds the loop long (the heartbeat, 500 ms): open_list_start, then
+ * open_list_step once a frame until it answers 1. A step is one of: the clock and the folder opened; up to
+ * OPEN_DIR_BATCH folder entries (or fewer: a name cut at 40 has its header read, and the step ends there); up to
+ * OPEN_SORT_BATCH records sorted. Then the index holds the files in the sort, list index i the record at
+ * OL_IDX(i), n of them. open_list_stop closes the folder when the screen goes before the end (its leave).
+ * SAVE AS (saveas.c, the same bank) uses the same three for the names it lists: open_list_start when it opens,
+ * open_list_step in each of its draws until 1 (READING meanwhile), open_list_stop in its leave. The list, its sort
+ * and its state are those of OPEN (one page, one of the two screens shows at a time). */
+void open_list_start(void);
+uint8_t open_list_step(void);
+void open_list_stop(void);
+#ifndef __SDCC
+/* The host tests only: all the steps at once (it would block the frame loop on the Next): the files listed */
 uint8_t open_list_build(void);
+#endif
 
 #endif
