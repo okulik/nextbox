@@ -464,4 +464,26 @@
 #define LO_COUNT_Y      20
 #define LO_PANEL_Y      24
 
+/* ==== SAVE AS (spec 10.17, docs/mockups/m4-files.html screen 4): saveas.c ==== */
+/* The header is that of OPEN (open_top): SAVE AS at 2 x, the folder as the sub line from LA_SUB_X, the tempo; its
+ * rule on LV_RULE_Y. NAME on row LA_LABEL_Y; the field in the white frame on rows LA_BOX_Y .. LA_BOX_Y + 2, columns 1
+ * .. LA_BOX_X1: the name on row LA_NAME_Y from column LA_NAME_X, the cursor a cell in black on white (the character
+ * after it, or a blank past the end), the length n/32 at LA_LEN_X; what ENTER does on row LA_NOTE_Y; SONGS IN THE
+ * FOLDER on row LA_HEAD_Y, then the names (as OPEN lists them) from row LA_LIST_Y, LA_LIST_ROWS a column, in
+ * LA_LIST_COLS columns LA_LIST_W apart from column 1 (up to LA_LIST_W - 1 characters each), the open song in G4; the
+ * key-help line on LV_HELP_Y. */
+#define LA_SUB_X        16
+#define LA_LABEL_Y      4
+#define LA_BOX_Y        5
+#define LA_BOX_X1       36
+#define LA_NAME_Y       6
+#define LA_NAME_X       3
+#define LA_LEN_X        38
+#define LA_NOTE_Y       9
+#define LA_HEAD_Y       11
+#define LA_LIST_Y       12
+#define LA_LIST_ROWS    18
+#define LA_LIST_COLS    2
+#define LA_LIST_W       40
+
 #endif

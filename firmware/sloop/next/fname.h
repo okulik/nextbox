@@ -3,8 +3,9 @@
  * it (files.c, open.c, saveas.c) gets its own copy and no code calls between banks. Such a bank puts its codeseg and
  * constseg pragmas before this include: zsdcc sets the section back to the default after a function with a string
  * literal that came before the pragma, and the functions after it land in the resident memory. zsdcc keeps a static
- * function even when nothing calls it, so a bank short of room that only compares names (open.c) defines
- * FN_COMPARE_ONLY before the include and gets fn_up and fn_eq alone. Pure C: built by z88dk and by cc
+ * function even when nothing calls it, so a bank short of room keeps only what it uses: a bank that only compares
+ * names (open.c) defines FN_COMPARE_ONLY before the include and gets fn_up and fn_eq alone; one that only checks a
+ * typed name (saveas.c) defines FN_OK_ONLY and gets fn_up and fn_ok alone. Pure C: built by z88dk and by cc
  * (tests/test_fname.c). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_FNAME_H
 #define SLOOP_FNAME_H
@@ -57,7 +58,9 @@ FN_UNUSED static uint8_t fn_ok(const char *name)
     }
     return real;
 }
+#endif
 
+#if !defined(FN_COMPARE_ONLY) && !defined(FN_OK_ONLY)
 /* out = C:/NEXTBOX/SLOOP/ + name + ext */
 FN_UNUSED static void fn_path(char *out, const char *name, const char *ext)
 {
@@ -72,6 +75,7 @@ FN_UNUSED static void fn_path(char *out, const char *name, const char *ext)
 }
 #endif
 
+#ifndef FN_OK_ONLY
 /* 1 when a and b are the same name without case */
 FN_UNUSED static uint8_t fn_eq(const char *a, const char *b)
 {
@@ -81,8 +85,9 @@ FN_UNUSED static uint8_t fn_eq(const char *a, const char *b)
     }
     return fn_up(*a) == fn_up(*b);
 }
+#endif
 
-#ifndef FN_COMPARE_ONLY
+#if !defined(FN_COMPARE_ONLY) && !defined(FN_OK_ONLY)
 /* out = SONG-nnn (n 1..999) */
 FN_UNUSED static void fn_songnum(char *out, uint16_t n)
 {

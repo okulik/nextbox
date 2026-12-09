@@ -399,7 +399,7 @@ needs moved to a shared page.
   | 29 | 58, 59 | `SB_NOTES` | `notes.c` | 11,410 | 4,974 |
   | 30 | 60, 61 | `SB_SONG` | `savel.c` (the SAVE layer), `song.c` (SONG), their variables (`song_ram.asm`, 17 bytes; plan 4 task 11) | 6,367 | 10,017 |
   | 31 | 62, 63 | `SB_FILES` | `files.c` (the file job, no screen): empty until task 12 | 6 | 8,186 of 8,192 |
-  | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS): empty rows until tasks 13, 14 | 18 | 8,174 of 8,192 |
+  | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS): empty rows until tasks 13, 14 (task 14: 7,628, 564 free) | 18 | 8,174 of 8,192 |
 
   Plan 4 task 13: bank 32 holds `open.c` (OPEN, with its copies of `fn_up` and `fn_eq`) and its variables
   (`open_ram.asm`, 324 bytes: the esxDOS registers, the list state and a 288-byte buffer for a folder entry, a path or
@@ -408,6 +408,11 @@ needs moved to a shared page.
   none: OPEN then says NO MEMORY); `open.c` maps it into slot 7 at each use. Resident at task 13: 274 bytes free
   (the allocation, 14 bytes). The library `memmove`, `memcmp` and `strcat` are resident when linked (96 bytes for
   the three): bank code avoids them. Bank 31 at the task 13 fix round (ruling R19): 7,488 bytes, 704 free.
+
+  Plan 4 task 14: `saveas.c` joins bank 32 (with its copies of `fn_up` and `fn_ok`: `FN_OK_ONLY` in `fname.h`) and
+  its variables (`saveas_ram` in `open_ram.asm`, 12 bytes); it uses the header, the fields and the list of `open.c`
+  through `open.h` (the same bank), and edits the name in the resident `app_fname` itself. **Bank 32: 7,628 bytes,
+  564 free** (SAVE AS took 1,696). Resident unchanged: 274 bytes free.
 
   **OPEN's list work per frame** (task 13 fix round). The list is built in steps, one a frame (`open_list_step`):
   the folder opened; up to 8 folder entries (or up to the first name cut at 40, whose header is read there); or up

@@ -22,7 +22,8 @@
  * scr_styles_m2 (steps.h, O1). ERASE shares the bank of STEPS, with its own help and status. The screens of
  * milestone 4: the SAVE layer and SONG in bank 30 (T11), which share one key-help line (savel.h: the status of the
  * SAVE row is that of SONG too) and leave as STEPS does; OPEN and SAVE AS in bank 32, where DELETE is a tap
- * (SR_DELTAP): OPEN (T13) leaves as STEPS does, SAVE AS is a row whose entries do nothing yet (T14 fills it in). */
+ * (SR_DELTAP): OPEN (T13) leaves as STEPS does, and SAVE AS (T14) through the leave of OPEN (the folder closed,
+ * its styles undone). */
 const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_TRACKS] = { SB_TRACKS, tracks_draw,    tracks_tab_key, tracks_help, tracks_status, 0,           0 },
     [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw, cards_tab_key,  cards_help,  cards_status,  0,           0 },
@@ -34,7 +35,7 @@ const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_SAVE]   = { SB_SONG,   savel_draw,     savel_key,      savel_help,  savel_status,  savel_leave, 0 },
     [SCREEN_SONG]   = { SB_SONG,   song_draw,      song_key,       song_help,   0,             song_leave,  0 },
     [SCREEN_OPEN]   = { SB_OPEN,   open_draw,      open_key,       open_help,   0,           open_leave, SR_DELTAP },
-    [SCREEN_SAVEAS] = { SB_OPEN,   saveas_draw,    saveas_key,     saveas_help, 0,             0,   SR_DELTAP },
+    [SCREEN_SAVEAS] = { SB_OPEN,   saveas_draw,    saveas_key,     saveas_help, 0,           open_leave, SR_DELTAP },
 };
 
 const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall

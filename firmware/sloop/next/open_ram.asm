@@ -5,10 +5,15 @@
 ; before every call into it (screens.h). zsdcc places C data in the resident data and BSS sections only, so the bytes
 ; are reserved here, as files_ram.asm does; they are zeros in the bank image, so zero when the app starts. OPEN_RAM in
 ; open.c is the size of open_ram, and open.c checks that op_t fits in it. The registers and the buffer are at 0x4000
-; or above, as esx_call needs. No apostrophes in this file.
+; or above, as esx_call needs. saveas_ram: the variables of saveas.c (its sa_t, SAVEAS_RAM in saveas.c), the same way.
+; No apostrophes in this file.
 
     SECTION BANK_32
     PUBLIC _open_ram
+    PUBLIC _saveas_ram
 
 _open_ram:
     defs 324
+
+_saveas_ram:
+    defs 12

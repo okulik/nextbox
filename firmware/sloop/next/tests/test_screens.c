@@ -133,6 +133,7 @@ static void test_rows(void)
     CHECK(screen_tab[SCREEN_SAVE].bank == SB_SONG && screen_tab[SCREEN_SONG].bank == SB_SONG);
     CHECK(screen_tab[SCREEN_OPEN].bank == SB_OPEN && screen_tab[SCREEN_SAVEAS].bank == SB_OPEN);
     CHECK(screen_tab[SCREEN_OPEN].leave == open_leave);   /* its own styles (open.h) */
+    CHECK(screen_tab[SCREEN_SAVEAS].leave == open_leave); /* the same: the folder closed, the styles (saveas.h) */
     /* REC shares the key-help line of TRACKS, in its bank (tracks.h) */
     CHECK(screen_tab[SCREEN_REC].bank == screen_tab[SCREEN_TRACKS].bank);
     CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);
@@ -172,7 +173,7 @@ static void test_deltap_rows(void)
 }
 
 /* The line where each screen shows NO PI: the key-help line, the status bar of the cards; the SAVE layer and SONG
- * share one (savel.h). OPEN and SAVE AS draw nothing yet (T13, T14 fill them in): they are not checked here. */
+ * share one (savel.h). OPEN and SAVE AS have no status entry (NO PI is what a refused ENTER says): not checked here. */
 #define STATUS_N SCREEN_OPEN
 static const uint8_t STATUS_Y[STATUS_N] = {
     LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y, LV_HELP_Y, LG_HELP_Y,

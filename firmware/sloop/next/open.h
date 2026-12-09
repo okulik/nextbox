@@ -75,9 +75,11 @@ extern uint8_t app_list_page;     /* main.c: the page, 0 none */
 #define PO_CURW 7                 /* white on G2: the name on the cursor row */
 #define PO_CUR3 13                /* G3 on G2: the rest of the cursor row */
 
-/* Its tiles, from TL_COUNT (163): the title, 4 per character (OPEN at 2 x) */
+/* Its tiles, from TL_COUNT (163): the title, 4 per character (OPEN at 2 x; SAVE AS, through open_top, up to
+ * OPEN_TOP_MAX characters) */
 #define OT_TITLE ((uint8_t)163)
-#define OT_END   (163 + 4 * 4)    /* the first tile not used (179) */
+#define OT_END   (163 + 4 * 4)    /* the first tile OPEN does not use (179) */
+#define OPEN_TOP_MAX 7
 
 /* Opens it: app_screen becomes SCREEN_OPEN (main sets the key mode, KL_LIST, at the switch); the list is read again
  * from the next draw on */
@@ -102,6 +104,19 @@ void open_leave(void);
 void open_list_start(void);
 uint8_t open_list_step(void);
 void open_list_stop(void);
+/* For saveas.c, in the same bank (no call between banks): the header of both screens (the clear, the styles of
+ * OPEN, the title s of n characters at 2 x, n at most OPEN_TOP_MAX, the folder two cells after it, the rule); the
+ * tempo, STOPPED or PLAYING; s in a field of w cells at (x, y) from cell dx, in capitals, the rest blank, all in text
+ * style pal (scr_tiles_diff); v in decimal then s, into b; the files listed (once open_list_step answered 1); the
+ * name of list index i as shown (without .nxb, up to 40), into b; 1 when list index i is the open song */
+void open_top(const char *s, uint8_t n);
+void open_head(const sl_view_t *v);
+void open_field(uint8_t x, uint8_t y, uint8_t w, uint8_t dx, const char *s, uint8_t pal);
+char *open_num(char *b, int16_t v, const char *s);
+uint8_t open_list_n(void);
+char *open_name(char *b, uint8_t i);
+uint8_t open_is_open(uint8_t i);
+
 #ifndef __SDCC
 /* The host tests only: all the steps at once (it would block the frame loop on the Next): the files listed */
 uint8_t open_list_build(void);

@@ -367,8 +367,7 @@ static void headers(void)
 
 /* ---- drawing ---- */
 
-/* s in a field of w cells at (x, y) from cell dx, in capitals, the rest blank, all in text style pal */
-static void field(uint8_t x, uint8_t y, uint8_t w, uint8_t dx, const char *s, uint8_t pal)
+void open_field(uint8_t x, uint8_t y, uint8_t w, uint8_t dx, const char *s, uint8_t pal)
 {
     uint8_t b[SCR_W], c;
 
@@ -380,8 +379,7 @@ static void field(uint8_t x, uint8_t y, uint8_t w, uint8_t dx, const char *s, ui
     scr_tiles_diff(x, y, b, w, pal);
 }
 
-/* v in decimal, then s, into b */
-static char *num(char *b, int16_t v, const char *s)
+char *open_num(char *b, int16_t v, const char *s)
 {
     char t[7];
 
@@ -398,6 +396,21 @@ static char *name(char *b, const uint8_t *e)
     memcpy(b, e + OLR_NAME, n);
     b[n] = 0;
     return b;
+}
+
+uint8_t open_list_n(void)
+{
+    return S.n;
+}
+
+char *open_name(char *b, uint8_t i)
+{
+    return name(b, rec(i));
+}
+
+uint8_t open_is_open(uint8_t i)
+{
+    return is_open(rec(i));
 }
 
 /* d as two digits and c into b */
@@ -417,14 +430,14 @@ static void row(uint8_t i)
     char b[44], *d;
 
     if (k >= S.n) {
-        field(0, y, SCR_W, 0, "", PAL_WHITE);
+        open_field(0, y, SCR_W, 0, "", PAL_WHITE);
         return;
     }
     c = k == S.cur;
     pg = c ? PO_CUR3 : PAL_WHITE;
     e = rec(k);
-    field(0, y, LO_MARK_X, 1, name(b, e), c ? PO_CURW : PAL_G4);
-    field(LO_MARK_X, y, LO_SEC_X - LO_MARK_X, 0, is_open(e) ? "OPEN" : "", c ? PO_CURG : PAL_T2);
+    open_field(0, y, LO_MARK_X, 1, name(b, e), c ? PO_CURW : PAL_G4);
+    open_field(LO_MARK_X, y, LO_SEC_X - LO_MARK_X, 0, is_open(e) ? "OPEN" : "", c ? PO_CURG : PAL_T2);
     sec = e[OLR_SEC];
     for (j = 0; j < 8; j++) {                    /* a cell for each section, a blank after it */
         t = 0;
@@ -448,9 +461,9 @@ static void row(uint8_t i)
         dt = get16(e + OLR_DATE + 2);
         d = two(b, (uint8_t)(dt & 31), CH_DOT);
         d = two(d, (uint8_t)((dt >> 5) & 15), CH_DOT);
-        num(d, (int16_t)(1980 + (dt >> 9)), "");
+        open_num(d, (int16_t)(1980 + (dt >> 9)), "");
     }
-    field(LO_SEC_X + 8, y, SCR_W - LO_SEC_X - 8, LO_DATE_X - LO_SEC_X - 8, b, c ? PO_CUR3 : PAL_G3);
+    open_field(LO_SEC_X + 8, y, SCR_W - LO_SEC_X - 8, LO_DATE_X - LO_SEC_X - 8, b, c ? PO_CUR3 : PAL_G3);
 }
 
 /* Everything the list shows: the sort, the count, then (once read and sorted: until then the rows stay as they
@@ -460,7 +473,7 @@ static void rows(void)
     uint8_t i, *e = 0, sec, k = 0;
     char b[72];
 
-    field(LO_SORT_X, LO_HEAD_Y, SCR_W - LO_SORT_X, 0, S.sort ? "BY DATE" : "BY NAME", PAL_G4);
+    open_field(LO_SORT_X, LO_HEAD_Y, SCR_W - LO_SORT_X, 0, S.sort ? "BY DATE" : "BY NAME", PAL_G4);
     if (!app_list_page)
         strcpy(b, "NO MEMORY");
     else if (S.st != OS_DONE)
@@ -468,8 +481,8 @@ static void rows(void)
     else if (!S.n)
         strcpy(b, "NO SONGS");
     else
-        num(b, S.n, S.n == 1 ? " SONG" : " SONGS");
-    field(0, LO_COUNT_Y, 20, 1, b, PAL_G3);
+        open_num(b, S.n, S.n == 1 ? " SONG" : " SONGS");
+    open_field(0, LO_COUNT_Y, 20, 1, b, PAL_G3);
     if (S.st != OS_DONE)
         return;
     if (S.cur < S.top)
@@ -480,14 +493,14 @@ static void rows(void)
         row(i);
     b[0] = 0;
     if (S.more)
-        num(b, S.n, " SHOWN");
-    field(LO_SHOWN_X, LV_SUB_Y, 12, 0, b, PAL_G4);
+        open_num(b, S.n, " SHOWN");
+    open_field(LO_SHOWN_X, LV_SUB_Y, 12, 0, b, PAL_G4);
     if (S.n)
         e = rec(S.cur);
     b[0] = 0;
     if (e)
         name(b, e);
-    field(0, LO_PANEL_Y, SCR_W, 1, b, PAL_WHITE);
+    open_field(0, LO_PANEL_Y, SCR_W, 1, b, PAL_WHITE);
     b[0] = 0;
     if (e) {
         sec = e[OLR_SEC];
@@ -496,10 +509,10 @@ static void rows(void)
         } else if (sec != OL_SEC_NONE) {
             for (i = 0; i < 4; i++)
                 k += (sec >> i) & 1;
-            num(b, k, k == 1 ? " SECTION" : " SECTIONS");
+            open_num(b, k, k == 1 ? " SECTION" : " SECTIONS");
         }
     }
-    field(0, LO_PANEL_Y + 2, SCR_W, 1, b, PAL_G3);
+    open_field(0, LO_PANEL_Y + 2, SCR_W, 1, b, PAL_G3);
     b[0] = 0;
     if (e) {
         strcpy(b, "ENTER: LOAD");
@@ -509,7 +522,7 @@ static void rows(void)
             strcpy(b + strlen(b), ")");
         }
     }
-    field(0, LO_PANEL_Y + 4, SCR_W, 1, b, PAL_G4);
+    open_field(0, LO_PANEL_Y + 4, SCR_W, 1, b, PAL_G4);
 }
 
 /* The key-help line: a message, or the keys */
@@ -519,10 +532,10 @@ static void line(void)
     if (!S.shown)
         return;
     if (S.help_t)
-        field(0, LV_HELP_Y, SCR_W, 1, S.help_msg, PAL_MSG);
+        open_field(0, LV_HELP_Y, SCR_W, 1, S.help_msg, PAL_MSG);
     else
-        field(0, LV_HELP_Y, SCR_W, 1, "UP DOWN PICK  ENTER LOAD  , . SORT NAME/DATE  DELETE DELETE FILE  BREAK BACK",
-              PAL_HELP);
+        open_field(0, LV_HELP_Y, SCR_W, 1,
+                   "UP DOWN PICK  ENTER LOAD  , . SORT NAME/DATE  DELETE DELETE FILE  BREAK BACK", PAL_HELP);
 }
 
 void open_help(const char *msg)
@@ -532,17 +545,14 @@ void open_help(const char *msg)
     line();
 }
 
-/* The clear, the styles (the milestone 2 table with the cursor row on G2), OPEN at 2 x, the folder, the rules and
- * the headings */
-static void full(void)
+void open_top(const char *s, uint8_t n)
 {
 #ifdef __SDCC
     scr_style_t t[16];
 #else
     static scr_style_t t[16];     /* the host screen keeps the pointer */
 #endif
-    uint8_t r[2][8], i;
-    const char *s = "OPEN";
+    uint8_t r[2][2 * OPEN_TOP_MAX], i;
 
     memcpy(t, scr_styles_m2, sizeof t);
     t[PO_CURG].bg = t[PO_CURW].bg = t[PO_CUR3].bg = C_G2;
@@ -551,14 +561,20 @@ static void full(void)
     t[PO_CUR3].ink = C_G3;
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     scr_styles(t);
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < n; i++)
         scr_glyph_big((uint8_t)(OT_TITLE + 4 * i), (uint8_t)s[i], ART_INK, ART_BG);
-    for (i = 0; i < 16; i++)
+    for (i = 0; i < 4 * n; i++)
         r[(i >> 1) & 1][2 * (i >> 2) + (i & 1)] = (uint8_t)(OT_TITLE + i);
-    scr_tiles(LV_TITLE_X, 0, r[0], 8, PAL_WHITE);
-    scr_tiles(LV_TITLE_X, 1, r[1], 8, PAL_WHITE);
-    scr_text(LV_SUB_X, LV_SUB_Y, FN_DIR, PAL_G4);
+    scr_tiles(LV_TITLE_X, 0, r[0], (uint8_t)(2 * n), PAL_WHITE);
+    scr_tiles(LV_TITLE_X, 1, r[1], (uint8_t)(2 * n), PAL_WHITE);
+    scr_text((uint8_t)(LV_TITLE_X + 2 * n + 2), LV_SUB_Y, FN_DIR, PAL_G4);
     scr_tfill(0, LV_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
+}
+
+/* The header (open_top), the rule over the panel and the headings */
+static void full(void)
+{
+    open_top("OPEN", 4);
     scr_tfill(0, LV_DRULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
     scr_text(1, LO_HEAD_Y, "NAME", PAL_G3);
     scr_text(LO_SEC_X, LO_HEAD_Y, "SECTIONS", PAL_G3);
@@ -568,15 +584,14 @@ static void full(void)
     line();
 }
 
-/* The tempo, STOPPED or PLAYING */
-static void head(const sl_view_t *v)
+void open_head(const sl_view_t *v)
 {
     char b[12];
     int16_t bpm = v->bpm < 0 ? 0 : v->bpm > 999 ? 999 : v->bpm;
     uint8_t play = (v->flags & SLS_F_PLAYING) != 0;
 
-    field(LV_BPM_X, 0, SCR_W - LV_BPM_X, 0, num(b, bpm, " BPM"), PAL_G4);
-    field(LV_BPM_X, LV_PLAY_Y, SCR_W - LV_BPM_X, 0, play ? "PLAYING" : "STOPPED", play ? PAL_T2 : PAL_G3);
+    open_field(LV_BPM_X, 0, SCR_W - LV_BPM_X, 0, open_num(b, bpm, " BPM"), PAL_G4);
+    open_field(LV_BPM_X, LV_PLAY_Y, SCR_W - LV_BPM_X, 0, play ? "PLAYING" : "STOPPED", play ? PAL_T2 : PAL_G3);
 }
 
 void open_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
@@ -596,7 +611,7 @@ void open_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
         rows();
     }
     if (v && (d & SLD_HEAD))
-        head(v);
+        open_head(v);
     if (S.help_t && !--S.help_t)
         S.help_dirty = 1;
     if (S.help_dirty)

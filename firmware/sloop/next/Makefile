@@ -69,7 +69,7 @@ HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
   test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song test_fname \
-  test_files test_open
+  test_files test_open test_saveas
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
@@ -178,6 +178,12 @@ $(HOST)/test_open: tests/test_open.c open.c open.h fname.h files.h cards.h keys.
   tests/esx_fake.h $(PNC)/esx.h $(PNC)/kbd.h $(SCREEN_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_open.c open.c names.c shared.c tests/scr_host.c tests/esx_fake.c
+
+# saveas.c with open.c (the names underneath, its leave) on the fake card, through the host screen
+$(HOST)/test_saveas: tests/test_saveas.c saveas.c saveas.h open.c open.h fname.h files.h cards.h keys.h layout.h \
+  screens.h tests/esx_fake.c tests/esx_fake.h $(PNC)/esx.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_saveas.c saveas.c open.c names.c shared.c tests/scr_host.c tests/esx_fake.c
 
 $(HOST)/test_vals: tests/test_vals.c vals.c vals.h ../proto/sloop_cmd.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)
