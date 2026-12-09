@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v3: the page the Next app shares with nextboxd (spec 5.3). Plain C99 macros, no apostrophes and
+/* SLNX mailbox v4: the page the Next app shares with nextboxd (spec 5.3). Plain C99 macros, no apostrophes and
  * no includes, so both z88dk (the Next app) and gcc (nextboxd) can include it.
  *
  * The app writes the header (magic last), then puts the page number in NR 0x7F. Offsets are from the start of
@@ -18,7 +18,7 @@
 #define SLNX_MAGIC1 'L'
 #define SLNX_MAGIC2 'N'
 #define SLNX_MAGIC3 'X'
-#define SLNX_VERSION     3
+#define SLNX_VERSION     4
 #define SLNX_OFF_VERSION 0x04   /* u8 */
 #define SLNX_OFF_FLAGS   0x05   /* u8: bit0 = dev build (skip upload) */
 #define SLNX_OFF_APP_HB  0x06   /* u16 LE, Z80 increments every frame */
@@ -72,5 +72,25 @@
 #define SLNX_SLOT_LEN    2
 
 #define SLNX_FLAG_DEV    0x01
+#define SLNX_FLAG_FBUSY  0x02   /* FILE BUSY: the Next is inside an esxDOS call (the heartbeat may stall) */
+
+/* File block (v4), in the control page just after the header: three file pages and the sequence of the file area.
+ * The image lies across the pages: byte i is in page FILE[i / 8192] at offset i % 8192. A write, by either side:
+ * F_SEQ odd; the image; LEN, CRC, KIND and WHO; then F_SEQ even, in a write of its own, last. */
+#define SLNX_OFF_FILE0   0x20   /* u8 page numbers, 0xFF = none */
+#define SLNX_OFF_FILE1   0x21
+#define SLNX_OFF_FILE2   0x22
+#define SLNX_OFF_F_SEQ   0x23   /* u8, odd while a side writes the area or its fields */
+#define SLNX_OFF_F_WHO   0x24   /* u8, SLNX_FW_* */
+#define SLNX_OFF_F_KIND  0x25   /* u8, the module kind of image */
+#define SLNX_OFF_F_LEN   0x26   /* u16 LE */
+#define SLNX_OFF_F_CRC   0x28   /* u32 LE, CRC-32 (IEEE 802.3, reflected, init and final xor 0xFFFFFFFF) */
+#define SLNX_FW_NONE     0
+#define SLNX_FW_PI       1      /* the Pi wrote the image */
+#define SLNX_FW_NEXT     2      /* the Next wrote it */
+#define SLNX_FILE_PAGES  3
+#define SLNX_FILE_PAGE   8192
+#define SLNX_FILE_MAX    24576
+#define SLNX_FILE_CHUNK  128    /* the most the Pi writes or reads in the file area per poll */
 
 #endif

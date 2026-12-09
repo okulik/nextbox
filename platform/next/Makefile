@@ -41,10 +41,11 @@ $(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
 	$(call build,mbtest/mbtest.c,mbtest)
 
 # Spikes 1c/1d (task 13): NextZXOS mailbox, 1 kHz keyboard scan on CTC 0, event ring.
-SPIKE_SRC := spike/spike.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm
-$(OUT)/spike.nex: $(SPIKE_SRC) common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
+SPIKE_SRC := spike/spike.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm \
+  common/farea.c ../proto/crc32.c
+$(OUT)/spike.nex: $(SPIKE_SRC) common/farea.h ../proto/crc32.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
 	$(call build,$(SPIKE_SRC),spike)
-	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
+	@mv -f common/*.lis ../proto/*.lis $(OUT)/ 2>/dev/null || true
 
 # The keyboard library under test (Plan 2 task 6): synthetic rows through kbd_decode, result for tools/kbdcheck.py.
 KBDTEST_SRC := kbdtest/kbdtest.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm
@@ -97,12 +98,22 @@ $(BUILD)/host/test_bulk: tests/test_bulk.c common/bulk.c common/bulk.h ../proto/
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_bulk.c
 
-test: $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
+$(BUILD)/host/test_crc32: tests/test_crc32.c ../proto/crc32.c ../proto/crc32.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_crc32.c
+
+$(BUILD)/host/test_farea: tests/test_farea.c common/farea.c common/farea.h ../proto/slnx.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_farea.c
+
+test: $(BUILD)/host/test_crc32 $(BUILD)/host/test_farea $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
 	$(BUILD)/host/test_evring
 	$(BUILD)/host/test_cmdring
 	$(BUILD)/host/test_stread
 	$(BUILD)/host/test_pages
 	$(BUILD)/host/test_bulk
+	$(BUILD)/host/test_crc32
+	$(BUILD)/host/test_farea
 
 clean:
 	rm -rf $(OUT)
