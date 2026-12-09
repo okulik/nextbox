@@ -120,6 +120,8 @@ static uint16_t ring_off[RING_MAX];   /* by pseudo-angle: the byte in the 16 til
                                        * set for the low nibble (the right pixel) */
 #ifdef __SDCC
 extern uint8_t ring_at[ARC + 2];      /* the first pixel at pseudo-angle p or more: in bank 24 (tracks_ram.asm) */
+#define TRACKS_RAM 194                /* the bytes of tracks_ram.asm: sizeof ring_at, checked here */
+typedef char ring_fits[sizeof ring_at == TRACKS_RAM ? 1 : -1];
 #else
 static uint8_t ring_at[ARC + 2];
 #endif

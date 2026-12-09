@@ -9,4 +9,4 @@
     PUBLIC _ring_at
 
 _ring_at:
-    defs 194                    ; ARC + 2 in tracks.c
+    defs 194                    ; ARC + 2 in tracks.c (TRACKS_RAM there checks it)
