@@ -70,7 +70,7 @@ struct mailbox {
         uint16_t len, pos;
         uint8_t kind, seq, odd;
         uint32_t crc;
-        int seq_known, done;
+        int done;
         enum { FP_IDLE, FP_READ, FP_ODD, FP_DATA, FP_FIELDS, FP_EVEN } stage;
     } fput;
     struct {                            /* take */
@@ -196,10 +196,7 @@ void mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind)
     m->fput.len = len; m->fput.kind = kind; m->fput.pos = 0;
     m->fput.crc = crc32_final(crc32_update(CRC32_INIT, m->fput.img, len));
     if (m->fput.stage == FP_DATA || m->fput.stage == FP_FIELDS || m->fput.stage == FP_EVEN) m->fput.stage = FP_ODD;   /* seq stays odd */
-    else if (m->fput.stage == FP_IDLE) {
-        if (m->fput.seq_known) { m->fput.odd = next_odd(m->fput.seq); m->fput.stage = FP_ODD; }
-        else m->fput.stage = FP_READ;
-    }
+    else if (m->fput.stage == FP_IDLE) m->fput.stage = FP_READ;   /* F_SEQ is shared with the Next: read it again */
 }
 int mb_file_put_done(const mailbox_t *m) { return m->fput.done; }
 
@@ -312,7 +309,7 @@ static int idle_tick(mailbox_t *m, uint64_t now)
         sl->stage = sl->have ? SL_READ : SL_IDLE;
     }
     memcpy(m->fpage, fp, sizeof fp);
-    m->fput.stage = FP_IDLE; m->fput.done = 0; m->fput.seq_known = 0;
+    m->fput.stage = FP_IDLE; m->fput.done = 0;
     m->ftake.stage = FT_IDLE;
     m->fbusy = h[SLNX_OFF_FLAGS] & SLNX_FLAG_FBUSY;
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
@@ -472,7 +469,7 @@ static int file_step(mailbox_t *m)
         case FP_READ: {
             uint8_t v;
             if (bad(m, link_read(m->l, base + SLNX_OFF_F_SEQ, &v, 1))) return 1;
-            m->fput.seq = v; m->fput.seq_known = 1; m->fput.odd = next_odd(v); m->fput.stage = FP_ODD;
+            m->fput.seq = v; m->fput.odd = next_odd(v); m->fput.stage = FP_ODD;
             return 2;
         }
         case FP_ODD:

@@ -1240,6 +1240,26 @@ static void test_file_put_across_pages(void)
     fx_free();
 }
 
+static void test_file_put_continues_from_next_write(void)
+{
+    file_setup();
+    pg(120)[SLNX_OFF_F_SEQ] = 4;
+    ffill(100, 1);
+    mb_file_put(mb, fimg, 100, 1);
+    run(30, 120);
+    CHECK(mb_file_put_done(mb) == 1 && pg(120)[SLNX_OFF_F_SEQ] == 6);
+    ffill(200, 2);
+    next_write(200, 1, SLNX_FW_NEXT, 10);        /* the Next writes: F_SEQ 9 then 10 */
+    fw_n = 0;
+    mb_file_put(mb, fimg, 100, 1);
+    run(30, 120);
+    CHECK(mb_file_put_done(mb) == 1);
+    CHECK(fw[0].kind == 0 && fw[0].seq_before == 10);                 /* read from the page, not the old 6 */
+    CHECK(pg(120)[SLNX_OFF_F_SEQ] == 12);                              /* 11 odd, 12 even: never back, never 10 */
+    for (int i = 1; i < fw_n; i++) CHECK(fw[i].seq_before == 11);
+    fx_free();
+}
+
 static void test_file_put_seq_wraps_skipping_zero(void)
 {
     file_setup();
@@ -1490,6 +1510,7 @@ int main(void)
     RUN(test_file_put_in_pieces);
     RUN(test_file_put_seq_odd_while_data);
     RUN(test_file_put_across_pages);
+    RUN(test_file_put_continues_from_next_write);
     RUN(test_file_put_seq_wraps_skipping_zero);
     RUN(test_file_put_no_page_none);
     RUN(test_file_take_ok);
