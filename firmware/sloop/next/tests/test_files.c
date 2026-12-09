@@ -844,6 +844,38 @@ static void test_open_long_name_by_dirpos(void)
     CHECK(esx_fake_get(CFG, &d, &len) && memcmp(d + len - 12 - (sizeof LONG - 5), LONG, sizeof LONG - 5) == 0);
 }
 
+/* Ruling R19: a record not cut must match the name at its dirpos in full, not only its start: a stale dirpos that
+ * lands on A.nxb.old for the record A.nxb opens or deletes nothing (BAD FILE) */
+static void test_find_exact_name_when_not_cut(void)
+{
+    uint8_t *r;
+    uint16_t dp;
+
+    setup();
+    esx_fake_put(DIR "/A.nxb.old", pi_song, SONG_LEN);
+    esx_fake_put(DIR "/A.nxb", pi_song, SONG_LEN);
+    list_rec(0, "A.nxb");
+    dp = dirpos_of("A.nxb.old");                  /* the list is stale: its dirpos is the neighbour */
+    r = files_host_list + 1024;
+    r[OLR_DIRPOS] = (uint8_t)dp;
+    r[OLR_DIRPOS + 1] = (uint8_t)(dp >> 8);
+    CHECK(files_request(FJ_OPEN, 0) == FR_STARTED);
+    run(300);
+    CHECK(said("BAD FILE"));
+    CHECK(count_op(SLC_FILE, SLF_TAKE_SONG) == 0);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(files_request(FJ_DELETE, 0) == FR_STARTED);
+    run(50);
+    CHECK(said("BAD FILE"));
+    CHECK(esx_fake_exists(DIR "/A.nxb.old") && esx_fake_exists(DIR "/A.nxb"));
+    CHECK(esx_fake_open_handles() == 0);
+    /* the right dirpos still works */
+    list_rec(0, "A.nxb");
+    CHECK(files_request(FJ_DELETE, 0) == FR_STARTED);
+    run(50);
+    CHECK(!esx_fake_exists(DIR "/A.nxb") && esx_fake_exists(DIR "/A.nxb.old"));
+}
+
 /* ---- the play rule (spec 10.15, row 108) ---- */
 
 static act_t key(act_kind_t k)
@@ -1200,6 +1232,7 @@ int main(void)
     RUN(test_open_bad_keeps_song);
     RUN(test_open_too_big_refused_before_read);
     RUN(test_open_long_name_by_dirpos);
+    RUN(test_find_exact_name_when_not_cut);
     RUN(test_play_cancels_autosave);
     RUN(test_play_waits_for_manual_save);
     RUN(test_save_layer_tiles);

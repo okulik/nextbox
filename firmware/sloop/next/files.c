@@ -148,6 +148,7 @@ typedef struct {
     uint16_t idle;                /* frames since the last key */
     uint16_t chg;                 /* the counter the image was made at */
     uint16_t dirpos, cnt;         /* P_FIND: the entry asked for, the entries read */
+    uint8_t cut;                  /* P_FIND: the record kept only the start of the name (OLR_CUT) */
     uint32_t crc, icrc;           /* the CRC so far; that of the Pi (save) or of the settings before CRC (load) */
     act_t hold;
     char name[256];               /* the song name, in full (up to 255 bytes) */
@@ -791,10 +792,10 @@ static void step(void)
                 n = songnum(q);
                 p = fa_ptr(BITS);
                 p[n >> 3] |= (uint8_t)(1 << (n & 7));
-            } else if (F.cnt == F.dirpos) {        /* P_FIND: it must start with the name the list kept */
+            } else if (F.cnt == F.dirpos) {        /* P_FIND: the name the list kept, all of it when not cut */
                 for (n = 0; F.path[n] && fn_up(F.path[n]) == fn_up(q[n]); n++)
                     ;
-                if (!F.path[n] && strlen(q) < 256 + 4) {
+                if (!F.path[n] && (F.cut || !q[n]) && strlen(q) < 256 + 4) {   /* (ruling R19) */
                     fn_path(F.path, q, "");
                     F.seen = 1;
                 }
@@ -939,6 +940,7 @@ uint8_t files_request(uint8_t job, uint16_t arg)
         r = list_page();
         r += r[OL_IDX(arg)] | r[OL_IDX(arg) + 1] << 8;
         F.dirpos = (uint16_t)(r[OLR_DIRPOS] | r[OLR_DIRPOS + 1] << 8);
+        F.cut = r[OLR_CUT];
         memcpy(F.path, r + OLR_NAME, r[OLR_LEN]);
         F.path[r[OLR_LEN]] = 0;
     }
