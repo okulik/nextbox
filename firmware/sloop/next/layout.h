@@ -383,4 +383,60 @@
 #define LE_PANEL_Y(i)   (4 + (i))
 #define LE_HELP_Y       31
 
+/* ==== the SAVE layer (spec 10.12, docs/mockups/m4-files.html screen 1): savel.c ==== */
+/* The header: SONG at 2 x (as SLOOP names the layer) from column LV_TITLE_X, rows 0..1; the sub line (PLAY  STORE,
+ * SONG MODE, SONG REC, or the quick chain CHAIN A B B C) at LV_SUB_X; the song name, after the unsaved dot and a
+ * blank, at LV_NAME_X; the tempo on row 0 and STOPPED or PLAYING on row LV_PLAY_Y from column LV_BPM_X; the rule
+ * on row LV_RULE_Y. SONG has the same header (song.c). */
+#define LV_TITLE_X      0
+#define LV_SUB_X        10
+#define LV_SUB_Y        1
+#define LV_SUB_W        21
+#define LV_NAME_X       32
+#define LV_NAME_Y       1
+#define LV_NAME_W       34      /* the dot, a blank, 32 characters of the name */
+#define LV_BPM_X        68
+#define LV_PLAY_Y       1
+#define LV_RULE_Y       2
+/* Tile i (0..15: 1 2 3 4 / Q W E R / A S D F / Z X C V) from column LV_TILE_X(i), rows LV_TILE_Y(i)..+3,
+ * LV_TILE_W cells with a blank column and a blank row between tiles: the band row (the next section, the colour of
+ * a row), the key letter on + LV_KEY_DY (first cell), the label on + LV_LABEL_DY (centred), a blank row. The panel
+ * beyond the rule on column LV_PRULE_X, from column LV_PANEL_X, rows LV_PANEL_Y(i). Under the rule on row
+ * LV_DRULE_Y the section playing as dial 1 of four centred on LV_DIAL_CX (label and value on the rows of STEPS,
+ * LS_DLABEL_Y and LS_DVALUE_Y). */
+#define LV_TILE_W       11
+#define LV_TILE_H       4
+#define LV_TILE_X(i)    (1 + 12 * ((i) & 3))
+#define LV_TILE_Y(i)    (3 + 5 * ((i) >> 2))
+#define LV_KEY_DY       1
+#define LV_LABEL_DY     2
+#define LV_PRULE_X      50
+#define LV_PANEL_X      52
+#define LV_PANEL_W      28
+#define LV_PANEL_Y(i)   (3 + (i))
+#define LV_DRULE_Y      22
+#define LV_DIAL_CX      10
+#define LV_HELP_Y       31
+
+/* ==== SONG (spec 10.13, docs/mockups/m4-files.html screen 2): song.c ==== */
+/* The header and its rule are those of the SAVE layer (LV_*). Entry i (0..15) on row LG_ENTRY_Y(i): the cursor
+ * marker at LG_MARK_X, its number (2 cells) at LG_NUM_X, its section tile (LG_SEC_W cells, the letter in the
+ * middle) at LG_SEC_X, its length as a bar from LG_BAR_X (a cell for two bars, 1..32 cells) with the playhead
+ * progress under it, and the bars after a blank; the marker of the entry playing at LG_PLAY_X. The sections from
+ * column LG_PANEL_X: SECTIONS on row LG_PANEL_Y, then a swatch and the state of section k on row LG_SW_Y(k). The
+ * four dials ENTRY SECTION BARS LENGTH centred on LG_DIAL_CX(k), label and value in the white frame on the rows of
+ * STEPS (LS_DFRAME_Y0 .. LS_DFRAME_Y1), under the rule on row LV_DRULE_Y. */
+#define LG_ENTRY_Y(i)   (3 + (i))
+#define LG_MARK_X       0
+#define LG_NUM_X        1
+#define LG_SEC_X        5
+#define LG_SEC_W        3
+#define LG_BAR_X        10
+#define LG_PLAY_X       77
+#define LG_PANEL_X      54
+#define LG_PANEL_Y      3
+#define LG_SW_Y(k)      (5 + (k))
+#define LG_DIAL_CX(k)   (10 + 20 * (k))
+#define LG_HELP_Y       31
+
 #endif

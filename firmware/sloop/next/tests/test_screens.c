@@ -21,6 +21,7 @@
 #include "../song.h"
 #include "../open.h"
 #include "../saveas.h"
+#include "../files.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
 
@@ -32,6 +33,16 @@ sl_view_t app_view;
 vals_t app_vals;
 dials_t app_dials;
 al_t app_link;
+/* What main.c and files.c own on the Next (files.h): what the SAVE layer calls and shows */
+char files_title[41];
+char app_fname[33];
+
+uint8_t app_file(uint8_t job, uint16_t arg)
+{
+    (void)job;
+    (void)arg;
+    return FR_STARTED;
+}
 
 static uint8_t sent_n, sent_op;
 
@@ -130,6 +141,10 @@ static void test_rows(void)
     /* ERASE is in the bank of STEPS, with its own help and status, and leaves as STEPS does (erase.h) */
     CHECK(screen_tab[SCREEN_ERASE].bank == SB_LAYERS && screen_tab[SCREEN_ERASE].leave == erase_leave);
     CHECK(screen_tab[SCREEN_ERASE].status == erase_status && screen_tab[SCREEN_ERASE].help == erase_help);
+    /* the SAVE layer and SONG share the key-help line of bank 30 (its status on the SAVE row), and leave as STEPS
+     * does (savel.h, song.h) */
+    CHECK(screen_tab[SCREEN_SAVE].status == savel_status && screen_tab[SCREEN_SONG].status == 0);
+    CHECK(screen_tab[SCREEN_SAVE].leave == savel_leave && screen_tab[SCREEN_SONG].leave == song_leave);
     /* each screen is the SLV_* of its view (al_view sends it as it is) */
     CHECK(SCREEN_TRACKS == SLV_TRACKS && SCREEN_CARDS == SLV_CARDS && SCREEN_REC == SLV_REC);
     CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
@@ -150,10 +165,12 @@ static void test_deltap_rows(void)
             CHECK(!(screen_tab[s].flags & SR_DELTAP));
 }
 
-/* The line where each screen shows NO PI: the key-help line, the status bar of the cards. The rows of milestone 4
- * draw nothing yet (T11, T13, T14 fill them in): they are not checked here. */
-#define STATUS_N SCREEN_SAVE
-static const uint8_t STATUS_Y[STATUS_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y };
+/* The line where each screen shows NO PI: the key-help line, the status bar of the cards; the SAVE layer and SONG
+ * share one (savel.h). OPEN and SAVE AS draw nothing yet (T13, T14 fill them in): they are not checked here. */
+#define STATUS_N SCREEN_OPEN
+static const uint8_t STATUS_Y[STATUS_N] = {
+    LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y, LV_HELP_Y, LG_HELP_Y,
+};
 
 /* NO PI reaches every screen, the one shown and the others, and goes from every screen */
 static void test_status(void)

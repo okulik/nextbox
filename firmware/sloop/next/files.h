@@ -32,7 +32,12 @@
 
 /* main.c (resident): the only way a bank reaches the file job. FJ_OPEN_SCREEN and FJ_SAVEAS_SCREEN open those
  * screens (FR_STARTED); any other job maps SB_FILES and gives files_request(job, arg). The caller bank is mapped
- * again before it returns. */
+ * again before it returns.
+ * The contract of a caller: app_file maps back screen_cur, the bank screen_bank mapped last, which must be the bank
+ * the caller runs from. So a bank calls nothing that maps another bank before app_file in the same key (no help()
+ * of main, no screens_status, nothing that calls screen_map or screen_bank): its own entries only, as savel.c does
+ * (it closes the layer by setting app_screen, then calls app_file, then returns). After app_file it may draw or
+ * set its own state, but again maps nothing. */
 uint8_t app_file(uint8_t job, uint16_t arg);
 
 /* The current song: its name as the title shows it (40 characters at most) */

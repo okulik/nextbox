@@ -397,7 +397,7 @@ needs moved to a shared page.
   | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` with its variables | 16,316 | 68 |
   | 27 | 54, 55 | `SB_DRUMS` | `drums.c`, `model.c` and the state buffers | 11,234 | 5,150 |
   | 29 | 58, 59 | `SB_NOTES` | `notes.c` | 11,410 | 4,974 |
-  | 30 | 60, 61 | `SB_SONG` | `savel.c` (the SAVE layer), `song.c` (SONG): empty rows until task 11 | 18 | 16,366 |
+  | 30 | 60, 61 | `SB_SONG` | `savel.c` (the SAVE layer), `song.c` (SONG), their variables (`song_ram.asm`, 17 bytes; plan 4 task 11) | 6,367 | 10,017 |
   | 31 | 62, 63 | `SB_FILES` | `files.c` (the file job, no screen): empty until task 12 | 6 | 8,186 of 8,192 |
   | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS): empty rows until tasks 13, 14 | 18 | 8,174 of 8,192 |
 

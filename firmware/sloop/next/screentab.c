@@ -20,8 +20,9 @@
  * REC shares the bank and the key-help line of TRACKS (tracks.h trk_help_on): the same help, and the status of
  * the TRACKS row is its own too. STEPS, NOTES, DRUMS and ERASE leave by the clear in their colours, then
  * scr_styles_m2 (steps.h, O1). ERASE shares the bank of STEPS, with its own help and status. The screens of
- * milestone 4 (plan 4 T9: rows whose entries do nothing yet; T11, T13 and T14 fill them in): the SAVE layer and
- * SONG in bank 30, OPEN and SAVE AS in bank 32, where DELETE is a tap (SR_DELTAP). */
+ * milestone 4: the SAVE layer and SONG in bank 30 (T11), which share one key-help line (savel.h: the status of the
+ * SAVE row is that of SONG too) and leave as STEPS does; OPEN and SAVE AS in bank 32, where DELETE is a tap
+ * (SR_DELTAP), rows whose entries do nothing yet (T13 and T14 fill them in). */
 const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_TRACKS] = { SB_TRACKS, tracks_draw,    tracks_tab_key, tracks_help, tracks_status, 0,           0 },
     [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw, cards_tab_key,  cards_help,  cards_status,  0,           0 },
@@ -30,8 +31,8 @@ const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_NOTES]  = { SB_NOTES,  notes_tab_draw, notes_tab_key,  notes_help,  notes_status,  notes_leave, 0 },
     [SCREEN_DRUMS]  = { SB_DRUMS,  drums_tab_draw, drums_tab_key,  drums_help,  drums_status,  drums_leave, 0 },
     [SCREEN_ERASE]  = { SB_LAYERS, erase_tab_draw, erase_tab_key,  erase_help,  erase_status,  erase_leave, 0 },
-    [SCREEN_SAVE]   = { SB_SONG,   savel_draw,     savel_key,      savel_help,  0,             0,           0 },
-    [SCREEN_SONG]   = { SB_SONG,   song_draw,      song_key,       song_help,   0,             0,           0 },
+    [SCREEN_SAVE]   = { SB_SONG,   savel_draw,     savel_key,      savel_help,  savel_status,  savel_leave, 0 },
+    [SCREEN_SONG]   = { SB_SONG,   song_draw,      song_key,       song_help,   0,             song_leave,  0 },
     [SCREEN_OPEN]   = { SB_OPEN,   open_draw,      open_key,       open_help,   0,             0,   SR_DELTAP },
     [SCREEN_SAVEAS] = { SB_OPEN,   saveas_draw,    saveas_key,     saveas_help, 0,             0,   SR_DELTAP },
 };
