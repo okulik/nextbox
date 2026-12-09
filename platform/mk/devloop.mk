@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck welcome latency
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck filecheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -153,6 +153,14 @@ kbdcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/kbdcheck.py nextpi:/opt/nextbox/kbdcheck.py
 	ssh nextpi python3 /opt/nextbox/kbdcheck.py
+
+# filecheck (Plan 4 task 1): the result of the filespike app (make run-next APP=filespike), read from the Pi by
+# tools/filecheck.py, with nextboxd's stats and log. Prints each step, the longest calls, the screen check and the
+# link, then "filecheck OK" or what failed (exit 1).
+filecheck:
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/filecheck.py nextpi:/opt/nextbox/filecheck.py
+	ssh nextpi python3 /opt/nextbox/filecheck.py
 
 welcome:
 	$(NXDEV_RSYNC)
