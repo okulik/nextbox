@@ -89,8 +89,16 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
     `esx_mmu1`), restores NR 0xC5 and interrupts, and clears FILE BUSY. The pointer argument goes in IX, not HL
     (HL is only for dot commands). `esx_call` is 193 bytes of code and 14 of data and BSS.
   - **What it does not need.** The candidate (1) of the design (swapping the system variables 0x5B00-0x5CFF back
-    in, IY = 0x5C3A, stopping the CTC, the tilemap off) was not needed. 0x5B00-0x5CFF hold whatever the stack
-    area holds, and the tilemap stays on.
+    in, IY = 0x5C3A, stopping the CTC, the tilemap off) is not needed, and the tilemap stays on.
+    - In the normal `filespike` build that area was simply left as NextZXOS left it (the stack stays above
+      0x5F00 and the IM2 table is at 0x5757-0x5900), so that build shows nothing about it.
+    - **The test build `filespike-sysvars` shows it.** It fills 0x5B00-0x5CFF (the NextZXOS paging stubs, TSTACK
+      and the system variables) with a pattern before the calls, and after each call checks it and fills it
+      again. Every step passed, and **the area was unchanged after all 96 calls**. So esxDOS works with that area
+      overwritten, and it does not write there. App data or stack in 0x5B00-0x5CFF is safe across `esx_call`.
+    - The same build painted the free stack from 0x5D00 to 24 bytes below the SP of main (0x5FDD). The lowest
+      byte written there was 0x5FB8, about 72 bytes under 0x6000, for the app, its ISR and esxDOS together. So a
+      call adds almost nothing to the stack depth.
   - **ROM 3 must be the ROM selected, so `esx_call` selects it.** The DivMMC entry point at 0x0008 maps esxDOS in
     only when the 48K BASIC ROM is there (NR 0xB8 = 0x82, NR 0xB9 = 0x00 on the KS3).
     - NR 0x8E (nextreg.txt of the core): bits 1-0 the ROM, bit 2 the paging mode (0 = normal), and on a write
@@ -98,8 +106,8 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
       write, so it also sets mmu0 = mmu1 = 0xFF (ports.txt).
     - So `esx_call` reads NR 0x8E, writes 0x03 (normal paging, ROM 3, bank unchanged), and after the call writes
       the old value back with bit 3 clear, then maps the app pages.
-    - The dev launcher leaves ROM 3 selected (NR 0x8E = 0x7B). A test build that selects ROM 0 first
-      (`FS_ROM0=1`, NR 0x8E = 0x78) passed too, with NR 0x8E unchanged after every call.
+    - The dev launcher leaves ROM 3 selected (NR 0x8E = 0x7B). The test build `filespike-rom0` selects ROM 0
+      first (NR 0x8E = 0x78). It passed too, with NR 0x8E unchanged after every call.
   - **The spike's run** (`filecheck`, folders already there): every step ok (mkdir of `C:/NEXTBOX` and
     `C:/NEXTBOX/SPIKE`; create, 40 writes of 512 bytes, close; read back and compare, size exact; rename, list
     with long names, delete), 96 calls, the tilemap, the tile definitions and NR 0x68, 0x6B, 0x50-0x57, 0x8E unchanged

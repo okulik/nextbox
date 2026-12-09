@@ -27,6 +27,13 @@
  * every call they are taken again (nothing draws between calls, so this is also the state before the next call)
  * and any difference counted.
  *
+ * Test builds (platform/next/Makefile, each its own .nex):
+ *   filespike-rom0 (FS_ROM0): ROM 0 selected before the calls, so they work only if esx_call selects ROM 3;
+ *   filespike-sysvars (FS_SYSVARS): 0x5B00-0x5CFF (the NextZXOS paging stubs, TSTACK and the system variables,
+ *   which the app area overwrites in the real app) filled with a pattern before the calls; after each call any
+ *   change is recorded (FS_SV_*) and the pattern put back. The free stack from 0x5D00 to 24 bytes below the SP
+ *   of main is painted too, and the lowest byte written there kept (FS_STK_LOW: the app and esxDOS together).
+ *
  * The result block at offset FS_OFF of the mailbox page (NR 0x7F names it), read by tools/filecheck.py: see the
  * FS_* offsets below; the bytes F S P K, F written last once every step has run. FS_NOW moves every frame
  * after that. Caps Shift + Space runs mb_close and soft-resets.
@@ -77,11 +84,19 @@
 #define FS_CALLS     58               /* u16: esxDOS calls made */
 #define FS_SCR_WHAT  60               /* u8: bit 0 = screen memory, bit 1 = a register (NRS), at the first one */
 #define FS_SCR_FIRST 62               /* u16: the call number of the first difference (1 = the first call) */
-#define FS_LEN       64
+#define FS_SV_BAD    64               /* u16: FS_SYSVARS: calls after which 0x5B00-0x5CFF differed from the pattern */
+#define FS_SV_FIRST  66               /* u16: the call number of the first one */
+#define FS_SV_LO     68               /* u16: the lowest address that differed (0 = none) */
+#define FS_SV_HI     70               /* u16: the highest */
+#define FS_STK_LOW   72               /* u16: FS_SYSVARS: the lowest painted stack byte written (0 = none) */
+#define FS_PAINT     74               /* u16: the paint ran from PAINT_LO up to here */
+#define FS_LEN       80
 
-#define FS_VERSION   1
+#define FS_VERSION   2
 #define FS_ST_DONE     0x01           /* every step has run */
 #define FS_ST_ATTACHED 0x02           /* PI_HB moved before the first call */
+#define FS_ST_SYSVARS  0x04           /* the filespike-sysvars build */
+#define FS_ST_ROM0     0x08           /* the filespike-rom0 build */
 
 #define ERR_DATA     0xFE             /* the call worked but the bytes, the length or the name were wrong */
 
@@ -307,6 +322,78 @@ static void screen_check(void)
     put16(FS_SCR_N, fs_calls);
 }
 
+/* ---- FS_SYSVARS: 0x5B00-0x5CFF overwritten, and the free stack painted ---- */
+
+#ifdef FS_SYSVARS
+#define SV_LO    0x5B00               /* the NextZXOS paging stubs, TSTACK and the system variables */
+#define SV_END   0x5D00
+#define PAINT_LO 0x5D00               /* the free stack under the app, up to 24 bytes below SP in main */
+static uint16_t sv_bad, sv_lo, sv_hi, stk_low, paint_hi;
+
+static uint8_t sv_pat(uint16_t a)
+{
+    return (uint8_t)((uint8_t)a * 37 + (uint8_t)(a >> 8) + 0x5A);
+}
+
+static void sv_fill(uint16_t lo, uint16_t hi)
+{
+    uint16_t a;
+
+    for (a = lo; a < hi; a++)
+        *(volatile uint8_t *)a = sv_pat(a);
+}
+
+static uint16_t sp_now(void) __naked
+{
+    __asm
+    ld hl, 0
+    add hl, sp
+    ret
+    __endasm;
+}
+
+static void sv_start(void)
+{
+    paint_hi = sp_now() - 24;            /* below sv_fill and its arguments */
+    sv_fill(SV_LO, SV_END);
+    sv_fill(PAINT_LO, paint_hi);
+    put16(FS_PAINT, paint_hi);
+}
+
+/* After each call: the area as the pattern left it? Then filled again, so every call meets the pattern. */
+static void sv_check(void)
+{
+    uint16_t a;
+    uint8_t bad = 0;
+
+    for (a = SV_LO; a < SV_END; a++)
+        if (*(volatile uint8_t *)a != sv_pat(a)) {
+            bad = 1;
+            if (sv_lo == 0 || a < sv_lo)
+                sv_lo = a;
+            if (a > sv_hi)
+                sv_hi = a;
+        }
+    if (bad) {
+        if (sv_bad == 0)
+            put16(FS_SV_FIRST, fs_calls);
+        sv_bad++;
+        put16(FS_SV_BAD, sv_bad);
+        put16(FS_SV_LO, sv_lo);
+        put16(FS_SV_HI, sv_hi);
+        sv_fill(SV_LO, SV_END);
+    }
+    for (a = PAINT_LO; a < paint_hi; a++)
+        if (*(volatile uint8_t *)a != sv_pat(a)) {
+            if (stk_low == 0 || a < stk_low) {
+                stk_low = a;
+                put16(FS_STK_LOW, a);
+            }
+            break;
+        }
+}
+#endif
+
 /* ---- frames and calls ---- */
 
 static void frame(void)
@@ -341,6 +428,9 @@ static uint8_t call(uint8_t kind, uint8_t fn)
     fs_calls++;
     put16(FS_CALLS, fs_calls);
     screen_check();
+#ifdef FS_SYSVARS
+    sv_check();
+#endif
     return rc;
 }
 
@@ -578,7 +668,7 @@ int main(void)
             ;
     }
 #ifdef FS_ROM0
-    /* make filespike FS_ROM0=1: ROM 0 selected before the calls, so they work only if esx_call selects ROM 3.
+    /* filespike-rom0: ROM 0 selected before the calls, so they work only if esx_call selects ROM 3.
      * The NR 0x8E write sets mmu0 = mmu1 = 0xFF, so the mailbox goes back at once (interrupts are off here). */
     nr_write(0x8E, 0x00);
     ZXN_WRITE_MMU1(page);
@@ -604,13 +694,20 @@ int main(void)
     clk0 = clk();
     screen_init();
     screen_ref();
+#ifdef FS_SYSVARS
+    MB[FS_OFF + FS_STATE] = FS_ST_SYSVARS;
+    sv_start();
+#endif
+#ifdef FS_ROM0
+    MB[FS_OFF + FS_STATE] = FS_ST_ROM0;
+#endif
     t0 = *(volatile uint8_t *)&kbd_ticks;
 
     hb = MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8;
     for (i = 0; i < ATTACH_FRAMES; i++) {
         frame();
         if ((MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8) != hb) {
-            MB[FS_OFF + FS_STATE] = FS_ST_ATTACHED;
+            MB[FS_OFF + FS_STATE] |= FS_ST_ATTACHED;
             break;
         }
     }

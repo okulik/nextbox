@@ -18,10 +18,11 @@ TICKS_WORK = 1500       # FS_WORK: when the file calls began (so 7,473 ms before
 
 
 def block(passed=0x1F, clock=1, state=0x03, longest=(20, 30, 8, 25, 6, 15, 5, 3, 12), twrite=900, tread=850,
-          scr_bad=0, scr_n=100, fail_step=0xFF, fail_err=0, clk=(502, 501), mkdir=(18, 18), what=0, first=0):
-    b = bytearray(64)
+          scr_bad=0, scr_n=100, fail_step=0xFF, fail_err=0, clk=(502, 501), mkdir=(18, 18), what=0, first=0,
+          sv=(0, 0, 0, 0), stk=(0, 0x5FA0)):
+    b = bytearray(80)
     b[0:4] = b"FSPK"
-    b[4], b[5], b[6], b[7] = 1, passed, clock, state
+    b[4], b[5], b[6], b[7] = 2, passed, clock, state
     struct.pack_into("<9H", b, 8, *longest)
     struct.pack_into("<HHHH", b, 26, twrite, tread, scr_bad, scr_n)
     b[34], b[35] = fail_step, fail_err
@@ -33,6 +34,8 @@ def block(passed=0x1F, clock=1, state=0x03, longest=(20, 30, 8, 25, 6, 15, 5, 3,
     struct.pack_into("<H", b, 58, 100)
     b[60] = what
     struct.pack_into("<H", b, 62, first)
+    struct.pack_into("<4H", b, 64, *sv)
+    struct.pack_into("<HH", b, 72, *stk)
     return bytes(b)
 
 
@@ -130,6 +133,26 @@ class FilecheckTest(unittest.TestCase):
         self.log.append("nextboxd: [%.3f] detached (had_reset)" % (NOW - 7.6))
         self.assertEqual(self.run_check(), 0, self.out.getvalue())
 
+    def test_sysvars_build_unchanged(self):
+        self.result(block(state=0x07))
+        self.assertEqual(self.run_check(), 0, self.out.getvalue())
+        text = self.out.getvalue()
+        self.assertIn("test build filespike-sysvars", text)
+        self.assertIn("0x5B00-0x5CFF unchanged after all 100 calls", text)
+        self.assertIn("no stack write in the paint 0x5D00-0x5FA0", text)
+
+    def test_sysvars_build_written_is_reported_not_failed(self):
+        self.result(block(state=0x07, sv=(96, 1, 0x5C3A, 0x5C78), stk=(0x5F20, 0x5FA0)))
+        self.assertEqual(self.run_check(), 0, self.out.getvalue())
+        text = self.out.getvalue()
+        self.assertIn("0x5B00-0x5CFF written by 96 of 100 calls (first: call 1), addresses 0x5C3A-0x5C78", text)
+        self.assertIn("lowest stack write 0x5F20 (paint 0x5D00-0x5FA0)", text)
+
+    def test_rom0_build_is_named(self):
+        self.result(block(state=0x0B))
+        self.assertEqual(self.run_check(), 0, self.out.getvalue())
+        self.assertIn("test build filespike-rom0", self.out.getvalue())
+
     def test_long_call_raises_the_timeout(self):
         self.result(block(longest=(20, 1806, 8, 25, 6, 15, 5, 3, 12)))   # 1,800 ms
         self.assertEqual(self.run_check(), 0, self.out.getvalue())
@@ -153,10 +176,10 @@ class FilecheckTest(unittest.TestCase):
 
     def test_version_mismatch_fails(self):
         b = bytearray(block())
-        b[4] = 2
+        b[4] = 3
         self.result(bytes(b))
         self.assertEqual(self.run_check(), 1)
-        self.assertIn("version 2", self.out.getvalue())
+        self.assertIn("version 3", self.out.getvalue())
 
     def test_no_mailbox_fails(self):
         self.fake.sram[self.phys:self.phys + 4] = b"\0\0\0\0"

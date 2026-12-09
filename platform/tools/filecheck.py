@@ -32,8 +32,8 @@ LOG_PATH = "/var/log/nextboxd.log"
 TICK_HZ = 1003.4         # CTC 0: 28 MHz / 256 / 109
 RESULT_OFF = 0x1F00
 RESULT_MAGIC = b"FSPK"
-RESULT_LEN = 64
-VERSION = 1
+RESULT_LEN = 80
+VERSION = 2
 TRIES = 60               # the block is read up to this often, 0.25 s apart (the spike takes about 5 s)
 TRY_S = 0.25
 FBUSY_DEFAULT_MS = 3000  # the FILE BUSY heartbeat timeout unless the longest call is over half of it
@@ -43,13 +43,14 @@ ESX_EEXIST = 18
 STEPS = ("(a) mkdir folders", "(b) create, write 20480, close", "(c) read back and compare",
          "(d) rename, list long names", "(e) delete")
 KINDS = ("mkdir", "create", "write", "close", "read", "rename", "opendir", "readdir", "unlink")   # create: every F_OPEN
-ST_DONE, ST_ATTACHED = 0x01, 0x02
+ST_DONE, ST_ATTACHED, ST_SYSVARS, ST_ROM0 = 0x01, 0x02, 0x04, 0x08
 # filespike.c FS_*: offset -> field
 OFF_VER, OFF_PASS, OFF_CLOCK, OFF_STATE, OFF_LONG = 4, 5, 6, 7, 8
 OFF_TWRITE, OFF_TREAD, OFF_SCR_BAD, OFF_SCR_N, OFF_FAIL_STEP, OFF_FAIL_ERR = 26, 28, 30, 32, 34, 35
 OFF_DATE, OFF_TIME, OFF_CLK_CTC, OFF_CLK_KBD, OFF_NOW, OFF_WORK = 36, 38, 40, 42, 44, 48
 OFF_MKDIR_RC, OFF_NR8E, OFF_NRB8, OFF_NRB9, OFF_NDIR, OFF_CALLS = 52, 54, 55, 56, 57, 58
 OFF_SCR_WHAT, OFF_SCR_FIRST = 60, 62
+OFF_SV_BAD, OFF_SV_FIRST, OFF_SV_LO, OFF_SV_HI, OFF_STK_LOW, OFF_PAINT = 64, 66, 68, 70, 72, 74
 LOG_RE = re.compile(r"\[(\d+)\.(\d+)\] (detached \(([^)]*)\)|attached page=(\d+))")
 
 
@@ -201,9 +202,30 @@ def report_block(b, out):
         print("screen unchanged (%d calls checked)" % n, file=out)
     print("at start: NR 0x8E = 0x%02X (ROM %d), NR 0xB8 = 0x%02X, NR 0xB9 = 0x%02X"
           % (b[OFF_NR8E], b[OFF_NR8E] & 3, b[OFF_NRB8], b[OFF_NRB9]), file=out)
+    if b[OFF_STATE] & ST_ROM0:
+        print("test build filespike-rom0: ROM 0 was selected before the calls", file=out)
+    if b[OFF_STATE] & ST_SYSVARS:
+        report_sysvars(b, n, out)
     if not b[OFF_STATE] & ST_ATTACHED:
         fails.append("nextboxd had not attached before the first call")
     return fails, max(longest)
+
+
+def report_sysvars(b, n, out):
+    """filespike-sysvars: what the calls did to 0x5B00-0x5CFF and to the painted free stack (information, not a
+    failure: the steps say whether the calls work with that area overwritten)."""
+    print("test build filespike-sysvars: 0x5B00-0x5CFF filled with a pattern before the calls", file=out)
+    bad = u16(b, OFF_SV_BAD)
+    if bad:
+        print("  0x5B00-0x5CFF written by %d of %d calls (first: call %d), addresses 0x%04X-0x%04X"
+              % (bad, n, u16(b, OFF_SV_FIRST), u16(b, OFF_SV_LO), u16(b, OFF_SV_HI)), file=out)
+    else:
+        print("  0x5B00-0x5CFF unchanged after all %d calls" % n, file=out)
+    low, top = u16(b, OFF_STK_LOW), u16(b, OFF_PAINT)
+    if low:
+        print("  lowest stack write 0x%04X (paint 0x5D00-0x%04X)" % (low, top), file=out)
+    else:
+        print("  no stack write in the paint 0x5D00-0x%04X" % top, file=out)
 
 
 def report_link(b, t_read, page, stats, lines, out):

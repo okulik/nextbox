@@ -7,7 +7,7 @@ NB_MOUNT ?= $(abspath ..)
 include ../mk/next.mk
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
-APPS := hello nbdev bank5test uartprobe mbtest spike kbdtest filespike
+APPS := hello nbdev bank5test uartprobe mbtest spike kbdtest filespike filespike-rom0 filespike-sysvars
 .PHONY: all test $(APPS) clean
 all: $(APPS)
 hello: $(OUT)/hello.nex
@@ -18,6 +18,8 @@ mbtest: $(OUT)/mbtest.nex
 spike: $(OUT)/spike.nex
 kbdtest: $(OUT)/kbdtest.nex
 filespike: $(OUT)/filespike.nex
+filespike-rom0: $(OUT)/filespike-rom0.nex
+filespike-sysvars: $(OUT)/filespike-sysvars.nex
 
 $(OUT)/hello.nex: hello/hello.c $(COMMON)
 	$(call build,hello/hello.c,hello)
@@ -55,11 +57,23 @@ $(OUT)/kbdtest.nex: $(KBDTEST_SRC) common/kbd.h common/mailbox.h common/pages.h 
 # Every file that includes mailbox.h or kbd.h is built with the same flags (both IM2 flags: see kbd.h).
 FILESPIKE_SRC := filespike/filespike.c common/esx.asm common/mailbox.c common/pages.c common/pages_next.c \
   common/cmdring.c common/stread.c common/evring.c common/kbd.asm
-# FS_ROM0=1: a test build that selects ROM 0 before the calls (esx_call must select ROM 3 itself).
-FILESPIKE_FLAGS := -DMB_SLOT=1 -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58 $(if $(filter 1,$(FS_ROM0)),-DFS_ROM0)
-$(OUT)/filespike.nex: $(FILESPIKE_SRC) common/esx.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h \
+FILESPIKE_FLAGS := -DMB_SLOT=1 -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
+FILESPIKE_DEP := $(FILESPIKE_SRC) common/esx.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h \
   common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
+$(OUT)/filespike.nex: $(FILESPIKE_DEP)
 	$(call build,$(FILESPIKE_SRC) $(FILESPIKE_FLAGS),filespike,31)
+	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
+
+# Its test builds, each a .nex of its own (make run-next APP=filespike-rom0 ...):
+#   filespike-rom0     ROM 0 selected before the calls: they work only if esx_call selects ROM 3 itself;
+#   filespike-sysvars  0x5B00-0x5CFF (the NextZXOS stubs and system variables) filled with a pattern before the
+#                      calls, checked and filled again after each one, and the free stack below the app painted.
+$(OUT)/filespike-rom0.nex: $(FILESPIKE_DEP)
+	$(call build,$(FILESPIKE_SRC) $(FILESPIKE_FLAGS) -DFS_ROM0,filespike-rom0,31)
+	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
+
+$(OUT)/filespike-sysvars.nex: $(FILESPIKE_DEP)
+	$(call build,$(FILESPIKE_SRC) $(FILESPIKE_FLAGS) -DFS_SYSVARS,filespike-sysvars,31)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
 
 # next/tests: the Next app's portable C (evring.c, cmdring.c, stread.c), built with the host cc.
