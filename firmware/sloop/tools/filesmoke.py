@@ -75,7 +75,7 @@ J_TAKEN, K_SONG, R_OK = 4, 1, 0
 SCREEN_TRACKS, SCREEN_STEPS, SCREEN_SAVE, SCREEN_OPEN = 0, 3, 7, 9
 FS_JOB = 9                   # job, ph, st: the job, its phase, the step (files.c)
 STEPS = ("", "MAKE", "MADE", "MKDIR 1", "MKDIR 2", "CREATE", "WRITE", "CLOSE", "UNLINK", "RENAME", "OPEN", "FSTAT",
-         "READ", "CLOSE", "TAKE", "TAKEN", "OPENDIR", "READDIR", "CLOSEDIR", "DELETE", "NEW")   # files.c S_*, L_*, ...
+         "READ", "CLOSE", "TAKE", "TAKEN", "OPENDIR", "READDIR", "CLOSEDIR", "DELETE", "NEW", "SAID")   # S_*, L_*...
 OP_ST, OP_N, OP_CUR = 15, 17, 21
 OL_REC0, OLR_LEN, OLR_CUT, OLR_NAME = 510, 0, 1, 9
 # UI key codes (keys.h): row << 3 | bit, 0x80 on release
