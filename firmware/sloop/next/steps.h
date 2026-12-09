@@ -17,7 +17,7 @@
  * drawn only while its pat_ok bit is set (applink.h), else empty.
  *
  * Text styles: the layer loads its own table (scr_styles) for the track shown, the milestone 2 table but for
- * PS_GHOST, PS_SOFT, PS_NORM (black on the three shades of the track colour), PS_KEY (G2 on G1) and PS_TK (the
+ * PS_GHOST, PS_SOFT, PS_NORM (black on the three shades of the track colour), PS_KEY (G3 on G1; the mockup G2 is too dim on the KS3) and PS_TK (the
  * track colour on black): right after the clear of its full draw, before any cell. steps_leave clears the screen
  * and loads scr_styles_m2 again when the layer goes. Tiles TS_* (from TL_COUNT) are
  * this screen own while it shows, defined by each full draw.
@@ -42,7 +42,7 @@
 #define PS_GHOST 8                /* black on the dim shade of the track colour */
 #define PS_SOFT  9                /* black on its mid shade */
 #define PS_NORM  10               /* black on the track colour */
-#define PS_KEY   11               /* G2 on G1: the key letter of an empty tile */
+#define PS_KEY   11               /* G3 on G1: the key letter of an empty tile */
 #define PS_TK    13               /* the track colour on black */
 
 /* Its tiles. Index 0 of a tile is the background of the text style it is drawn in (the fill of the step), so one

@@ -569,7 +569,7 @@ static void test_switch_and_leave(void)
     erase_draw(&v, &vl, SLD_ALL, 1, 0x0F);
     CHECK(host_styles != scr_styles_m2 && host_styles_cells == SCR_W * SCR_H);
     CHECK(host_styles[PE_HELD].bg == C_RED && host_styles[PE_HELD].ink == C_BLACK);
-    CHECK(host_styles[PE_OFF].bg == C_G1 && host_styles[PE_ON].ink == C_WHITE && host_styles[PE_KEY].ink == C_G2);
+    CHECK(host_styles[PE_OFF].bg == C_G1 && host_styles[PE_ON].ink == C_WHITE && host_styles[PE_KEY].ink == C_G3 && host_styles[PE_BKEY].ink == C_G3);
     erase_status("NO PI");
     CHECK(has(LE_HELP_Y, 1, "NO PI"));
     erase_status(0);
