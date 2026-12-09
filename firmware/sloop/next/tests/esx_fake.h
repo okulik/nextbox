@@ -2,7 +2,7 @@
 /* esx_fake: a fake card behind esx_call (platform/next/common/esx.h) for the host tests of files.c, open.c and
  * saveas.c. The card has folders and files with long names (compared without case, as esxDOS does), a free-space
  * limit, the folder listing in the order the entries were made (F_OPENDIR, F_READDIR: attr, the name and its NUL,
- * time, date, size), and a failure injected at the Nth call. On the host a pointer does not fit the 16-bit IX or
+ * time, date, size; esx_fake_date), M_GETDATE (esx_fake_clock), and a failure injected at the Nth call. On the host a pointer does not fit the 16-bit IX or
  * DE, so the code under test passes esx_host_ptr(p) there and the fake looks it up. */
 #ifndef ESX_FAKE_H
 #define ESX_FAKE_H
@@ -20,6 +20,10 @@ uint8_t esx_fake_get(const char *path, const uint8_t **data, uint32_t *len);
 uint8_t esx_fake_exists(const char *path);
 /* Call n (1 = the first call after this) fails with err, once; 0 clears it */
 void esx_fake_fail_at(uint16_t n, uint8_t err);
+/* The FAT date and time the listing gives for a file (F_READDIR; 0 and 0 by default) */
+void esx_fake_date(const char *path, uint16_t date, uint16_t time);
+/* M_GETDATE answers with a clock when on; off (the default, as the KS3): carry, no clock */
+void esx_fake_clock(uint8_t on);
 /* The bytes the files may hold at most in all (the default is plenty) */
 void esx_fake_space(uint32_t bytes);
 /* Calls since the reset: all of them, and of one function code */

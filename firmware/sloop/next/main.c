@@ -112,7 +112,7 @@ mouse_t app_mouse;                /* the Kempston mouse: raw reads, the pointer,
 char app_fname[33];               /* a typed name on its way to the file job (files.h) */
 char app_msg[SLS_MSG_LEN + 1];    /* the message on the screen (help keeps the pointer): SLOOP or the file job */
 uint8_t app_again;                /* frames an AGAIN question stays open: no autosave (files.h) */
-uint8_t app_list_page;            /* the OPEN list page (open.h), 0 none: T13 allocates it */
+uint8_t app_list_page;            /* the OPEN list page (open.h, mb_alloc_page before kbd_start), 0 none */
 
 /* The state read and its decode: in bank 27 with model.c (model_ram.asm), mapped by read_state, not resident */
 #define MODEL_BUF  292            /* the bytes model_ram.asm reserves for each */
@@ -509,6 +509,9 @@ int main(void)
         for (;;)
             ;
     }
+    app_list_page = mb_alloc_page();   /* the OPEN list (open.h): none, and OPEN says NO MEMORY */
+    if (app_list_page == 0xFF)
+        app_list_page = 0;
     /* mb_open clears the header, not the state block: a page used before may hold an old state */
     MB[SLNX_OFF_STATE_SEQ] = 0;
     MB[SLNX_OFF_STATE_LEN] = 0;

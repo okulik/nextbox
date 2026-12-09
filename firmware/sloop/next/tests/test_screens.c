@@ -38,6 +38,9 @@ char files_title[41];
 char files_cnr[6];
 char app_fname[33];
 uint8_t app_again;
+/* The list page of OPEN (open.h): none here, so OPEN reads no card */
+uint8_t app_list_page;
+uint8_t files_host_list[OL_PAGE];
 
 uint8_t app_file(uint8_t job, uint16_t arg)
 {
@@ -129,6 +132,7 @@ static void test_rows(void)
     CHECK(SB_SONG == 30 && SB_FILES == 31 && SB_OPEN == 32);
     CHECK(screen_tab[SCREEN_SAVE].bank == SB_SONG && screen_tab[SCREEN_SONG].bank == SB_SONG);
     CHECK(screen_tab[SCREEN_OPEN].bank == SB_OPEN && screen_tab[SCREEN_SAVEAS].bank == SB_OPEN);
+    CHECK(screen_tab[SCREEN_OPEN].leave == open_leave);   /* its own styles (open.h) */
     /* REC shares the key-help line of TRACKS, in its bank (tracks.h) */
     CHECK(screen_tab[SCREEN_REC].bank == screen_tab[SCREEN_TRACKS].bank);
     CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);

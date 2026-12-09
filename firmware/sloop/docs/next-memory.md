@@ -401,6 +401,14 @@ needs moved to a shared page.
   | 31 | 62, 63 | `SB_FILES` | `files.c` (the file job, no screen): empty until task 12 | 6 | 8,186 of 8,192 |
   | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS): empty rows until tasks 13, 14 | 18 | 8,174 of 8,192 |
 
+  Plan 4 task 13: bank 32 holds `open.c` (OPEN, 5,557 bytes with its copies of `fn_up` and `fn_eq`) and its
+  variables (`open_ram.asm`, 320 bytes: the esxDOS registers and a 288-byte buffer for a folder entry, a path or a
+  header); **5,886 bytes, 2,306 free** for `saveas.c` (task 14). The list page is one more 8 KB page from
+  `mb_alloc_page`, taken in `main.c` after `mb_open` and before `kbd_start` (`app_list_page`, 0 when NextZXOS has
+  none: OPEN then says NO MEMORY); `open.c` maps it into slot 7 at each use. Resident at task 13: 274 bytes free
+  (the allocation, 14 bytes). The library `memmove`, `memcmp` and `strcat` are resident when linked (96 bytes for
+  the three): bank code avoids them.
+
   **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
   210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),
   `BANK_26` (68), `PAGE_56` (94) and `BANK_24` (210). Ruling: when ERASE or the next screen needs room in bank 26,

@@ -445,4 +445,23 @@
 #define LG_DIAL_CX(k)   (10 + 20 * (k))
 #define LG_HELP_Y       31
 
+/* ==== OPEN (spec 10.16, docs/mockups/m4-files.html screen 3): open.c ==== */
+/* The header is that of the SAVE layer (LV_*): OPEN at 2 x, the folder as the sub line from LV_SUB_X, then n SHOWN
+ * from LO_SHOWN_X when the list stopped short, the tempo; its rule on LV_RULE_Y. The headings on row LO_HEAD_Y: NAME
+ * from column 1, SECTIONS at LO_SEC_X, SAVED at LO_DATE_X, the sort at LO_SORT_X. File row i (0..LO_ROWS - 1) on row
+ * LO_ROW_Y(i): the name from column 1 (up to 40 characters), OPEN at LO_MARK_X for the open song, the four sections
+ * from LO_SEC_X (a cell each, two apart; a ? for a header that does not read), the date at LO_DATE_X (with a clock
+ * only). The count on row LO_COUNT_Y; under the rule on LV_DRULE_Y the file under the cursor: its name on row
+ * LO_PANEL_Y, its sections two rows down, what ENTER does two more down; the key-help line on LV_HELP_Y. */
+#define LO_SHOWN_X      29
+#define LO_HEAD_Y       3
+#define LO_ROW_Y(i)     (4 + (i))
+#define LO_ROWS         16
+#define LO_MARK_X       43
+#define LO_SEC_X        48
+#define LO_DATE_X       60
+#define LO_SORT_X       72
+#define LO_COUNT_Y      20
+#define LO_PANEL_Y      24
+
 #endif

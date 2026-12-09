@@ -2,8 +2,10 @@
 /* fname: the song names (spec 10.5, 10.17; Plan 4 Global Constraints). static functions, so each bank that includes
  * it (files.c, open.c, saveas.c) gets its own copy and no code calls between banks. Such a bank puts its codeseg and
  * constseg pragmas before this include: zsdcc sets the section back to the default after a function with a string
- * literal that came before the pragma, and the functions after it land in the resident memory. Pure C: built by
- * z88dk and by cc (tests/test_fname.c). No apostrophes in this file (z88dk pragma pre-pass). */
+ * literal that came before the pragma, and the functions after it land in the resident memory. zsdcc keeps a static
+ * function even when nothing calls it, so a bank short of room that only compares names (open.c) defines
+ * FN_COMPARE_ONLY before the include and gets fn_up and fn_eq alone. Pure C: built by z88dk and by cc
+ * (tests/test_fname.c). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_FNAME_H
 #define SLOOP_FNAME_H
 #include <stdint.h>
@@ -37,6 +39,7 @@ FN_UNUSED static char fn_up(char c)
     return c >= FN_C_LA && c <= FN_C_LZ ? (char)(c - 32) : c;
 }
 
+#ifndef FN_COMPARE_ONLY
 /* 1 for a name typed: 1..32 characters from A-Z (a-z too: the card compares without case), 0-9, space, -, _ and .,
  * not only spaces and dots (NAME?) */
 FN_UNUSED static uint8_t fn_ok(const char *name)
@@ -67,6 +70,7 @@ FN_UNUSED static void fn_path(char *out, const char *name, const char *ext)
     while ((*out++ = *ext++) != 0)
         ;
 }
+#endif
 
 /* 1 when a and b are the same name without case */
 FN_UNUSED static uint8_t fn_eq(const char *a, const char *b)
@@ -78,6 +82,7 @@ FN_UNUSED static uint8_t fn_eq(const char *a, const char *b)
     return fn_up(*a) == fn_up(*b);
 }
 
+#ifndef FN_COMPARE_ONLY
 /* out = SONG-nnn (n 1..999) */
 FN_UNUSED static void fn_songnum(char *out, uint16_t n)
 {
@@ -90,5 +95,6 @@ FN_UNUSED static void fn_songnum(char *out, uint16_t n)
     out[2] = (char)(FN_C_0 + n % 10);
     out[3] = 0;
 }
+#endif
 
 #endif

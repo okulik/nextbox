@@ -17,6 +17,7 @@ typedef struct {
     uint8_t *data;
     uint32_t len;
     uint32_t order;            /* when it was made: the listing order */
+    uint16_t date, time;       /* FAT, as the listing gives them */
 } ent_t;
 
 typedef struct {
@@ -29,6 +30,7 @@ typedef struct {
 static ent_t ents[MAX_ENT];
 static fh_t fhs[MAX_FH];
 static uint32_t order_next, space = 1u << 30;
+static uint8_t clock_on;
 static uint16_t fail_n;
 static uint8_t fail_err;
 static uint16_t counts[256];
@@ -147,6 +149,7 @@ void esx_fake_reset(void)
     memset(counts, 0, sizeof counts);
     order_next = 0;
     space = 1u << 30;
+    clock_on = 0;
     fail_n = 0;
     esx_fake_calls = 0;
 }
@@ -189,6 +192,21 @@ void esx_fake_fail_at(uint16_t n, uint8_t err)
 {
     fail_n = n ? (uint16_t)(esx_fake_calls + n) : 0;
     fail_err = err;
+}
+
+void esx_fake_date(const char *path, uint16_t date, uint16_t time)
+{
+    int i = find(path);
+
+    if (i < 0)
+        abort();
+    ents[i].date = date;
+    ents[i].time = time;
+}
+
+void esx_fake_clock(uint8_t on)
+{
+    clock_on = on;
 }
 
 void esx_fake_space(uint32_t bytes)
@@ -338,6 +356,7 @@ static uint8_t f_readdir(esx_regs_t *r)
     char par[NAME_MAX];
     const char *name;
     uint32_t len = 0, k;
+    uint16_t date = 0, time = 0;
     int i, n = 0, a, b, t;
     uint8_t attr = 0x10;
 
@@ -367,13 +386,18 @@ static uint8_t f_readdir(esx_regs_t *r)
         }
         name = strrchr(ents[idx[k]].path, '/') + 1;
         len = ents[idx[k]].len;
+        date = ents[idx[k]].date;
+        time = ents[idx[k]].time;
         attr = ents[idx[k]].dir ? 0x10 : 0x20;
     }
     p[0] = attr;
     i = (int)strlen(name);
     memcpy(p + 1, name, (size_t)i + 1);
     p += 1 + i + 1;
-    memset(p, 0, 4);
+    p[0] = (uint8_t)time;
+    p[1] = (uint8_t)(time >> 8);
+    p[2] = (uint8_t)date;
+    p[3] = (uint8_t)(date >> 8);
     p[4] = (uint8_t)len;
     p[5] = (uint8_t)(len >> 8);
     p[6] = (uint8_t)(len >> 16);
@@ -408,6 +432,12 @@ uint8_t esx_call(uint8_t fn, esx_regs_t *r)
         return f_rw(r, 1);
     case ESX_F_FSTAT:
         return f_fstat(r);
+    case ESX_M_GETDATE:
+        if (!clock_on)
+            return 0xFF;           /* carry: no clock */
+        r->bc = (uint16_t)((2026 - 1980) << 9 | 12 << 5 | 9);
+        r->de = (uint16_t)(12 << 11);
+        return 0;
     case ESX_F_OPENDIR:
         return f_opendir(r);
     case ESX_F_READDIR:
