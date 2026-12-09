@@ -36,7 +36,7 @@ typedef struct { const char *title; uint8_t n; const card_val_t *vals; } card_t;
  * zeros there, which tests/test_screens.c test_rows fails. */
 typedef enum {
     SCREEN_TRACKS = 0, SCREEN_CARDS = 1, SCREEN_REC = 2, SCREEN_STEPS = 3, SCREEN_NOTES = 4, SCREEN_DRUMS = 5,
-    SCREEN_ERASE = 6, SCREEN_N
+    SCREEN_ERASE = 6, SCREEN_SAVE = 7, SCREEN_SONG = 8, SCREEN_OPEN = 9, SCREEN_SAVEAS = 10, SCREEN_N
 } app_screen_t;
 extern uint8_t app_screen;
 /* The button of the page screen open or last open (LET_G, LET_P): main code repeats no load on PRESETS */
@@ -45,7 +45,7 @@ extern uint8_t cards_btn;
 /* cr_send, or a test double: nonzero when the command went out */
 typedef uint8_t (*cards_send_t)(uint8_t op, const uint8_t *a5);
 
-/* Opens the page screen of button (the letter of ACT_PAGES): LET_G GLO, LET_P PRESETS; app_screen becomes
+/* Opens the page screen of button (the letter of ACT_PAGES): LET_G GLO, LET_P or LET_O PRESETS; app_screen becomes
  * SCREEN_CARDS and the next cards_draw draws it in full, with the frame on the first value (PRESETS: on the sound
  * of the selected track). The button already open: nothing (with one card per button there is no next card). */
 void cards_open(uint8_t button);

@@ -50,6 +50,15 @@ static const uint8_t drum_lane[8 * 5] = {
     0xFF, 0xFF, 14, 13, 12,           /* 7FFE: SPACE SYMBOL M N B */
 };
 
+/* KL_TEXT: the character of each matrix key (kbd_map order: rows 0..7, bits 0..4), # none (CAPS SHIFT, ENTER,
+ * SYMBOL SHIFT) */
+static const char text_char[8 * 5 + 1] = "#ZXCVASDFGQWERT1234509876POIUY#LKJH #MNB";
+#define CH_NONE  35               /* # */
+#define CH_A     65
+#define CH_MINUS 45
+#define CH_UNDER 95
+#define CH_DOT   46
+
 uint8_t keys_lmode;
 
 void keys_layer(uint8_t mode)
@@ -94,6 +103,23 @@ static act_t layer_key(uint8_t code)
     return a;
 }
 
+/* KL_TEXT (keys.h): the character a key down types, with the shifts as keys_action has them; 0 none */
+static uint8_t text_of(uint8_t code, uint8_t cs, uint8_t ss)
+{
+    uint8_t c;
+
+    if (code == KC_DOT)
+        return CH_DOT;
+    if ((code & KC_REL) || (code & 7) > 4)
+        return 0;
+    if (ss)                           /* S+J, S+0 (both shifts: nothing) */
+        return cs ? 0 : code == KC_J ? CH_MINUS : code == KC_0 ? CH_UNDER : 0;
+    c = (uint8_t)text_char[(code >> 3) * 5 + (code & 7)];
+    if (c == CH_NONE || (cs && c < CH_A))   /* C+ a letter is the letter; C+ a digit or SPACE nothing */
+        return 0;
+    return c;
+}
+
 act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss)
 {
     act_t a;
@@ -101,6 +127,16 @@ act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss)
 
     a.k = ACT_NONE;
     a.arg = 0;
+    i = code & (uint8_t)~KC_REL;
+    if (keys_lmode >= KL_TEXT && (i < KC_ROW8 || (i == KC_DOT && keys_lmode == KL_TEXT))) {   /* the text, the list */
+        if (code == KC_ENTER && !(cs | ss))
+            a.k = ACT_REC;
+        else if (keys_lmode == KL_TEXT && (i = text_of(code, cs, ss)) != 0) {
+            a.k = ACT_CHAR;
+            a.arg = (int8_t)i;
+        }
+        return a;
+    }
     if (keys_lmode && (code & (uint8_t)~KC_REL) < KC_ROW8 && ((code & KC_REL) || !(cs || ss))) {
         a = layer_key(code);
         if (a.k != ACT_NONE)
@@ -203,13 +239,14 @@ act_t keys_repeat(uint16_t now, uint8_t held)
 uint8_t keys_ready(act_t a)
 {
     switch (a.k) {
-    case ACT_LAYER:                   /* S+S: the SEQ layer (plan 3 T13); S+E: the ERASE layer (T16) */
-        return a.arg == LET_S || a.arg == LET_E;
+    case ACT_LAYER:                   /* S+S: the SEQ layer (plan 3 T13); S+E: the ERASE layer (T16); S+O: SAVE */
+        return a.arg == LET_S || a.arg == LET_E || a.arg == LET_O;
     case ACT_VIS:
     case ACT_MENU:
         return 0;
-    case ACT_PAGES:                   /* GLO and PRESETS (T17), SEQ NOTES (plan 3 T14), DRUMS on the drum track (T15) */
-        return a.arg == LET_G || a.arg == LET_P || a.arg == LET_S || (a.arg == LET_E && kbd_track == SLC_DRUMS);
+    case ACT_PAGES:                   /* GLO and PRESETS (T17), SEQ NOTES (plan 3 T14), DRUMS on the drum track (T15), */
+        return a.arg == LET_G || a.arg == LET_P || a.arg == LET_S || a.arg == LET_O ||   /* SONG or SAVE (plan 4) */
+               (a.arg == LET_E && kbd_track == SLC_DRUMS);
     default:
         return 1;
     }

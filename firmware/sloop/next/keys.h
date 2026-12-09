@@ -92,7 +92,7 @@ typedef enum {
     ACT_TEMPO /*arg +-1, +-10*/, ACT_DIAL_PREV, ACT_DIAL_NEXT, ACT_DIAL_CHANGE /*arg +-1, +-10*/,
     ACT_LAYER /*arg letter*/, ACT_PAGES /*arg letter*/, ACT_HOME, ACT_MENU, ACT_UNDO, ACT_REDO, ACT_CLEAR, ACT_VIS,
     ACT_TILE /*arg 0..15, bit 7 up*/, ACT_PAGE /*arg 0..3*/, ACT_DOUBLE /*arg lane 0..14, bit 7 up*/,
-    ACT_PIANO /*arg note, bit 7 up*/
+    ACT_PIANO /*arg note, bit 7 up*/, ACT_CHAR /*arg an ASCII code (KL_TEXT)*/
 } act_kind_t;
 
 typedef struct { act_kind_t k; int8_t arg; } act_t;
@@ -124,11 +124,21 @@ act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss);
  * uint8_t). ACT_PIANO up is the note at the octave of the up, not of the down: a screen that changes octave while
  * a key is held lets go of what it holds itself. Any mode but KL_NONE clears KBD_F_NOTES (in a layer the notes stop),
  * unless KL_NOTES is or-ed in (DRUMS KIT and SOUND play the pads); KL_NONE sets it again. Interrupts are not
- * touched: KBD_F_NOTES is one bit of one byte, and keys_apply_track keeps it. */
+ * touched: KBD_F_NOTES is one bit of one byte, and keys_apply_track keeps it.
+ * Two modes take every matrix key, shifted or not (plan 4 T9):
+ *   KL_TEXT   typing a name (SAVE AS, spec 10.17): a letter gives ACT_CHAR with its capital (with Caps Shift or
+ *             not), a digit its digit (unshifted only), SPACE a space, S+J a minus, S+0 an underscore, and the full
+ *             stop key a full stop; ENTER stays ACT_REC (unshifted). Every other matrix key, S+ letters included,
+ *             gives ACT_NONE, and so does a release. The other extended keys keep the table (BREAK ACT_HOME, the
+ *             arrows, DELETE ACT_CLEAR);
+ *   KL_LIST   a list (OPEN, spec 10.16): the matrix keys give ACT_NONE but ENTER (ACT_REC); the extended keys keep
+ *             the table (comma and full stop ACT_SOUND, BREAK ACT_HOME, the arrows). */
 #define KL_NONE  0
 #define KL_TILES 1
 #define KL_PIANO 2
 #define KL_PADS  3
+#define KL_TEXT  4
+#define KL_LIST  5
 #define KL_NOTES 0x80
 extern uint8_t keys_lmode;        /* the mode of keys_layer, without KL_NOTES */
 void keys_layer(uint8_t mode);
@@ -157,9 +167,10 @@ void keys_hold(uint8_t code, uint16_t now);
 act_t keys_repeat(uint16_t now, uint8_t held);
 
 /* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER but for the letters S (the SEQ layer,
- * plan 3 T13) and E (the ERASE layer, plan 3 T16), ACT_VIS, ACT_MENU, and ACT_PAGES but for the letters G (GLO) and
- * P (PRESETS), which T17 builds, S (SEQ NOTES on a synth track, plan 3 T14; DRUMS on the drum track, T15) and E on
- * the drum track (DRUMS, T15).
+ * plan 3 T13), E (the ERASE layer, plan 3 T16) and O (the SAVE layer, plan 4 T9), ACT_VIS, ACT_MENU, and ACT_PAGES
+ * but for the letters G (GLO) and P (PRESETS), which T17 builds, S (SEQ NOTES on a synth track, plan 3 T14; DRUMS on
+ * the drum track, T15), E on the drum track (DRUMS, T15) and O (SONG on TRACKS or DRUMS, else the SAVE pages, plan 4
+ * T9).
  * ACT_UNDO, ACT_REDO and ACT_CLEAR (DELETE, through hold.h) since plan 3 T11; ACT_REC (SLC_REC, the REC screens)
  * since T12.
  * (A screen may take a key before this: ENTER loads a sound on PRESETS, cards.h.) */

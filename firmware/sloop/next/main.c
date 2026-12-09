@@ -64,6 +64,11 @@
 #include "notes.h"               /* notes_open: C+S NOTES */
 #include "drums.h"               /* drums_open, drums_follow: C+S, C+E DRUMS */
 #include "erase.h"               /* erase_open, ERASE_KL: S+E ERASE */
+#include "savel.h"               /* savel_open: S+O the SAVE layer */
+#include "song.h"                /* song_open: C+O on TRACKS or DRUMS */
+#include "open.h"                /* open_open, saveas_open: app_file */
+#include "saveas.h"
+#include "files.h"               /* files_frame, files_request: app_file */
 #include "mouse.h"
 #include "screens.h"
 #include "shared.h"
@@ -99,9 +104,14 @@ uint8_t app_draw_max;             /* the most one took since the last full draw,
 uint8_t app_full_ms;              /* and the last full draw; 255: that long or longer */
 uint8_t app_shown;                /* the screen drawn (app_screen, cards.h, is the one to show) */
 mouse_t app_mouse;                /* the Kempston mouse: raw reads, the pointer, live */
+char app_fname[33];               /* a typed name on its way to the file job (files.h) */
 
-static uint8_t st_buf[SLS_LEN];
-static sl_view_t next_view;
+/* The state read and its decode: in bank 27 with model.c (model_ram.asm), mapped by read_state, not resident */
+#define MODEL_BUF  292            /* the bytes model_ram.asm reserves for each */
+#define MODEL_NEXT 204
+extern uint8_t model_buf[MODEL_BUF];
+extern sl_view_t model_next;
+typedef char model_fits[SLS_LEN <= MODEL_BUF && sizeof(sl_view_t) <= MODEL_NEXT ? 1 : -1];
 static char msg_buf[SLS_MSG_LEN + 1];   /* the message on the screen (help keeps the pointer) */
 static char ring_buf[HOLD_TEXT_LEN + 1];   /* the clear ring on the screen (hold_text) */
 static uint8_t sel_wait;
@@ -209,19 +219,27 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    case ACT_PAGES:                                                   /* G, P, S, E on the drum track (keys_ready) */
+    case ACT_PAGES:                                     /* G, P, S, O, E on the drum track (keys_ready) */
         if (kbd_track == SLC_DRUMS && (a.arg == LET_S || a.arg == LET_E)) {
             screen_bank(SB_DRUMS);
             drums_open();
         } else if (a.arg == LET_S) {
             screen_bank(SB_NOTES);
             notes_open();
+        } else if (a.arg == LET_O && (app_screen == SCREEN_TRACKS || app_screen == SCREEN_DRUMS)) {
+            screen_bank(SB_SONG);                       /* SAVE on TRACKS or DRUMS opens SONG (spec 10.3) */
+            song_open();
         } else {
-            screen_bank(SB_CARDS);
+            screen_bank(SB_CARDS);                      /* O elsewhere: SAVE pages */
             cards_open((uint8_t)a.arg);
         }
         break;
-    case ACT_LAYER:                                                   /* S, E (keys_ready): bank 26 both */
+    case ACT_LAYER:                                     /* S, E (keys_ready): bank 26 both; O the SAVE layer */
+        if (a.arg == LET_O) {
+            screen_bank(SB_SONG);
+            savel_open();
+            break;
+        }
         screen_bank(SB_LAYERS);
         if (a.arg == LET_E)
             erase_open();
@@ -243,6 +261,12 @@ static void del(uint8_t down, uint16_t now)
         help(e == HOLD_LINE_SHOW ? ring_buf : 0);
 }
 
+/* The key mode of each screen (keys.h), set at the switch to it: the tiles on STEPS and the SAVE layer, a list on
+ * OPEN, the text on SAVE AS; DRUMS and ERASE set theirs below */
+static const uint8_t SCREEN_KL[SCREEN_N] = {
+    [SCREEN_STEPS] = KL_TILES, [SCREEN_SAVE] = KL_TILES, [SCREEN_OPEN] = KL_LIST, [SCREEN_SAVEAS] = KL_TEXT,
+};
+
 /* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on
  * a synth track TRACKS: drums_follow); on a switch the layer keys of the new screen, its value table cleared (vals.h:
  * the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS: the keys of its group;
@@ -253,7 +277,7 @@ static void switched(void)
     drums_follow(kbd_track);
     if (app_screen != app_link.view) {
         app_vals.tab = 0;
-        keys_layer(app_screen == SCREEN_STEPS ? KL_TILES : KL_NONE);
+        keys_layer(SCREEN_KL[app_screen]);
     }
     if (app_screen == SCREEN_DRUMS)
         keys_layer(DRUMS_KL(drums_group));
@@ -261,6 +285,12 @@ static void switched(void)
         keys_layer(ERASE_KL(kbd_track));
     al_view(&app_link, app_screen, app_screen == SCREEN_DRUMS ? drums_group : 0);
     screens_switched();
+}
+
+/* 1 when DELETE is a tap on the screen to show (screens.h SR_DELTAP: ACT_CLEAR at the press, no hold ring) */
+static uint8_t deltap(void)
+{
+    return screen_tab[app_screen].flags & SR_DELTAP;
 }
 
 static void keys(void)
@@ -272,14 +302,15 @@ static void keys(void)
     while ((k = kbd_ui_pop()) != 0xFF) {
         a = keys_feed(k);
         keys_hold(k, now);
-        if ((uint8_t)(k & (uint8_t)~KC_REL) == KC_DELETE)
+        if ((uint8_t)(k & (uint8_t)~KC_REL) == KC_DELETE && !deltap())
             del((k & KC_REL) ? 0 : 1, now);
         else
-            act(a, 0);
+            act(a, 0);                /* SR_DELTAP: ACT_CLEAR at the press to the screen, the release nothing */
         switched();                   /* a key that switched the screen: SLC_VIEW before the next key */
     }
-    /* DELETE as held now: the time of the ring, and a release code the full ring dropped */
-    del((kbd_held(KC_DELETE >> 3) >> (KC_DELETE & 7)) & 1, now);
+    /* DELETE as held now: the time of the ring, and a release code the full ring dropped. SR_DELTAP: as let go, so
+     * no ring starts there and one already running goes */
+    del(!deltap() && ((kbd_held(KC_DELETE >> 3) >> (KC_DELETE & 7)) & 1), now);
     /* the ring is empty: the shifts as held now (heals a shift code the full ring dropped) */
     keys_cs = kbd_held(0) & 0x01;
     keys_ss = (kbd_held(7) >> 1) & 0x01;
@@ -287,6 +318,29 @@ static void keys(void)
     k = keys_rep;
     if (k != KEYS_REP_NONE)
         act(keys_repeat(now, (uint8_t)((kbd_held(k >> 3) >> (k & 7)) & 1)), 1);
+}
+
+/* ---- the file job ---- */
+
+/* The file job (files.h), for any bank: FJ_OPEN_SCREEN and FJ_SAVEAS_SCREEN open those screens (bank 32), any other
+ * job goes to files_request (bank 31). The bank of the caller (screen_cur) is mapped again before the return, as
+ * the caller runs from it. A typed name travels in app_fname, a file picked in OPEN as its list index in arg. */
+uint8_t app_file(uint8_t job, uint16_t arg)
+{
+    uint8_t b = screen_cur, r = FR_STARTED;
+
+    if (job == FJ_OPEN_SCREEN || job == FJ_SAVEAS_SCREEN) {
+        screen_bank(SB_OPEN);
+        if (job == FJ_OPEN_SCREEN)
+            open_open();
+        else
+            saveas_open();
+    } else {
+        screen_bank(SB_FILES);
+        r = files_request(job, arg);
+    }
+    screen_bank(b);
+    return r;
 }
 
 /* ---- the mouse ---- */
@@ -354,19 +408,17 @@ static sl_diff_t read_state(uint8_t *full)
     sl_diff_t diff;
     uint8_t ver;
 
-    len = st_read(st_buf, sizeof st_buf, &ver);
-    if (len == 0)
-        return 0;
-    screen_bank(SB_MODEL);        /* sl_decode and sl_diff; every screen call maps its own bank (slots also) */
-    if (!sl_decode(st_buf, len, ver, &next_view))
+    screen_bank(SB_MODEL);        /* the buffers, sl_decode and sl_diff; every screen call maps its own bank */
+    len = st_read(model_buf, SLS_LEN, &ver);
+    if (len == 0 || !sl_decode(model_buf, len, ver, &model_next))
         return 0;
     if (app_link.have) {
-        diff = sl_diff(&app_view, &next_view);
+        diff = sl_diff(&app_view, &model_next);
     } else {
         diff = SLD_ALL;
         *full = 1;
     }
-    memcpy(&app_view, &next_view, sizeof app_view);
+    memcpy(&app_view, &model_next, sizeof app_view);
     return diff;
 }
 
@@ -473,6 +525,8 @@ int main(void)
             memcpy(msg_buf, app_view.msg, sizeof msg_buf);
             help(msg_buf);
         }
+        screen_bank(SB_FILES);        /* the file job, a step a frame (files.h), after the state, before the keys */
+        files_frame();
         follow_sel();
         switched();                   /* a track from the state: NOTES and DRUMS follow it */
         keys();

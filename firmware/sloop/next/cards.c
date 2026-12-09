@@ -431,6 +431,8 @@ static void draw_static(void)
 
 void cards_open(uint8_t button)
 {
+    if (button == LET_O)              /* C+O off TRACKS and DRUMS: SAVE pages, which C+P opens (plan 4 T15: five) */
+        button = LET_P;
     if (app_screen == SCREEN_CARDS && button == cards_btn)
         return;
     cards_btn = button;

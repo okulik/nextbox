@@ -438,6 +438,19 @@ static void test_messages(void)
     CHECK(has(LC_BAR_Y, LC_BUTTON_X, "GLO"));
 }
 
+/* C+O off TRACKS and DRUMS (plan 4 T9): the SAVE pages, which C+P opens (PRESETS until T15 adds its cards); C+P
+ * then is the same screen, nothing to open again */
+static void test_open_o_is_save_pages(void)
+{
+    sl_view_t v = fresh();
+
+    show(LET_O, &v);
+    CHECK(app_screen == SCREEN_CARDS && cards_btn == LET_P);
+    CHECK(has(LC_BAR_Y, LC_BUTTON_X, "SAVE"));
+    CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  1 PAGE  PRESETS"));
+    CHECK(has(LC_LIST_Y, LC_COL_X(0) + LC_KIND_DX, "BASS 808 BOOM"));
+}
+
 int main(void)
 {
     RUN(test_global_values);
@@ -449,5 +462,6 @@ int main(void)
     RUN(test_presets_drums);
     RUN(test_break_returns);
     RUN(test_messages);
+    RUN(test_open_o_is_save_pages);
     T_DONE();
 }

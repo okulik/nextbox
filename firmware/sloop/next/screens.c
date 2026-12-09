@@ -8,8 +8,11 @@
 #include <arch/zxn.h>
 #endif
 
+uint8_t screen_cur;
+
 void screen_bank(uint8_t bank) __z88dk_fastcall
 {
+    screen_cur = bank;
 #ifdef __SDCC
     ZXN_WRITE_MMU6((uint8_t)(2 * bank));
     ZXN_WRITE_MMU7((uint8_t)(2 * bank + 1));

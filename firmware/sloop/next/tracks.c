@@ -107,20 +107,22 @@ static void ring_cell(uint8_t *d, uint8_t x, uint8_t y, int16_t cx, int16_t cy, 
  * is a pseudo-angle 0..192 (the diamond angle, which grows with the angle, scaled to 64 per quarter turn), so no
  * trigonometry is needed. ring_init works it out once for every ring pixel and sorts them by it: the lit part is
  * then a run of ring_off, and a change of value recolours only the pixels between the old and the new fill.
- * The pointer stops short of the ring, so it is erased (its bytes remembered in ptr_off) without touching it. */
+ * The pointer stops short of the ring, so it is erased without touching it: drawn again in black from the old
+ * fill, which gives the same bytes (plan 4 T9: no table of its bytes, 324 resident bytes back). */
 #define R_OUT2   (40 * 40)        /* the ring: radius 40 (10 pixels down, 20 across) */
 #define R_IN2    (28 * 28)        /* to 28 */
 #define R_PTR    24               /* the pointer: from the hub to this radius */
 #define ARC      192              /* the pseudo-angle of the far end */
 #define RING_MAX 255              /* 8-bit counts (the ring has 242 pixels) */
-#define PTR_MAX  40
 
-static uint16_t ring_off[RING_MAX];   /* by pseudo-angle: the byte in the 16 tile definitions of a dial, bit 15 */
-static uint8_t ring_pos[RING_MAX];    /* set for the low nibble (the right pixel); and the pseudo-angle */
-static uint8_t ring_at[ARC + 2];      /* the first pixel at pseudo-angle p or more */
+static uint16_t ring_off[RING_MAX];   /* by pseudo-angle: the byte in the 16 tile definitions of a dial, bit 15
+                                       * set for the low nibble (the right pixel) */
+#ifdef __SDCC
+extern uint8_t ring_at[ARC + 2];      /* the first pixel at pseudo-angle p or more: in bank 24 (tracks_ram.asm) */
+#else
+static uint8_t ring_at[ARC + 2];
+#endif
 static uint8_t ring_n;
-static uint16_t ptr_off[DIAL_N][PTR_MAX];   /* the bytes of the pointer drawn on each dial */
-static uint8_t ptr_n[DIAL_N];
 
 /* The tile of each of the 6 x 3 cells, from TL_DIAL(k): the two at the bottom middle stay empty (the gap of the
  * ring is there), so a dial takes 16 tiles. */
@@ -150,10 +152,13 @@ static uint8_t ring_angle(int16_t X, int16_t Y)
     return (uint8_t)(160 - d);    /* the start (down left) is 160; the ring runs clockwise */
 }
 
-/* Once: the ring pixels, sorted by pseudo-angle (an insertion sort, as each one is found) */
+/* Once: the ring pixels, sorted by pseudo-angle (an insertion sort, as each one is found). The pseudo-angles are
+ * needed only here, so they go into the tile definitions of dial 0 for the while (plan 4 T9: 255 resident bytes
+ * back): tracks_draw calls this after the clear, while no cell shows a dial tile, and the first dial_art of each
+ * dial clears all of its definitions. */
 static void ring_init(void)
 {
-    uint8_t x, y, a, i, p;
+    uint8_t x, y, a, i, p, *ring_pos = scr_tiledef((uint8_t)TL_DIAL(0));
     int16_t X, Y, r2;
     uint16_t off;
 
@@ -200,32 +205,16 @@ static void ring_paint(uint8_t *d, uint8_t i0, uint8_t i1, uint8_t c)
     }
 }
 
-/* Dial k with fill 0..ARC + 1 of its ring lit (ART_FULL, the rest ART_DIM), a white pointer and hub. The first
- * time (c_fill NONE) the whole dial; then only the ring pixels between the old and the new fill, and the pointer. */
-static void dial_art(uint8_t k, uint8_t fill)
+/* The pointer of a dial at fill, into its definitions d in the byte c (both pixels): from the centre along the
+ * direction of the value (the inverse of ring_angle). Its direction (dx, dy) is in 64ths of a unit; a step moves
+ * 2 dx / 256 of a pixel across and dy / 256 down. It goes on for tmax steps, the largest t with
+ * t^2 (dx^2 + dy^2) <= (64 R_PTR)^2: 34 at most. The same fill gives the same bytes, so c 0 erases it. */
+static void dial_ptr(uint8_t *d, uint8_t fill, uint8_t c)
 {
-    uint8_t *d = scr_tiledef((uint8_t)TL_DIAL(k));
-    uint8_t old = c_fill[k], f, x, y, t, tmax, i, n;   /* old: the fill on the screen, NONE at first */
+    uint8_t f, t, tmax;
     int16_t dx, dy;
     uint16_t sx, sy, off, last, m;
 
-    if (fill > ARC + 1)
-        fill = (uint8_t)(ARC + 1);
-    if (old == NONE) {
-        memset(d, 0, 16 * 32);
-        ring_paint(d, 0, ring_at[fill], ART_FULL);
-        ring_paint(d, ring_at[fill], ring_n, ART_DIM);
-        ptr_n[k] = 0;
-    } else if (fill > old) {
-        ring_paint(d, ring_at[old], ring_at[fill], ART_FULL);
-    } else {
-        ring_paint(d, ring_at[fill], ring_at[old], ART_DIM);
-    }
-    for (i = 0; i < ptr_n[k]; i++)
-        d[ptr_off[k][i]] = 0;
-    /* the pointer: from the centre along the direction of the value (the inverse of ring_angle). Its direction
-     * (dx, dy) is in 64ths of a unit; a step moves 2 dx / 256 of a pixel across and dy / 256 down. It goes on for
-     * tmax steps, the largest t with t^2 (dx^2 + dy^2) <= (64 R_PTR)^2. */
     t = (uint8_t)(160 - (fill > ARC ? ARC : fill));
     f = t & 63;
     switch (t >> 6) {
@@ -240,18 +229,37 @@ static void dial_art(uint8_t k, uint8_t fill)
         ;
     sx = 24 * 256;
     sy = 12 * 256;
-    n = 0;
     last = 0xFFFF;
-    for (t = 0; t <= tmax && n < PTR_MAX; t++, sx += (uint16_t)(2 * dx), sy += (uint16_t)dy) {
+    for (t = 0; t <= tmax; t++, sx += (uint16_t)(2 * dx), sy += (uint16_t)dy) {
         off = dial_off((uint8_t)(sx >> 8) & 0xFE, (uint8_t)(sy >> 8));   /* two pixels across: as thick as one down */
         if (off == 0xFFFF || off == last)
             continue;
         last = off;
-        off &= 0x7FFF;
-        d[off] = (uint8_t)(ART_WHITE << 4 | ART_WHITE);
-        ptr_off[k][n++] = off;
+        d[off & 0x7FFF] = c;
     }
-    ptr_n[k] = n;
+}
+
+/* Dial k with fill 0..ARC + 1 of its ring lit (ART_FULL, the rest ART_DIM), a white pointer and hub. The first
+ * time (c_fill NONE) the whole dial; then only the ring pixels between the old and the new fill, and the pointer. */
+static void dial_art(uint8_t k, uint8_t fill)
+{
+    uint8_t *d = scr_tiledef((uint8_t)TL_DIAL(k));
+    uint8_t old = c_fill[k], x, y;   /* old: the fill on the screen, NONE at first */
+
+    if (fill > ARC + 1)
+        fill = (uint8_t)(ARC + 1);
+    if (old == NONE) {
+        memset(d, 0, 16 * 32);
+        ring_paint(d, 0, ring_at[fill], ART_FULL);
+        ring_paint(d, ring_at[fill], ring_n, ART_DIM);
+    } else {
+        if (fill > old)
+            ring_paint(d, ring_at[old], ring_at[fill], ART_FULL);
+        else
+            ring_paint(d, ring_at[fill], ring_at[old], ART_DIM);
+        dial_ptr(d, old, 0);                     /* the old pointer away */
+    }
+    dial_ptr(d, fill, (uint8_t)(ART_WHITE << 4 | ART_WHITE));
     /* the hub, 8 pixels across and 4 down round the centre (24, 12) */
     for (y = 10; y < 14; y++)
         for (x = (y == 10 || y == 13) ? 22 : 20; x < ((y == 10 || y == 13) ? 26 : 28); x += 2)
@@ -672,11 +680,11 @@ void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
     uint8_t k;
 
     if (full) {
+        draw_static();
         if (!c_init) {
-            ring_init();                         /* the ring layout, once */
+            ring_init();                         /* the ring layout, once: after the clear (it borrows dial 0) */
             c_init = 1;
         }
-        draw_static();
         c_sel = c_solo = c_play = c_click = c_dsel = c_rec = NONE;
         c_bpm = -1;
         c_hpos = -2;

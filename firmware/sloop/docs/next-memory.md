@@ -324,6 +324,45 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   `BANK_24` 210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974 (table in "Banked screens").
   DRUMS (task 15) went into bank 27 with `model.c`, ERASE (task 16) into bank 26 with `steps.c`, which has 68 bytes
   left. The resident area has 242 bytes free, so a new screen costs its row and its keys there and nothing more.
+- Plan 4 task 7 grew the state buffer (`st_buf[SLS_LEN]`, `SLS_LEN` 292, state v3): **7 bytes free** resident at
+  5f68689, built with the SLNX v4 mailbox (`mb_file[3]`).
+- **Plan 4 task 9: the room for milestone 4.** The candidates of the plan, in its order, measured by mapcheck after
+  each:
+  1. **The TRACKS dial tables** (`tracks.c`): **7 -> 586 bytes free (579 back)**, and bank 24 went from 210 to 431
+     free (221 bytes less code).
+     - `ring_pos` (255) was only needed by `ring_init` to sort the ring pixels: it now lives for that while in the
+       tile definitions of dial 0, which `ring_init` borrows. `tracks_draw` calls it after the clear of its first full
+       draw, when no cell shows a dial tile, and the first `dial_art` of each dial clears all its definitions.
+     - `ptr_off` (320) and `ptr_n` (4): the pointer of a dial is drawn from its fill alone, so `dial_ptr` draws the
+       old one again in black (byte 0) to erase it, instead of remembering its bytes. The ring is never touched (the
+       pointer stops at radius 24, the ring starts at 28), as before. tmax is 34 at most, so the old cap of 40
+       bytes never applied.
+  2. **Variables used by one bank only, moved into it**, as `erase.c`'s were (zsdcc has no bssseg, so the bytes are
+     reserved in an assembly file of the bank section):
+     - `st_buf` (292) and `next_view` (204), the state read and its decode: `model_ram.asm` (`SECTION BANK_27`,
+       `model_buf`, `model_next`). `main.c` `read_state` maps bank 27 first, then `st_read` writes `model_buf`,
+       `sl_decode` and `sl_diff` (bank 27) read it, and the result is copied to the resident `app_view`. Nothing
+       else uses them. **586 -> 1,091 bytes free (505 back: 496 of data, 9 of code)**; bank 27 5,646 -> 5,150 free.
+       `main.c` checks with a typedef that `SLS_LEN` and `sl_view_t` fit the reserved 292 and 204 bytes.
+     - `ring_at` (194) of `tracks.c`: `tracks_ram.asm` (`SECTION BANK_24`). **1,091 -> 1,285 bytes free (194
+       back)**; bank 24 431 -> 237 free.
+  3. Rodata used by one bank only: not needed.
+  - **1,285 bytes free before any milestone 4 code** (plan: at least 1,000).
+- **After the rows of plan 4 task 9** (the screens, the key modes, the DELETE taps, the file job hooks):
+  **660 bytes free** resident (625 more):
+  - `keys.c` +285 (the text and list modes: `text_of` 117, the mode test in `keys_action` about 125, the
+    character table 41). sdcc returns `act_t` through a copy, so each early return of `keys_action` is about 15
+    bytes;
+  - `main.c` +186 code (`app_file` about 90, `deltap`, the O branches of `act`, the key mode table `SCREEN_KL`
+    and the `files_frame` call), +33 BSS (`app_fname`), +11 rodata;
+  - `screentab.c` +55 (four rows of 12 bytes and a flags byte in each of the 11);
+  - `files_title` 41 (a variable of `files.c`, resident as all C data); `screen_cur` (1, `screens.c`, the bank
+    mapped last, which `app_file` maps back) and its store.
+  - Still to come resident in milestone 4: `esx_call` (193 bytes of code and 14 of data, Plan 4 task 1),
+    `files_hold` and `files_key` calls, `app_list_page`.
+- At plan 4 task 9, mapcheck's free bytes: **resident 660**, `PAGE_56` 80, `BANK_24` 237, `BANK_25` 11,582,
+  `BANK_26` 68, `BANK_27` 5,150, `BANK_29` 4,974, `BANK_30` 16,366, `BANK_31` 8,186 (of 8,192), `BANK_32` 8,174
+  (of 8,192).
 
 ## Banked screens (plan 3 task 10)
 
@@ -345,6 +384,22 @@ needs moved to a shared page.
   | 26 | 52, 53 | `SB_LAYERS` | `steps.c` (the SEQ layer, STEPS) and `erase.c` with its variables (ERASE) | 16,316 | 68 |
   | 27 | 54, 55 | `SB_DRUMS` | `drums.c` (DRUMS) and `model.c` (`SB_MODEL`) | 10,738 | 5,646 |
   | 29 | 58, 59 | `SB_NOTES` | `notes.c` (NOTES and PATTERN); bank 28 is the shared page | 11,410 | 4,974 |
+
+  Plan 4 task 9 (mapcheck at the task 9 commit): bank 24 also holds `ring_at` of `tracks.c` (`tracks_ram.asm`),
+  bank 27 the state buffers (`model_ram.asm`), and three banks are new. Banks 31 and 32 hold at most 8,192 bytes
+  (code, rodata and their variables; mapcheck): MMU slot 7 is their data window (a file page for `files.c`, the
+  list page for `open.c`), so only slot 6 holds them.
+
+  | Bank | Pages | `screens.h` | What | Bytes | Free |
+  | --- | --- | --- | --- | --- | --- |
+  | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` and its `ring_at`, `rec.c` | 16,147 | 237 |
+  | 25 | 50, 51 | `SB_CARDS` | `cards.c` | 4,802 | 11,582 |
+  | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` with its variables | 16,316 | 68 |
+  | 27 | 54, 55 | `SB_DRUMS` | `drums.c`, `model.c` and the state buffers | 11,234 | 5,150 |
+  | 29 | 58, 59 | `SB_NOTES` | `notes.c` | 11,410 | 4,974 |
+  | 30 | 60, 61 | `SB_SONG` | `savel.c` (the SAVE layer), `song.c` (SONG): empty rows until task 11 | 18 | 16,366 |
+  | 31 | 62, 63 | `SB_FILES` | `files.c` (the file job, no screen): empty until task 12 | 6 | 8,186 of 8,192 |
+  | 32 | 64, 65 | `SB_OPEN` | `open.c` (OPEN), `saveas.c` (SAVE AS): empty rows until tasks 13, 14 | 18 | 8,174 of 8,192 |
 
   **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
   210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),
@@ -390,8 +445,9 @@ needs moved to a shared page.
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
   `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-59 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
-  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27` or `BANK_29` section
-  is over 16,384 bytes, or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
+  fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
+  section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), or `PAGE_56` is not at org
+  0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
@@ -402,6 +458,9 @@ needs moved to a shared page.
   typedef in `erase.c` fails the build if the struct outgrows it). Only `erase.c` reads them, with bank 26 mapped.
   They are zero when the NEX loads (the bank image) and survive a screen switch, since nothing else uses bank 26
   RAM. This kept the resident cost of ERASE to its screen row and the `main.c` and `keys.c` lines (60 bytes).
+  Plan 4 task 9 did the same for `ring_at` of `tracks.c` (`tracks_ram.asm`, bank 24) and the state buffers of
+  `main.c` `read_state` (`model_ram.asm`, bank 27, used only while it has bank 27 mapped). The NEX now holds banks
+  2 and 24 to 32 (`make run-next` printed `banks 2,24,25,26,27,28,29,30,31,32`).
 - **Mechanism (task 10 step 1)**: built once with only `tracks.c` moved, zsdcc honoured the pragmas: `_tracks_draw`
   went to 0x30D9AF in `BANK_24` (0xD9AF, at or above 0xC000), its strings and tables with it, and `__BSS_END_tail`
   fell from 0xEE30 to 0xD301 (by 7,076 bytes, the size of `BANK_24`). It was still above 0xC000 then, since

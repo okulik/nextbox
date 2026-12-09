@@ -25,10 +25,16 @@
 #define SB_DRUMS  27      /* drums.c (DRUMS) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */
 #define SB_NOTES  29      /* notes.c (the NOTES and PATTERN cards); bank 28 is the shared page (PAGE_56) */
+#define SB_SONG   30      /* savel.c (the SAVE layer) and song.c (SONG) */
+#define SB_FILES  31      /* files.c (the file job, no screen): main maps it for files_frame and app_file. At most
+                           * 8 KB (mapcheck): slot 7 is its window onto a file page */
+#define SB_OPEN   32      /* open.c (OPEN) and saveas.c (SAVE AS). At most 8 KB (mapcheck): slot 7 is its window
+                           * onto the list page */
 
 /* Maps 16 KB bank into the window: NR 0x56 = 2 bank, NR 0x57 = 2 bank + 1 (nextreg instructions, so the ISR may
- * run at any point) */
+ * run at any point). screen_cur is the bank it mapped last: main.c app_file maps the caller bank back from it. */
 void screen_bank(uint8_t bank) __z88dk_fastcall;
+extern uint8_t screen_cur;
 
 /* ---- the screen table (screentab.c, resident) ---- */
 
@@ -37,7 +43,13 @@ void screen_bank(uint8_t bank) __z88dk_fastcall;
 /* One screen: its bank and its entries, each with the same arguments on every screen. Where a screen needs more
  * (the values, the dials, the pattern copies, the selected track, send), its entry is an adapter in its own bank
  * that reads the resident state of main.c (below), so the adapter costs bank bytes, not resident ones. A pointer
- * of a row points into the bank of the row: it is called only while screen_map has that bank mapped. */
+ * of a row points into the bank of the row: it is called only while screen_map has that bank mapped.
+ * Its flags:
+ *   SR_DELTAP     DELETE goes to the screen as ACT_CLEAR at the press, and the hold ring never starts (main.c
+ *                 keys): OPEN deletes a file, SAVE AS rubs out;
+ *   SR_KEEPLAYER  unused for now. */
+#define SR_DELTAP    0x01
+#define SR_KEEPLAYER 0x02
 typedef struct {
     uint8_t bank;                                         /* SB_* */
     void (*draw)(const sl_view_t *v, sl_diff_t diff, uint8_t full);   /* once per frame while shown */
@@ -45,6 +57,7 @@ typedef struct {
     void (*help)(const char *msg);                        /* a message for 1.5 s; 0 takes it away */
     void (*status)(const char *msg);                      /* NO PI; 0: another row of its bank keeps it */
     void (*leave)(void);                                  /* the switch away from it; 0: nothing to do */
+    uint8_t flags;                                        /* SR_* */
 } screen_row_t;
 
 extern const screen_row_t screen_tab[SCREEN_N];

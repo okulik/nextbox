@@ -2,7 +2,8 @@
 /* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
- * cards.c, steps.c, notes.c, drums.c, erase.c) and what they use, through the host screen (scr_host.c). */
+ * cards.c, steps.c, notes.c, drums.c, erase.c; the rows of milestone 4, savel.c, song.c, open.c, saveas.c) and
+ * what they use, through the host screen (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -16,6 +17,10 @@
 #include "../notes.h"
 #include "../drums.h"
 #include "../erase.h"
+#include "../savel.h"
+#include "../song.h"
+#include "../open.h"
+#include "../saveas.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
 
@@ -80,6 +85,14 @@ static void show(uint8_t s, const sl_view_t *v)
         drums_open();
     else if (s == SCREEN_ERASE)
         erase_open();
+    else if (s == SCREEN_SAVE)
+        savel_open();
+    else if (s == SCREEN_SONG)
+        song_open();
+    else if (s == SCREEN_OPEN)
+        open_open();
+    else if (s == SCREEN_SAVEAS)
+        saveas_open();
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -90,12 +103,19 @@ static void test_rows(void)
 {
     uint8_t s, b;
 
+    CHECK(SCREEN_N == 11);
     for (s = 0; s < SCREEN_N; s++) {
         b = screen_tab[s].bank;
-        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES);
+        CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES || b == SB_SONG ||
+              b == SB_OPEN);
         CHECK(screen_tab[s].draw != 0 && screen_tab[s].key != 0 && screen_tab[s].help != 0);
         CHECK(screen_map(s) == &screen_tab[s]);
     }
+    /* the screens of milestone 4 (plan 4 T9): the SAVE layer and SONG in bank 30, OPEN and SAVE AS in bank 32 (the
+     * list page); the file job (bank 31) is no screen */
+    CHECK(SB_SONG == 30 && SB_FILES == 31 && SB_OPEN == 32);
+    CHECK(screen_tab[SCREEN_SAVE].bank == SB_SONG && screen_tab[SCREEN_SONG].bank == SB_SONG);
+    CHECK(screen_tab[SCREEN_OPEN].bank == SB_OPEN && screen_tab[SCREEN_SAVEAS].bank == SB_OPEN);
     /* REC shares the key-help line of TRACKS, in its bank (tracks.h) */
     CHECK(screen_tab[SCREEN_REC].bank == screen_tab[SCREEN_TRACKS].bank);
     CHECK(screen_tab[SCREEN_REC].help == screen_tab[SCREEN_TRACKS].help);
@@ -110,11 +130,30 @@ static void test_rows(void)
     /* ERASE is in the bank of STEPS, with its own help and status, and leaves as STEPS does (erase.h) */
     CHECK(screen_tab[SCREEN_ERASE].bank == SB_LAYERS && screen_tab[SCREEN_ERASE].leave == erase_leave);
     CHECK(screen_tab[SCREEN_ERASE].status == erase_status && screen_tab[SCREEN_ERASE].help == erase_help);
-    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_N <= SLV_N);   /* (SLV_SAVE..SLV_SAVEAS come before their screens) */
+    /* each screen is the SLV_* of its view (al_view sends it as it is) */
+    CHECK(SCREEN_TRACKS == SLV_TRACKS && SCREEN_CARDS == SLV_CARDS && SCREEN_REC == SLV_REC);
+    CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
+    CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_SAVE == SLV_SAVE && SCREEN_SONG == SLV_SONG);
+    CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_N == SLV_N);
 }
 
-/* The line where each screen shows NO PI: the key-help line, the status bar of the cards */
-static const uint8_t STATUS_Y[SCREEN_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y };
+/* DELETE as a tap at the press, no hold ring (main.c keys): OPEN (delete the file) and SAVE AS (rub out) only */
+static void test_deltap_rows(void)
+{
+    uint8_t s;
+
+    CHECK(SR_DELTAP == 0x01 && SR_KEEPLAYER == 0x02);
+    CHECK(screen_tab[SCREEN_OPEN].flags & SR_DELTAP);
+    CHECK(screen_tab[SCREEN_SAVEAS].flags & SR_DELTAP);
+    for (s = 0; s < SCREEN_N; s++)
+        if (s != SCREEN_OPEN && s != SCREEN_SAVEAS)
+            CHECK(!(screen_tab[s].flags & SR_DELTAP));
+}
+
+/* The line where each screen shows NO PI: the key-help line, the status bar of the cards. The rows of milestone 4
+ * draw nothing yet (T11, T13, T14 fill them in): they are not checked here. */
+#define STATUS_N SCREEN_SAVE
+static const uint8_t STATUS_Y[STATUS_N] = { LY_HELP_Y, LC_BAR_Y, LY_HELP_Y, LS_HELP_Y, LC_BAR_Y, LD_HELP_Y, LE_HELP_Y };
 
 /* NO PI reaches every screen, the one shown and the others, and goes from every screen */
 static void test_status(void)
@@ -124,7 +163,7 @@ static void test_status(void)
 
     app_screen = SCREEN_TRACKS;
     screens_status("NO PI");
-    for (s = 0; s < SCREEN_N; s++) {
+    for (s = 0; s < STATUS_N; s++) {
         show(s, &v);
         CHECK(has(STATUS_Y[s], 1, "NO PI"));
         if (screen_tab[s].leave)
@@ -132,7 +171,7 @@ static void test_status(void)
     }
     app_screen = SCREEN_TRACKS;
     screens_status(0);
-    for (s = 0; s < SCREEN_N; s++) {
+    for (s = 0; s < STATUS_N; s++) {
         show(s, &v);
         CHECK(!has(STATUS_Y[s], 1, "NO PI"));
         if (screen_tab[s].leave)
@@ -300,6 +339,7 @@ int main(void)
     RUN(test_rows);
     if (t_fail)
         T_DONE();                 /* the tests below call through the rows */
+    RUN(test_deltap_rows);
     RUN(test_status);
     RUN(test_keys);
     RUN(test_layers_origin);
