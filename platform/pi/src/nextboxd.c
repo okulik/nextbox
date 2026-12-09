@@ -225,8 +225,8 @@ static int run_demo(const nb_opts_t *o)
  * and no take result is waiting. A send or take ends unfinished (a take with ok 0) when the mailbox is idle as it is
  * picked up, when it belongs to an earlier attach, or at a detach; the mailbox thread ends it before it clears
  * g_attached, so the audio thread hands the failed take to the engine before the detached hook (after it when the
- * audio thread itself had the attach refused, in refuse_attach). A put the mailbox drops while attached (a file page
- * the app gave as none) ends only at the detach. */
+ * audio thread itself had the attach refused, in refuse_attach). A put the mailbox drops (mb_file_put 0: a file page
+ * the image needs is none) ends the send at once, so file_poll is called again on the next period. */
 #define AUDIO_BACKOFF_NS 5000000000ULL
 static evq_t g_q;
 static cmdq_t g_cq;
@@ -286,9 +286,10 @@ static void file_handoff(mailbox_t *mb, fhand_t *f, unsigned gen)
             if (mb_file_put_done(mb)) { f->put = 0; atomic_store(&g_fsend, 0); }
         } else if (!live || g_fsend_gen != gen) {
             atomic_store(&g_fsend, 0);               /* asked of an attach that has ended */
-        } else {
-            mb_file_put(mb, g_fsend_buf, g_fsend_len, g_fsend_kind);
+        } else if (mb_file_put(mb, g_fsend_buf, g_fsend_len, g_fsend_kind)) {
             f->put = 1;
+        } else {
+            atomic_store(&g_fsend, 0);               /* dropped (a file page it needs is none): the send ends */
         }
     }
     if (atomic_load(&g_ftake)) {

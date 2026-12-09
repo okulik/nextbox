@@ -46,7 +46,7 @@ typedef struct engine {
     /* The file area (one image at a time, either way), both optional. file_poll: on the audio thread once per
      * period, after bulk_dirty, and never while a send or a take it asked for is in flight. Returns NB_FILE_NONE;
      * NB_FILE_SEND with an image in buf (*len bytes, at most max = SLNX_FILE_MAX) and its kind in *kind, which the
-     * daemon writes into the file area (the send ends when the image has landed, or at a detach); or NB_FILE_TAKE:
+     * daemon writes into the file area (the send ends when the image has landed, when the mailbox drops it, or at a detach); or NB_FILE_TAKE:
      * read the image the Next wrote. file_taken: on the audio thread, once per take: ok 1 with the image (buf, len,
      * kind; buf is valid only during the call), ok 0 with len 0 when the take failed (a bad CRC, no image from the
      * Next, the area changed while read) or was cut by a detach (then just before the detached hook of that attach,

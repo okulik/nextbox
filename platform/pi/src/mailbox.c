@@ -187,16 +187,17 @@ static int file_pages_ok(const mailbox_t *m, unsigned len)
     return 1;
 }
 
-void mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind)
+int mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind)
 {
     if (len > SLNX_FILE_MAX) len = SLNX_FILE_MAX;
     m->fput.done = 0;
-    if (m->st != MB_ATTACHED || !file_pages_ok(m, len)) { m->fput.stage = FP_IDLE; return; }
+    if (m->st != MB_ATTACHED || !file_pages_ok(m, len)) { m->fput.stage = FP_IDLE; return 0; }
     memcpy(m->fput.img, img, len);
     m->fput.len = len; m->fput.kind = kind; m->fput.pos = 0;
     m->fput.crc = crc32_final(crc32_update(CRC32_INIT, m->fput.img, len));
     if (m->fput.stage == FP_DATA || m->fput.stage == FP_FIELDS || m->fput.stage == FP_EVEN) m->fput.stage = FP_ODD;   /* seq stays odd */
     else if (m->fput.stage == FP_IDLE) m->fput.stage = FP_READ;   /* F_SEQ is shared with the Next: read it again */
+    return 1;
 }
 int mb_file_put_done(const mailbox_t *m) { return m->fput.done; }
 
@@ -335,7 +336,9 @@ static int check(mailbox_t *m, uint64_t now)
     if (reset && !was) { mb_detach(m, "had_reset"); return -1; }
     if (!header_ok(h)) { mb_detach(m, "magic"); return -1; }
     uint16_t hb = hdr_hb(h);
+    uint8_t was_busy = m->fbusy;
     m->fbusy = h[SLNX_OFF_FLAGS] & SLNX_FLAG_FBUSY;
+    if (was_busy && !m->fbusy) m->hb_seen_us = now;   /* out of a file call: the normal timeout to move APP_HB, from now */
     /* APP_HB moved since the previous check, so the app's last bump came after that check: time the timeout
      * from there (capped at one check interval back, in case busy delayed this check), so the detach comes at
      * most MB_HB_TIMEOUT_US after the last bump instead of up to MB_CHECK_US later. A paused CPU is not a

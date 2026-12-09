@@ -72,8 +72,8 @@ The hook contract (`pi/src/engine.h`, each hook optional):
   and never while a send or a take it asked for is in flight. It returns `NB_FILE_NONE`; `NB_FILE_SEND` with an
   image in `buf` (`*len` bytes, at most `max` = `SLNX_FILE_MAX`) and its kind in `*kind`, which nextboxd writes
   into the file area (WHO PI); or `NB_FILE_TAKE`, to read the image the Next wrote there (WHO NEXT). The engine
-  learns that a send has ended from the next `file_poll` call: the image has landed, or a detach dropped it (the
-  `detached` hook comes first). `file_taken` is called on the audio thread once per take: `ok` 1 with the image
+  learns that a send has ended from the next `file_poll` call: the image has landed, the mailbox dropped it (a file
+  page the image needs is none), or a detach dropped it (the `detached` hook comes first). `file_taken` is called on the audio thread once per take: `ok` 1 with the image
   (`buf` is valid during the call only), or `ok` 0 with `len` 0 when the take failed (bad CRC, no image from the
   Next, the area changed while read) or a detach cut it (then just before the `detached` hook of that attach, or
   just after it when nextboxd drops the attach itself, e.g. on an audio failure). nextboxd copies each image

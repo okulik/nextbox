@@ -38,8 +38,11 @@
  * the image, WHO PI + KIND + LEN + CRC (one write), then F_SEQ even in a write of its own (255 goes to 2, never 0).
  * Take: read F_SEQ..CRC, check them (WHO NEXT, F_SEQ even, LEN within SLNX_FILE_MAX, the pages in use not none),
  * read the image, read F_SEQ..CRC again and compare, check the CRC. A put or take asked of an idle mailbox, or
- * under way at a detach, is dropped (take: result -1, put: mb_file_put_done stays 0).
- * Each header check keeps FLAGS: while SLNX_FLAG_FBUSY is set the heartbeat timeout is MB_FBUSY_TIMEOUT_US.
+ * under way at a detach, is dropped (take: result -1, put: mb_file_put_done stays 0); mb_file_put also says so when it
+ * drops a put (idle, or a page the image needs is none).
+ * Each header check keeps FLAGS: while SLNX_FLAG_FBUSY is set the heartbeat timeout is MB_FBUSY_TIMEOUT_US. The check
+ * that sees FBUSY go from set to clear restarts the heartbeat clock, so after a long file call the app has the normal
+ * MB_HB_TIMEOUT_US from then to move APP_HB (it clears FBUSY before its next frame bumps APP_HB).
  * Detach on: magic or version gone ("magic"), STATUS had_reset going 0 -> 1 ("had_reset"),
  * APP_HB unchanged for MB_HB_TIMEOUT_US while the CPU is not paused by the debugger ("heartbeat": timed from the
  * check before the one that saw APP_HB move, so it comes 400-500 ms after the app's last bump), or link
@@ -107,8 +110,10 @@ void        mb_put_slot(mailbox_t *m, uint8_t slot, const uint8_t *buf, uint16_t
 uint32_t    mb_slot_writes(const mailbox_t *m);    /* complete slot writes since the attach */
 int         mb_same_session(const mailbox_t *m);   /* 1 if the last attach had the same nonzero session as the one before */
 
-/* Put an image (copied; at most SLNX_FILE_MAX) of the given kind into the file area, in pieces. */
-void        mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind);
+/* Put an image (copied; at most SLNX_FILE_MAX) of the given kind into the file area, in pieces. Returns 1 when the put
+ * started, 0 when it was dropped (the mailbox is idle, or a file page the image needs is none; mb_file_put_done then
+ * stays 0). */
+int         mb_file_put(mailbox_t *m, const uint8_t *img, uint16_t len, uint8_t kind);
 int         mb_file_put_done(const mailbox_t *m);   /* 1 once the even F_SEQ of that put has landed */
 /* Start reading the image the Next wrote. mb_file_taken: 0 while reading, 1 done and the CRC matches (img points
  * at the copy, valid until the next take), -1 failed (see above). */

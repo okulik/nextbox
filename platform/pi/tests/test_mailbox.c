@@ -1191,7 +1191,7 @@ static void test_file_put_in_pieces(void)
 {
     file_setup();
     ffill(1000, 5);
-    mb_file_put(mb, fimg, 1000, 2);
+    CHECK(mb_file_put(mb, fimg, 1000, 2) == 1);
     CHECK(!mb_file_put_done(mb));
     run(40, 120);
     int data = 0, last = -1;
@@ -1279,10 +1279,10 @@ static void test_file_put_no_page_none(void)
     CHECK(attach(120) >= 0);
     fw_n = 0;
     ffill(10000, 1);
-    mb_file_put(mb, fimg, 10000, 1);
+    CHECK(mb_file_put(mb, fimg, 10000, 1) == 0); /* dropped, and it says so */
     run(100, 120);
     CHECK(!mb_file_put_done(mb) && fw_n == 0);
-    mb_file_put(mb, fimg, 100, 1);               /* one page is enough */
+    CHECK(mb_file_put(mb, fimg, 100, 1) == 1);   /* one page is enough */
     run(40, 120);
     CHECK(mb_file_put_done(mb) == 1);
     fx_free();
@@ -1407,15 +1407,20 @@ static void test_fbusy_keeps_attached(void)
     fx_free();
 }
 
-static void test_fbusy_cleared_returns_to_500ms(void)
+/* FBUSY set, APP_HB still for 2 s, then FBUSY cleared with APP_HB still (the app has not reached its next frame): the
+ * clear restarts the heartbeat clock, so it is still attached 400 ms later and detached once 500 ms pass with no move. */
+static void test_fbusy_cleared_restarts_hb_clock(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
     pg(120)[SLNX_OFF_FLAGS] = SLNX_FLAG_FBUSY;
-    CHECK(run(1500, -1) < 0);
+    CHECK(run(2000, -1) < 0);
     pg(120)[SLNX_OFF_FLAGS] = 0;
+    CHECK(run(400, -1) < 0);
+    CHECK(mb_state(mb) == MB_ATTACHED);
     long t = run(1000, -1);
-    CHECK(t >= 1 && t <= 150);
+    CHECK(t >= 100 && t <= 300);                 /* 500-700 ms after the clear (the clear is seen at a check) */
+    CHECK(strcmp(mb_reason(mb), "heartbeat") == 0);
     fx_free();
 }
 
@@ -1433,10 +1438,11 @@ static void test_detach_drops_file_job(void)
 {
     file_setup();
     ffill(5000, 7);
-    mb_file_put(mb, fimg, 5000, 1);
+    CHECK(mb_file_put(mb, fimg, 5000, 1) == 1);
     run(5, 120);
     mb_detach(mb, "test");
     CHECK(mb_file_put_done(mb) == 0);
+    CHECK(mb_file_put(mb, fimg, 5000, 1) == 0);  /* idle: dropped */
     CHECK(attach(120) >= 0);
     int n = fw_n;
     run(100, 120);
@@ -1521,7 +1527,7 @@ int main(void)
     RUN(test_file_take_page_none);
     RUN(test_slots_before_file);
     RUN(test_fbusy_keeps_attached);
-    RUN(test_fbusy_cleared_returns_to_500ms);
+    RUN(test_fbusy_cleared_restarts_hb_clock);
     RUN(test_no_fbusy_detaches_at_500ms);
     RUN(test_detach_drops_file_job);
     T_DONE();

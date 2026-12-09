@@ -59,6 +59,7 @@ static atomic_int app_bump, app_quit;
 static const char *app_fwid;
 static int fail_at_start;
 static unsigned app_session;                    /* SESSION the header carries: 0 = none (every attach is new) */
+static uint8_t app_fpage1 = FILE_P0 + 1;        /* FILE1 the header carries (0xFF: none) */
 static uint8_t app_seq;                         /* the app's last command seq */
 
 static uint8_t *pg(void) { return sram + PIDBG_PAGE_PHYS(PAGE); }
@@ -79,6 +80,7 @@ static void header(const char *fwid, unsigned hb)
     p[SLNX_OFF_SESSION] = (uint8_t)app_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(app_session >> 8);
     p[SLNX_OFF_BULK0] = BULK_P0; p[SLNX_OFF_BULK1] = BULK_P1;
     for (int i = 0; i < SLNX_FILE_PAGES; i++) p[SLNX_OFF_FILE0 + i] = (uint8_t)(FILE_P0 + i);
+    p[SLNX_OFF_FILE1] = app_fpage1;
     p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
     memset(p + SLNX_OFF_FWID, 0, SLNX_FWID_LEN);
     if (fwid) memcpy(p + SLNX_OFF_FWID, fwid, strlen(fwid) < SLNX_FWID_LEN ? strlen(fwid) : SLNX_FWID_LEN);
@@ -782,15 +784,33 @@ static void test_slow_file_call_stays_attached(void)
     CHECK(testeng_taken_ok == 1 && testeng_taken_len == SLNX_FILE_MAX && testeng_taken_kind == 0x33);
     CHECK(!memcmp(testeng_taken_buf, timg, SLNX_FILE_MAX));
     CHECK(atomic_load(&testeng_file_polls) > c1);
-    /* The call returns. APP_HB moves before FBUSY clears: the mailbox times the heartbeat from the last move it saw,
-     * so a header check between the clear and a later bump would find 2 s without one and detach. */
-    bump_hb();
+    /* The call returns: FBUSY clears first and APP_HB moves only later (here after 150 ms, more than a header check
+     * interval, so a check always finds FBUSY clear with APP_HB still: the clear restarts the heartbeat clock). */
     pg()[SLNX_OFF_FLAGS] &= (uint8_t)~SLNX_FLAG_FBUSY;
+    usleep(150000);
     atomic_store(&app_bump, 1);
     usleep(500000);
     CHECK(nb_stats()->attached == 1);
     const char *log = finish();
     CHECK(count(log, "detached") == 0);
+}
+
+/* A put the mailbox drops while attached (FILE1 none: the 10,000-byte image needs it) ends the send: file_poll is
+ * called again, and nothing is written into the area. */
+static void test_dropped_put_ends_send(void)
+{
+    app_fpage1 = 0xFF;
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    unsigned c1 = engine_asks(NB_FILE_SEND);
+    uint64_t t0 = now_ms();
+    while (atomic_load(&testeng_file_polls) == c1 && now_ms() - t0 < 200) usleep(1000);
+    CHECK(atomic_load(&testeng_file_polls) > c1);
+    usleep(50000);
+    CHECK(pg()[SLNX_OFF_F_SEQ] == 0 && pg()[SLNX_OFF_F_WHO] == SLNX_FW_NONE && *farea(0) == 0);
+    CHECK(nb_stats()->attached == 1);
+    finish();
+    app_fpage1 = FILE_P0 + 1;
 }
 
 /* A detach cuts a take: the test holds the SPI lock (the link is busy, the mailbox stands still) while the engine asks,
@@ -855,6 +875,7 @@ int main(void)
     RUN(test_take_bad_crc_reaches_engine_not_ok);
     RUN(test_slow_file_call_stays_attached);
     RUN(test_take_cut_by_detach);
+    RUN(test_dropped_put_ends_send);
     printf("test_attach: %llu ms\n", (unsigned long long)(now_ms() - t0));
     free(sram);
     unlink(lock_path);
