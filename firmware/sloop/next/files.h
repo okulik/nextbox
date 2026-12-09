@@ -86,13 +86,17 @@ void files_start(void);
  * coming back start here */
 void files_frame(void);
 /* Starts job with its arg: FR_*. Refused: STOP FIRST (playing, recording, REC armed, the count-in, a free take),
- * NO PI, BUSY, NO MEMORY (no file page, or no list page for FJ_OPEN and FJ_DELETE), NAME? (FJ_SAVEAS). */
+ * NO PI, BUSY (a job runs, or a come-back is pending after an attach), NO MEMORY (no file page, or no list page for
+ * FJ_OPEN and FJ_DELETE), NAME? (FJ_SAVEAS). SAVE AS never scans for a SONG-nnn: it brings its own name. */
 uint8_t files_request(uint8_t job, uint16_t arg);
-/* Every key: the idle time of the autosave starts again; a play key cancels an autosave (spec 10.15, row 108) */
+/* Every key: the idle time of the autosave starts again; a play key cancels an autosave or a settings write that
+ * files.c started by itself (spec 10.15, row 108; the settings write comes again once the conditions hold) */
 void files_key(act_t a);
-/* files_key, then 1 when a job holds key a back (a play key during any job but the autosave); main gives it to act
- * once the job ends (files_held). The play keys: ACT_PLAY, ACT_REC, and on the SAVE layer the section tiles 1-4 and
- * X (SONG REC). */
+/* files_key, then 1 when a job holds key a back: a play key during a job asked through app_file, or the come-back
+ * to a fresh Pi (a take refused while playing would make a new song of it); never during the autosave, the settings
+ * write or the folder scan files.c starts itself. main gives it to act once the job ends (files_held), unless
+ * app_screen changed meanwhile: then it is dropped. The play keys: ACT_PLAY, ACT_REC, and on the SAVE layer the
+ * section tiles 1-4 and X (SONG REC). */
 uint8_t files_hold(act_t a);
 
 #endif

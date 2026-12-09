@@ -1097,6 +1097,88 @@ static void test_saveas_exists_then_force(void)
     CHECK(said("NAME?"));
 }
 
+/* SAVE AS while the song has no name: the typed name, in the folder (no SONG-nnn scan over its path) */
+static void test_saveas_no_name(void)
+{
+    setup_bare();
+    files_start();
+    unsaved();
+    CHECK(files_title[0] == 0);
+    strcpy(app_fname, "MINE");
+    CHECK(files_request(FJ_SAVEAS, 0) == FR_STARTED);
+    run(300);
+    CHECK(same(DIR "/MINE.nxb", pi_song, SONG_LEN));
+    CHECK(strcmp(files_title, "MINE") == 0);
+    CHECK(!esx_fake_exists(SONG1));
+    CHECK(count_op(SLC_FILE, SLF_SAVED) == 1);
+    strcpy(app_fname, "OTHER");                /* FORCE the same */
+    setup_bare();
+    files_start();
+    unsaved();
+    CHECK(files_request(FJ_SAVEAS_FORCE, 0) == FR_STARTED);
+    run(300);
+    CHECK(same(DIR "/OTHER.nxb", pi_song, SONG_LEN));
+}
+
+/* R16: while a come-back is pending a user save is BUSY (it would write the fresh empty song over the file) */
+static void test_busy_during_comeback(void)
+{
+    setup();
+    unsaved();
+    attach(1);
+    frame();
+    CHECK(files_request(FJ_SAVE, 0) == FR_REFUSED);
+    CHECK(said("BUSY"));
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_SONG) == 1);
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+}
+
+/* R17: the settings write files.c starts by itself gives way to a play key, and comes again later */
+static void test_play_cancels_auto_cfg(void)
+{
+    int i;
+
+    setup();
+    app_view.cfg_chg++;
+    for (i = 0; i < 100 && esx_fake_count(ESX_F_WRITE) == 0; i++)
+        frame();
+    CHECK(esx_fake_count(ESX_F_WRITE) > 0);
+    CHECK(esx_fake_exists(TMPC));
+    CHECK(files_hold(key(ACT_PLAY)) == 0);      /* through at once */
+    app_view.flags = SLS_F_PLAYING;
+    CHECK(!esx_fake_exists(TMPC));
+    CHECK(esx_fake_open_handles() == 0);
+    run(100);
+    CHECK(count_op(SLC_FILE, SLF_CFG_SAVED) == 0);
+    CHECK(SL_CFG_UNSAVED(&app_view));
+    CHECK(!files_say);
+    app_view.flags = 0;                         /* stopped: written now */
+    run(100);
+    CHECK(count_op(SLC_FILE, SLF_CFG_SAVED) == 1);
+    CHECK(!SL_CFG_UNSAVED(&app_view));
+    /* one asked for (FJ_CFG) holds the key */
+    app_view.cfg_chg++;
+    CHECK(files_request(FJ_CFG, 0) == FR_STARTED);
+    run(3);
+    CHECK(files_hold(key(ACT_PLAY)) == 1);
+}
+
+/* R18: a key held while the screen changed is dropped, not given back */
+static void test_held_key_dropped_on_screen_change(void)
+{
+    setup();
+    unsaved();
+    files_request(FJ_SAVE, 0);
+    run(3);
+    CHECK(files_hold(key(ACT_PLAY)) == 1);
+    app_screen = SCREEN_SAVE;
+    run(200);
+    CHECK(count_op(SLC_FILE, SLF_SAVED) == 1);
+    CHECK(n_replayed == 0);
+}
+
 int main(void)
 {
     RUN(test_save_writes_file);
@@ -1127,5 +1209,9 @@ int main(void)
     RUN(test_new_song);
     RUN(test_delete_open_song_refused);
     RUN(test_saveas_exists_then_force);
+    RUN(test_saveas_no_name);
+    RUN(test_busy_during_comeback);
+    RUN(test_play_cancels_auto_cfg);
+    RUN(test_held_key_dropped_on_screen_change);
     T_DONE();
 }

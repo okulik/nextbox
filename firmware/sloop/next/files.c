@@ -80,8 +80,10 @@ act_t files_held;
 #define J_BACK  11                /* an attach to a fresh Pi */
 #define J_KEEP  12                /* an attach to a Pi that is not fresh */
 #define J_START 13                /* files_start */
+#define J_ACFG  14                /* the settings file written by itself: gives way to a play key, as FJ_AUTO */
 
 static const uint8_t PR_SAVE[] = { P_SCAN, P_MKSONG, P_MKCFG, P_END };
+static const uint8_t PR_SAVEAS[] = { P_MKSONG, P_MKCFG, P_END };   /* its own name: no SCAN over F.path */
 static const uint8_t PR_AUTO[] = { P_SCAN, P_MKSONG, P_END };
 static const uint8_t PR_OPEN[] = { P_FIND, P_LDSONG, P_MKCFG, P_END };
 static const uint8_t PR_NEW[] = { P_NEW, P_SCAN, P_MKCFG, P_END };
@@ -90,7 +92,8 @@ static const uint8_t PR_DEL[] = { P_FIND, P_UNLINK, P_END };
 static const uint8_t PR_BACK[] = { P_LDCFG, P_LDSONG, P_MKCFG, P_END };
 static const uint8_t PR_KEEP[] = { P_SCAN, P_END };
 static const uint8_t PR_START[] = { P_LDCFG, P_END };
-static const uint8_t *const PROG[] = { 0, PR_SAVE, PR_SAVE, PR_OPEN, PR_NEW, PR_CFG, PR_DEL, PR_AUTO, 0, 0, PR_SAVE };
+static const uint8_t *const PROG[] = { 0, PR_SAVE, PR_SAVEAS, PR_OPEN, PR_NEW, PR_CFG, PR_DEL, PR_AUTO, 0, 0,
+                                       PR_SAVEAS };
 
 /* The autosave idle time of OPTS 0..4 in frames: OFF, 10 S, 30 S, 1 MIN, 5 MIN */
 static const uint16_t IDLE[5] = { 0, 500, 1500, 3000, 15000 };
@@ -136,6 +139,7 @@ typedef struct {
     uint8_t back;                 /* frames to the come-back job after an attach, 0 none */
     uint8_t fresh;                /* the come-back job ran for this fresh Pi (cleared when the Pi is not fresh) */
     uint8_t held;                 /* hold is a key held back */
+    uint8_t hold_scr;             /* app_screen when it was held: on another screen at the end it is dropped */
     uint8_t saved_t;              /* frames SAVED stays in the corner */
     const uint8_t *prog;
     const char *tgt, *tmpp;       /* the file of the phase, its temp file */
@@ -425,10 +429,9 @@ static uint16_t songnum(const char *q)
 
 static void end(void)
 {
-    if (F.held) {
+    if (F.held && app_screen == F.hold_scr)    /* the screen changed meanwhile: the key meant something else */
         files_held = F.hold;
-        F.held = 0;
-    }
+    F.held = 0;
     F.job = F.st = 0;
 }
 
@@ -902,7 +905,7 @@ void files_frame(void)
     if (t && SL_UNSAVED(v) && F.idle >= t && !app_again && app_screen != SCREEN_OPEN && app_screen != SCREEN_SAVEAS)
         start_job(FJ_AUTO, PR_AUTO);
     else if (F.name[0] && !F.cfgfail && (!F.named || SL_CFG_UNSAVED(v)))
-        start_job(FJ_CFG, PR_CFG);
+        start_job(J_ACFG, PR_CFG);
 }
 
 /* (A banked address kept in a local makes z80asm warn on its high byte: the message goes straight to say) */
@@ -916,7 +919,7 @@ uint8_t files_request(uint8_t job, uint16_t arg)
 {
     uint8_t *r;
 
-    if (F.job)
+    if (F.job || F.back)                        /* a come-back pending: a save would write the fresh empty song */
         return refuse(M_BUSY);
     if (job != FJ_DELETE && !(app_link.pi_ok && app_link.have))
         return refuse(M_NOPI);
@@ -949,21 +952,35 @@ static uint8_t playkey(act_t a)
            (a.k == ACT_TILE && app_screen == SCREEN_SAVE && ((uint8_t)a.arg < 4 || a.arg == 13));
 }
 
+/* A job files.c started by itself, which a play key never waits for: the autosave and the settings write give way
+ * (cancelled), the folder scan of a come-back to a Pi that is not fresh goes on beside it. The come-back to a fresh
+ * Pi holds the key (a take refused while playing would make a new song of it). */
+static uint8_t own(void)
+{
+    return F.job == FJ_AUTO || F.job == J_ACFG || F.job == J_KEEP;
+}
+
 void files_key(act_t a)
 {
+    uint8_t j = F.job;
+
     F.idle = 0;
-    if (F.job == FJ_AUTO && F.tmp != 2 && playkey(a))
-        fail(0);                                    /* the autosave gives way; once the old file is gone it ends */
+    if ((j == FJ_AUTO || j == J_ACFG) && F.tmp != 2 && playkey(a)) {
+        fail(0);                                    /* it gives way; once the old file is gone it ends */
+        if (j == J_ACFG)
+            F.cfgfail = 0;                          /* not a failure: again once the conditions hold */
+    }
 }
 
 uint8_t files_hold(act_t a)
 {
     files_key(a);
-    if (!F.job || F.job == FJ_AUTO || !playkey(a))
+    if (!F.job || own() || !playkey(a))
         return 0;
     if (!F.held) {
         F.held = 1;
         F.hold = a;
+        F.hold_scr = app_screen;
     }
     return 1;
 }

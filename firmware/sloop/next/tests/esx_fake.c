@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <stdio.h>
 #include "esx_fake.h"
 
 #define MAX_ENT  600
@@ -55,6 +56,22 @@ static int eq(const char *a, const char *b)
         b++;
     }
     return toupper((unsigned char)*a) == toupper((unsigned char)*b);
+}
+
+/* The card rule: the app writes only inside C:/NEXTBOX/ (and makes C:/NEXTBOX itself): any other path written,
+ * renamed, removed or made stops the test */
+static void inside(const char *path)
+{
+    static const char D[] = "C:/NEXTBOX";
+    size_t i;
+
+    for (i = 0; D[i]; i++)
+        if (toupper((unsigned char)path[i]) != D[i])
+            break;
+    if (D[i] || (path[i] && path[i] != '/')) {
+        fprintf(stderr, "esx_fake: a write outside C:/NEXTBOX/: \"%s\"\n", path);
+        abort();
+    }
 }
 
 static int find(const char *path)
@@ -218,6 +235,9 @@ static uint8_t f_open(esx_regs_t *r)
     const char *name = deref(r->ix);
     uint8_t mode = (uint8_t)(r->bc >> 8);
     int e = find(name), h;
+
+    if (mode & (ESX_MODE_WRITE | ESX_MODE_OPEN_CREAT | ESX_MODE_CREAT_NOEXIST))
+        inside(name);
 
     if (e >= 0 && ents[e].dir)
         return 16;
@@ -394,6 +414,7 @@ uint8_t esx_call(uint8_t fn, esx_regs_t *r)
         return f_readdir(r);
     case ESX_F_MKDIR:
         name = deref(r->ix);
+        inside(name);
         if (find(name) >= 0)
             return ESX_EEXIST;
         if (!folder_ok(name))
@@ -402,6 +423,7 @@ uint8_t esx_call(uint8_t fn, esx_regs_t *r)
         return 0;
     case ESX_F_UNLINK:
         name = deref(r->ix);
+        inside(name);
         e = find(name);
         if (e < 0 || ents[e].dir)
             return ESX_ENOENT;
@@ -412,11 +434,15 @@ uint8_t esx_call(uint8_t fn, esx_regs_t *r)
     case ESX_F_RENAME:
         name = deref(r->ix);
         to = deref(r->de);
+        inside(name);
+        inside(to);
         e = find(name);
         if (e < 0)
             return ESX_ENOENT;
         if (find(to) >= 0)
             return ESX_EEXIST;
+        if (!folder_ok(to))
+            return ESX_ENOENT;
         strncpy(ents[e].path, to, NAME_MAX - 1);
         return 0;
     default:
