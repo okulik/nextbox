@@ -35,7 +35,11 @@ _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
 /* NOTE: preview_init() assumes process-fresh statics. Effects buffers (reverb/delay tails) and voices are not
  * reset, so a second core_init in the same process can render differently once presets with sends are loaded.
  * nextboxd calls it once per process; tests that compare renders run each in a fresh forked process. */
-void core_init(void) { preview_init(); }
+void core_init(void)
+{
+    preview_init();
+    arr_defaults(&arrangement);                    /* project.c:788 persist_boot: the song order SLOOP boots with */
+}
 
 void core_render(int16_t out[CORE_FRAMES * 2])
 {
@@ -370,3 +374,6 @@ int8_t core_live_sec(void) { return live_sec; }
 int8_t core_next_sec(void) { return live_req; }
 void core_set_song(const arr_config_t *c) { arrangement = *c; }
 void core_set_song_mode(uint8_t on) { arrangement_enabled = on ? 1 : 0; }
+
+/* --------------------------------------------------------------------------------------------- the files --- */
+#include "sloop_files.c"             /* the .nxb and settings images: they need project.c, the arranger and the above */

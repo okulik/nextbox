@@ -9,7 +9,7 @@ SLOOP_SRC := $(SLOOP_MOD)/pi/src
 SLOOP_T   := $(SLOOP_MOD)/pi/tests
 SLOOP_PROTO := $(SLOOP_MOD)/proto
 GEN       := $(BUILD)/gen
-SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PROTO))
+SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 
 .PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross sloop-next sloop-font-force
 
@@ -47,8 +47,11 @@ SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.
 SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
-# sloop_edit.c (the port of SLOOP's UI logic) is included by sloop_core.c, never compiled alone.
+# sloop_edit.c (the port of SLOOP's UI logic) and sloop_files.c (the file images) are included by sloop_core.c, never
+# compiled alone. The files use the platform's CRC-32 (proto/crc32.c): whatever links the core links it too
+# (HOSTCORE_LINK; nextboxd has it already).
 SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_edit.c $(SLOOP_SRC)/sloop_edit.h \
+  $(SLOOP_SRC)/sloop_files.c $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.h \
   $(SLOOP_PROTO)/sloop_cmd.h $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_HEADERS) $(SLOOP_FW) \
   $(SLOOPFW_DONE)
 
@@ -109,6 +112,7 @@ $(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP)
 # The module's C tests. They use the platform's test helpers (t.h, capture.h, parse.h) and option parser.
 HOSTDIR     := $(BUILD)/host
 HOSTCORE    := $(HOSTDIR)/sloop_core.o
+HOSTCORE_LINK := $(HOSTCORE) $(NB_PLATFORM)/proto/crc32.c
 NB_PSRC     := $(NB_PLATFORM)/pi/src
 NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
@@ -118,17 +122,35 @@ SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h 
 
 $(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_core.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_core.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_demo: $(SLOOP_T)/test_demo.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_SRC)/demo.c $(SLOOP_SRC)/demo.h \
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(NB_PSRC)/stats.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h $(GEN)/sloop_ids.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_song_core.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_song_core.c $(HOSTCORE_LINK) -lm
+
+# test_files: the file images, and the milestone 4 acceptance test, which runs nxb_render on a song our core made.
+$(HOSTDIR)/test_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
+  $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
+  $(HOSTDIR)/nxb_render
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -DNXB_RENDER='"$(abspath $(HOSTDIR))/nxb_render"' \
+	  -DNXB_ACCEPT_FILE='"$(abspath $(HOSTDIR))/test_files_accept.nxb"' -o $@ $(SLOOP_T)/test_files.c $(HOSTCORE_LINK) -lm
+
+# nxb_render: SLOOP's own host build (tools/nxb_render.c), the judge of the acceptance test. Built as SLOOP builds its
+# tests/song_audio_test.c (run_tests.sh: -O2 -w -Ibuild/gen -Ifirmware/src), from the submodule's sources only: none
+# of pi/src, not the generated sloopfw mirror. -ffp-contract=off as the core (NB_HOSTBASE), so the two use the same
+# float rounding.
+$(HOSTDIR)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/hostsim.c \
+  $(SLOOP)/tests/cpu1_host.c
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(NB_HOSTBASE) -w -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -o $@ \
+	  $(SLOOP_MOD)/tools/nxb_render.c -lm -lpthread
 
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
@@ -136,43 +158,43 @@ $(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)
   $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
   $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
 	  -lm -lpthread
 
 $(HOSTDIR)/test_sloop_cmd: $(SLOOP_T)/test_sloop_cmd.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_edit_rec: $(SLOOP_T)/test_edit_rec.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_rec.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_rec.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_edit_steps: $(SLOOP_T)/test_edit_steps.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_steps.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_steps.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_edit_notes: $(SLOOP_T)/test_edit_notes.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_notes.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_notes.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_edit_drums: $(SLOOP_T)/test_edit_drums.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_drums.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_drums.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
   $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_pattern.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE) \
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_pattern.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
 	  -lm -lpthread
 
 SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_pattern test_song_core
+  test_pattern test_song_core test_files
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
@@ -203,7 +225,7 @@ bench-pi-fetch:
 # SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in $(BUILD)/bench, since stock VERBOSE prints
 # ns for only a few CPU scenarios) and test_core, for the Pi. Run in the container (bench-pi).
 BENCHFLAGS := -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
-  -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -I$(SLOOP_PROTO)
+  -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -I$(SLOOP_PROTO) -I$(NB_PLATFORM)/proto
 
 sloop-bench-cross:
 	@mkdir -p $(BENCHDIR)
@@ -214,11 +236,11 @@ sloop-bench-cross:
 	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(BENCHDIR)/regress $(BENCHDIR)/regress_ns.c -lm -lpthread
 	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -c -o $(BENCHDIR)/sloop_core.o $(SLOOP_SRC)/sloop_core.c
 	$(CC) $(filter-out -w,$(BENCHFLAGS)) $(NB_WARN) -I$(NB_PT) $(BENCHEXTRA) -o $(BENCHDIR)/test_core \
-	  $(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o -lm
+	  $(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o $(NB_PLATFORM)/proto/crc32.c -lm
 
-# cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources, and so is
-# sloop_edit.c, which only compiles inside it.
-LINT_C_SRC += $(filter-out %/sloop_core.c %/sloop_edit.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
+# cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources, and so are
+# sloop_edit.c and sloop_files.c, which only compile inside it.
+LINT_C_SRC += $(filter-out %/sloop_core.c %/sloop_edit.c %/sloop_files.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
 LINT_C_INC += -I $(SLOOP_SRC) -I $(SLOOP_PROTO) -I $(NB_PT) -I $(patsubst $(CURDIR)/%,%,$(GEN)) -I $(SLOOP)/firmware/src
 
 # Generated for the app and the engine adapter: the preset bank (from SLOOP's ui.c) and the ids, ranges, kit
@@ -229,7 +251,7 @@ $(GEN)/sloop_bank.h: $(SLOOP_MOD)/tools/gen_bank.py $(SLOOP)/firmware/src/ui.c $
 
 $(HOSTDIR)/gen_ids: $(SLOOP_MOD)/tools/gen_ids.c $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -I$(SLOOP_SRC) -w -o $@ $(SLOOP_MOD)/tools/gen_ids.c $(HOSTCORE) -lm
+	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -I$(SLOOP_SRC) -w -o $@ $(SLOOP_MOD)/tools/gen_ids.c $(HOSTCORE_LINK) -lm
 
 $(GEN)/sloop_ids.h: $(HOSTDIR)/gen_ids
 	@mkdir -p $(GEN)
