@@ -134,8 +134,11 @@ $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/f
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_song_core.c $(HOSTCORE_LINK) -lm
 
-# test_files: the file images, and the milestone 4 acceptance test, which runs nxb_render on a song our core made.
-$(HOSTDIR)/test_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
+# test_sloop_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs nxb_render on a
+# song our core made; `test_sloop_files --accept FILE SECONDS` runs it on a file from the card (make filesmoke). Not
+# named test_files: the Next app's host test of its files.c (next/Makefile) is $(HOSTDIR)/test_files, and with one name
+# the build that ran last left its binary for both.
+$(HOSTDIR)/test_sloop_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
   $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
   $(HOSTDIR)/nxb_render
 	@mkdir -p $(HOSTDIR)
@@ -173,6 +176,26 @@ $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SL
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(NB_HOSTBASE) -w -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -o $@ \
 	  $(SLOOP_MOD)/tools/regress_song.c -lm -lpthread
+
+# filesmoke (plan 4 task 16, spec 13 row 110): the milestone 4 save and load through the KS3 card, then the acceptance
+# test on the file the card gave back. Needs nextbox-sloop running on the Next from this build (its map gives
+# tools/filesmoke.py the addresses of the key ring and the app variables), attached, stopped, nobody at the keys, and
+# nextboxd started with --dump-dir /tmp/nbdump (NEXTBOXD_ARGS in /etc/conf.d/nextboxd, for the run only). On the Pi,
+# filesmoke.py stores a pattern into the sections, saves, makes a new song, opens the saved one, saves again, and
+# checks that the image taken is the image made and that the second save made it again; it prints the times, the
+# longest frames and render CPU. Then the image taken (the card's bytes) comes to the Mac and test_sloop_files --accept
+# renders it in a fresh core and in SLOOP's own host build (nxb_render) for FILESMOKE_SECONDS: the same hash.
+FILESMOKE_SECONDS ?= 20
+FILESMOKE_MAP     := $(BUILD)/next/nextbox-sloop.map
+.PHONY: filesmoke
+filesmoke: $(HOSTDIR)/test_sloop_files $(HOSTDIR)/nxb_render
+	@test -f $(FILESMOKE_MAP) || { echo "filesmoke: no $(FILESMOKE_MAP): make run-next APP=nextbox-sloop first"; exit 1; }
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/filesmoke.py nextpi:/opt/nextbox/
+	ssh nextpi rm -f /tmp/filesmoke-card.nxb
+	ssh nextpi python3 /opt/nextbox/filesmoke.py $$(python3 $(SLOOP_MOD)/tools/filesmoke.py --args-from-map $(FILESMOKE_MAP))
+	scp -q nextpi:/tmp/filesmoke-card.nxb $(HOSTDIR)/filesmoke-card.nxb
+	$(HOSTDIR)/test_sloop_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
 
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
@@ -230,7 +253,7 @@ $(HOSTDIR)/test_edit_files: $(SLOOP_T)/test_edit_files.c $(NB_PT)/t.h $(SLOOP_T)
 	  -lm -lpthread
 
 SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_edit_song test_pattern test_song_core test_files test_edit_files
+  test_edit_song test_pattern test_song_core test_sloop_files test_edit_files
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the

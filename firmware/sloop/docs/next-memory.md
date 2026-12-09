@@ -434,7 +434,36 @@ needs moved to a shared page.
   readdir 1-2 ms a call (so a read step about 25-30 ms in all), opendir 10 ms, a read 1-2 ms, a close 6-8 ms; the
   open of an existing file by its long name was not measured (the create was 46-52 ms, an upper bound for it), so a
   header frame (open, read 24 bytes, close) and a read step that ends on a name cut at 40 are estimated at under
-  about 60 and 90 ms. A KS3 run with a full folder should confirm them (plan 4 T16).
+  about 60 and 90 ms.
+
+  **Measured on the KS3 (plan 4 task 16)**, with 13 songs of 32-character names in the folder (12 made by SAVE AS for
+  the run, deleted through OPEN after it) and `SETTINGS.CFG`, timing each frame of the app from the Pi (its heartbeat
+  through pidbg, ±20 ms; a frame is 20 ms of `kbd_ticks`, which stop during an esxDOS call, plus the calls): OPEN
+  listed the 13 in 1.2–1.4 s; the longest frame while it read and sorted the folder was 35–50 ms, and while it read
+  the headers of the rows on screen 57–68 ms. So a read step costs at most about 30 ms of esxDOS time and a header
+  frame (open, read, close) about 40–50 ms, inside the estimates. No name was cut at 40 (SAVE AS makes at most 32
+  characters), so that case stays an estimate.
+
+- **Milestone 4 at its end (plan 4 task 16)**, mapcheck:
+
+  | Part | Bytes | Free |
+  | --- | --- | --- |
+  | resident (0x8000-0xBE1B, limit 0xBF00) | | 229 |
+  | `PAGE_56` (0x0000-0x0FB0) | | 80 |
+  | `BANK_24` TRACKS, REC | 16,300 | 84 |
+  | `BANK_25` the cards, SAVE's pages | 7,465 | 8,919 |
+  | `BANK_26` STEPS, ERASE | 16,316 | 68 |
+  | `BANK_27` DRUMS, the model | 11,783 | 4,601 |
+  | `BANK_29` NOTES | 11,410 | 4,974 |
+  | `BANK_30` the SAVE layer, SONG | 6,418 | 9,966 |
+  | `BANK_31` the file job (of 8,192) | 7,637 | 555 |
+  | `BANK_32` OPEN, SAVE AS (of 8,192) | 7,628 | 564 |
+
+  Resident went from 249 to 229 bytes at task 16: `mb_alloc_page` (platform `mailbox.c`) now maps the ROM back into
+  the mailbox slot for its NextZXOS call. With the mailbox in slot 1 (this app) the call had run into the mailbox page
+  over the upper half of the ROM and never returned, so the app hung at start; tasks 13 to 15, which allocate the list
+  page with it, had not run on the KS3. It maps the mailbox page back after the call and leaves interrupts off, as
+  `mb_open` does. The tight parts are the resident area, banks 24, 26, 31 and 32, and the shared page.
 
   **Free bytes at milestone 3 (df8dada):** resident 242 (under 0xBF00), `PAGE_56` 94 (below 0x1000), `BANK_24`
   210, `BANK_25` 11,593, `BANK_26` 68, `BANK_27` 5,646, `BANK_29` 4,974. The tight ones are the resident area (242),

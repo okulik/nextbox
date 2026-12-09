@@ -411,18 +411,19 @@ static void accept_song(void)
     core_set_global(SL_G_SWING, 10);
     set_order(order, 4);
 }
-static uint64_t render_song(void)                    /* song mode, PLAY, ACCEPT_S s: the hash */
+static uint64_t render_secs(uint32_t secs)           /* song mode, PLAY, secs s: the hash */
 {
     uint64_t h = 1469598103934665603ULL;
     int16_t b[CORE_FRAMES * 2];
     core_set_song_mode(1);
     core_play(1);
-    for (uint32_t n = 0; n < CORE_RATE * ACCEPT_S; n += CORE_FRAMES) {
+    for (uint32_t n = 0; n < CORE_RATE * secs; n += CORE_FRAMES) {
         core_render(b);
         for (int j = 0; j < CORE_FRAMES * 2; j++) { h ^= (uint16_t)b[j]; h *= 1099511628211ULL; }
     }
     return h;
 }
+static uint64_t render_song(void) { return render_secs(ACCEPT_S); }
 static uint64_t accept_make(void)                    /* the song into NXB_ACCEPT_FILE: its length, 0 failed */
 {
     accept_song();
@@ -461,8 +462,54 @@ static void test_accept_host_build(void)
     CHECK(ours != silence);
 }
 
-int main(void)
+/* test_files --accept FILE SECONDS (make filesmoke): the acceptance test on a song from the card. A fresh core takes
+ * FILE and renders it in song mode for SECONDS, SLOOP's own host build (nxb_render) renders FILE for SECONDS: the same
+ * hash, and not silence. Both from power-on, as test_accept_host_build. */
+static const char *card_file;
+static uint32_t card_secs;
+static uint64_t card_take_render(void)               /* the hash, 0 failed */
 {
+    static uint8_t buf[NXB_MAX + 1];
+    FILE *f = fopen(card_file, "rb");
+    if (!f) return 0;
+    size_t n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    core_init();
+    if (n > NXB_MAX || nxb_take(buf, (uint16_t)n) != NXB_OK) return 0;
+    return render_secs(card_secs);
+}
+static int accept_card(const char *file, const char *secs)
+{
+    char cmd[1024], line[128];
+    unsigned long long theirs = 0;
+    card_file = file;
+    card_secs = (uint32_t)atoi(secs);
+    if (card_secs < 1 || card_secs > 600 || snprintf(cmd, sizeof cmd, "%s '%s' %u", NXB_RENDER, file,
+                                                     (unsigned)card_secs) >= (int)sizeof cmd) {
+        fprintf(stderr, "usage: test_files --accept FILE SECONDS (1..600)\n");
+        return 2;
+    }
+    uint64_t ours = in_fresh_process(card_take_render), silence = 1469598103934665603ULL;
+    for (uint32_t i = 0; i < CORE_RATE * card_secs; i += CORE_FRAMES)
+        for (int j = 0; j < CORE_FRAMES * 2; j++) silence *= 1099511628211ULL;
+    FILE *p = popen(cmd, "r");
+    int got = p && fgets(line, sizeof line, p) && sscanf(line, "hash=%llx", &theirs) == 1;
+    int rc = p ? pclose(p) : -1;
+    printf("accept %s, %u s: nxb_render %016llx, our core %016llx\n", file, (unsigned)card_secs, theirs,
+           (unsigned long long)ours);
+    if (rc != 0 || !got || !ours || ours != theirs || ours == silence) {
+        printf("accept FAILED: %s\n", rc != 0 || !got ? "nxb_render refused the file" : !ours ?
+               "our core refused the file" : ours == silence ? "silence" : "the hashes differ");
+        return 1;
+    }
+    printf("accept OK\n");
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 4 && !strcmp(argv[1], "--accept"))
+        return accept_card(argv[2], argv[3]);
     RUN(test_make_layout);
     RUN(test_fun6_byte_identical);
     RUN(test_round_trip);
