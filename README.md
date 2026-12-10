@@ -109,7 +109,7 @@ So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 6
 
 ## What SLOOP on the Next does today
 
-Milestones 2 and 3 are done and accepted on the hardware; milestone 5a (the performance layers) is built and measured, and waits for the owner's check on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2, 3 and 4 (song and files) are done and accepted on the hardware; milestone 5a (the performance layers) is built and measured, and waits for the owner's check on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.
@@ -117,7 +117,7 @@ Milestones 2 and 3 are done and accepted on the hardware; milestone 5a (the perf
 - The keyboard plays like the FM-1's keybed: the song key, SCALE, KEYS (SNAP or WHITE), CHORD and TRANSP change what the keys play, and a key can sound a whole chord.
 - Pick tracks and sounds; SLOOP's factory presets and drum kits, with the PRESETS card.
 - Play / stop, tempo, and the metronome click.
-- Key to sound in about 7.5 ms on average, 9.7 ms at worst; 12.8 ms end to end with the keyboard scan (measured with the performance layers on).
+- Key to sound in about 10.5 ms on average, 12.8 ms at worst, measured end to end (7.5 / 9.7 ms from the key tick to the DAC), with the performance layers on.
 
 **Performance (milestone 5a)**
 - PUNCH (S+F): SLOOP's 27 punch effects on the keys, one at a time, with REV and ECHO throws on the TRUE VIDEO and INV VIDEO keys, FADE on `;` and `"`, and the filter, dust, duck and track filter dials.
@@ -125,7 +125,7 @@ Milestones 2 and 3 are done and accepted on the hardware; milestone 5a (the perf
 - KEY (S+K): press a piano key to set the song key; pick the scale, chord mode, the KEYS snap and the transpose, with the chord each key plays shown on it.
 - MIX (S+G): mute and solo the four tracks, play a FILL or arm the next BAR as a fill, tap the tempo, set the track levels.
 - On the drum track, hold TRUE VIDEO for a ghost hit and INV VIDEO for a hard one, while playing or recording.
-- The Pi keeps the render CPU under 48 % with a roll and under 40 % with a punch and both throws (SLOOP's heaviest demo playing).
+- The Pi keeps the render CPU under 48 % with a roll and under 40 % with a punch and both throws (the demo playing).
 
 **Screens**
 - TRACKS, the home screen, laid out like SLOOP's, with dials you change from the arrow keys.

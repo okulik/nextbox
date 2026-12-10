@@ -62,8 +62,8 @@ attaches again.
 |---|---|
 | Z S X D C V G B H N J M | piano, lower octave (white keys Z X C V B N M, sharps S D G H J); Z is C3 at octave 0 |
 | Q 2 W 3 E R 5 T 6 Y 7 U | piano, an octave up (white keys Q W E R T Y U, sharps 2 3 5 6 7); Q is C4 |
-| 1 / 0 | octave down / up (not on the drum track; in PUNCH and MIX they are tiles) |
-| TRUE VIDEO / INV VIDEO (hold) | on the drum track, while hitting a pad: TRUE VIDEO makes a GHOST hit, INV VIDEO a HARD one (the others are NORM), wherever the pads play. In PUNCH: TRUE VIDEO = REV THROW, INV VIDEO = ECHO THROW, both = both. Screens label them `TV` and `IV`. They sit outside the 8 x 5 matrix, so no combination ghosts |
+| 1 / 0 | octave down / up (not on the drum track; in PUNCH and MIX 0 does nothing and 1 is a tile) |
+| TRUE VIDEO / INV VIDEO (hold) | on the drum track, while hitting a pad: TRUE VIDEO makes a GHOST hit, INV VIDEO a HARD one (the others are NORM), wherever the pads play. In PUNCH: TRUE VIDEO = REV THROW, INV VIDEO = ECHO THROW, both = both. Screens label them `TV` and `IV`. They sit outside the 8 x 5 matrix, 0 of 13 combinations tested ghost |
 | S+1 ... S+4 | select track 1 to 4; track 4 is the drums |
 | 1 2 3 4 / Q W E R / A S D F / Z X C V | on the drum track: the 16 drum pads |
 | 5 6 7 8 / T Y U I / G H J K / B N M | on the drum track: the same pads again, for fast rolls (pad 16 has no double) |
