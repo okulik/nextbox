@@ -83,7 +83,8 @@ class GhostcheckTest(unittest.TestCase):
 
     def test_waits_for_steady(self):
         # the keys flicker for a while: the combination is accepted only after 300 ms of the same set
-        states = [[]] * 20 + [["9", "1"], ["9", "1", "2"]] * 3 + [["9", "1", "2"]] * 5 + [["9", "1", "2", "0"]] * 40 + [[]]
+        states = ([[]] * 20 + [["9", "1"], ["9", "1", "2"]] * 3 + [["9", "1", "2"]] * 5
+                  + [["9", "1", "2", "0"]] * 40 + [[]])
         read = Scripted(self.clock, states)
         down = ghostcheck.wait_for(read, lambda d: {"9", "1", "2"} <= d, 0.3, self.clock.now, self.clock.sleep, "x")
         self.assertEqual(down, {"9", "1", "2", "0"})   # the short run of 5 reads (100 ms) did not count
