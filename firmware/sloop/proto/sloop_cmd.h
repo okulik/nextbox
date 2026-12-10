@@ -117,8 +117,9 @@
  *   d2      the flags byte: SLK_LAYER (SLOOP LY_*: SLK_L_*), SLK_H0, SLK_H1, SLK_OCT.
  *   tick    the Next tick of the event.
  * A pitch is SLOOP key k = pitch - 53 - 12 * oct, oct the octave of SLK_OCT; a k below 0 is k + 12, one octave down
- * (C3..E3 at octave 0). With KEYS OFF, CHORD OFF and TRANSP 0 every key plays the pitch itself. The level of a drum
- * hit is the hold state of its own event: hold 0 GHOST, hold 1 HARD, none NORM. */
+ * (C3..E3 at octave 0); a k another Next key holds is k + 12, one octave down (C3 and C4 held together). With KEYS
+ * OFF, CHORD OFF and TRANSP 0 every key plays the pitch itself. The level of a drum hit is the hold state of its own
+ * event: hold 0 GHOST, hold 1 HARD, none NORM. */
 #define SLK_KEY       0x80  /* d1: a SLOOP key number, not a pitch */
 #define SLK_LAYER     0x07  /* d2 bits 0..2: the layer */
 #define SLK_L_PLAY    0     /* the keys play (TRACKS, NOTES, DRUMS, REC) */

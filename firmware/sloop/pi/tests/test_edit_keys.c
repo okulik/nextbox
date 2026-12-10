@@ -589,15 +589,60 @@ static uint64_t octave_change_while_held_body(void)
     key(65, 0, 1, 0);                                 /* the octave went up meanwhile (65 there is key 0) */
     CHECK(none_held(0) && core_keys_down() == 0);
     key(48, 1, 0, 0);                                 /* C3: key 7, an octave down */
-    key(60, 1, 0, 0);                                 /* C4: key 7 too, retaken (C3 ends) */
-    CHECK(HELD(60) && core_keys_down() == 1u << 7);
-    key(48, 0, 1, 0);                                 /* the first up, at another octave: the key stays down */
-    CHECK(HELD(60) && core_keys_down() == 1u << 7);
+    key(60, 1, 0, 0);                                 /* C4: key 7 is held, so key 19 an octave down */
+    CHECK(HELD(48, 60) && core_keys_down() == (1u << 7 | 1u << 19));
+    key(48, 0, 1, 0);                                 /* the ups at other octaves: each ends its own key */
+    CHECK(HELD(60) && core_keys_down() == 1u << 19);
     key(60, 0, -1, 0);
     CHECK(none_held(0) && core_keys_down() == 0);
     return fresh_ok();
 }
 static void test_octave_change_while_held(void) { CHECK_FRESH(octave_change_while_held_body); }
+
+/* C3..E3 and C4..E4 share keys 7..11: the second of a pair held takes key + 12 an octave down (the same pitch), so
+ * both sound; each up ends its own key, in either order */
+static uint64_t octave_pair_held_together_body(void)
+{
+    setup();
+    for (int order = 0; order < 2; order++) {
+        uint8_t first = order ? 60 : 48, second = order ? 48 : 60;
+        down(first); down(second);
+        CHECK(HELD(48, 60) && core_keys_down() == (1u << 7 | 1u << 19));
+        up(48);
+        CHECK(HELD(60));
+        up(60);
+        CHECK(none_held(0) && core_keys_down() == 0);
+    }
+    down(52); down(64);                               /* E3 and E4: keys 11 and 23 */
+    CHECK(HELD(52, 64) && core_keys_down() == (1u << 11 | 1u << 23));
+    up(64); up(52);
+    CHECK(none_held(0) && core_keys_down() == 0);
+    return fresh_ok();
+}
+static void test_octave_pair_held_together(void) { CHECK_FRESH(octave_pair_held_together_body); }
+
+/* the alternate key plays the same chord in chord mode (a 7-note scale: WHITE walks a whole octave of degrees from
+ * key 19; for scales of 5, 6, 8 or 12 notes under WHITE or SNAP it may land on another degree, seq.c kb_pitch) */
+static uint64_t octave_pair_same_chord_body(void)
+{
+    setup();
+    core_set_param(0, P_CHORD, 1);
+    core_set_param(0, P_SCALE, 1);                    /* major: C E G */
+    down(60); down(48);                               /* C4 on key 7, C3 on key 19 two octaves down */
+    CHECK(core_keys_down() == (1u << 7 | 1u << 19));
+    CHECK(HELD(60, 64, 67, 48, 52, 55));
+    up(60); up(48);
+    down(48); down(60);                               /* the other order: C4 on key 19 */
+    CHECK(core_keys_down() == (1u << 7 | 1u << 19));
+    CHECK(HELD(60, 64, 67, 48, 52, 55));
+    up(48); up(60);
+    down(50); down(62);                               /* D3 and D4: D minor in C major, D F A */
+    CHECK(HELD(50, 53, 57, 62, 65, 69));
+    up(50); up(62);
+    CHECK(none_held(0) && core_keys_down() == 0);
+    return fresh_ok();
+}
+static void test_octave_pair_same_chord(void) { CHECK_FRESH(octave_pair_same_chord_body); }
 
 /* Review Focus 2: a key up lost; the next press of the key ends the stuck note first */
 static uint64_t repress_ends_stuck_note_body(void)
@@ -691,6 +736,8 @@ int main(void)
     RUN(test_erase_drum_black_toggles_mute);
     RUN(test_down_up_same_block_hits);
     RUN(test_octave_change_while_held);
+    RUN(test_octave_pair_held_together);
+    RUN(test_octave_pair_same_chord);
     RUN(test_repress_ends_stuck_note);
     RUN(test_other_layers_ignored);
     RUN(test_detach_releases_held_keys);

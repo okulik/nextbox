@@ -13,10 +13,13 @@
  * and its up in one block both happen (keyboard_block, reading fm1_in.notes once a block, would see neither).
  * fm1_in.notes and kb_prev are kept equal, so keyboard_block sees no change.
  *
- * Two Next keys can be one SLOOP key: a pad and its double (they send the same key), and C3..E3 with C4..E4 (C3..E3
- * are keys 7..11 an octave down). So a key down is counted: a second down on a key held releases it and presses it
- * again (the double hits again; on one Next key it means its up was lost, and the note it left ends), and it goes up
- * when the count is back to 0. Each pitch remembers the key it went down on: its up (the same d1, the octave of its
+ * Two Next keys can map to one SLOOP key. C3..E3 are keys 7..11 an octave down, the keys of C4..E4: a pitch whose key
+ * another Next key holds takes key + 12 one octave down instead (the same pitch: 53 + (k + 12) + 12 (oct - 1) =
+ * 53 + k + 12 oct, and 19..23 are keys), so Z and Q held together both sound. With CHORD or a 7-note scale under WHITE
+ * the alternate key plays the same notes; for scales of 5, 6, 8 or 12 notes under WHITE it walks the scale from
+ * another white key and may land on another degree (seq.c kb_pitch). A pad and its double send the same key: a key
+ * down is counted, a second down on a key held releases it and presses it again (the double hits again; on one Next
+ * key it means its up was lost, and the note it left ends), and it goes up when the count is back to 0. Each pitch remembers the key it went down on: its up (the same d1, the octave of its
  * own time) ends that key, not the one the pitch would be now (Review Focus 4), whatever layer the up comes in. A key
  * up in the block its down came in (a very fast tap, or events bunched by a stall) waits for that block to render
  * (keys_block), so the note sounds (Review Focus 3). The layers FX, ROLL, SCALE and MIX come with plan 5a tasks 4 and
@@ -173,6 +176,10 @@ void sloop_event(const uint8_t ev[4])
         k = keys_pitch_to_k(d1, (int32_t)(f >> SLK_OCT_SHIFT) - 3, &oct);
         if (k == KEYS_NONE)
             return;
+        if (ks.n[k] && k + 12u < KEYS_N && !ks.n[k + 12u]) {   /* another Next key holds it: the same pitch an */
+            k += 12u;                                           /* octave of keys up, one octave down */
+            oct--;
+        }
         song.octave = (int8_t)oct;
         ks.pk[d1] = (uint8_t)(k + 1u);
     } else {                            /* the key its down went to */
