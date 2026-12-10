@@ -50,20 +50,52 @@ DUST) and synthesised kits (SLOOP's own, among them 808-style kits, and SYN1–S
 On top of the tracks come SLOOP's effects: reverb, delay, filter, slicer and inserts. Your own samples (the FM-1's
 user sample slots) are not in this version.
 
-**From the Pi to your ears** (read from the Next's FPGA core,
-[ZX_Spectrum_Next_FPGA](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA), `cores/zxnext/src`):
+### From the Pi to your ears
 
-1. The Pi renders 16-bit stereo at 44.1 kHz and sends it to the Next over **I2S**, digitally; the Pi Zero has no
-   analogue audio output of its own. The app turns the Pi's I2S input on with Next register 0xA2.
-2. The FPGA keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`) and adds it to the Next's other sources
-   in its mixer (`audio/audio_mixer.vhd`), running at 28 MHz.
-3. **The 3.5 mm jack and the internal speaker:** a first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`,
-   after Xilinx XAPP154), clocked at 28 MHz, turns the 12-bit mix into a 1-bit stream on one pin per channel; an RC
-   low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
-4. **HDMI:** the mix goes to the TV as digital PCM at 48 kHz, and the TV does the conversion.
+**Why the Next has this path at all.** The Pi Zero has no analogue audio output of its own. The Next wires the Pi's
+digital audio interface (I2S, which the Pi calls PCM) to the FPGA, and the FPGA core gives it two routes
+(Next register 0xA2, "PI I2S Audio Control", in the core's `nextreg.txt`):
+- **Into the mixer**, next to the Next's own sound chips. That makes the Pi a sound card for the Next. The Pi's stock
+  OS uses this route: AlpineNext ships players for MOD, MP3, SID, SNDH, VGM and MIDI files (`nextpi-play_mod`,
+  `_mp3`, `_sid` and so on in `/opt/nextpi/bin`).
+- **Into the tape input.** Bit 0 of register 0xA2 sends the Pi's audio to the EAR bit of port 0xFE, the bit the
+  ROM's tape loader reads. The Pi can then play a tape file as a real cassette signal, and the Next loads it as it
+  would from a tape recorder ([The MagPi on the Next and the
+  Pi](https://magazine.raspberrypi.com/articles/zx-spectrum-next-raspberry-pi-project-showcase)). Because the
+  program's own loader runs, tapes with turbo or custom loaders, which the Next's quick tape-file loading cannot
+  handle, still load.
+
+**SLOOP uses the first route.** It is a software synthesiser on the Pi, with the Next as its keyboard, screen and
+sound card. The steps below are read from the Next's FPGA core,
+[ZX_Spectrum_Next_FPGA](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA), `cores/zxnext/src`:
+
+1. **On the Pi.**
+   - nextboxd, the platform daemon, runs SLOOP's engines on a real-time audio thread. Every 1.45 ms it renders a
+     period of 64 frames (two of SLOOP's 32-frame blocks) as 16-bit stereo at 44.1 kHz.
+   - It writes each period to ALSA's `hw:0`, which is the Pi's I2S interface. The device is opened for nextboxd
+     alone, so the stock players and SLOOP cannot play at the same time.
+   - The buffer is 4 periods (5.8 ms) long. This is the main part of the time from a key to its sound.
+2. **The I2S wires.** The Pi sends the samples digitally, and it drives the I2S clocks: the core's register 0xA2
+   fixes the FPGA as the clocked side, and the core's own clock setting (register 0xA3) is commented out. So the
+   Pi's 44.1 kHz sets the sample rate.
+3. **Turning the route on.** The Next app writes **0xD2** to register 0xA2:
+   - bits 7–6 = 11: stereo;
+   - bit 4 = 1: data from the Pi;
+   - bit 1 = 1: required by the core;
+   - bits 3–2 = 00: neither side muted;
+   - bit 0 = 0: not into the tape input, so SLOOP's sound never reaches the EAR bit.
+4. **The FPGA mixer.**
+   - The core keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`).
+   - Its mixer (`audio/audio_mixer.vhd`, at 28 MHz) adds the Pi to the Next's other sources: the AY/Turbosound
+     chips, the 8-bit DACs, the beeper and the EAR/MIC sound. SLOOP leaves those silent.
+5. **The 3.5 mm jack and the internal speaker.**
+   - A first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`, after Xilinx XAPP154), clocked at 28 MHz,
+     turns the 12-bit mix into a 1-bit stream on one pin per channel.
+   - An RC low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
+6. **HDMI:** the mix goes to the TV as digital PCM at 48 kHz, and the TV does the conversion.
 
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
-16 bits SLOOP renders: that is a limit of the Next's Pi audio input.
+16 bits SLOOP renders. That is a limit of the Next's Pi audio input, not of SLOOP.
 
 ## What SLOOP on the Next does today
 
