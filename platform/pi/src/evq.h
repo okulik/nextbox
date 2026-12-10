@@ -39,13 +39,13 @@ static inline int evq_pop(evq_t *q, evq_item_t *it)               /* consumer: 1
 }
 
 /* SLNX_EV_ON | k -> note(k, data1, 1), velocity 0 counting as off (MIDI); SLNX_EV_OFF | k -> note(k, data1, 0).
- * Returns 1 if it was a note event, 0 if ignored. */
+ * Returns 1 if it was a note event, 0 if ignored (SLNX_EV_CTL, or data1 with bit 7: a key number, not a pitch). */
 typedef void (*evq_note_fn)(void *ctx, uint32_t k, uint32_t note, uint32_t on);
 static inline int evq_apply(const mb_event_t *e, evq_note_fn note, void *ctx)
 {
     uint8_t kind = e->status & 0xF0, k = e->status & 0x0F;
-    if (k > 3 || (kind != SLNX_EV_ON && kind != SLNX_EV_OFF)) return 0;
-    note(ctx, k, e->data1 & 0x7F, kind == SLNX_EV_ON && e->data2 != 0);
+    if (k > 3 || (kind != SLNX_EV_ON && kind != SLNX_EV_OFF) || e->data1 > 0x7F) return 0;
+    note(ctx, k, e->data1, kind == SLNX_EV_ON && e->data2 != 0);
     return 1;
 }
 

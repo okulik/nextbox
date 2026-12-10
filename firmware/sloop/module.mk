@@ -13,6 +13,11 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 
 .PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross sloop-next sloop-font-force
 
+# make smoke (platform/mk/devloop.mk): the sloop engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
+# SLK_*, plan 5a), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
+# velocity of a note (100 = layer 4, which the engine ignores) the loop would play nothing.
+SMOKE_ARGS ?= --d2 0x60
+
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
@@ -47,10 +52,11 @@ SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.
 SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
-# sloop_edit.c (the port of SLOOP's UI logic) and sloop_files.c (the file images) are included by sloop_core.c, never
-# compiled alone. The files use the platform's CRC-32 (proto/crc32.c): whatever links the core links it too
+# sloop_edit.c (the port of SLOOP's UI logic), sloop_keys.c (the Next key events) and sloop_files.c (the file images)
+# are included by sloop_core.c, never compiled alone. The files use the platform's CRC-32 (proto/crc32.c): whatever links the core links it too
 # (HOSTCORE_LINK; nextboxd has it already).
 SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_edit.c $(SLOOP_SRC)/sloop_edit.h \
+  $(SLOOP_SRC)/sloop_keys.c $(NB_PLATFORM)/proto/slnx.h \
   $(SLOOP_SRC)/sloop_files.c $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.h \
   $(SLOOP_PROTO)/sloop_cmd.h $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_HEADERS) $(SLOOP_FW) \
   $(SLOOPFW_DONE)
@@ -197,6 +203,16 @@ filesmoke: $(HOSTDIR)/test_sloop_files $(HOSTDIR)/nxb_render
 	scp -q nextpi:/tmp/filesmoke-card.nxb $(HOSTDIR)/filesmoke-card.nxb
 	$(HOSTDIR)/test_sloop_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
 
+# perfcheck (plan 5a task 9): the render CPU with punches and rolls running, on the KS3. Needs nextbox-sloop on the Next and
+# nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
+# and ROLL key events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase
+# averages 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
+.PHONY: perfcheck
+perfcheck:
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/perfcheck.py nextpi:/opt/nextbox/
+	ssh nextpi python3 /opt/nextbox/perfcheck.py
+
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
 $(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
@@ -231,6 +247,16 @@ $(HOSTDIR)/test_edit_drums: $(SLOOP_T)/test_edit_drums.c $(NB_PT)/t.h $(SLOOP_T)
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_drums.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
+$(HOSTDIR)/test_edit_keys: $(SLOOP_T)/test_edit_keys.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_keys.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+
+$(HOSTDIR)/test_edit_perf: $(SLOOP_T)/test_edit_perf.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_perf.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+
 $(HOSTDIR)/test_edit_song: $(SLOOP_T)/test_edit_song.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
@@ -253,7 +279,7 @@ $(HOSTDIR)/test_edit_files: $(SLOOP_T)/test_edit_files.c $(NB_PT)/t.h $(SLOOP_T)
 	  -lm -lpthread
 
 SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_edit_song test_pattern test_song_core test_sloop_files test_edit_files
+  test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_sloop_files test_edit_files
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the

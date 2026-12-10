@@ -501,4 +501,55 @@
 #define LA_LIST_COLS    2
 #define LA_LIST_W       40
 
+/* ==== PUNCH and MIX (spec 10.19, docs/mockups/m5-performance.html screens 1 and 4): lpunch.c, lmix.c ==== */
+/* The header: the title at 2 x (PUNCH orange, MIX white) on rows 0..1, the sub line on row LP_SUB_Y from LP_SUB_X,
+ * FADE and its value on row 0 (PUNCH), the transport, bar.beat, the tempo, TRACK and the track tile as STEPS has them
+ * (LS_PLAY_X, LS_BARBEAT_X, LS_BPM_X, LS_TRACK_X, LS_TTILE_X); the rule on row LP_RULE_Y. */
+#define LP_SUB_X        12
+#define LP_SUB_Y        1
+#define LP_SUB_W        36
+#define LP_FADE_X       50      /* FADE, its value at LP_FADEV_X (up to 2 digits) */
+#define LP_FADEV_X      55
+#define LP_RULE_Y       2
+/* A tile, LP_TILE_H rows from LP_TILE_Y(r) for row r = 0..3 with a blank row between: the band row (a row colour, a
+ * state), the key letter on + LP_KEY_DY (first cell; a black tile second, inside its outline), the label on
+ * + LP_LABEL_DY (centred), the bottom row.
+ * PUNCH: white tile i (0..15: 1 2 3 4 / Q W E R / A S D F / Z X C V) from column LP_WTILE_X(i), LP_WTILE_W cells;
+ * black tile j (0..10: 5 6 7 / T Y U / G H J / B N) from column LP_BTILE_X(j), row j / 3, LP_BTILE_W cells with its
+ * G2 outline; the rule between the blocks on column LP_VRULE_X.
+ * MIX: tile i (0..15) from column LP_MTILE_X(i), LP_MTILE_W cells (the SAVE layer tiles, LV_*). */
+#define LP_TILE_H       4
+#define LP_TILE_Y(r)    (3 + 5 * (r))
+#define LP_KEY_DY       1
+#define LP_LABEL_DY     2
+#define LP_WTILE_X(i)   (1 + 10 * ((i) & 3))
+#define LP_WTILE_W      9
+#define LP_BTILE_X(j)   (44 + 12 * ((j) % 3))
+#define LP_BTILE_W      11
+#define LP_VRULE_X      42
+#define LP_MTILE_X(i)   (1 + 12 * ((i) & 3))
+#define LP_MTILE_W      11
+/* The four dials under the rule on row LP_DRULE_Y: dial k centred on the left edge of column LP_DIAL_CX(k), label
+ * and value on the rows of STEPS (LS_DLABEL_Y, LS_DVALUE_Y), the white frame on columns LP_DIAL_CX(k) - 7 .. + 6,
+ * rows LS_DFRAME_Y0 .. LS_DFRAME_Y1 (as SONG) */
+#define LP_DRULE_Y      22
+#define LP_DIAL_CX(k)   (10 + 20 * (k))
+#define LP_HELP_Y       31
+
+/* ==== ROLL and KEY (spec 10.19 rows 143, 149, docs/mockups/m5-performance.html screens 2 and 3): lroll.c, lkey.c,
+ * keybed.c ==== */
+/* The header, its rules, the dials and the help line are those of PUNCH (LP_*). The keys are those of ERASE (LE_*,
+ * keybed.h): the piano rows, the white keys of the upper row from row LK_UPPER_Y and of the lower row from row
+ * LK_LOWER_Y (each with its black keys LE_KEY_H rows above), or the 16 pads at LE_PAD_X, LE_PAD_Y. ROLL: beyond the
+ * rule on column LK_PRULE_X (rows LK_RULE_Y0 .. LE_AREA_Y1 - 1), RATE and its value on row LK_RATE_Y from column
+ * LK_PANEL_X, two notes on rows LK_NOTE_Y(0..1). */
+#define LK_UPPER_Y      LE_WROW_Y(1)
+#define LK_LOWER_Y      LE_WROW_Y(0)
+#define LK_PRULE_X      50
+#define LK_RULE_Y0      4
+#define LK_PANEL_X      52
+#define LK_PANEL_W      28
+#define LK_RATE_Y       4
+#define LK_NOTE_Y(i)    (6 + (i))
+
 #endif

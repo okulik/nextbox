@@ -14,9 +14,10 @@
  *     the tempo and the track;
  *   - the dials SHIFT, LENGTH and TRANSP (TRANSP blank on the drum track), label and value in the white frame;
  *   - the key-help line, with the messages (ERASED, UNDO ...) and NO PI over it for 1.5 s.
- * The held keys are those the layer sent down (the Pi keeps its own set and lets go of them all on another screen
- * or track: sloop_cmd.h SLC_ERASE); the marks come from the pattern copy PAT(sel), drawn only while its pat_ok
- * bit is set (applink.h).
+ * The layer sends no erase command (plan 5a T6): its keys go to the Pi as key events with the layer SLK_L_ERASE
+ * (keys.h lmap, keys_flags; sloop_cmd.h), and the Pi runs the SLOOP erase. The held keys are those whose down came
+ * as a UI code (ACT_PIANO, ACT_TILE), each let go at its up or when kbd_held no longer shows it; the marks come from
+ * the pattern copy PAT(sel), drawn only while its pat_ok bit is set (applink.h).
  *
  * Text styles: the layer loads its own table (scr_styles) right after the clear of its full draw, before any cell:
  * the milestone 2 table but for PE_* (below). It does not depend on the track, so a track change recolours nothing.
@@ -71,11 +72,12 @@
 #define ERASE_NKEYS       24      /* the piano keys (kbd_map): key i plays kbd_base + i */
 
 /* The keys of the layer for the selected track (keys_layer, keys.h): the piano on a synth track, the pads on the drum
- * track. Main sets it at every switch and key while ERASE shows, so it follows a track change. */
-#define ERASE_KL(track) ((track) == SLC_DRUMS ? KL_PADS : KL_PIANO)
+ * track, with the notes on (the ISR sends the keys). Main sets it at every switch and key while ERASE shows, so it
+ * follows a track change. */
+#define ERASE_KL(track) (((track) == SLC_DRUMS ? KL_PADS : KL_PIANO) | KL_NOTES)
 
 /* S+E (ACT_LAYER with LET_E) on another screen: app_screen becomes SCREEN_ERASE, steps_from (steps.h) that screen
- * (not STEPS: then it stays). Main sends SLC_VIEW SLV_ERASE at the switch, sets the layer keys (ERASE_KL) and
+ * (not another layer: then it stays). Main sends SLC_VIEW SLV_ERASE at the switch, sets the layer keys (ERASE_KL) and
  * draws the layer in full. */
 void erase_open(void);
 
@@ -84,20 +86,20 @@ typedef uint8_t (*erase_send_t)(uint8_t op, const uint8_t *a5);
 
 /* A key on SCREEN_ERASE (before main handles it); v the state, vl the values (set to the table of the layer here,
  * vals.h), track the selected track (kbd_track). Returns 1 when it used the key, 0 for main to handle it.
- *   ACT_PIANO (a synth track): SLC_ERASE {SLX_NOTE, the note, 1 down / 0 up}; an up only for a key whose down went.
- *   ACT_TILE (the drum track, the pads): SLC_ERASE {SLX_LANE, lane, 1 / 0}; in MUTE mode (SLS_ER_MUTE) a down sends
- *       {SLX_MUTE, lane, 1} and its up nothing. An up goes for a pad whose SLX_LANE down went, in either mode.
- *   ACT_DOUBLE down: {SLX_MUTEMODE, 0, 1} (MUTE mode on or off, as any black key on the FM-1); up nothing.
- *   A key whose up kbd_held no longer shows (its up code was lost) gets its up at the next key, and at the next
- *       frame (erase_tab_draw): an erase never runs on with no key held.
- *   1 and 0 (ACT_OCT_DN, ACT_OCT_UP): the held notes go up first (their notes change with the octave); 0, main
- *       changes the octave.
+ *   No key sends anything here: the ISR sends them (the Pi erases, mutes, and turns MUTE mode on or off).
+ *   ACT_PIANO (a synth track): the key of the note held (marked red) until its up.
+ *   ACT_TILE (the drum track, the pads): the pad held until its up; in MUTE mode (SLS_ER_MUTE) a down marks nothing.
+ *   ACT_DOUBLE: nothing (the Pi turns MUTE mode on or off: keys.h lmap).
+ *   A held key that kbd_held no longer shows (its up code was lost) is let go at the next key, and at the next
+ *       frame (erase_tab_draw).
+ *   1 and 0 (ACT_OCT_DN, ACT_OCT_UP): 0, main changes the octave (a held key keeps its mark: its up comes at the
+ *       new octave, the same key).
  *   UP / DOWN walk the dials (SHIFT, LENGTH, TRANSP; the drum track SHIFT, LENGTH); LEFT / RIGHT send SLC_EDIT
  *       {SLE_E_SHIFT, SLE_E_LENGTH or SLE_E_TRANSP, SLC_MODE_ADD, -1 or 1}, one step a key by its sign (the Pi takes
  *       -1 or 1 only).
- *   S+E or BREAK: app_screen steps_from, the origin of both layers (steps.h; main sends that view; the Pi lets go
+ *   S+E or BREAK: app_screen steps_from, the origin of the layers (steps.h; main sends that view; the Pi lets go
  *       of the keys).
- *   Another track (S+1..4, or the state): the held keys are forgotten (the Pi let go of them).
+ *   Another track (S+1..4, or the state): the held keys are forgotten.
  * Space, Enter, EDIT, DELETE, S+1..4 and the rest: 0, main. */
 uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_send_t send);
 

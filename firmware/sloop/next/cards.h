@@ -43,9 +43,13 @@ typedef struct { const char *title; uint8_t n; const card_val_t *vals; } card_t;
  * zeros there, which tests/test_screens.c test_rows fails. */
 typedef enum {
     SCREEN_TRACKS = 0, SCREEN_CARDS = 1, SCREEN_REC = 2, SCREEN_STEPS = 3, SCREEN_NOTES = 4, SCREEN_DRUMS = 5,
-    SCREEN_ERASE = 6, SCREEN_SAVE = 7, SCREEN_SONG = 8, SCREEN_OPEN = 9, SCREEN_SAVEAS = 10, SCREEN_N
+    SCREEN_ERASE = 6, SCREEN_SAVE = 7, SCREEN_SONG = 8, SCREEN_OPEN = 9, SCREEN_SAVEAS = 10, SCREEN_PUNCH = 11,
+    SCREEN_ROLL = 12, SCREEN_KEY = 13, SCREEN_MIX = 14, SCREEN_N
 } app_screen_t;
 extern uint8_t app_screen;
+/* The layers that replace each other (STEPS, ERASE and the four of plan 5a): one opened over another keeps the
+ * screen the first was opened from (steps.h steps_from), where closing any of them goes back */
+#define SCREEN_IS_LAYER(s) ((s) == SCREEN_STEPS || (s) == SCREEN_ERASE || (s) >= SCREEN_PUNCH)
 /* The button of the page screen open or last open (LET_G, LET_P: SAVE, which C+O opens too) */
 extern uint8_t cards_btn;
 /* 1.5 s at 50 frames per second: the time for the second RIGHT on a GO value */

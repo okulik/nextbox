@@ -39,6 +39,26 @@ static void str_upper(FILE *f, const char *s)
     str(f, b);
 }
 
+/* The names of enum id as a static table name[MAX + 1] (SLOOP params.c, through core_param_name or core_global_name) */
+static void names(FILE *f, const char *name, uint32_t id, int global)
+{
+    int32_t mn = 0, mx = 0, df = 0, v;
+    if (global) core_global_desc(id, &mn, &mx, &df);
+    else core_param_desc(id, &mn, &mx, &df);
+    fprintf(f, "static const char *const %s[%d] = {\n", name, (int)mx + 1);
+    for (v = 0; v <= mx; v++) {
+        const char *s = global ? core_global_name(id, v) : core_param_name(id, v);
+        if (!*s) {
+            fprintf(stderr, "gen_ids: no name for value %d of %s\n", (int)v, name);
+            bad = 1;
+        }
+        fprintf(f, "    ");
+        str(f, s);
+        fprintf(f, ",\n");
+    }
+    fprintf(f, "};\n");
+}
+
 static void ids(FILE *f, const char *name, uint32_t id, int global)
 {
     int32_t mn = 0, mx = 0, df = 0;
@@ -69,7 +89,9 @@ int main(int argc, char **argv)
                " * The tables are static, so each file that includes this gets a copy, which z88dk keeps even unused:\n"
                " * a file without names defines SL_IDS_NO_NAMES before it, one without lanes SL_IDS_NO_LANES.\n"
                " * The DRUMS names (the kit styles, the lane short names) are in a file that defines SL_IDS_DRUMS;\n"
-               " * the lane short names alone in one that defines SL_IDS_LANE_SHORT (the ERASE pads). */\n"
+               " * the lane short names alone in one that defines SL_IDS_LANE_SHORT (the ERASE pads). The names of\n"
+               " * CHORD, SCALE and KEYS (P_QUANT) are in a file that defines SL_IDS_KEY (the KEY layer), those of\n"
+               " * the ROLL rate in one that defines SL_IDS_ROLL (the ROLL layer). */\n"
                "#ifndef SLOOP_IDS_H\n#define SLOOP_IDS_H\n#include <stdint.h>\n\n");
     ids(f, "BPM", G_BPM, 1);
     ids(f, "SWING", G_SWING, 1);
@@ -77,6 +99,11 @@ int main(int argc, char **argv)
     ids(f, "TUNE", G_TUNE, 1);
     ids(f, "DRLVL", G_DRLVL, 1);
     ids(f, "DRREV", G_DRREV, 1);
+    ids(f, "FILT", G_FILT, 1);
+    ids(f, "DUST", G_DUST, 1);
+    ids(f, "DUCK", G_DUCK, 1);
+    ids(f, "ROLL", G_ROLL, 1);
+    ids(f, "FXFADE", G_FXFADE, 1);
     ids(f, "LEVEL", P_LEVEL, 0);
     ids(f, "PAN", P_PAN, 0);
     ids(f, "SLEN", P_SLEN, 0);
@@ -84,6 +111,12 @@ int main(int argc, char **argv)
     ids(f, "SDIV", P_SDIV, 0);
     ids(f, "SSWING", P_SSWING, 0);
     ids(f, "SGATE", P_SGATE, 0);
+    ids(f, "TFLT", P_TFLT, 0);
+    ids(f, "CHORD", P_CHORD, 0);
+    ids(f, "SCALE", P_SCALE, 0);
+    ids(f, "QUANT", P_QUANT, 0);
+    ids(f, "TRANS", P_TRANS, 0);
+    ids(f, "ROOT", P_ROOT, 0);
     fprintf(f, "\n#define SL_NENGINES %u\n#define SL_NKITS %u\n", (unsigned)core_engines(), (unsigned)core_kits());
     fprintf(f, "\n#ifndef SL_IDS_NO_NAMES\nstatic const char *const sl_engine_name[SL_NENGINES] = {\n");
     for (i = 0; i < core_engines(); i++) {
@@ -112,7 +145,13 @@ int main(int argc, char **argv)
         str_upper(f, core_lane_short(i));
         fprintf(f, ",\n");
     }
-    fprintf(f, "};\n#endif\n\n#endif\n");
+    fprintf(f, "};\n#endif\n\n#ifdef SL_IDS_KEY\n");
+    names(f, "sl_chord_name", P_CHORD, 0);
+    names(f, "sl_scale_name", P_SCALE, 0);
+    names(f, "sl_quant_name", P_QUANT, 0);
+    fprintf(f, "#endif\n\n#ifdef SL_IDS_ROLL\n");
+    names(f, "sl_roll_name", G_ROLL, 1);
+    fprintf(f, "#endif\n\n#endif\n");
     if (fclose(f) || bad) {
         remove(argv[1]);
         return 1;

@@ -53,7 +53,7 @@ The Next app publishes an SLNX v2 mailbox page (`proto/slnx.h`); nextboxd attach
 firmware id fit (FWID all zero for a generic app, or equal to the engine's `fwid`) and APP_HB moves. The
 transports, all in that page:
 
-- **Event ring** (Z80 to Pi): MIDI-shaped note events, played through the engine's `note`.
+- **Event ring** (Z80 to Pi): MIDI-shaped events (status, d1, d2, tick), played through the engine's `note`, or passed raw to its `event` hook when it has one.
 - **Command ring** (Z80 to Pi): 8-byte entries (seq, op, five argument bytes, sum). The Pi answers each in
   REPLY_ST and REPLY_SEQ (status first); only the latest answer is kept. Commands still in the ring at an attach
   are answered `SLNX_RS_DROPPED`, a bad sum `SLNX_RS_BADSUM`.
@@ -63,6 +63,10 @@ transports, all in that page:
 The hook contract (`pi/src/engine.h`, each hook optional):
 
 - `fwid`: the firmware id the engine's app writes. NULL: nextboxd serves generic apps only.
+- `event(ev)`: one raw 4-byte event (status, d1, d2, tick), on the audio thread before each block, in ring order.
+  When set, nextboxd calls `note` for none of them; NULL: it decodes `SLNX_EV_ON` and `SLNX_EV_OFF` into `note` and
+  ignores the rest. The Next's key scan puts the app's flags byte in d2 and sends
+  `SLNX_EV_CTL` when a hold key changes.
 - `command(cmd)`: one sum-checked entry, called on the audio thread between blocks, in ring order, with only the
   current attach's commands. Returns an `SLNX_RS_*` code. NULL: every op but PING is answered `SLNX_RS_BADOP`.
 - `state(buf, max, ver)`: called on the audio thread once per period, after that period's commands; fills the

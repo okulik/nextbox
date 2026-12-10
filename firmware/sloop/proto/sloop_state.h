@@ -7,11 +7,12 @@
  * 24 bytes at SLS_TRK(k) (the 112 bytes of version 1, unchanged), then the edit state of version 2 at SLS_V2:
  * recording, undo, the screen, the message and the values the open screen shows, then the song of version 3 at
  * SLS_V3: song mode, the sections, the quick chain, SONG REC and the song order. Bytes marked zero are written as
- * zero. */
+ * zero. Version 4 has the layout of version 3: the key events mean something new (sloop_cmd.h SLK_*), so a Next
+ * and a Pi of different versions do not pair. */
 #ifndef SLOOP_STATE_H
 #define SLOOP_STATE_H
 
-#define SLS_VER     3
+#define SLS_VER     4
 #define SLS_LEN     292
 
 /* header */
@@ -93,7 +94,35 @@
  *              sheet: 10 RATCHET 0..3 (0 when no hit), 11 NUDGE of the step, 12 FILL 0..2. TXT 0 the lane short name
  *              (KICK), TXT 1 the level name (NORM, GHOST, SOFT, HARD; -- when no hit)
  *   SLV_ERASE  0 LENGTH (steps)
- *   SLV_SONG   0 ENTRY (the cursor), 1 SECTION (of the cursor entry, 0..3), 2 BARS (its bars), 3 LENGTH (the count) */
+ *   SLV_SONG   0 ENTRY (the cursor), 1 SECTION (of the cursor entry, 0..3), 2 BARS (its bars), 3 LENGTH (the count)
+ *   SLV_PUNCH  0 FILTER (G_FILT -64..63), 1 DUST (G_DUST 0..127), 2 DUCK (G_DUCK 0..127), 3 TRK FLT (P_TFLT of the
+ *              selected track, -64..63), 4 FADE (G_FXFADE 0..15), 5 the effect held (SLOOP punch.req: 0..15 the white
+ *              keys, 16..26 the black keys, -1 none), 6 the throws (bit 0 REV THROW, bit 1 ECHO THROW)
+ *   SLV_ROLL   0 RATE (G_ROLL: 0 1/8, 1 1/16, 2 1/32, 3 32T, 4 1/64)
+ *   SLV_KEY    0 CHORD (P_CHORD 0..5), 2 KEYS (P_QUANT: 0 OFF, 1 SNAP, 2 WHITE), 3 TRANSP (P_TRANS -24..24), all
+ *              three of the selected track (the drum track: SLOOP blanks them); 1 SCALE (P_SCALE 0..15) and 4 ROOT
+ *              (P_ROOT 0..11, the key of the song) of track 0. TXT 0..1 are not text: SLS_KEYC, one code a Next piano
+ *              key (below)
+ *   SLV_MIX    0..3 the levels of tracks 1..4 as SLOOP shows them, 0..100 (the drum track: G_DRLVL), 4 the fills
+ *              (SLS_MF_*), 5 the beat flash of the TAP tile: 1 while playing, in the first quarter of each beat */
+
+/* SLV_KEY: the codes of the 24 Next piano keys at the octave of the last key event (its SLK_OCT), in kbd_map order
+ * Z S X D C V G B H N J M Q 2 W 3 E R 5 T 6 Y 7 U (key i plays kbd_base + i), from SLOOP ui_layers.c:918-957: on the
+ * selected track a key shows its note, or in chord mode (not the drum track) the chord it plays, its first note and
+ * kind; in the scale and the root are of track 0 (SCALE and ROOT), a chord is always in the scale */
+#define SLS_KEYC      SLS_TXT0   /* u8[24] */
+#define SLS_KEYC_N    24
+#define SLS_KC_NOTE   0x0F /* the note 0..11 (C..B) */
+#define SLS_KC_SILENT 0x0F /* the whole code: the key plays nothing (KEYS WHITE or chord mode, a black key) */
+#define SLS_KC_KIND   0x30 /* 0 a note, or a chord: major (and SUS4, 7TH, 9TH as SLOOP labels them), */
+#define SLS_KC_M      0x10 /*   minor (a minor third: diminished too), */
+#define SLS_KC_5      0x20 /*   a POWER chord */
+#define SLS_KC_SCALE  0x40 /* in the scale */
+#define SLS_KC_ROOT   0x80 /* the root */
+/* SLV_MIX value 4 */
+#define SLS_MF_NOW    0x01 /* this block is a fill (SLOOP fill_now: a fill held or the fill bar playing) */
+#define SLS_MF_BAR    0x02 /* the fill bar plays (fill_bar_on) */
+#define SLS_MF_ARM    0x04 /* the next bar is a fill (fill_arm) */
 
 /* version 3: the song, from SLS_V3 (SLOOP FELUCCA_ARRANGER: arranger.c, seq.c, project.c) */
 #define SLS_V3        228
@@ -122,8 +151,9 @@
  * but SLE_PEN, SLE_N_CURSOR and SLE_S_ENTRY), an SLC_UNDO that undid or redid, an erase that took something out,
  * the end of a recording pass (a loop round while recording, the end of recording, a free take closed), a note of
  * the NOTES step entry, SLC_SECTION STORE LOAD and ERASE, SLC_SECTION PLAY while stopped (a load; while playing
- * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, and TAKEN OK of a song
- * (which also sets SLS_CHG_SAVED to it). An op answered
+ * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, a key down in KEY (the
+ * key of the song), a MUTE tile of MIX, a tap of MIX that set the tempo, and TAKEN OK of a song (which also sets
+ * SLS_CHG_SAVED to it); not a solo of MIX (as SLC_SOLO) nor its fills. An op answered
  * SLNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked
  * AGAIN or said STOP FIRST, EMPTY or NOTHING TO UNDO; the other ops listed move it whenever taken (an SLC_EDIT field
  * off its screen too). SLS_CFG_CHG moves at SLC_USER SAVE and ERASE, an SLC_FAV that added or removed, and TAKEN OK

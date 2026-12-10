@@ -50,31 +50,82 @@ DUST) and synthesised kits (SLOOP's own, among them 808-style kits, and SYN1–S
 On top of the tracks come SLOOP's effects: reverb, delay, filter, slicer and inserts. Your own samples (the FM-1's
 user sample slots) are not in this version.
 
-**From the Pi to your ears** (read from the Next's FPGA core,
-[ZX_Spectrum_Next_FPGA](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA), `cores/zxnext/src`):
+### From the Pi to your ears
 
-1. The Pi renders 16-bit stereo at 44.1 kHz and sends it to the Next over **I2S**, digitally; the Pi Zero has no
-   analogue audio output of its own. The app turns the Pi's I2S input on with Next register 0xA2.
-2. The FPGA keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`) and adds it to the Next's other sources
-   in its mixer (`audio/audio_mixer.vhd`), running at 28 MHz.
-3. **The 3.5 mm jack and the internal speaker:** a first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`,
-   after Xilinx XAPP154), clocked at 28 MHz, turns the 12-bit mix into a 1-bit stream on one pin per channel; an RC
-   low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
-4. **HDMI:** the mix goes to the TV as digital PCM at 48 kHz, and the TV does the conversion.
+**Why the Next has this path at all.** The Pi Zero has no analogue audio output of its own. The Next wires the Pi's
+digital audio interface (I2S, which the Pi calls PCM) to the FPGA, and the FPGA core gives it two routes
+(Next register 0xA2, "PI I2S Audio Control", in the core's `nextreg.txt`):
+- **Into the mixer**, next to the Next's own sound chips. That makes the Pi a sound card for the Next. The Pi's stock
+  OS uses this route: AlpineNext ships players for MOD, MP3, SID, SNDH, VGM and MIDI files (`nextpi-play_mod`,
+  `_mp3`, `_sid` and so on in `/opt/nextpi/bin`).
+- **Into the tape input.** Bit 0 of register 0xA2 sends the Pi's audio to the EAR bit of port 0xFE, the bit the
+  ROM's tape loader reads. The Pi can then play a tape file as a real cassette signal, and the Next loads it as it
+  would from a tape recorder ([The MagPi on the Next and the
+  Pi](https://magazine.raspberrypi.com/articles/zx-spectrum-next-raspberry-pi-project-showcase)). Because the
+  program's own loader runs, tapes with turbo or custom loaders, which the Next's quick tape-file loading cannot
+  handle, still load.
+
+**SLOOP uses the first route.** It is a software synthesiser on the Pi, with the Next as its keyboard, screen and
+sound card. The steps below are read from the Next's FPGA core,
+[ZX_Spectrum_Next_FPGA](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA), `cores/zxnext/src`:
+
+1. **On the Pi.**
+   - nextboxd, the platform daemon, runs SLOOP's engines on a real-time audio thread. Every 1.45 ms it renders a
+     period of 64 frames (two of SLOOP's 32-frame blocks) as 16-bit stereo at 44.1 kHz.
+   - It writes each period to ALSA's `hw:0`, which is the Pi's I2S interface. The device is opened for nextboxd
+     alone, so the stock players and SLOOP cannot play at the same time.
+   - The buffer is 4 periods (5.8 ms) long. This is the main part of the time from a key to its sound.
+2. **The I2S wires.** The Pi sends the samples digitally, and it drives the I2S clocks: the core's register 0xA2
+   fixes the FPGA as the clocked side, and the core's own clock setting (register 0xA3) is commented out. So the
+   Pi's 44.1 kHz sets the sample rate.
+3. **Turning the route on.** The Next app writes **0xD2** to register 0xA2:
+   - bits 7–6 = 11: stereo;
+   - bit 4 = 1: data from the Pi;
+   - bit 1 = 1: required by the core;
+   - bits 3–2 = 00: neither side muted;
+   - bit 0 = 0: not into the tape input, so SLOOP's sound never reaches the EAR bit.
+4. **The FPGA mixer.**
+   - The core keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`).
+   - Its mixer (`audio/audio_mixer.vhd`, at 28 MHz) adds the Pi to the Next's other sources: the AY/Turbosound
+     chips, the 8-bit DACs, the beeper and the EAR/MIC sound. SLOOP leaves those silent.
+   - The mix is an unsigned 13-bit value, 0–8191. The Pi's share of it is 0–1023.
+5. **The 3.5 mm jack and the internal speaker.**
+   - A first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`, after Xilinx XAPP154), clocked at 28 MHz,
+     turns the low 12 bits of the mix into a 1-bit stream on one pin per channel.
+   - An RC low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
+6. **HDMI.** The HDMI encoder (`video/hdmi/hdmidataencoder.v`, wired up in `zxnext_top_issue5.vhd`) sends the same
+   mix to the TV as 16-bit digital PCM at 48 kHz, and the TV does the conversion. The 10-bit limit applies here too,
+   and 48 kHz is only the rate of the HDMI stream, not a better copy of SLOOP's sound:
+   - **No real rate conversion.** At each 48 kHz tick the encoder takes whatever value the mixer holds at that
+     moment; its averaging code is commented out. The Pi's samples change 44,100 times a second, so about one HDMI
+     sample in twelve repeats the one before. This sample-and-hold step adds a little distortion at high
+     frequencies.
+   - **Quiet, with an offset.** The 13-bit mix goes into the 16-bit word as `'0' & mix & "00"`, so it is always
+     positive: a constant DC offset, which carries no sound. The Pi's 0–1023 then peaks about 24 dB below HDMI's
+     full scale.
 
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
-16 bits SLOOP renders: that is a limit of the Next's Pi audio input.
+16 bits SLOOP renders. That is a limit of the Next's Pi audio input, not of SLOOP.
 
 ## What SLOOP on the Next does today
 
-Milestones 2 and 3 are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.
 - Play live on the Next's keyboard as a piano over two octaves, with octave up and down; on the drum track the keys are 16 drum pads, doubled for fast rolls.
+- The keyboard plays like the FM-1's keybed: the song key, SCALE, KEYS (SNAP or WHITE), CHORD and TRANSP change what the keys play, and a key can sound a whole chord.
 - Pick tracks and sounds; SLOOP's factory presets and drum kits, with the PRESETS card.
 - Play / stop, tempo, and the metronome click.
-- Key to sound in 10 ms on average, 12.7 ms at worst (measured end to end).
+- Key to sound in about 10.5 ms on average, 12.8 ms at worst, measured end to end (7.5 / 9.7 ms from the key tick to the DAC), with the performance layers on.
+
+**Performance (milestone 5a)**
+- PUNCH (S+F): SLOOP's 27 punch effects on the keys, one at a time, with REV and ECHO throws on the TRUE VIDEO and INV VIDEO keys, FADE on `;` and `"`, and the filter, dust, duck and track filter dials.
+- ROLL (S+A): hold pads or piano keys to repeat them at a chosen rate while the music plays or records.
+- KEY (S+K): press a piano key to set the song key; pick the scale, chord mode, the KEYS snap and the transpose, with the chord each key plays shown on it.
+- MIX (S+G): mute and solo the four tracks, play a FILL or arm the next BAR as a fill, tap the tempo, set the track levels.
+- On the drum track, hold TRUE VIDEO for a ghost hit and INV VIDEO for a hard one, while playing or recording.
+- The Pi keeps the render CPU under 48 % with a roll and under 40 % with a punch and both throws (the demo playing).
 
 **Screens**
 - TRACKS, the home screen, laid out like SLOOP's, with dials you change from the arrow keys.
@@ -92,7 +143,7 @@ Milestones 2 and 3 are done and accepted on the hardware. Key by key: [firmware/
 ## Coming next
 
 - **Milestone 4, song and files (in progress):** sections A–D, the quick chain, song mode and SONG REC; the SONG screen; save, save as, open and new song as `.nxb` files in `C:/NEXTBOX/SLOOP/` on the Next's card, with autosave; and the app coming back to its song after a power cycle. Songs are stored as unchanged SLOOP project data, so SLOOP 2.8.5 can read them.
-- **Milestone 5, sound and performance:** the ENV, LFO, FX, SEL, EDIT and ARP pages for every engine; the punch FX, roll, key and mix layers; the HOME menu.
+- **Milestone 5b, sound:** the ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, the rest of GLO's pages, and the HOME menu.
 - **Milestone 6, packaging:** one `nextbox-sloop.nex` that runs on a stock AlpineNext, with no Mac needed.
 - Later: the visualiser, more firmware modules (SIDOU, ChoralRoot, Hortator), and a MIDI controller as a second source of notes.
 

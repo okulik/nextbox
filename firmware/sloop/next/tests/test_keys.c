@@ -1,15 +1,39 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of keys.c: the key map of spec 10.3, row by row, and the keyboard context of each track (the piano
- * and the drum pads), against the keyboard variables of kbd.h defined here as the ISR would see them. */
+/* Host test of keys.c: the key map of spec 10.3, row by row, the keyboard context of each track and screen (the
+ * piano, the pads, the tiles: lmap) and the flags byte of the key events (keys_flags), against the keyboard
+ * variables of kbd.h defined here as the ISR would see them, and an event ring that logs what keys_flags pushes. */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
 #include "kbd.h"
-#include "sloop_ids.h"
+#include "evring.h"
+#include "../../../platform/proto/slnx.h"
+#include "../../proto/sloop_cmd.h"
 #include "../keys.h"
+#include "../cards.h"
 
 /* What kbd.asm owns on the Next */
-uint8_t kbd_track, kbd_base = 48, kbd_flags = KBD_F_NOTES | KBD_F_CLICK;
+uint8_t kbd_track, kbd_base = 48, kbd_flags = KBD_F_NOTES | KBD_F_CLICK, kbd_ev_d2 = KBD_VEL;
+volatile uint8_t kbd_st[2 * KBD_ROWS];
+volatile uint16_t kbd_ticks;
+/* What cards.c owns */
+uint8_t app_screen;
+
+/* The event ring (evring.c on the Next): the events keys_flags pushed */
+static uint8_t ev[16][4];
+static int n_ev;
+
+uint8_t evr_push(uint8_t status, uint8_t d1, uint8_t d2, uint8_t tick)
+{
+    if (n_ev < 16) {
+        ev[n_ev][0] = status;
+        ev[n_ev][1] = d1;
+        ev[n_ev][2] = d2;
+        ev[n_ev][3] = tick;
+        n_ev++;
+    }
+    return 1;
+}
 const uint8_t kbd_map[8 * 5] = {
     0xFF, 0, 2, 4, 5,  0xFF, 1, 3, 0xFF, 6,  12, 14, 16, 17, 19,  0xFF, 13, 15, 0xFF, 18,
     0xFF, 0xFF, 0xFF, 22, 20,  0xFF, 0xFF, 0xFF, 23, 21,  0xFF, 0xFF, 0xFF, 10, 8,  0xFF, 0xFF, 11, 9, 7,
@@ -136,10 +160,8 @@ static act_t act(act_kind_t k, int arg)
 
 static void test_not_yet(void)
 {
-    CHECK(keys_ready(act(ACT_LAYER, LET_G)) == 0);
     CHECK(keys_ready(act(ACT_LAYER, LET_S)) == 1);   /* S+S: the SEQ layer since plan 3 T13 */
     CHECK(keys_ready(act(ACT_LAYER, LET_E)) == 1);   /* S+E: the ERASE layer since plan 3 T16 */
-    CHECK(keys_ready(act(ACT_LAYER, LET_F)) == 0 && keys_ready(act(ACT_LAYER, LET_A)) == 0);
     CHECK(keys_ready(act(ACT_LAYER, LET_O)) == 1);   /* S+O: the SAVE layer since plan 4 T9 */
     CHECK(keys_ready(act(ACT_SOUND, 1)) == 1);
     CHECK(keys_ready(act(ACT_REC, 0)) == 1);    /* ENTER: SLC_REC since plan 3 T12 */
@@ -171,7 +193,7 @@ static void test_pages_ready(void)
     CHECK(keys_ready(keys_action(KC_O, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_P, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_P, 0, 1)) == 1);
-    CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 0);   /* S+G: the GLO layer, not yet */
+    CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 1);   /* S+G: the MIX layer since plan 5a T6 */
     for (i = 0; i < sizeof no; i++)
         CHECK(keys_ready(act(ACT_PAGES, no[i])) == 0);
     CHECK(keys_ready(keys_action(KC_N, 0, 1)) == 0);
@@ -194,30 +216,40 @@ static int note_of(uint8_t code)
     return (kbd_flags & KBD_F_FIXED) ? e : (uint8_t)(kbd_base + e) & 0x7F;
 }
 
+/* ported from drums.c:132 key_of_lane: the white key of lane l */
+static int key_of_lane(int l)
+{
+    static const int K[7] = { 0, 2, 4, 6, 7, 9, 11 };
+
+    return (l / 7) * 12 + K[l % 7];
+}
+
+static const uint8_t PADS[16] = { KC_1, KC_2, KC_3, KC_4, KC_Q, KC_W, KC_E, KC_R,
+                                  KC_A, KC_S, KC_D, KC_F, KC_Z, KC_X, KC_C, KC_V };
+static const uint8_t DBLS[15] = { KC_5, KC_6, KC_7, KC_8, KC_T, KC_Y, KC_U, KC_I,
+                                  KC_G, KC_H, KC_J, KC_K, KC_B, KC_N, KC_M };
+
+/* The drum track: the pads send SLOOP key numbers (key_of_lane | SLK_KEY), the doubles the same */
 static void test_drum_map(void)
 {
-    static const uint8_t pads[16] = { KC_1, KC_2, KC_3, KC_4, KC_Q, KC_W, KC_E, KC_R,
-                                      KC_A, KC_S, KC_D, KC_F, KC_Z, KC_X, KC_C, KC_V };
-    static const uint8_t dbl[15] = { KC_5, KC_6, KC_7, KC_8, KC_T, KC_Y, KC_U, KC_I,
-                                     KC_G, KC_H, KC_J, KC_K, KC_B, KC_N, KC_M };
     int n15 = 0;
 
+    app_screen = SCREEN_TRACKS;
     keys_apply_track(3);
     CHECK(kbd_track == 3);
     CHECK(kbd_flags & KBD_F_FIXED);
     CHECK(kbd_flags & KBD_F_NOTES);                    /* the other flags are kept */
     CHECK(kbd_flags & KBD_F_CLICK);
-    CHECK(note_of(KC_1) == sl_lane_note[0] && note_of(KC_5) == sl_lane_note[0]);
-    CHECK(note_of(KC_Q) == sl_lane_note[4] && note_of(KC_T) == sl_lane_note[4]);
-    CHECK(note_of(KC_C) == sl_lane_note[14] && note_of(KC_M) == sl_lane_note[14]);
+    CHECK(kbd_keymap == lmap);
     for (int i = 0; i < 16; i++)
-        CHECK(note_of(pads[i]) == sl_lane_note[i]);
+        CHECK(note_of(PADS[i]) == (key_of_lane(i) | SLK_KEY));
     for (int i = 0; i < 15; i++)
-        CHECK(note_of(dbl[i]) == sl_lane_note[i]);
+        CHECK(note_of(DBLS[i]) == (key_of_lane(i) | SLK_KEY));
     for (uint8_t c = 0; c < 0x40; c++)
-        if ((c & 7) < 5 && note_of(c) == sl_lane_note[15])
+        if ((c & 7) < 5 && note_of(c) == (key_of_lane(15) | SLK_KEY))
             n15++;
-    CHECK(n15 == 1 && note_of(KC_V) == sl_lane_note[15]);
+    CHECK(n15 == 1 && note_of(KC_V) == (26 | SLK_KEY));
+    CHECK(note_of(KC_1) == SLK_KEY && note_of(KC_Q) == (7 | SLK_KEY) && note_of(KC_A) == (14 | SLK_KEY));
     /* the rest of the keyboard plays nothing */
     CHECK(note_of(KC_CS) == -1 && note_of(KC_SS) == -1 && note_of(KC_9) == -1 && note_of(KC_0) == -1);
     CHECK(note_of(KC_O) == -1 && note_of(KC_P) == -1 && note_of(KC_L) == -1);
@@ -600,6 +632,174 @@ static void test_text_notes_off(void)
     CHECK(kbd_flags & KBD_F_NOTES);
 }
 
+/* S+F (PUNCH), S+A (ROLL), S+K (KEY) and S+G (MIX) are built (plan 5a T6) */
+static void test_s_f_a_k_g_ready(void)
+{
+    CHECK(keys_ready(keys_action(KC_F, 0, 1)) == 1);
+    CHECK(keys_ready(keys_action(KC_A, 0, 1)) == 1);
+    CHECK(keys_ready(keys_action(KC_K, 0, 1)) == 1);
+    CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 1);
+    CHECK(keys_ready(act(ACT_LAYER, LET_F)) == 1 && keys_ready(act(ACT_LAYER, LET_A)) == 1);
+    CHECK(keys_ready(act(ACT_LAYER, LET_K)) == 1 && keys_ready(act(ACT_LAYER, LET_G)) == 1);
+    /* the pages of those letters are still to come (plan 5b) */
+    CHECK(keys_ready(keys_action(KC_F, 1, 0)) == 0 && keys_ready(keys_action(KC_K, 1, 0)) == 0);
+}
+
+/* The flags byte at octave 0 on screen s: its layer */
+static uint8_t layer_of(uint8_t s)
+{
+    app_screen = s;
+    keys_flags();
+    return kbd_ev_d2 & SLK_LAYER;
+}
+
+/* The layer of each screen: PLAY but on ERASE and the four layers; one SLNX_EV_CTL for each change, none for a call
+ * that changes nothing */
+static void test_flags_layer_per_screen(void)
+{
+    static const uint8_t want[SCREEN_N] = {
+        [SCREEN_ERASE] = SLK_L_ERASE, [SCREEN_PUNCH] = SLK_L_FX, [SCREEN_ROLL] = SLK_L_ROLL,
+        [SCREEN_KEY] = SLK_L_SCALE, [SCREEN_MIX] = SLK_L_MIX,
+    };
+    uint8_t s;
+
+    kbd_base = 48;
+    kbd_track = 1;
+    memset((void *)kbd_st, 0, sizeof kbd_st);
+    for (s = 0; s < SCREEN_N; s++) {
+        CHECK(layer_of(s) == want[s]);
+        CHECK((kbd_ev_d2 & SLK_OCT) == 3 << SLK_OCT_SHIFT && !(kbd_ev_d2 & (SLK_H0 | SLK_H1)));
+    }
+    CHECK(SLK_L_PLAY == 0 && want[SCREEN_TRACKS] == SLK_L_PLAY && want[SCREEN_REC] == SLK_L_PLAY);
+    /* TRACKS to PUNCH: one CTL on the event ring, track 1, d1 0, the new flags byte */
+    layer_of(SCREEN_TRACKS);
+    n_ev = 0;
+    kbd_ticks = 0x1234;
+    CHECK(layer_of(SCREEN_PUNCH) == SLK_L_FX && n_ev == 1);
+    CHECK(ev[0][0] == (SLNX_EV_CTL | 1) && ev[0][1] == 0 && ev[0][2] == (SLK_L_FX | 3 << SLK_OCT_SHIFT));
+    CHECK(ev[0][3] == 0x34);
+    CHECK(layer_of(SCREEN_PUNCH) == SLK_L_FX && n_ev == 1);   /* no change: nothing */
+    /* the hold keys held now ride on the CTL (here TRUE VIDEO and INV VIDEO, NR 0xB1) */
+    kbd_st[2 * KEYS_HOLD0_ROW + 1] = KEYS_HOLD0_BIT | KEYS_HOLD1_BIT | 0x01;
+    CHECK(layer_of(SCREEN_MIX) == SLK_L_MIX && n_ev == 2);
+    CHECK(ev[1][2] == (SLK_L_MIX | SLK_H0 | SLK_H1 | 3 << SLK_OCT_SHIFT));
+    CHECK(!(kbd_ev_d2 & (SLK_H0 | SLK_H1)));           /* the ISR adds them to its own events */
+    memset((void *)kbd_st, 0, sizeof kbd_st);
+    layer_of(SCREEN_TRACKS);
+    kbd_track = 0;
+}
+
+/* The octave: (kbd_base - 48) / 12 + 3 in SLK_OCT; after keys_octave (main.c switched calls keys_flags after every
+ * key), one CTL each step */
+static void test_flags_octave(void)
+{
+    app_screen = SCREEN_TRACKS;
+    keys_apply_track(0);
+    kbd_base = 24;
+    keys_flags();
+    CHECK(kbd_ev_d2 == 1 << SLK_OCT_SHIFT);
+    kbd_base = 84;
+    keys_flags();
+    CHECK(kbd_ev_d2 == 6 << SLK_OCT_SHIFT);
+    kbd_base = 48;
+    keys_flags();
+    CHECK(kbd_ev_d2 == 3 << SLK_OCT_SHIFT);
+    n_ev = 0;
+    keys_octave(1);
+    keys_flags();
+    CHECK(kbd_base == 60 && kbd_ev_d2 == 4 << SLK_OCT_SHIFT && n_ev == 1 && ev[0][2] == 4 << SLK_OCT_SHIFT);
+    keys_octave(-1);
+    keys_flags();
+    keys_octave(-1);
+    keys_flags();
+    CHECK(kbd_base == 36 && kbd_ev_d2 == 2 << SLK_OCT_SHIFT && n_ev == 3);
+    app_screen = SCREEN_KEY;                           /* with the layer of the screen */
+    keys_flags();
+    CHECK(kbd_ev_d2 == (SLK_L_SCALE | 2 << SLK_OCT_SHIFT));
+    app_screen = SCREEN_TRACKS;
+    kbd_base = 48;
+    keys_flags();
+}
+
+/* PUNCH and MIX, on any track: the tiles. The block sends the white key of each tile, the black block PUNCH_BLACK row
+ * for row; 8, I, K, M and the rest of the keyboard nothing */
+static void test_lmap_tiles(void)
+{
+    static const uint8_t black[11] = { KC_5, KC_6, KC_7, KC_T, KC_Y, KC_U, KC_G, KC_H, KC_J, KC_B, KC_N };
+    static const uint8_t PUNCH_BLACK[11] = { 1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25 };
+    static const uint8_t scr[2] = { SCREEN_PUNCH, SCREEN_MIX };
+    int i, j, t;
+
+    for (j = 0; j < 2; j++)
+        for (t = 0; t < 4; t += 3) {
+            app_screen = scr[j];
+            keys_apply_track((uint8_t)t);
+            CHECK(kbd_keymap == lmap && (kbd_flags & KBD_F_FIXED) && kbd_track == t);
+            for (i = 0; i < 16; i++)
+                CHECK(note_of(PADS[i]) == (key_of_lane(i) | SLK_KEY));
+            for (i = 0; i < 11; i++)
+                CHECK(note_of(black[i]) == (PUNCH_BLACK[i] | SLK_KEY));
+            CHECK(note_of(KC_8) == -1 && note_of(KC_I) == -1 && note_of(KC_K) == -1 && note_of(KC_M) == -1);
+            CHECK(note_of(KC_9) == -1 && note_of(KC_0) == -1 && note_of(KC_P) == -1 && note_of(KC_L) == -1);
+        }
+    app_screen = SCREEN_TRACKS;
+    keys_apply_track(0);
+    CHECK(kbd_keymap == kbd_map && !(kbd_flags & KBD_F_FIXED));
+}
+
+/* The pads and their doubles on the drum track in PLAY and in ROLL; a synth track in ROLL plays the piano rows */
+static void test_lmap_pads_and_doubles(void)
+{
+    int i;
+
+    app_screen = SCREEN_ROLL;
+    keys_apply_track(3);
+    CHECK(kbd_keymap == lmap && (kbd_flags & KBD_F_FIXED));
+    for (i = 0; i < 16; i++)
+        CHECK(note_of(PADS[i]) == (key_of_lane(i) | SLK_KEY));
+    for (i = 0; i < 15; i++)
+        CHECK(note_of(DBLS[i]) == (key_of_lane(i) | SLK_KEY));
+    keys_apply_track(2);
+    CHECK(kbd_keymap == kbd_map && !(kbd_flags & KBD_F_FIXED));
+    app_screen = SCREEN_DRUMS;
+    keys_apply_track(3);
+    CHECK(note_of(KC_T) == (key_of_lane(4) | SLK_KEY) && note_of(KC_M) == (key_of_lane(14) | SLK_KEY));
+    app_screen = SCREEN_TRACKS;
+    keys_apply_track(0);
+}
+
+/* ERASE on the drum track: the pads, and every double the black key 1 (MUTE mode); on a synth track the piano */
+static void test_lmap_erase_drums_double_black(void)
+{
+    int i;
+
+    app_screen = SCREEN_ERASE;
+    keys_apply_track(3);
+    CHECK(kbd_keymap == lmap && (kbd_flags & KBD_F_FIXED));
+    for (i = 0; i < 16; i++)
+        CHECK(note_of(PADS[i]) == (key_of_lane(i) | SLK_KEY));
+    for (i = 0; i < 15; i++)
+        CHECK(note_of(DBLS[i]) == (1 | SLK_KEY));
+    CHECK(note_of(KC_0) == -1 && note_of(KC_P) == -1);
+    keys_apply_track(0);
+    CHECK(kbd_keymap == kbd_map && !(kbd_flags & KBD_F_FIXED) && note_of(KC_Z) == 48);
+    app_screen = SCREEN_TRACKS;
+}
+
+/* KEY plays the piano rows on every track, the drum track too (row 149) */
+static void test_lmap_key_piano_on_drums(void)
+{
+    app_screen = SCREEN_KEY;
+    kbd_base = 48;
+    keys_apply_track(3);
+    CHECK(kbd_track == 3 && kbd_keymap == kbd_map && !(kbd_flags & KBD_F_FIXED));
+    CHECK(note_of(KC_Z) == 48 && note_of(KC_U) == 71 && note_of(KC_1) == -1);
+    keys_apply_track(1);
+    CHECK(kbd_keymap == kbd_map && !(kbd_flags & KBD_F_FIXED));
+    app_screen = SCREEN_TRACKS;
+    keys_apply_track(0);
+}
+
 int main(void)
 {
     RUN(test_table);
@@ -619,5 +819,12 @@ int main(void)
     RUN(test_text_cs_digit_none);
     RUN(test_list_matrix_none);
     RUN(test_text_notes_off);
+    RUN(test_s_f_a_k_g_ready);
+    RUN(test_flags_layer_per_screen);
+    RUN(test_flags_octave);
+    RUN(test_lmap_tiles);
+    RUN(test_lmap_pads_and_doubles);
+    RUN(test_lmap_erase_drums_double_black);
+    RUN(test_lmap_key_piano_on_drums);
     T_DONE();
 }

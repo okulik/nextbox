@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* nextbox-sloop: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the sloop engine); this app
- * talks to it through the SLNX mailbox (v3): notes on the event ring (the keyboard ISR, kbd.h), commands on the
+ * talks to it through the SLNX mailbox (v3): key events on the event ring (the keyboard ISR, kbd.h; their flags
+ * byte keys.h keys_flags), commands on the
  * command ring (cmdring.h), the state on the state block (stread.h, model.h), the pattern images in the bulk pages
  * (applink.h al_slots). This file keeps the Z80 parts: the mailbox reads, the mapping, the frame wait, and the
  * dispatch of the keys into the screens; the link logic is applink.c (host-tested).
@@ -73,6 +74,10 @@
 #include "song.h"                /* song_open: C+O on TRACKS or DRUMS */
 #include "open.h"                /* open_open, saveas_open: app_file */
 #include "saveas.h"
+#include "lpunch.h"              /* the layers of plan 5a: S+F, S+A, S+K, S+G */
+#include "lroll.h"
+#include "lkey.h"
+#include "lmix.h"
 #include "files.h"               /* files_frame, files_request: app_file */
 #include "mouse.h"
 #include "screens.h"
@@ -142,6 +147,7 @@ static void use_track(uint8_t k)
         if (!vals_flush(&app_vals, kbd_track, send))
             app_vals.pend = 0;
     }
+    screen_bank(SB_LMAP);
     keys_apply_track(k);
 }
 
@@ -250,17 +256,26 @@ static void act(act_t a, uint8_t rep)
             cards_open((uint8_t)a.arg);
         }
         break;
-    case ACT_LAYER:                                     /* S, E (keys_ready): bank 26 both; O the SAVE layer */
-        if (a.arg == LET_O) {
-            screen_bank(SB_SONG);
-            savel_open();
+    case ACT_LAYER:                                     /* S, E: bank 26; O, F, A, K, G: bank 30 */
+        if (a.arg == LET_S || a.arg == LET_E) {
+            screen_bank(SB_LAYERS);
+            if (a.arg == LET_E)
+                erase_open();
+            else
+                steps_open();
             break;
         }
-        screen_bank(SB_LAYERS);
-        if (a.arg == LET_E)
-            erase_open();
+        screen_bank(SB_SONG);
+        if (a.arg == LET_O)
+            savel_open();
+        else if (a.arg == LET_F)
+            lpunch_open();
+        else if (a.arg == LET_A)
+            lroll_open();
+        else if (a.arg == LET_K)
+            lkey_open();
         else
-            steps_open();
+            lmix_open();
         break;
     default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }
@@ -278,27 +293,33 @@ static void del(uint8_t down, uint16_t now)
 }
 
 /* The key mode of each screen (keys.h), set at the switch to it: the tiles on STEPS and the SAVE layer, a list on
- * OPEN, the text on SAVE AS; DRUMS and ERASE set theirs below */
+ * OPEN, the text on SAVE AS, the notes on (the ISR sends the keys) in the four layers of plan 5a; DRUMS and ERASE set
+ * theirs below */
 static const uint8_t SCREEN_KL[SCREEN_N] = {
     [SCREEN_STEPS] = KL_TILES, [SCREEN_SAVE] = KL_TILES, [SCREEN_OPEN] = KL_LIST, [SCREEN_SAVEAS] = KL_TEXT,
+    [SCREEN_PUNCH] = KL_NOTES, [SCREEN_ROLL] = KL_NOTES, [SCREEN_KEY] = KL_NOTES, [SCREEN_MIX] = KL_NOTES,
 };
 
 /* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on
- * a synth track TRACKS: drums_follow); on a switch the layer keys of the new screen, its value table cleared (vals.h:
- * the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS: the keys of its group;
- * ERASE: the piano or the pads, by the track (ERASE_KL), so they follow a track change. */
+ * a synth track TRACKS: drums_follow); on a switch the layer keys of the new screen and its keymap (keys.h lmap), its
+ * value table cleared (vals.h: the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS:
+ * the keys of its group; ERASE: the piano or the pads, by the track (ERASE_KL), so they follow a track change. Then
+ * the flags byte of the key events (keys_flags: the layer of the screen and the octave; a change goes to the Pi at
+ * once). */
 static void switched(void)
 {
-    screen_bank(SB_DRUMS);
+    screen_bank(SB_DRUMS);        /* and SB_LMAP: keys_apply_track, keys_flags */
     drums_follow(kbd_track);
     if (app_screen != app_link.view) {
         app_vals.tab = 0;
         keys_layer(SCREEN_KL[app_screen]);
+        keys_apply_track(kbd_track);
     }
     if (app_screen == SCREEN_DRUMS)
         keys_layer(DRUMS_KL(drums_group));
     else if (app_screen == SCREEN_ERASE)
         keys_layer(ERASE_KL(kbd_track));
+    keys_flags();
     al_view(&app_link, app_screen, app_screen == SCREEN_DRUMS ? drums_group : 0);
     screens_switched();
 }
@@ -522,9 +543,14 @@ int main(void)
     kbd_track = 0;
     kbd_keymap = kbd_map;
     kbd_flags = KBD_F_NOTES;
+    kbd_hold[0] = KEYS_HOLD0_ROW;   /* the hold keys (keys.h): TRUE VIDEO, INV VIDEO, set while every key is up */
+    kbd_hold[1] = KEYS_HOLD0_BIT;
+    kbd_hold[2] = KEYS_HOLD1_ROW;
+    kbd_hold[3] = KEYS_HOLD1_BIT;
     app_link.send = send;
     kbd_start();
     shared_map();                /* the shared page over the ROM (no ROM call after kbd_start) */
+    screen_bank(SB_LMAP);
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
     screen_bank(SB_FILES);

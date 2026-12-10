@@ -354,10 +354,12 @@ static int check(mailbox_t *m, uint64_t now)
     return 1;
 }
 
+/* A key event: SLNX_EV_ON, SLNX_EV_OFF or SLNX_EV_CTL | track 0..3. Its data bytes are the app's: data1 bit 7 can
+ * be a key number and data2 can be a flags byte. */
 static int ev_ok(const uint8_t *e)
 {
     uint8_t k = e[0] & 0xF0, t = e[0] & 0x0F;
-    return (k == SLNX_EV_ON || k == SLNX_EV_OFF) && t < 4 && e[1] < 0x80 && e[2] < 0x80;
+    return (k == SLNX_EV_ON || k == SLNX_EV_OFF || k == SLNX_EV_CTL) && t < 4;
 }
 static int cmd_ok(const uint8_t *e)
 {

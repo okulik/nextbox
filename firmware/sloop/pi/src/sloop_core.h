@@ -44,6 +44,10 @@ void     core_set_param(uint32_t k, uint32_t id, int32_t v);
 /* GP[id] and TP[id]; TP has no range for P_E0.. (the engine's), and an unknown id gives 0, 0, 0 */
 void     core_global_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def);
 void     core_param_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def);
+/* The name of value v of an enum (F_ENUM: params.c N_CHORD, N_SCALE, N_QUANT, N_ROLL ...), "" for another kind of
+ * parameter or v out of range */
+const char *core_global_name(uint32_t id, int32_t v);
+const char *core_param_name(uint32_t id, int32_t v);
 
 /* Sounds. Names are "" out of range. */
 uint32_t    core_track_engine(uint32_t k);     /* the engine asked for (eng_req) */
@@ -87,7 +91,19 @@ int      core_song_pos(uint8_t *entry, uint8_t *bar);
 int8_t   core_live_sec(void);                  /* live_sec: the section last jumped to, loaded or stored, -1 none */
 int8_t   core_next_sec(void);                  /* live_req: the section asked for at the next bar, -1 none */
 
+/* The Next key event (proto/sloop_cmd.h SLK_*: status, d1, d2, tick), through SLOOP's own key_down and key_up
+ * (sloop_keys.c, spec 10.19 row 147): the engine_t event hook, on the audio thread before each block. */
+void     sloop_event(const uint8_t ev[4]);
+
 /* test hooks */
+uint32_t core_keys_down(void);                 /* the SLOOP keys held, bit k (fm1_in.notes) */
+int32_t  core_octave(void);                    /* song.octave: the octave the last key went down in */
+void     core_live_held(uint32_t k, uint32_t held[4]);   /* the notes of track k held by a key (seq.c live_held) */
+/* the notes the arp of track k plays now (seq.c arp_list, up to 65), their count */
+uint32_t core_arp_notes(uint32_t k, uint32_t list[65]);
+/* the tracks a note started on since the last call, bit k (voice.c vis_hit, then cleared), and the last note each
+ * started (vis_note; the drum track: the lane's note) */
+uint32_t core_hits(uint8_t note[4]);
 void     core_set_song(const arr_config_t *c); /* the song order as is, unchecked (arr_valid is the player's) */
 void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */

@@ -42,7 +42,7 @@
  * file reads them, and only with the bank mapped (main maps it before every call here). Zero when the app starts.
  * A set of keys is bit i of byte i / 8: piano key i (it plays kbd_base + i) or pad i (lane i). */
 typedef struct {
-    uint8_t down[3];              /* the keys whose down went (SLX_NOTE, SLX_LANE), for the track ktrk */
+    uint8_t down[3];              /* the keys held in the layer (their down came), for the track ktrk */
     uint8_t c_down[3];            /* the held keys drawn */
     uint8_t pres[3];              /* the keys whose note or sound is in the pattern (the last pass) */
     uint16_t c_dmute;             /* the mutes drawn (MUTE mode; 0 else) */
@@ -633,79 +633,55 @@ void erase_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, ui
 
 void erase_open(void)
 {
-    if (app_screen != SCREEN_STEPS)       /* over STEPS: its origin stays (the layers replace each other) */
+    if (!SCREEN_IS_LAYER(app_screen))     /* over another layer: its origin stays (the layers replace each other) */
         steps_from = app_screen;
     app_screen = SCREEN_ERASE;
     memset(E.down, 0, sizeof E.down);
     E.ktrk = kbd_track;
 }
 
-/* The ups of the held keys: all of them (all), or those whose key kbd_held no longer shows (an up code lost).
- * Returns 1 when no key is left down. */
-static uint8_t ups(erase_send_t send, uint8_t all)
+/* The held keys whose key kbd_held no longer shows (an up code lost) let go: a mark never stays on a key not held */
+static void ups(void)
 {
-    uint8_t b[5] = { 0, 0, 0, 0, 0 }, i, c, d = E.ktrk == SLC_DRUMS;
+    uint8_t i, c, d = E.ktrk == SLC_DRUMS;
 
-    b[0] = d ? SLX_LANE : SLX_NOTE;
     for (i = 0; i < ERASE_NKEYS; i++) {
         if (!bit(E.down, i))
             continue;
         c = d ? at(DCODE, i & 15) : at(PCODE, i);
-        if (!all && ((kbd_held(c >> 3) >> (c & 7)) & 1))
-            continue;
-        b[1] = d ? i : (uint8_t)(kbd_base + i);
-        if (send(SLC_ERASE, b))
+        if (!((kbd_held(c >> 3) >> (c & 7)) & 1))
             setb(E.down, i, 0);
     }
-    return !(E.down[0] | E.down[1] | E.down[2]);
 }
 
-/* The held keys belong to track: another one forgets them (the Pi let go of them at the track change); then the
- * lost ups */
-static void heal(uint8_t track, erase_send_t send)
+/* The held keys belong to track: another one forgets them; then the lost ups */
+static void heal(uint8_t track)
 {
     if (track != E.ktrk) {
         memset(E.down, 0, sizeof E.down);
         E.ktrk = track;
     }
-    ups(send, 0);
+    ups();
 }
 
 uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_send_t send)
 {
     uint8_t b[5] = { 0, 0, 0, 0, 0 }, drum = track == SLC_DRUMS, i = (uint8_t)a.arg, up = i >> 7;
 
-    heal(track, send);
+    heal(track);
     i &= 0x7F;
-    b[1] = i;
     switch (a.k) {
-    case ACT_PIANO:                       /* a synth track: SLX_NOTE of the note the key plays */
+    case ACT_PIANO:                       /* a synth track: the key of the note it plays */
         if (drum)
             return 1;
         i = (uint8_t)(i - kbd_base);
         break;
-    case ACT_TILE:                        /* the drum track: a pad erases its sound, or mutes it in MUTE mode */
-        if (!drum)
+    case ACT_TILE:                        /* the drum track: a pad; in MUTE mode the Pi mutes, no mark */
+        if (!drum || (!up && (v->er & SLS_ER_MUTE)))
             return 1;
-        b[0] = SLX_LANE;
-        if (!up && (v->er & SLS_ER_MUTE)) {
-            b[0] = SLX_MUTE;
-            b[2] = 1;
-            send(SLC_ERASE, b);
-            return 1;
-        }
         break;
-    case ACT_DOUBLE:                      /* the double block: MUTE mode on or off */
-        if (drum && !up) {
-            b[0] = SLX_MUTEMODE;
-            b[1] = 0;
-            b[2] = 1;
-            send(SLC_ERASE, b);
-        }
+    case ACT_DOUBLE:                      /* the double block: the Pi turns MUTE mode on or off (keys.h lmap) */
         return 1;
-    case ACT_OCT_DN:
-    case ACT_OCT_UP:                      /* the held notes go up first; if one could not, the octave stays */
-        return drum ? 0 : !ups(send, 1);
     case ACT_DIAL_PREV:
     case ACT_DIAL_NEXT:
         use(vl, V_ER, drum ? 2 : 3);
@@ -727,15 +703,12 @@ uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_
         app_screen = steps_from;
         memset(E.down, 0, sizeof E.down);
         return 1;
-    default:
+    default:                              /* 1 and 0: main changes the octave (a held key keeps its mark) */
         return 0;
     }
-    /* a key: its down once, its up only when its down went */
-    if (i < ERASE_NKEYS && bit(E.down, i) == up) {
-        b[2] = !up;
-        if (send(SLC_ERASE, b))
-            setb(E.down, i, !up);
-    }
+    /* a key: marked while it is held */
+    if (i < ERASE_NKEYS)
+        setb(E.down, i, !up);
     return 1;
 }
 
@@ -743,7 +716,7 @@ uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_
 
 void erase_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {
-    heal(kbd_track, app_link.send);
+    heal(kbd_track);
     erase_draw(v, &app_vals, diff, full, app_link.pat_ok);
 }
 

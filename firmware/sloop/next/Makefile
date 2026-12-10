@@ -33,8 +33,8 @@ tilespike: $(OUT)/tilespike.nex
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
 # Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24 (with ring_at of tracks.c,
 # tracks_ram.asm), cards.c to 25, steps.c and erase.c to 26 (with the variables of erase.c, erase_ram.asm), drums.c
-# to 27 (with model.c and the state buffers, model_ram.asm), notes.c to 29, savel.c and song.c to 30 (with their
-# variables, song_ram.asm), files.c to 31 (with its variables, files_ram.asm, and the platform farea.c, which it
+# to 27 (with model.c and the state buffers, model_ram.asm, and lmap.c), notes.c to 29, savel.c, song.c and the four layers of plan
+# 5a (lpunch.c, lroll.c, lkey.c, lmix.c, and keybed.c) to 30 (with the variables of savel.c and song.c, song_ram.asm), files.c to 31 (with its variables, files_ram.asm, and the platform farea.c, which it
 # includes: only the file job uses it), open.c and saveas.c to 32 (with the variables of open.c, open_ram.asm); names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56, bank 28),
 # by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy) and esx.asm (esx_call: files.c,
 # open.c and saveas.c call it from two banks) stay resident. The IM2 table
@@ -43,9 +43,11 @@ tilespike: $(OUT)/tilespike.nex
 # bank 16 KB but banks 31 and 32 8 KB, the shared page code under 0x1000) and fails the build past it.
 SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm rec.c \
   steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c song.c \
-  song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
+  song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c lmap.c \
+  $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
 SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h notes.h drums.h \
-  erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h $(PNC)/bulk.h \
+  erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h lpunch.h lroll.h \
+  lkey.h lmix.h keybed.h $(PNC)/bulk.h \
   $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h \
   $(GEN)/sloop_font8.h ../tools/mapcheck.py
@@ -60,16 +62,16 @@ $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 	$(call build,$(TILESPIKE_SRC) $(APP_FLAGS),tilespike,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
-# tests/: the portable C (model.c, keys.c, dials.c, names.c, shared.c, screens.c, screentab.c, tracks.c, rec.c,
-# cards.c, notes.c, drums.c, erase.c, savel.c, song.c, open.c, saveas.c, mouse.c, vals.c, applink.c, hold.c, files.c,
-# fname.h) and what
+# tests/: the portable C (model.c, keys.c, lmap.c, dials.c, names.c, shared.c, screens.c, screentab.c, tracks.c, rec.c,
+# cards.c, notes.c, drums.c, erase.c, savel.c, song.c, open.c, saveas.c, lpunch.c, lroll.c, lkey.c, lmix.c, keybed.c,
+# mouse.c, vals.c, applink.c, hold.c, files.c, fname.h) and what
 # the app draws, through the host
 # screen (tests/scr_host.c), built with the host cc. screen_bank and shared_map do nothing there.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
   test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song test_fname \
-  test_files test_open test_saveas
+  test_files test_open test_saveas test_lpunch test_lmix test_lroll test_lkey
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
@@ -81,9 +83,10 @@ $(HOST)/test_scr: tests/test_scr.c tests/scr_host.c tests/scr_host.h scr.h $(GEN
 	@mkdir -p $(HOST)
 	$(HOSTCC) -I$(GEN) -o $@ tests/test_scr.c tests/scr_host.c
 
-$(HOST)/test_keys: tests/test_keys.c keys.c keys.h $(PNC)/kbd.h ../proto/sloop_cmd.h $(GEN)/sloop_ids.h $(PT)/t.h
+$(HOST)/test_keys: tests/test_keys.c keys.c keys.h lmap.c cards.h model.h $(PNC)/kbd.h $(PNC)/evring.h \
+  $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)
-	$(HOSTCC_APP) -o $@ tests/test_keys.c keys.c
+	$(HOSTCC_APP) -o $@ tests/test_keys.c keys.c lmap.c
 
 $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)
@@ -140,13 +143,38 @@ $(HOST)/test_song: tests/test_song.c savel.c savel.h song.c song.h files.h cards
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_song.c savel.c song.c vals.c names.c shared.c tests/scr_host.c
 
+# lpunch.c (and lmix.c with it: the helpers of the layers) with savel.c and song.c, the tile helpers of the bank
+$(HOST)/test_lpunch: tests/test_lpunch.c lpunch.c lpunch.h savel.c savel.h song.c song.h steps.h files.h cards.h \
+  vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_lpunch.c lpunch.c savel.c song.c vals.c names.c shared.c tests/scr_host.c
+
+$(HOST)/test_lmix: tests/test_lmix.c lmix.c lmix.h lpunch.c lpunch.h savel.c savel.h song.c song.h steps.h files.h \
+  cards.h vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_lmix.c lmix.c lpunch.c savel.c song.c vals.c names.c shared.c tests/scr_host.c
+
+# lroll.c and lkey.c with keybed.c (the keys as tiles) and lpunch.c (the helpers of the layers), savel.c and song.c
+$(HOST)/test_lroll: tests/test_lroll.c lroll.c lroll.h keybed.c keybed.h lpunch.c lpunch.h savel.c savel.h song.c \
+  song.h steps.h files.h cards.h vals.c vals.h keys.h $(PNC)/kbd.h ../proto/sloop_pattern.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_lroll.c lroll.c keybed.c lpunch.c savel.c song.c vals.c names.c shared.c \
+	  tests/scr_host.c
+
+$(HOST)/test_lkey: tests/test_lkey.c lkey.c lkey.h keybed.c keybed.h lpunch.c lpunch.h savel.c savel.h song.c song.h \
+  steps.h files.h cards.h vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_lkey.c lkey.c keybed.c lpunch.c savel.c song.c vals.c names.c shared.c \
+	  tests/scr_host.c
+
 $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c rec.h cards.c cards.h steps.c steps.h \
   notes.c notes.h drums.c drums.h erase.c erase.h savel.c savel.h song.c song.h open.c open.h saveas.c saveas.h \
+  lpunch.c lpunch.h lroll.c lroll.h lkey.c lkey.h lmix.c lmix.h keybed.c keybed.h \
   vals.c vals.h keys.h fname.h $(PNC)/kbd.h $(PNC)/esx.h tests/esx_fake.c tests/esx_fake.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_screens.c screentab.c screens.c tracks.c rec.c cards.c steps.c notes.c drums.c \
-	  erase.c savel.c song.c open.c saveas.c vals.c names.c shared.c applink.c hold.c tests/scr_host.c $(PNC)/bulk.c \
-	  tests/esx_fake.c
+	  erase.c savel.c song.c open.c saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c vals.c names.c shared.c applink.c \
+	  hold.c tests/scr_host.c $(PNC)/bulk.c tests/esx_fake.c
 
 $(HOST)/test_mouse: tests/test_mouse.c mouse.c mouse.h layout.h cards.h keys.h model.h $(PNC)/kbd.h ../proto/sloop_state.h $(PT)/t.h
 	@mkdir -p $(HOST)

@@ -15,6 +15,10 @@
 #include "song.h"
 #include "open.h"
 #include "saveas.h"
+#include "lpunch.h"
+#include "lroll.h"
+#include "lkey.h"
+#include "lmix.h"
 
 /* Indexed by app_screen (cards.h). A screen of plan 3 to come is one row more here, and its entries in its bank.
  * REC shares the bank and the key-help line of TRACKS (tracks.h trk_help_on): the same help, and the status of
@@ -23,7 +27,8 @@
  * milestone 4: the SAVE layer and SONG in bank 30 (T11), which share one key-help line (savel.h: the status of the
  * SAVE row is that of SONG too) and leave as STEPS does; OPEN and SAVE AS in bank 32, where DELETE is a tap
  * (SR_DELTAP): OPEN (T13) leaves as STEPS does, and SAVE AS (T14) through the leave of OPEN (the folder closed,
- * its styles undone). */
+ * its styles undone). The four layers of plan 5a (PUNCH, ROLL, KEY, MIX; stubs since T6) in bank 30 with the SAVE
+ * layer, each with its own help line and no status (NO PI shows on the other screens). */
 const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_TRACKS] = { SB_TRACKS, tracks_draw,    tracks_tab_key, tracks_help, tracks_status, 0,           0 },
     [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw, cards_tab_key,  cards_help,  cards_status,  0,           0 },
@@ -36,6 +41,10 @@ const screen_row_t screen_tab[SCREEN_N] = {
     [SCREEN_SONG]   = { SB_SONG,   song_draw,      song_key,       song_help,   0,             song_leave,  0 },
     [SCREEN_OPEN]   = { SB_OPEN,   open_draw,      open_key,       open_help,   0,           open_leave, SR_DELTAP },
     [SCREEN_SAVEAS] = { SB_OPEN,   saveas_draw,    saveas_key,     saveas_help, 0,           open_leave, SR_DELTAP },
+    [SCREEN_PUNCH]  = { SB_SONG,   lpunch_tab_draw, lpunch_tab_key, lpunch_help, 0,          lpunch_leave, 0 },
+    [SCREEN_ROLL]   = { SB_SONG,   lroll_tab_draw, lroll_tab_key,  lroll_help,  0,             lroll_leave, 0 },
+    [SCREEN_KEY]    = { SB_SONG,   lkey_tab_draw,  lkey_tab_key,   lkey_help,   0,             lkey_leave,  0 },
+    [SCREEN_MIX]    = { SB_SONG,   lmix_tab_draw,  lmix_tab_key,   lmix_help,   0,             lmix_leave,  0 },
 };
 
 const screen_row_t *screen_map(uint8_t s) __z88dk_fastcall

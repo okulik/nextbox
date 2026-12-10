@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The edit port (sloop_edit.c), part 3: SEQ > NOTES (SLOOP ui.c, ui_input.c): the note under edit (the cursor), its
  * PITCH, LEN and FORCE, the sheet (SLIDE, NUDGE, FILL, MOVE, COPY, DELETE), the step entry from the notes played, and
- * PATTERN's values. Through sloop_command, core_note, sloop_state and the pattern image, on the host core. Each test
- * runs in a fresh process: SLOOP keeps global state. */
+ * PATTERN's values. Through sloop_command, sloop_event (the Next keys), sloop_state and the pattern image, on the host
+ * core. Each test runs in a fresh process: SLOOP keeps global state. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,9 +21,10 @@ uint8_t *preview_buffer(void);
 void     preview_step(uint32_t k, uint32_t i);
 
 /* SLOOP core.h enum values the tests set through core_set_param (P_VOICE sits two before P_PAN, P_CHORD after the
- * SLICER four): checked against their ranges below */
+ * SLICER four, P_TRANS just before P_SLEN): checked against their ranges below (P_TRANS: in setup) */
 #define P_VOICE (SL_P_PAN - 2)
 #define P_CHORD (SL_P_PAN + 10)
+#define P_TRANS (SL_P_SLEN - 1)
 #define V_POLY  0
 #define V_MONO  1
 
@@ -62,8 +63,16 @@ static const uint8_t *st(void)
 static int16_t i16(const uint8_t *b, int off) { return (int16_t)(uint16_t)(b[off] | b[off + 1] << 8); }
 static int16_t val(int i) { return i16(st(), SLS_VAL(i)); }
 static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) core_render(b); }
-/* the new project's stop (transport_req 2) is taken by the first block, as nextboxd's blocks run before any op */
-static void setup(void) { core_init(); core_new_project(); CHECK(sloop_cmd_init() == 0); blocks(2); }
+/* the new project's stop (transport_req 2) is taken by the first block, as nextboxd's blocks run before any op.
+ * TRANSP 0 on track 0: its power-on sound (808 BOOM) has -24, which the keys play (seq.c kb_pitch), two octaves down */
+static void setup(void)
+{
+    int32_t mn, mx, df;
+    core_init(); core_new_project(); CHECK(sloop_cmd_init() == 0); blocks(2);
+    core_param_desc(P_TRANS, &mn, &mx, &df);
+    CHECK(mn == -24 && mx == 24 && df == 0 && core_param(0, P_TRANS) == -24);
+    core_set_param(0, P_TRANS, 0);
+}
 static int text_is(int off, int len, const char *m)
 {
     const uint8_t *s = st();
@@ -99,7 +108,14 @@ static void put(uint32_t k, uint32_t i, int time, uint8_t n0, uint8_t n1, uint8_
 }
 static void put_note(uint32_t k, uint32_t i, uint8_t n0) { put(k, i, 0, n0, 0, 0, 0, 0); }
 static void put_tie(uint32_t k, uint32_t i) { put(k, i, 1, 0, 0, 0, 0, 0); }
-static void play(uint32_t k, uint32_t n, uint32_t o) { core_note(k, n, o); }
+/* a Next key on the selected track (proto/sloop_cmd.h SLK_*): pitch n down (1) or up (0) on the play layer at octave
+ * 0, then a block (each key event in a block of its own) */
+static void play(uint32_t n, uint32_t o)
+{
+    uint8_t e[4] = { o ? SLNX_EV_ON : SLNX_EV_OFF, (uint8_t)n, SLK_L_PLAY | 3 << SLK_OCT_SHIFT, 0 };
+    sloop_event(e);
+    blocks(1);
+}
 
 /* ------------------------------------------------------------------------------------------------------------ */
 static uint64_t cursor_walks_chord_body(void)
@@ -145,8 +161,8 @@ static void test_cursor_skips_tie(void) { CHECK_FRESH(cursor_skips_tie_body); }
 static uint64_t pitch_empty_step_takes_last_note_body(void)
 {
     setup();
-    play(0, 52, 1);                                   /* E3 played on TRACKS */
-    play(0, 52, 0);
+    play(52, 1);                                      /* E3 played on TRACKS */
+    play(52, 0);
     CHECK(VIEW(SLV_NOTES) == OK);
     CHECK(!on(0, 0) && val(2) == 0);
     CHECK(EDIT_ADD(SLE_N_PITCH, 1) == OK);            /* an empty step gets the last note */
@@ -217,16 +233,16 @@ static uint64_t entry_writes_and_advances_body(void)
     core_poly_sustain(0);
     CHECK(VIEW(SLV_NOTES) == OK);
     CHECK(cursor() == 0);
-    play(0, 60, 1);
-    play(0, 64, 1);
+    play(60, 1);
+    play(64, 1);
     CHECK(on(0, 0) && nn(0, 0) == 2 && cursor() == 0);  /* written as they go down */
-    play(0, 60, 0);
+    play(60, 0);
     CHECK(cursor() == 0);                             /* E still held */
-    play(0, 64, 0);
+    play(64, 0);
     CHECK(note(0, 0, 0) == 60 && note(0, 0, 1) == 64 && nn(0, 0) == 2);
     CHECK(cursor() == 1);                             /* STEP ADVANCE */
-    play(0, 67, 1);
-    play(0, 67, 0);
+    play(67, 1);
+    play(67, 0);
     CHECK(on(0, 1) && nn(0, 1) == 1 && note(0, 1, 0) == 67 && cursor() == 2);
     CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == OK);        /* one undo per note entered */
     CHECK(!on(0, 1) && on(0, 0));
@@ -239,19 +255,19 @@ static uint64_t entry_mono_and_chord_body(void)
     setup();
     core_set_param(0, P_VOICE, V_MONO);
     CHECK(VIEW(SLV_NOTES) == OK);
-    play(0, 60, 1);
-    play(0, 64, 1);                                   /* MONO: the last one */
-    play(0, 60, 0);
-    play(0, 64, 0);
+    play(60, 1);
+    play(64, 1);                                      /* MONO: the last one */
+    play(60, 0);
+    play(64, 0);
     CHECK(nn(0, 0) == 1 && note(0, 0, 0) == 64 && cursor() == 1);
     core_set_param(0, P_VOICE, V_POLY);
     core_set_param(0, P_CHORD, 1);                    /* chord mode TRIAD; SCL off: seq.c chord_notes uses MIN */
     CHECK(core_param(0, P_CHORD) == 1);
-    play(0, 60, 1);
-    play(0, 60, 0);
+    play(60, 1);
+    play(60, 0);
     CHECK(nn(0, 1) == 3 && note(0, 1, 0) == 60 && note(0, 1, 1) == 63 && note(0, 1, 2) == 67 && cursor() == 2);
-    play(1, 62, 1);                                   /* another track: not the step entry */
-    play(1, 62, 0);
+    core_note(1, 62, 1);                              /* another track (a MIDI keyboard): not the step entry */
+    core_note(1, 62, 0);
     CHECK(!on(0, 2) && cursor() == 2);
     return fresh_ok();
 }
@@ -265,13 +281,13 @@ static uint64_t entry_off_when_armed_body(void)
     CHECK(EDIT_SET(SLE_N_CURSOR, 5) == OK);
     CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == OK);
     CHECK(st()[SLS_REC] & SLS_R_ARMED);
-    play(0, 60, 1);
-    play(0, 60, 0);
+    play(60, 1);
+    play(60, 0);
     CHECK(!on(0, 5) && cursor() == 5);                /* the keys record live instead */
     CHECK(VIEW(SLV_TRACKS) == OK);                    /* off NOTES: no entry either */
     CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == OK);
-    play(0, 62, 1);
-    play(0, 62, 0);
+    play(62, 1);
+    play(62, 0);
     CHECK(!on(0, 5));
     return fresh_ok();
 }
@@ -283,13 +299,13 @@ static uint64_t entry_ends_on_view_change_body(void)
     setup();
     core_poly_sustain(0);
     CHECK(VIEW(SLV_NOTES) == OK);
-    play(0, 60, 1);
+    play(60, 1);
     CHECK(on(0, 0));
     CHECK(VIEW(SLV_TRACKS) == OK && VIEW(SLV_NOTES) == OK);
-    play(0, 60, 0);                                   /* let go on the new opening: no advance */
+    play(60, 0);                                      /* let go on the new opening: no advance */
     CHECK(cursor() == 0 && on(0, 0) && nn(0, 0) == 1);
-    play(0, 62, 1);                                   /* a new entry: the step written again */
-    play(0, 62, 0);
+    play(62, 1);                                      /* a new entry: the step written again */
+    play(62, 0);
     CHECK(nn(0, 0) == 1 && note(0, 0, 0) == 62 && cursor() == 1);
     return fresh_ok();
 }
@@ -359,8 +375,8 @@ static uint64_t notes_field_on_drums_badarg_body(void)
         CHECK(EDIT_SET(f, 1) == BAD);
         CHECK(EDIT_ADD(f, 1) == BAD);
     }
-    core_note(SLC_DRUMS, 36, 1);                      /* a hit: no step entry on the drum track */
-    core_note(SLC_DRUMS, 36, 0);
+    play(48, 1);                                      /* a hit (key 7: lane 4): no step entry on the drum track */
+    play(48, 0);
     CHECK(core_state_digest() == d && core_track_digest(SLC_DRUMS) == d3);
     return fresh_ok();
 }

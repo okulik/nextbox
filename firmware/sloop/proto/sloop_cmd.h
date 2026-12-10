@@ -14,6 +14,9 @@
  *                  erase keys.
  *   SLC_GLOBAL     a0: id (SL_G_*); a1: mode; a2..a3: i16 value. Clamped to the range of the id.
  *   SLC_PARAM      a0: track 0..3; a1: id (SL_P_*); a2: mode; a3..a4: i16 value. Clamped to the range of the id.
+ *                  SL_P_SCALE is the scale of the song, as SLOOP sets it in the scale layer: whatever track is named,
+ *                  it sets tracks 0..2 (ADD from the value of track 0), not the drum track. The drum track refuses
+ *                  SL_P_CHORD, SL_P_QUANT and SL_P_TRANS.
  *   SLC_SOUND      a0: track 0..3; a1: mode; a2..a3: i16 value. Tracks 0..2: a preset bank row (sloop_bank.h,
  *                  0..SLB_N-1); track 3: a drum kit (0..SL_NKITS-1). SET takes a row or kit in range, ADD wraps.
  *   SLC_NEW        no arguments: a new project (SLOOP TOOLS > NEW).
@@ -21,7 +24,12 @@
  *   SLC_VIEW       a0: the screen the app shows (SLV_*); a1: the DRUMS group (SLV_D_*, 0 on the other screens).
  *                  Another screen lets go of the held steps and erase keys and opens a new undo session for the
  *                  layer edits (one opening of a layer is one undo); another DRUMS group alone does neither (the
- *                  GRID keys hold nothing). The state block echoes it (SLS_VIEW).
+ *                  GRID keys hold nothing). The state block echoes it (SLS_VIEW). SLV_PUNCH and SLV_ROLL hold their
+ *                  layer open, as a SLOOP layer locked open; leaving one lets go of every key held in it, so the punch,
+ *                  the throws and the rolls end, as letting go of FX or ARP does. While SLV_PUNCH is the view the
+ *                  throws follow the hold keys (SLK_H0 REV THROW, SLK_H1 ECHO THROW), one down as it opens too.
+ *                  Leaving SLV_MIX ends a fill held there (its key up may never come); a fill armed for the next bar
+ *                  stays.
  *   SLC_REC        a0: SLR_TOGGLE (the REC key: arm when stopped, record at once when playing, off again),
  *                  SLR_CLOSE (close the free take: the loop and its tempo), SLR_DROP (drop the free take).
  *                  SLR_CLOSE and SLR_DROP do nothing while no free take runs; SLR_TOGGLE does nothing while one runs.
@@ -40,10 +48,8 @@
  *                  goes on (NORM) or off; a step left empty loses its locks, nudge and fill condition. The grid cursor
  *                  moves to the step. Each key is one undo. Only on SLV_DRUMS with the group SLV_D_GRID and the drum
  *                  track selected, and inside its length: else SLNX_RS_BADARG.
- *   SLC_ERASE      a0: the kind (SLX_*); a1: a note 0..127 (SLX_NOTE) or a lane 0..15 (the others); a2: 1 down, 0 up.
- *                  On the selected track: SLX_NOTE on a synth track only, the other kinds on the drum track only (else
- *                  SLNX_RS_BADARG, as a note or lane out of range). Only on SLV_ERASE: on another screen a key down
- *                  does nothing. ERASED says a key took something out.
+ *   SLC_ERASE      retired (plan 5a): answered SLNX_RS_BADOP. The ERASE keys are key events (below, SLK_L_ERASE);
+ *                  ERASED says a key took something out.
  *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D); a2: SLS_SEC_STORE only, 0 or 1 (below),
  *                  ignored by the others. SLOOP ui_layers.c LY_SONG and the SECTION page.
  *   SLC_SONG       a0: SLG_* (below). SLOOP ui_layers.c LY_SONG keys 13 and 14, and the SONG screen (ui_song.c).
@@ -75,7 +81,7 @@
 #define SLC_CLEAR     0x1B
 #define SLC_STEP      0x1C
 #define SLC_GRID      0x1D
-#define SLC_ERASE     0x1E
+#define SLC_ERASE     0x1E   /* retired: answered SLNX_RS_BADOP, the op reserved */
 #define SLC_SECTION   0x1F
 #define SLC_SONG      0x20
 #define SLC_TOOL      0x21
@@ -102,24 +108,55 @@
 #define SLV_SONG      8   /* SONG */
 #define SLV_OPEN      9   /* OPEN, the file browser */
 #define SLV_SAVEAS    10  /* SAVE AS */
-#define SLV_N         11
+#define SLV_PUNCH     11  /* the PUNCH layer (SLOOP FX): its keys come with SLK_L_FX */
+#define SLV_ROLL      12  /* the ROLL layer (SLOOP ARP): its keys come with SLK_L_ROLL */
+#define SLV_KEY       13  /* the KEY layer (SLOOP SEL, the scale layer): its keys come with SLK_L_SCALE */
+#define SLV_MIX       14  /* the MIX layer (SLOOP GLO): its keys come with SLK_L_MIX */
+#define SLV_N         15
 /* SLC_VIEW DRUMS groups */
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1
 #define SLV_D_SOUND   2
 
-/* SLC_ERASE kinds (SLOOP seq.c key_down, LY_ERASE; editor_live.c ERASE)
- *   SLX_NOTE      a note key: down takes the note out of the pattern (stopped: every step; playing: the step playing
- *                 and each step the sequencer enters while it is down); up lets it go. The keys down together are one
- *                 erase, one undo. Another screen or track lets go of them all.
- *   SLX_LANE      a drum sound (pad) key: as SLX_NOTE, for the lane.
- *   SLX_MUTEMODE  down: the drum MUTE mode on or off (er_mute, SLS_ER_MUTE). Up does nothing.
- *   SLX_MUTE      down: the lane muted or back (drum_mute, SLS_DMUTE): the sequencer skips it, the pads still play
- *                 it. The app sends it for a pad in MUTE mode. Up does nothing. */
-#define SLX_NOTE      0
-#define SLX_LANE      1
-#define SLX_MUTEMODE  2
-#define SLX_MUTE      3
+/* The key event (plan 5a, spec 10.19 row 147): every Next key goes to the Pi on the SLNX event ring (not a command)
+ * and the Pi runs the key code of SLOOP for it (seq.c key_down / key_up), as the FM-1 keybed. Four bytes:
+ *   status  SLNX_EV_ON | track: a key down; SLNX_EV_OFF | track: its up; SLNX_EV_CTL | track: a hold key changed (d1 0,
+ *           no key pressed). The keys play the selected track, as on the FM-1.
+ *   d1      bit 7 clear: a pitch (kbd_base + the kbd_map entry: the piano rows). SLK_KEY set: SLOOP key number k in
+ *           bits 0..6 (0..26, key 0 = F3): the pads (lane l sends drums.c key_of_lane(l), its double the same; in
+ *           ERASE on the drum track every double sends 1, a black key) and the tiles. A key up carries the d1 of its
+ *           down.
+ *   d2      the flags byte: SLK_LAYER (SLOOP LY_*: SLK_L_*), SLK_H0, SLK_H1, SLK_OCT.
+ *   tick    the Next tick of the event.
+ * A pitch is SLOOP key k = pitch - 53 - 12 * oct, oct the octave of SLK_OCT; a k below 0 is k + 12, one octave down
+ * (C3..E3 at octave 0); a k another Next key holds is k + 12, one octave down (C3 and C4 held together). With KEYS
+ * OFF, CHORD OFF and TRANSP 0 every key plays the pitch itself. The level of a drum hit is the hold state of its own
+ * event: hold 0 GHOST, hold 1 HARD, none NORM.
+ * SLK_L_SCALE (KEY) and SLK_L_MIX play nothing (SLOOP ui_layers.c layer_key, the layers its UI runs). A key down in
+ * KEY sets the key of the song, ROOT of every synth track: the pitch class of a pitch (the piano rows, on every
+ * track), or of SLOOP key k ((53 + k) mod 12). In MIX only the key numbers (the tiles) count, by punch.c punch_key w:
+ * w 0..3 MUTE of track w on or off, 4..7 the solo of track w - 4, 8 a fill while it is held (its up ends it), 9 a fill
+ * for the next bar on or off (FILL: NEXT BAR, FILL BAR OFF), 15 tap tempo (the mean of the last three gaps, 40..240
+ * BPM; a gap over 2 s starts again); key 1 (SLOOP MIDI LEARN) and the others nothing. The hold keys have no part in
+ * either: their SLNX_EV_CTL there does nothing. An up in either ends what its down started in another layer. */
+#define SLK_KEY       0x80  /* d1: a SLOOP key number, not a pitch */
+#define SLK_LAYER     0x07  /* d2 bits 0..2: the layer */
+#define SLK_L_PLAY    0     /* the keys play (TRACKS, NOTES, DRUMS, REC) */
+#define SLK_L_FX      1     /* PUNCH */
+#define SLK_L_ERASE   2     /* ERASE */
+#define SLK_L_ROLL    3     /* ROLL */
+#define SLK_L_SCALE   5     /* KEY */
+#define SLK_L_MIX     6     /* MIX (4 and 7 are never sent) */
+#define SLK_H0        0x08  /* d2: hold key 0 is down (TRUE VIDEO: GHOST, REV THROW; SLOOP OCT-) */
+#define SLK_H1        0x10  /* d2: hold key 1 is down (INV VIDEO: HARD, ECHO THROW; SLOOP OCT+) */
+#define SLK_OCT       0xE0  /* d2 bits 5..7: the Next octave + 3, the octave being (kbd_base - 48) / 12 */
+#define SLK_OCT_SHIFT 5
+
+/* SLC_ERASE (0x1E) is retired (plan 5a): the Pi answers it SLNX_RS_BADOP, and the op stays reserved. The ERASE keys
+ * are key events with SLK_L_ERASE (SLOOP seq.c key_down, LY_ERASE): a note key or pad takes its note or sound out of
+ * the pattern while held (stopped: every step; playing: each step the sequencer enters), the keys down together one
+ * erase and one undo; on the drum track a black key (every double: 1 | SLK_KEY) turns MUTE mode on or off
+ * (SLS_ER_MUTE), in which a pad mutes its lane or brings it back (SLS_DMUTE). */
 
 /* SLC_REC */
 #define SLR_TOGGLE    0

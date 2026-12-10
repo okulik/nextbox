@@ -2,9 +2,11 @@
 
 nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry
 Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
-Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v3). Milestone 3 is built: TRACKS,
-playing notes on four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, and now recording
-(REC), the steps (STEPS), NOTES and PATTERN, DRUMS, ERASE, undo and clear. Song and files come in later milestones.
+Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). Built: TRACKS, playing notes on
+four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, recording (REC), the steps (STEPS),
+NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
+ROLL, KEY and MIX (milestone 5a, done and accepted on the hardware). The sound pages come in
+milestone 5b.
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
@@ -60,7 +62,8 @@ attaches again.
 |---|---|
 | Z S X D C V G B H N J M | piano, lower octave (white keys Z X C V B N M, sharps S D G H J); Z is C3 at octave 0 |
 | Q 2 W 3 E R 5 T 6 Y 7 U | piano, an octave up (white keys Q W E R T Y U, sharps 2 3 5 6 7); Q is C4 |
-| 1 / 0 | octave down / up (not on the drum track) |
+| 1 / 0 | octave down / up (not on the drum track; in PUNCH and MIX 0 does nothing and 1 is a tile) |
+| TRUE VIDEO / INV VIDEO (hold) | on the drum track, while hitting a pad: TRUE VIDEO makes a GHOST hit, INV VIDEO a HARD one (the others are NORM), wherever the pads play. In PUNCH: TRUE VIDEO = REV THROW, INV VIDEO = ECHO THROW, both = both. Screens label them `TV` and `IV`. They sit outside the 8 x 5 matrix, 0 of 13 combinations tested ghost |
 | S+1 ... S+4 | select track 1 to 4; track 4 is the drums |
 | 1 2 3 4 / Q W E R / A S D F / Z X C V | on the drum track: the 16 drum pads |
 | 5 6 7 8 / T Y U I / G H J K / B N M | on the drum track: the same pads again, for fast rolls (pad 16 has no double) |
@@ -77,6 +80,10 @@ attaches again.
 | C+S | NOTES (SEQ's piano roll), on a synth track: Up / Down pick NOTE, PITCH, LEN, FORCE and the sheet; Left / Right change the value (on NOTE they move to the next note); the piano keys write the note under edit; `,` `.` zoom the roll. On COPY and DELETE, press Right twice (AGAIN) to do it. C+S again moves to PATTERN |
 | S+4, then C+S | DRUMS (the drum track): the grid, KIT and SOUND on one screen; 5 6 7 8 pick the page of 16 steps; C+S (or C+E) moves the white frame to the next group (GRID, KIT, SOUND); in KIT and SOUND the pads play the sounds |
 | S+E | ERASE: hold the key of a note (synth tracks: the 24 piano keys) or a pad (drum track) to erase it, while playing or stopped. On the drum track, any key of the double block (5 6 7 8 / T Y U I / G H J K / B N M, for example T) switches MUTE mode, where a pad mutes or unmutes its sound. S+E again or BREAK closes it |
+| S+F | PUNCH (FX): hold a key to punch an effect in, let go for out; one effect at a time, a new key takes over. The 16 white effects on 1 2 3 4 / Q W E R / A S D F / Z X C V (LOOP 4 ... WOBBLE), the 11 black ones on 5 6 7 / T Y U / G H J / B N (K LOW ... FADE); 8, I, K, M nothing. `;` `"` set FADE (0-15). Up / Down pick a dial, Left / Right change it: FILTER, DUST, DUCK, TRK FLT. S+F again or BREAK closes it |
+| S+A | ROLL (ARP): hold pads (drum track) or piano keys (synth tracks) and they repeat at RATE (1/8 ... 1/64) while the music plays, several at once, and record while REC runs. Left / Right change RATE; 1 and 0 move the octave on a synth track; on the drum track TRUE VIDEO / INV VIDEO give ghost / hard rolls. S+A again or BREAK closes it |
+| S+K | KEY (SEL): press a piano key to set the song key (the root); on every track, the drum track too. The dials CHORD (OFF, TRIAD, 7TH, 9TH, SUS4, POWER), SCALE, KEYS (OFF, SNAP, WHITE) and TRANSP. The keys show the scale (the root green, notes in the scale white) and, in chord mode, the chord each key plays (`M` minor, `5` power). No key plays notes inside this layer. On the drum track only SCALE is shown. S+K again or BREAK closes it |
+| S+G | MIX (GLO): 1 2 3 4 mute tracks 1-4, Q W E R solo them, A plays a FILL while held, S arms the next BAR as a fill (again cancels), V taps the tempo (and shows it, flashing on the beat). Up / Down pick a track level, Left / Right change it. S+G again or BREAK closes it |
 | EDIT / C+EDIT | undo / redo (one level, as SLOOP) |
 | DELETE | tapped: clears a held step's nudge, locks and fill in STEPS, deletes the note under edit in NOTES. Held for 2 s: clears the selected track, with a ring that fills while you hold |
 
@@ -87,6 +94,7 @@ The Kempston mouse also works: click or hover a dial, a value or a track row, dr
 value. It is built but not yet checked on the hardware (the KS3 has no mouse). The mouse acts on TRACKS and the page
 cards; the REC and layer screens take keys only.
 
-**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: the layer keys S+F, S+A, S+K,
-S+G, S+O, GRAPH (visualiser), S+BREAK (menu), SONG (C+S again on PATTERN), and the pages of every button but GLO,
+**The note keys** play like the FM-1 keybed: each is a key press that SLOOP's own key code turns into notes, so the song key, SCALE, KEYS, CHORD and TRANSP change what they play (with KEYS OFF, CHORD OFF and TRANSP 0, Z is C3 and Q is C4 at octave 0). Layers toggle: a layer key opened over another layer replaces it. A held punch and rolls survive STOP.
+
+**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), S+BREAK (menu), SONG (C+S again on PATTERN), and the pages of every button but GLO,
 PRESETS, SEQ (NOTES, PATTERN, and DRUMS on the drum track) (C+F, C+A, C+K, C+O, C+N, C+L; C+E on a synth track).

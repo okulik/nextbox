@@ -28,6 +28,7 @@ static void core_project_apply(const project_t *p);   /* project.c:650 project_a
 #include "sloop_core.h"
 #include "sloop_pattern.h"
 #include "sloop_edit.c"              /* the port of SLOOP's UI logic: it needs seq.c's statics (sloop_edit.h) */
+#include "sloop_keys.c"              /* the Next key events through seq.c key_down / key_up (sloop_event) */
 
 _Static_assert(CORE_FRAMES == CTL, "CORE_FRAMES must equal SLOOP CTL");
 _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
@@ -39,6 +40,7 @@ void core_init(void)
 {
     preview_init();
     arr_defaults(&arrangement);                    /* project.c:788 persist_boot: the song order SLOOP boots with */
+    keys_init();                                   /* the layer and hold key bits of the key path (sloop_keys.c) */
 }
 
 void core_render(int16_t out[CORE_FRAMES * 2])
@@ -46,6 +48,7 @@ void core_render(int16_t out[CORE_FRAMES * 2])
     ed.blocks++;                                   /* (the time of sloop_edit.c accel) */
     fm6_poll();
     mix_block(block, CTL);
+    keys_block();                                  /* the key ups that waited for this block (sloop_keys.c) */
     for (uint32_t i = 0; i < CTL * 2; i++) out[i] = (int16_t)clamp(block[i], -32768, 32767);
 }
 
@@ -105,6 +108,8 @@ void core_poly_sustain(uint32_t k)
     preview_param(k, P_SUS, 127);
     preview_param(k, P_AMODE, 0);
 }
+/* a note on part k, as a MIDI keyboard plays it (preview_note): the demo and the tests; the Next keys take the key
+ * path (sloop_event) */
 void core_note(uint32_t k, uint32_t note, uint32_t on)
 {
     ed_pen(k, note, on);                           /* the SEQ layer pen follows the notes played (sloop_edit.c) */
@@ -200,6 +205,12 @@ void core_param_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def)
 {
     core_desc(id < P_COUNT ? &TP[id] : 0, min, max, def);
 }
+static const char *core_name(const param_desc_t *d, int32_t v)
+{
+    return d && d->fmt == F_ENUM && d->names && v >= d->min && v <= d->max ? d->names[v] : "";
+}
+const char *core_global_name(uint32_t id, int32_t v) { return core_name(id < G_COUNT ? &GP[id] : 0, v); }
+const char *core_param_name(uint32_t id, int32_t v) { return core_name(id < P_COUNT ? &TP[id] : 0, v); }
 
 uint32_t core_track_engine(uint32_t k) { return k < NTRK ? trk[k].eng_req : 0; }
 uint32_t core_track_preset(uint32_t k) { return k < NTRK ? trk[k].preset : 0; }
@@ -315,7 +326,26 @@ uint32_t core_track_digest(uint32_t k)
 }
 
 uint32_t core_panic_req(void) { return panic_req; }
+uint32_t core_keys_down(void) { return fm1_in.notes; }
+int32_t core_octave(void) { return song.octave; }
+void core_live_held(uint32_t k, uint32_t held[4])
+{
+    if (k < NTRK) memcpy(held, live_held[k], sizeof live_held[k]);
+    else memset(held, 0, sizeof live_held[0]);
+}
+uint32_t core_arp_notes(uint32_t k, uint32_t list[65])
+{
+    uint32_t cnt;
+    return k < NPART ? arp_list(&trk[k], list, &cnt) : 0;
+}
 uint32_t core_midi_drum_lane(uint32_t note) { return midi_drum_lane(note); }
+uint32_t core_hits(uint8_t note[4])
+{
+    uint32_t h = vis_hit;
+    vis_hit = 0;
+    memcpy(note, (const uint8_t *)vis_note, NTRK);
+    return h;
+}
 
 /* ---------------------------------------------------------------------------------------------- song mode --- */
 /* ported from project.c:650 project_apply: a project into the working one, the transport stops, everything sounding

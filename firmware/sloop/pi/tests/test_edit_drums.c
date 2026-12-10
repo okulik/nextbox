@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The edit port (sloop_edit.c), part 4: DRUMS (SLOOP ui_studio.c: the GRID keys and knobs, the sheet, SOUND TUNE and
- * DECAY) and the ERASE layer (seq.c, editor_live.c: the erase keys, MUTE mode; ui_layers.c: SHIFT, LENGTH, TRANSP).
- * Through sloop_command, sloop_state, sloop_detached and the pattern image, on the host core. Each test runs in a
- * fresh process: SLOOP keeps global state. */
+ * DECAY) and the ERASE layer (seq.c key_down LY_ERASE: the erase keys as key events, MUTE mode; ui_layers.c: SHIFT,
+ * LENGTH, TRANSP). Through sloop_command, sloop_event, sloop_state, sloop_detached and the pattern image, on the host
+ * core. Each test runs in a fresh process: SLOOP keeps global state. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -42,7 +42,6 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define DRUMS(g)          slc(SLC_VIEW, SLV_DRUMS, (g), 0, 0, 0)
 #define SEL(k)            slc(SLC_SELECT, (k), 0, 0, 0, 0)
 #define GRID(i)           slc(SLC_GRID, (i), 0, 0, 0, 0)
-#define ERASE(kind, n, d) slc(SLC_ERASE, (kind), (n), (d), 0, 0)
 #define STEP(i, d)        slc(SLC_STEP, (i), (d), 0, 0, 0)
 #define PLAY()            slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0)
 #define UNDO()            slc(SLC_UNDO, 0, 0, 0, 0, 0)
@@ -61,8 +60,18 @@ static const uint8_t *st(void)
 static int16_t i16(const uint8_t *b, int off) { return (int16_t)(uint16_t)(b[off] | b[off + 1] << 8); }
 static int16_t val(int i) { return i16(st(), SLS_VAL(i)); }
 static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) core_render(b); }
-/* the new project's stop (transport_req 2) is taken by the first block, as nextboxd's blocks run before any op */
-static void setup(void) { core_init(); core_new_project(); CHECK(sloop_cmd_init() == 0); blocks(2); }
+/* SLOOP core.h P_TRANS, just before P_SLEN (checked against its range in setup) */
+#define P_TRANS (SL_P_SLEN - 1)
+/* the new project's stop (transport_req 2) is taken by the first block, as nextboxd's blocks run before any op.
+ * TRANSP 0 on track 0: its power-on sound (808 BOOM) has -24, which its keys follow (seq.c kb_map), ERASE keys too */
+static void setup(void)
+{
+    int32_t mn, mx, df;
+    core_init(); core_new_project(); CHECK(sloop_cmd_init() == 0); blocks(2);
+    core_param_desc(P_TRANS, &mn, &mx, &df);
+    CHECK(mn == -24 && mx == 24 && df == 0 && core_param(0, P_TRANS) == -24);
+    core_set_param(0, P_TRANS, 0);
+}
 static int text_is(int off, int len, const char *m)
 {
     const uint8_t *s = st();
@@ -73,6 +82,21 @@ static int text_is(int off, int len, const char *m)
 }
 static int msg_is(const char *m) { return text_is(SLS_MSG, SLS_MSG_LEN, m); }
 static int txt_is(int i, const char *m) { return text_is(SLS_TXT(i), SLS_TXT_LEN, m); }
+/* an ERASE key (proto/sloop_cmd.h SLK_*): d1 (a pitch, or SLK_KEY | a SLOOP key) down (1) or up (0) on the ERASE layer
+ * at octave 0, then a block (each key event in a block of its own) */
+static void ekey(uint8_t d1, int down)
+{
+    uint8_t e[4] = { down ? SLNX_EV_ON : SLNX_EV_OFF, d1, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
+    sloop_event(e);
+    blocks(1);
+}
+/* ported from drums.c:132 key_of_lane: the pad of lane l sends it */
+static uint8_t pad_key(uint32_t l)
+{
+    static const uint8_t K[7] = {0, 2, 4, 6, 7, 9, 11};
+    return (uint8_t)(SLK_KEY | ((l / 7u) * 12u + K[l % 7u]));
+}
+#define BLACK_KEY (SLK_KEY | 1)   /* F#3: in ERASE on the drum track every double sends it */
 /* renders until track k plays step i (at most 4 bars at 120 BPM); 0 if it never does */
 static int until_step(uint32_t k, int i)
 {
@@ -259,11 +283,8 @@ static uint64_t drum_field_on_synth_badarg_body(void)
         CHECK(EDIT_ADD(f, 1) == BAD);
         CHECK(EDIT_SET(f, 0) == BAD);
     }
-    CHECK(VIEW(SLV_ERASE) == OK);
-    CHECK(ERASE(SLX_LANE, 0, 1) == BAD && ERASE(SLX_MUTEMODE, 0, 1) == BAD && ERASE(SLX_MUTE, 2, 1) == BAD);
-    CHECK(digest() == d && st()[SLS_ER] == 0);
     CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_ERASE) == OK);
-    CHECK(EDIT_ADD(SLE_E_TRANSP, 1) == BAD && ERASE(SLX_NOTE, 60, 1) == BAD);   /* synth only on drums */
+    CHECK(EDIT_ADD(SLE_E_TRANSP, 1) == BAD);          /* synth only on drums */
     CHECK(digest() == d);
     return fresh_ok();
 }
@@ -276,12 +297,13 @@ static uint64_t erase_every_step_stopped_body(void)
     for (uint32_t i = 0; i < 8; i++) put_note(0, i, 60);
     put_note(0, 8, 62);
     CHECK(VIEW(SLV_ERASE) == OK);
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK);
+    ekey(60, 1);
     for (uint32_t i = 0; i < 8; i++) CHECK(!on(0, i));
     CHECK(on(0, 8) && note(0, 8, 0) == 62);
     CHECK(msg_is("ERASED"));
     CHECK(st()[SLS_ER] & SLS_ER_NOW);
-    CHECK(ERASE(SLX_NOTE, 60, 0) == OK && !(st()[SLS_ER] & SLS_ER_NOW));
+    ekey(60, 0);
+    CHECK(!(st()[SLS_ER] & SLS_ER_NOW));
     return fresh_ok();
 }
 static void test_erase_every_step_stopped(void) { CHECK_FRESH(erase_every_step_stopped_body); }
@@ -293,12 +315,13 @@ static uint64_t erase_one_session_body(void)
     put_note(0, 1, 62);
     put_note(0, 2, 64);
     CHECK(VIEW(SLV_ERASE) == OK);
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK && ERASE(SLX_NOTE, 62, 1) == OK);   /* a second key while one is down */
+    ekey(60, 1);
+    ekey(62, 1);                                              /* a second key while one is down */
     CHECK(!on(0, 0) && !on(0, 1) && on(0, 2));
-    CHECK(ERASE(SLX_NOTE, 62, 0) == OK && ERASE(SLX_NOTE, 60, 0) == OK);
+    ekey(62, 0);
+    ekey(60, 0);
     CHECK(UNDO() == OK && on(0, 0) && on(0, 1));             /* both keys: one erase, one undo */
     CHECK(UNDO() == OK && msg_is("NOTHING TO UNDO"));
-    CHECK(ERASE(SLX_NOTE, 128, 1) == BAD && ERASE(SLX_NOTE, 60, 2) == BAD && ERASE(4, 0, 1) == BAD);
     return fresh_ok();
 }
 static void test_erase_one_session(void) { CHECK_FRESH(erase_one_session_body); }
@@ -310,10 +333,10 @@ static uint64_t erase_as_it_plays_body(void)
     CHECK(VIEW(SLV_ERASE) == OK);
     CHECK(PLAY() == OK);
     CHECK(until_step(0, 2));
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK);                      /* the step playing goes at once */
+    ekey(60, 1);                                              /* the step playing goes at once */
     CHECK(!on(0, 2) && on(0, 3));
     CHECK(until_step(0, 5));                                  /* 3, 4 and 5 as the sequencer enters them */
-    CHECK(ERASE(SLX_NOTE, 60, 0) == OK);
+    ekey(60, 0);
     CHECK(until_step(0, 9));
     for (uint32_t i = 0; i < 16; i++) CHECK(on(0, i) == (i < 2 || i > 5));
     CHECK(msg_is("ERASED"));
@@ -327,15 +350,18 @@ static uint64_t erase_released_on_view_change_body(void)
     fill_notes(60);
     CHECK(VIEW(SLV_ERASE) == OK && PLAY() == OK);
     CHECK(until_step(0, 2));
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK && !on(0, 2));
+    ekey(60, 1);
+    CHECK(!on(0, 2));
     CHECK(VIEW(SLV_TRACKS) == OK);
     CHECK(!(st()[SLS_ER] & SLS_ER_NOW));
     CHECK(until_step(0, 10));                                 /* 8 more steps */
     for (uint32_t i = 0; i < 16; i++) CHECK(on(0, i) == (i != 2));
-    CHECK(VIEW(SLV_ERASE) == OK && ERASE(SLX_NOTE, 60, 0) == OK);   /* its late key up does nothing */
+    CHECK(VIEW(SLV_ERASE) == OK);
+    ekey(60, 0);                                              /* its late key up does nothing */
     CHECK(until_step(0, 13));
     for (uint32_t i = 0; i < 16; i++) CHECK(on(0, i) == (i != 2));
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK && !on(0, 13));        /* a new key down erases again */
+    ekey(60, 1);                                              /* a new key down erases again */
+    CHECK(!on(0, 13));
     return fresh_ok();
 }
 static void test_erase_released_on_view_change(void) { CHECK_FRESH(erase_released_on_view_change_body); }
@@ -346,7 +372,8 @@ static uint64_t erase_released_on_track_change_body(void)
     fill_notes(60);
     CHECK(VIEW(SLV_ERASE) == OK && PLAY() == OK);
     CHECK(until_step(0, 2));
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK && !on(0, 2));
+    ekey(60, 1);
+    CHECK(!on(0, 2));
     CHECK(SEL(1) == OK && SEL(0) == OK);
     CHECK(until_step(0, 8));
     for (uint32_t i = 0; i < 16; i++) CHECK(on(0, i) == (i != 2));
@@ -361,7 +388,8 @@ static uint64_t detach_releases_keys_body(void)
     fill_notes(60);
     CHECK(VIEW(SLV_ERASE) == OK && PLAY() == OK);
     CHECK(until_step(0, 2));
-    CHECK(ERASE(SLX_NOTE, 60, 1) == OK && !on(0, 2));
+    ekey(60, 1);
+    CHECK(!on(0, 2));
     sloop_detached();
     CHECK(!(st()[SLS_ER] & SLS_ER_NOW));
     blocks(2);
@@ -382,9 +410,12 @@ static uint64_t erase_drum_lanes_body(void)
     CHECK(SEL(SLC_DRUMS) == OK && DRUMS(SLV_D_GRID) == OK);
     CHECK(EDIT_SET(SLE_D_SOUND, 2) == OK && GRID(1) == OK && GRID(3) == OK);
     CHECK(EDIT_SET(SLE_D_SOUND, 4) == OK && GRID(3) == OK);
-    CHECK(VIEW(SLV_ERASE) == OK && ERASE(SLX_LANE, 2, 1) == OK);
+    CHECK(VIEW(SLV_ERASE) == OK);
+    ekey(pad_key(2), 1);
     CHECK(!hit(1, 2) && !hit(3, 2) && hit(3, 4) && msg_is("ERASED"));
-    CHECK(ERASE(SLX_LANE, 2, 0) == OK);
+    CHECK(st()[SLS_ER] & SLS_ER_NOW);
+    ekey(pad_key(2), 0);
+    CHECK(!(st()[SLS_ER] & SLS_ER_NOW));
     return fresh_ok();
 }
 static void test_erase_drum_lanes(void) { CHECK_FRESH(erase_drum_lanes_body); }
@@ -393,28 +424,28 @@ static uint64_t mute_mode_body(void)
 {
     setup();
     CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_ERASE) == OK);
-    CHECK(ERASE(SLX_MUTEMODE, 0, 1) == OK && (st()[SLS_ER] & SLS_ER_MUTE));
-    CHECK(ERASE(SLX_MUTEMODE, 0, 0) == OK && (st()[SLS_ER] & SLS_ER_MUTE));   /* (the key up: nothing) */
-    CHECK(ERASE(SLX_MUTE, 2, 1) == OK && i16(st(), SLS_DMUTE) == 1 << 2);
+    ekey(BLACK_KEY, 1);
+    CHECK(st()[SLS_ER] & SLS_ER_MUTE);
+    ekey(BLACK_KEY, 0);
+    CHECK(st()[SLS_ER] & SLS_ER_MUTE);                        /* (the key up: nothing) */
+    ekey(pad_key(2), 1);
+    CHECK(i16(st(), SLS_DMUTE) == 1 << 2);
     CHECK((img(3)[SLP_DMUTE] & (1 << 2)) != 0);
-    CHECK(ERASE(SLX_MUTE, 2, 0) == OK && i16(st(), SLS_DMUTE) == 1 << 2);
-    CHECK(ERASE(SLX_MUTE, 2, 1) == OK && i16(st(), SLS_DMUTE) == 0);
-    CHECK(ERASE(SLX_MUTEMODE, 0, 1) == OK && !(st()[SLS_ER] & SLS_ER_MUTE));
-    CHECK(VIEW(SLV_TRACKS) == OK && ERASE(SLX_MUTEMODE, 0, 1) == OK && !(st()[SLS_ER] & SLS_ER_MUTE));   /* off screen */
+    ekey(pad_key(2), 0);
+    CHECK(i16(st(), SLS_DMUTE) == 1 << 2);
+    ekey(pad_key(2), 1);
+    CHECK(i16(st(), SLS_DMUTE) == 0);
+    ekey(pad_key(2), 0);
+    ekey(BLACK_KEY, 1);
+    ekey(BLACK_KEY, 0);
+    CHECK(!(st()[SLS_ER] & SLS_ER_MUTE));
+    CHECK(VIEW(SLV_TRACKS) == OK);                            /* off the layer: the key plays its lane */
+    uint8_t e[4] = { SLNX_EV_ON | SLC_DRUMS, BLACK_KEY, SLK_L_PLAY | 3 << SLK_OCT_SHIFT, 0 };
+    sloop_event(e);
+    CHECK(!(st()[SLS_ER] & SLS_ER_MUTE));
     return fresh_ok();
 }
 static void test_mute_mode(void) { CHECK_FRESH(mute_mode_body); }
-
-static uint64_t erase_lane_range_body(void)
-{
-    setup();
-    CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_ERASE) == OK);
-    uint32_t d = digest();
-    CHECK(ERASE(SLX_LANE, 16, 1) == BAD && ERASE(SLX_MUTE, 16, 1) == BAD && ERASE(SLX_LANE, 255, 0) == BAD);
-    CHECK(digest() == d && st()[SLS_ER] == 0);
-    return fresh_ok();
-}
-static void test_erase_lane_range(void) { CHECK_FRESH(erase_lane_range_body); }
 
 static uint64_t shift_one_undo_body(void)
 {
@@ -468,7 +499,6 @@ int main(void)
     RUN(test_detach_releases_keys);
     RUN(test_erase_drum_lanes);
     RUN(test_mute_mode);
-    RUN(test_erase_lane_range);
     RUN(test_shift_one_undo);
     RUN(test_length_transp);
     T_DONE();

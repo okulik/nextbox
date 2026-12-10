@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 3), as
+/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 4, the
+ * layout of version 3), as
  * the engine writes them (pi/src/sloop_engine_cmd.c, sloop_state), then decoded and diffed. */
 #include <stdint.h>
 #include <string.h>
@@ -410,6 +411,23 @@ static void test_decode_v2_refused(void)
     CHECK(memcmp(&v, &before, sizeof v) == 0);
 }
 
+/* State v4 (plan 5a: the key events mean something new) and nothing else: a v3 block of the same layout is refused,
+ * so a Next app and a Pi of another plan show NO PI */
+static void test_v4_only(void)
+{
+    proj_t p = fresh();
+    uint8_t buf[SLS_LEN];
+    sl_view_t v, before;
+    enc(&p, buf);
+    memset(&v, 0x55, sizeof v);
+    memcpy(&before, &v, sizeof v);
+    CHECK(SLS_VER == 4);
+    CHECK(sl_decode(buf, SLS_LEN, 3, &v) == 0);
+    CHECK(sl_decode(buf, SLS_LEN, 5, &v) == 0);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+    CHECK(sl_decode(buf, SLS_LEN, 4, &v) == 1);
+}
+
 static void test_diff_song_and_file(void)
 {
     proj_t p = fresh(), q;
@@ -485,6 +503,7 @@ int main(void)
     RUN(test_diff_v2_bits);
     RUN(test_decode_v3_song);
     RUN(test_decode_v2_refused);
+    RUN(test_v4_only);
     RUN(test_diff_song_and_file);
     RUN(test_unsaved_macro);
     T_DONE();

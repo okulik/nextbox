@@ -15,10 +15,11 @@
  *   steps        the SEQ layer: step keys, held steps and their edits, locks, fill (ui_layers.c), the pen
  *   notes        SEQ > NOTES: the note under edit, PITCH LEN FORCE, the sheet, the step entry (ui.c, ui_input.c)
  *   drums        DRUMS: the grid keys and knobs, the sheet, SOUND TUNE and DECAY (ui_studio.c)
- *   erase        the ERASE layer: the erase keys, MUTE mode (seq.c, editor_live.c), SHIFT LENGTH TRANSP (ui_layers.c)
+ *   erase        the ERASE layer: SHIFT LENGTH TRANSP (ui_layers.c); its keys are key events (sloop_keys.c)
  *   counters     the change and settings counters and fresh (edit_changed, edit_cfg_changed, edit_taken)
  *   song         sections (play, the quick chain, store, load, erase), song mode, SONG REC, the SONG screen, TOOLS
  *                (ui_layers.c LY_SONG, ui_song.c, project.c, ui_input.c), and PLAY in song mode
+ *   KEY, MIX     the keys of the KEY and MIX layers (ui_layers.c layer_key, tap_tempo); they come as key events
  *   user, favs   the USER page (upreset.c up_ui) and the favourites (ui.c fav_toggle)
  *   fields       edit_field: the SLC_EDIT dispatch
  *   state        edit_state: the version 2 and 3 fields of the state block */
@@ -51,6 +52,7 @@ static struct {
     uint8_t song_cursor;        /* ui_song.c:4 song_cursor: the SONG entry under the cursor */
     uint8_t song_store_armed, song_load_armed;   /* ui_song.c:4: ENTER (REC) and 0 (OCT+) asked for their again */
     uint32_t song_store_t;      /* ui_song.c:5 song_store_t: when (ed_ms) */
+    uint32_t tap_ms[4], tap_n;  /* ui.tap_ms, ui.tap_n: the last taps of MIX TAP (ed_ms), and their count */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
 
 /* ------------------------------------------------------------------------------------------------- counters --- */
@@ -244,9 +246,14 @@ static void ed_release(void)
     fm1_irq_on();
 }
 
+static void keys_release_all(void);             /* (sloop_keys.c) */
+static void keys_view(uint32_t old_view, uint32_t view);
+static void keys_codes(uint8_t c[SLS_KEYC_N]);
+
 void edit_detached(void)
 {
     ed_release();
+    keys_release_all();                         /* (the keys the app held: no up will come) */
     ed.chain_taps = 0;                          /* (the transport stops: no chain to play) */
 }
 
@@ -259,6 +266,7 @@ int edit_view(uint32_t view, uint32_t group)
     if (view != ed.view) {
         if (ed.view == SLV_SAVE)
             chain_release();                    /* Deviation 3: leaving the SAVE layer is letting go of SAVE */
+        keys_view(ed.view, view);               /* (the layer views: their keys, the throws, the fill held) */
         ed_release();
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
@@ -464,9 +472,9 @@ static uint32_t ed_held_first(void)                     /* the first step held, 
 }
 
 /* ported from seq.c:3531 (MIDI in, the notes on the selected track): the pen of the SEQ layer is the note played,
- * or the notes held together (a chord), as the FM-1 keys (seq.c:2314 key_down) and a MIDI keyboard make it. The
- * Next keys come as notes (core_note), so they write the pen the same way; mi_pen is SLOOP's own (cleared on a
- * panic). The drum track writes pen_lane itself (seq.c drum_input). */
+ * or the notes held together (a chord), as a MIDI keyboard makes it; for the notes of core_note (the demo, the
+ * tests). The Next keys write it in seq.c:2314 key_down itself (the key path, sloop_keys.c), as the FM-1 keys do;
+ * mi_pen is SLOOP's own (cleared on a panic). The drum track writes pen_lane itself (seq.c drum_input). */
 static void ed_pen(uint32_t k, uint32_t note, uint32_t on)
 {
     if (k >= NTRK || note > 127u || is_drum(&trk[k]))
@@ -1172,27 +1180,19 @@ static int ed_notes_field(uint32_t field, uint32_t mode, int32_t v)
 /* ported from ui_input.c:704 seq_entry, the step entry, acid style: the notes played together on the selected track
  * (POLY up to 4, MONO the last one, chord mode the chord) become the cursor step; letting all go moves on (menu SEQ >
  * STEP ADVANCE: ON; the menu is not in the headless build). Not while recording or armed: the notes record live then.
- * The Next's keys come as notes, one by one (as midi_entry, ui_input.c:627, takes a MIDI keyboard's), from core_note
- * after they sound; ed.ent_held is midi_entry's mi_held. A chord in chord mode is built here (seq.c chord_notes): the
- * Next keys are not SLOOP keys, so kb_nt has none for them. */
-static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
+ * The Next keys come through the key path (sloop_keys.c): ed_entry_key takes each key as it goes down, as seq_entry
+ * takes the keys pressed. ed_entry takes the notes of core_note (the demo, the tests) one by one, as midi_entry
+ * (ui_input.c:627) takes a MIDI keyboard; ed.ent_held is its mi_held. All let go: no key down (fm1_in.notes) and no
+ * note held (ed.ent_held). */
+static int ed_entry_on(const track_t *t)
 {
-    track_t *t;
+    return ed.view == SLV_NOTES && t == TSEL && !is_drum(t) && !song.rec && !rec_wait && !ft_on;
+}
+static step_t *ed_entry_step(track_t *t)                /* the cursor step, emptied as the entry opens on it */
+{
     step_t *st;
-    if (k >= NTRK || note > 127u)
-        return;
-    if (!on) {
-        ed.ent_held[note >> 5] &= ~(1u << (note & 31u));
-        if (ed.entry_open && !(ed.ent_held[0] | ed.ent_held[1] | ed.ent_held[2] | ed.ent_held[3]))
-            cursor_set(ed.cursor + 1);
-        return;
-    }
-    t = &trk[k];
-    if (ed.view != SLV_NOTES || t != TSEL || is_drum(t) || song.rec || rec_wait || ft_on)
-        return;
     cursor_fix();
     st = &t->step[ed.cursor];
-    ed.ent_held[note >> 5] |= 1u << (note & 31u);
     if (!ed.entry_open) {
         ed.entry_open = 1;
         undo_mark(t, (undo_sess += 4u) | 3u);
@@ -1201,9 +1201,13 @@ static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
         st->flags &= (uint8_t)~(SF_CONT_ALL | SF_LEG);  /* (2.7: step entry: the step's own notes only) */
         st->time = ST_NOTE;
     }
-    if (t->p[P_CHORD] && !t->p[P_VOICE]) {              /* chord mode (2.4.1): the chord as it sounds */
-        uint8_t c[4];
-        uint32_t m = chord_notes(t, note, c), j;
+    return st;
+}
+/* note into the step; in chord mode the m notes of c, the chord as it sounds */
+static void ed_entry_put(const track_t *t, step_t *st, uint32_t note, const uint8_t *c, uint32_t m)
+{
+    uint32_t j;
+    if (t->p[P_CHORD] && !t->p[P_VOICE]) {
         for (j = 0; j < m && st->n < 4u; j++)
             st->note[st->n++] = c[j];
     } else if (t->p[P_VOICE]) {
@@ -1214,6 +1218,40 @@ static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
     }
     last_note = (uint8_t)note;
     edit_changed();
+}
+/* ui_input.c:747: all let go, the cursor moves on */
+static void ed_entry_let_go(void)
+{
+    if (ed.entry_open && !fm1_in.notes && !(ed.ent_held[0] | ed.ent_held[1] | ed.ent_held[2] | ed.ent_held[3]))
+        cursor_set(ed.cursor + 1);
+}
+/* a note of core_note; in chord mode its chord is built here (seq.c chord_notes) */
+static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
+{
+    uint8_t c[4];
+    track_t *t;
+    if (k >= NTRK || note > 127u)
+        return;
+    if (!on) {
+        ed.ent_held[note >> 5] &= ~(1u << (note & 31u));
+        ed_entry_let_go();
+        return;
+    }
+    t = &trk[k];
+    if (!ed_entry_on(t))
+        return;
+    ed.ent_held[note >> 5] |= 1u << (note & 31u);
+    ed_entry_put(t, ed_entry_step(t), note, c, t->p[P_CHORD] && !t->p[P_VOICE] ? chord_notes(t, note, c) : 0u);
+}
+/* key k just went down (seq.c key_down): its note (kb_root, kb_map when it went down), in chord mode the chord as it
+ * sounds (kb_nt: CHORD+, VLEAD), as seq_entry takes it (ui_input.c:731). A key that plays nothing (silent under
+ * WHITE, a CHORD+ modifier) writes nothing. */
+static void ed_entry_key(uint32_t k)
+{
+    track_t *t = &trk[kb_trk[k] % NTRK];
+    if (kb_kind[k] != KS_NOTE || !kb_n[k] || !ed_entry_on(t))
+        return;
+    ed_entry_put(t, ed_entry_step(t), kb_root[k], kb_nt[k], kb_n[k] > 4u ? 4u : kb_n[k]);
 }
 
 /* ---------------------------------------------------------------------------------------------------- drums --- */
@@ -1429,55 +1467,12 @@ static int ed_drum_field(uint32_t field, uint32_t mode, int32_t v)
 }
 
 /* ---------------------------------------------------------------------------------------------------- erase --- */
-/* The ERASE layer (EDIT held, seq.c "erase"): a key held takes its note (synth) or sound (drums) out of the selected
- * pattern, stopped from every step, playing from the step playing and each step the sequencer enters while it is held
- * (seq.c:2860, MPC style); seq.c keeps the keys in er_notes / er_lanes, here as the Next sends them. On the drum track
- * MUTE mode turns the pads into mutes (er_mute, drum_mute). The knobs are the pattern tools (ui_layers.c "tools"). */
-
-/* SLC_ERASE: ported from editor_live.c:72-96 (the editor ERASE, on the selected track: a new erase session per first
- * key, seq.c:2230) and seq.c:2222-2229 (a black key: MUTE mode; a white key in MUTE mode: its sound muted). The kind
- * names the key: the app sends SLX_MUTE for a pad in MUTE mode, as seq.c key_down picks by er_mute. A chord mode key
- * erases its note only, as the editor does (the Next keys are not SLOOP keys: kb_nt has no chord for them). */
-int edit_erase(uint32_t kind, uint32_t n, uint32_t down)
-{
-    track_t *t = TSEL;
-    uint32_t sel = song.sel, drum = (uint32_t)is_drum(t);
-    if (kind > SLX_MUTE || down > 1u || n > (kind == SLX_NOTE ? 127u : DRUM_LANES - 1u) || (kind == SLX_NOTE) == drum)
-        return -1;
-    if (kind == SLX_MUTEMODE || kind == SLX_MUTE) {     /* (the key down only; its up does nothing) */
-        if (down && ed.view == SLV_ERASE) {
-            if (kind == SLX_MUTEMODE)
-                er_mute = (uint8_t)!er_mute;
-            else
-                drum_mute ^= (uint16_t)(1u << n);
-        }
-        return 0;
-    }
-    fm1_irq_off();
-    if (!down) {
-        if (er_trk == sel) {
-            if (drum)
-                er_lanes &= (uint16_t)~(1u << n);
-            else
-                er_notes[n >> 5] &= ~(1u << (n & 31u));
-        }
-    } else if (ed.view == SLV_ERASE) {
-        if (!erasing(t) || er_trk != sel)
-            undo_erase_sess = (undo_sess += 4u) | 2u;   /* a new erase: one undo */
-        if (er_trk != sel) {
-            er_lanes = 0;
-            memset(er_notes, 0, sizeof er_notes);
-            er_trk = (uint8_t)sel;
-        }
-        if (drum)
-            er_lanes |= (uint16_t)(1u << n);
-        else
-            er_notes[n >> 5] |= 1u << (n & 31u);
-        erase_now(t);
-    }
-    fm1_irq_on();
-    return 0;
-}
+/* The ERASE layer (EDIT held, seq.c "erase"): a key held takes its note (synth; in chord mode every note of its chord)
+ * or sound (drums) out of the selected pattern, stopped from every step, playing from the step playing and each step
+ * the sequencer enters while it is held (seq.c:2860, MPC style). The keys are key events with the ERASE layer
+ * (sloop_keys.c: seq.c key_down LY_ERASE keeps them in er_notes / er_lanes); SLC_ERASE is retired. On the drum track
+ * a black key toggles MUTE mode, which turns the pads into mutes (er_mute, drum_mute). The knobs are the pattern tools
+ * (ui_layers.c "tools"). */
 
 /* ported from ui_layers.c:61 pattern_rotate: every step one later (d > 0) or earlier, round the pattern (the drum
  * track too: dstep[] is the same memory as step[]) */
@@ -1901,6 +1896,73 @@ int edit_transport(uint32_t op)
     return 0;
 }
 
+/* ------------------------------------------------------------------------------------------------ KEY, MIX --- */
+/* The KEY layer (SLOOP SEL, LY_SCALE) and the MIX layer (SLOOP GLO, LY_MIX): seq.c key_down hands their keys to the
+ * UI (lk_q), here to these from sloop_keys.c, which gives the KEY layer the pitch class of the key and MIX the key
+ * number of each tile. Neither plays a note. The FM-1 ms timer of the taps is ed_ms. */
+
+/* ported from ui_layers.c:356 layer_key LY_SCALE: the key of the song, on every synth part */
+static void ed_scale_key(uint32_t root)
+{
+    uint32_t i;
+    for (i = 0; i < NPART; i++)
+        trk[i].p[P_ROOT] = (int16_t)root;
+    ed_say("KEY ", N_NOTE[root % 12u]);
+    edit_changed();
+}
+
+/* ported from ui_layers.c:310 tap_tempo: the tempo of the last three gaps between taps (fewer at the start), a gap over
+ * 2 s starting a new count (ui.bpm_t, the tempo shown big for a while, is the Next screen: the TAP tile shows it) */
+static void tap_tempo(void)
+{
+    uint32_t now = ed_ms(), i, n, sum = 0;
+    if (ed.tap_n && now - ed.tap_ms[(ed.tap_n - 1u) & 3u] > 2000u)
+        ed.tap_n = 0;                                   /* a pause: a new count */
+    ed.tap_ms[ed.tap_n & 3u] = now;
+    ed.tap_n++;
+    if (ed.tap_n < 2u)
+        return;
+    n = ed.tap_n - 1u > 3u ? 3u : ed.tap_n - 1u;
+    for (i = 0; i < n; i++)
+        sum += ed.tap_ms[(ed.tap_n - 1u - i) & 3u] - ed.tap_ms[(ed.tap_n - 2u - i) & 3u];
+    if (sum) {
+        song.g[G_BPM] = (int16_t)clamp((int32_t)((60000u * n + sum / 2u) / sum), 40, 240);
+        edit_changed();
+    }
+}
+
+/* ported from ui_layers.c:430 layer_key LY_MIX and :340 (its up): key k of MIX down or up, by its tile w (punch_key) */
+static void ed_mix_key(uint32_t k, int down)
+{
+    int32_t w = punch_key(k);
+    if (!down) {
+        if (w == 8)
+            fill_held = 0;                              /* A let go: the fill ends */
+        return;
+    }
+    if (k == 1u) {
+        return;                                         /* (2.6) MIDI LEARN: left out, no MIDI (row 143) */
+    } else if (w >= 0 && w < 4) {
+        trk[w].p[P_MUTE] = (int16_t)!trk[w].p[P_MUTE];
+        edit_changed();
+    } else if (w >= 4 && w < 8) {
+        song.solo ^= (uint8_t)(1u << (w - 4));          /* (not counted, as SLC_SOLO) */
+    } else if (w == 8) {
+        fill_held = 1;                                  /* FILL while held */
+    } else if (w == 9) {
+        fill_arm = (uint8_t)!fill_arm;                  /* FILL NEXT BAR (again: cancelled) */
+        edit_msg(fill_arm ? "FILL: NEXT BAR" : "FILL BAR OFF");
+    } else if (w == 15) {
+        tap_tempo();
+    }
+}
+
+/* ported from ui_draw.c:549 trk_level: LEVEL 0..127 (the drum track: GLO > DRUMS LEVEL) */
+static uint32_t ed_trk_level(uint32_t c)
+{
+    return (uint32_t)(c == TRK_DRUM ? song.g[G_DRLVL] : trk[c].p[P_LEVEL]) & 127u;
+}
+
 /* --------------------------------------------------------------------------------------------- user, favs --- */
 /* ported from upreset.c:355 up_ui, the SAVE > USER page GO values (its AGAIN is the Next's): LOAD into the selected
  * track (playing too), SAVE and ERASE stopped only (SLOOP: a flash erase stops the audio; kept as SLOOP says it). The
@@ -2188,6 +2250,7 @@ static void ed_vals_drums(uint8_t *b)
 /* SLS_VAL by screen (sloop_state.h) */
 static void ed_vals(uint8_t *b)
 {
+    uint32_t i;
     switch (ed.view) {
     case SLV_DRUMS:
         ed_vals_drums(b);
@@ -2212,6 +2275,36 @@ static void ed_vals(uint8_t *b)
         ed_put16(b + SLS_VAL(1), arrangement.entry[ed.song_cursor].scene);
         ed_put16(b + SLS_VAL(2), arrangement.entry[ed.song_cursor].bars);
         ed_put16(b + SLS_VAL(3), arrangement.count);
+        break;
+    case SLV_PUNCH:                             /* ui_layers.c:725-756 layer_screen_draw LY_FX: the dials, FADE, the
+                                                 * effect held, the throws of its sub line */
+        ed_put16(b + SLS_VAL(0), song.g[G_FILT]);
+        ed_put16(b + SLS_VAL(1), song.g[G_DUST]);
+        ed_put16(b + SLS_VAL(2), song.g[G_DUCK]);
+        ed_put16(b + SLS_VAL(3), TSEL->p[P_TFLT]);
+        ed_put16(b + SLS_VAL(4), song.g[G_FXFADE]);
+        ed_put16(b + SLS_VAL(5), punch.req);
+        ed_put16(b + SLS_VAL(6), thr_req);
+        break;
+    case SLV_ROLL:                              /* ui_layers.c:805-807, LY_ROLL: RATE */
+        ed_put16(b + SLS_VAL(0), song.g[G_ROLL]);
+        break;
+    case SLV_KEY:                               /* ui_layers.c:946-950, LY_SCALE: the dials (SCALE and the root of
+                                                 * track 0, as its tiles), the codes of the keys */
+        ed_put16(b + SLS_VAL(0), TSEL->p[P_CHORD]);
+        ed_put16(b + SLS_VAL(1), trk[0].p[P_SCALE]);
+        ed_put16(b + SLS_VAL(2), TSEL->p[P_QUANT]);
+        ed_put16(b + SLS_VAL(3), TSEL->p[P_TRANS]);
+        ed_put16(b + SLS_VAL(4), trk[0].p[P_ROOT]);
+        keys_codes(b + SLS_KEYC);
+        break;
+    case SLV_MIX:                               /* ui_layers.c:973-992, LY_MIX: the levels, FILL and BAR lit, TAP on
+                                                 * the beat */
+        for (i = 0; i < 4u; i++)
+            ed_put16(b + SLS_VAL(i), (int32_t)ed_trk_level(i) * 100 / 127);
+        ed_put16(b + SLS_VAL(4), (fill_now ? SLS_MF_NOW : 0) | (fill_bar_on ? SLS_MF_BAR : 0) |
+                                 (fill_arm ? SLS_MF_ARM : 0));
+        ed_put16(b + SLS_VAL(5), song.playing && clk_pos < BEAT_U / 4u);
         break;
     default:
         break;

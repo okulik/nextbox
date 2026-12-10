@@ -24,8 +24,10 @@
 #define SB_LAYERS 26      /* steps.c (the SEQ layer) and erase.c (the ERASE layer, with its variables) */
 #define SB_DRUMS  27      /* drums.c (DRUMS) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */
+#define SB_LMAP   27      /* lmap.c (keys_apply_track, keys_flags: keys.h): main maps it first (plan 5a T6) */
 #define SB_NOTES  29      /* notes.c (the NOTES and PATTERN cards); bank 28 is the shared page (PAGE_56) */
-#define SB_SONG   30      /* savel.c (the SAVE layer) and song.c (SONG) */
+#define SB_SONG   30      /* savel.c (the SAVE layer), song.c (SONG), and the four layers of plan 5a (lpunch.c, lroll.c,
+                           * lkey.c, lmix.c, with keybed.c: the keys of ROLL and KEY) */
 #define SB_FILES  31      /* files.c (the file job, no screen): main maps it for files_frame and app_file. At most
                            * 8 KB (mapcheck): slot 7 is its window onto a file page */
 #define SB_OPEN   32      /* open.c (OPEN) and saveas.c (SAVE AS). At most 8 KB (mapcheck): slot 7 is its window

@@ -496,6 +496,45 @@ needs moved to a shared page.
   `BANK_26` (68), `PAGE_56` (94) and `BANK_24` (210). Ruling: when ERASE or the next screen needs room in bank 26,
   ERASE moves to its own bank, as NOTES went to bank 29.
 
+- **Milestone 5a (plan 5a task 9, 00ede84, 2026-12-10)**, mapcheck:
+
+  | Part | Bytes | Free |
+  | --- | --- | --- |
+  | resident (0x8000-0xBE2E, limit 0xBF00) | | 210 |
+  | `PAGE_56` (0x0000-0x0FB0) | | 80 |
+  | `BANK_24` TRACKS, REC | 16,300 | 84 |
+  | `BANK_25` the cards, SAVE's pages | 7,465 | 8,919 |
+  | `BANK_26` STEPS, ERASE | 15,991 | 393 |
+  | `BANK_27` DRUMS, the model, the layer map (`lmap.c`) | 12,178 | 4,206 |
+  | `BANK_29` NOTES | 11,410 | 4,974 |
+  | `BANK_30` SAVE layer, SONG, PUNCH, MIX, ROLL, KEY, the keybed | 16,221 | 163 |
+  | `BANK_31` the file job (of 8,192) | 8,135 | 57 |
+  | `BANK_32` OPEN, SAVE AS (of 8,192) | 7,628 | 564 |
+
+  Resident went from 229 to 210 bytes: the key events' flags byte (`kbd.asm`, `main.c`) and the four layer rows in
+  `screentab.c`. `BANK_26` has 325 bytes more free: ERASE no longer sends its own commands, its keys go to the Pi as
+  key events. The four
+  layer screens filled `BANK_30` (9,966 -> 163 free); the next screen goes to bank 27 or a new bank.
+
+  **The CPU and latency with punches and rolls (task 9, KS3, the demo playing):** `make perfcheck`, twice, render CPU
+  per phase:
+
+  | Phase | Average | Max |
+  | --- | --- | --- |
+  | the demo alone (10 s) | 37.3 % | 40.1 % |
+  | a PUNCH key held (5 s) | 38.7 % | 39.6 % |
+  | the same with both throws held (5 s) | 38.7 % | 39.8 % |
+  | a ROLL of two pads (10 s) | 45.4-45.6 % | 47.8 % |
+
+  No xruns, no dropped events. `make latency`, key tick to DAC: with smoke playing notes, average 7.5 ms and worst
+  9.7 ms (25 samples); during perfcheck's punches and rolls, average 7.6 ms and worst 9.8 ms (34 samples). With
+  scan 1 ms and debounce 2 ms the worst is 12.8 ms end to end, under the 15 ms gate; the average is 0.5-0.6 ms
+  above row 65's 7.0 ms. `key_to_dac_us_max` since nextboxd started: 8,763 µs.
+
+  **Full draws of the layer screens (O2, `app_full_ms` read from the Pi during the owner's run):** PUNCH 42–43 ms,
+  ROLL 42 ms, KEY 39–47 ms, MIX 35–36 ms; TRACKS 79–91 ms and REC 58–60 ms as before. The largest partial draw on the
+  layer screens was 17 ms; on TRACKS just after REC closed a take, 55–56 ms.
+
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
   every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`

@@ -86,6 +86,13 @@ static void put_step(uint32_t k, uint32_t i, uint8_t note)
     memset(b, 0, 12); b[0] = note; b[4] = 1; b[7] = 100;
     preview_step(k, i);
 }
+/* an ERASE key through the event hook (proto/sloop_cmd.h SLK_*): pitch p down (1) or up (0), octave 0; a block */
+static void erase_key(uint8_t p, int down)
+{
+    uint8_t e[4] = { down ? SLNX_EV_ON : SLNX_EV_OFF, p, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
+    sloop_engine.event(e);
+    blocks(1);
+}
 /* the engine as nextboxd starts it (no option): a new project; the new project's stop taken by the first blocks */
 static void setup_args(const char *args)
 {
@@ -177,12 +184,15 @@ static uint64_t counter_bumps_body(void)
     CHECK(slc(SLC_SELECT, 3, 0, 0, 0, 0) == OK && VIEW(SLV_DRUMS, SLV_D_GRID) == OK);
     CHECK(slc(SLC_GRID, 0, 0, 0, 0, 0) == OK && bumped("GRID", 1));
     CHECK(slc(SLC_SELECT, 0, 0, 0, 0, 0) == OK);
-    put_step(0, 4, 100);
+    put_step(0, 4, 36);                         /* (track 0: 808 BOOM, TRANSP -24: the key C4 is note 36) */
     CHECK(VIEW(SLV_ERASE, 0) == OK);
-    CHECK(slc(SLC_ERASE, SLX_NOTE, 101, 1, 0, 0) == OK && bumped("ERASE nothing", 0));
-    CHECK(slc(SLC_ERASE, SLX_NOTE, 101, 0, 0, 0) == OK);
-    CHECK(slc(SLC_ERASE, SLX_NOTE, 100, 1, 0, 0) == OK && bumped("ERASE erased", 1));
-    CHECK(slc(SLC_ERASE, SLX_NOTE, 100, 0, 0, 0) == OK && bumped("ERASE up", 0));
+    erase_key(62, 1);
+    CHECK(bumped("ERASE nothing", 0));
+    erase_key(62, 0);
+    erase_key(60, 1);
+    CHECK(bumped("ERASE erased", 1));
+    erase_key(60, 0);
+    CHECK(bumped("ERASE up", 0));
     CHECK(VIEW(SLV_TRACKS, 0) == OK);
     put_step(0, 0, 48);
     CHECK(SEC3(SLS_SEC_STORE, 0, 0) == OK && bumped("SECTION STORE", 1));

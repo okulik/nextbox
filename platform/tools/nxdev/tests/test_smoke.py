@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+import contextlib
 import io
 import os
 import socket
@@ -108,6 +109,20 @@ class SmokeTest(unittest.TestCase):
         # the events still went into the ring, as the Z80 would write them
         self.assertEqual(self.fake.sram[self.phys + HEAD], smoke.EXPECTED)
         self.assertEqual([e[:3] for e in self.ring(smoke.EXPECTED)], [bytes(ev[1:]) for ev in smoke.EVENTS])
+
+    def test_d2_option_sets_data2_of_every_event(self):
+        self.stub = StatsStub(events=0)
+        self.consume()
+        rc = smoke.main(["--sock", self.stub.path, "--d2", "0x60"], dbg=self.dbg, out=self.out, sleep=lambda s: None)
+        self.assertEqual(rc, 0, self.out.getvalue())
+        ring = self.ring(smoke.EXPECTED)
+        self.assertEqual([e[2] for e in ring], [0x60] * smoke.EXPECTED)
+        self.assertEqual([e[:2] for e in ring], [bytes(ev[1:3]) for ev in smoke.EVENTS])   # status, note as without
+
+    def test_d2_option_out_of_range_refused(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            smoke.main(["--d2", "256"], dbg=self.dbg, out=self.out, sleep=lambda s: None)
+        self.assertEqual(self.fake.sram[self.phys + HEAD], 0)
 
     def test_counters_that_move_pass(self):
         self.stub = StatsStub(events=40)
