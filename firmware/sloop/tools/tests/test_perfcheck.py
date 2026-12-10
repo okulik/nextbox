@@ -93,6 +93,38 @@ class EventBytes(unittest.TestCase):
             ("select", 1), ("view", 5)])
 
 
+class FakeMailbox:
+    """A mailbox image behind mem_read, as pidbg gives it: the state seq reads odd the first time."""
+
+    def __init__(self, sel, view):
+        self.mem = bytearray(0x1000)
+        self.mem[perfcheck.OFF_STATE + perfcheck.SLS_SEL] = sel
+        self.mem[perfcheck.OFF_STATE + perfcheck.SLS_VIEW] = view
+        self.seq_reads = 0
+
+    def mem_read(self, page, off, n):
+        assert page == 7
+        if off == perfcheck.smoke.OFF_STATE_SEQ:
+            self.seq_reads += 1
+            self.mem[off] = 3 if self.seq_reads == 1 else 4     # odd: the Pi is writing; then even
+        return bytes(self.mem[off:off + n])
+
+
+class ReadState(unittest.TestCase):
+    def test_real_read_state_reads_the_state_block(self):
+        """The real read_state, against the layout of platform/proto/slnx.h and proto/sloop_state.h."""
+        self.assertEqual((perfcheck.OFF_STATE, perfcheck.SLS_SEL, perfcheck.SLS_VIEW), (0x710, 1, 123))
+        mb = FakeMailbox(sel=2, view=5)
+        self.assertEqual(perfcheck.read_state(mb, 7, lambda s: None), (2, 5))
+        self.assertGreater(mb.seq_reads, 1)             # the odd seq was retried
+
+    def test_torn_state_raises(self):
+        mb = FakeMailbox(1, 0)
+        mb.mem_read = lambda page, off, n: b"\x01" if off == perfcheck.smoke.OFF_STATE_SEQ else b"\0" * n
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            perfcheck.read_state(mb, 7, lambda s: None)
+
+
 class Verdict(unittest.TestCase):
     def test_passes_under_60(self):
         rc, out = Rig(cpu={"roll": 59}).run()

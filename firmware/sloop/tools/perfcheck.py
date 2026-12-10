@@ -43,6 +43,7 @@ STATS_S = 0.1
 LIMIT_PCT = 60.0
 
 SLC_SELECT, SLC_VIEW, SLV_TRACKS, SLV_PUNCH = 0x11, 0x17, 0, 11
+OFF_STATE = 0x710               # SLNX_OFF_STATE (platform/proto/slnx.h): the state block data
 SLS_SEL, SLS_VIEW = 1, 123      # the state block (proto/sloop_state.h): the selected track, the screen
 EV_ON, EV_OFF, EV_CTL = 0x90, 0x80, 0xB0
 SLK_KEY, SLK_H0, SLK_H1 = 0x80, 0x08, 0x10
@@ -117,8 +118,8 @@ def read_state(dbg, page, sleep):
     for _ in range(smoke.STATE_POLLS):
         seq = dbg.mem_read(page, smoke.OFF_STATE_SEQ, 1)[0]
         if not seq & 1:
-            sel = dbg.mem_read(page, smoke.OFF_STATE + SLS_SEL, 1)[0]
-            view = dbg.mem_read(page, smoke.OFF_STATE + SLS_VIEW, 1)[0]
+            sel = dbg.mem_read(page, OFF_STATE + SLS_SEL, 1)[0]
+            view = dbg.mem_read(page, OFF_STATE + SLS_VIEW, 1)[0]
             if dbg.mem_read(page, smoke.OFF_STATE_SEQ, 1)[0] == seq:
                 return sel, view
         sleep(0.01)
