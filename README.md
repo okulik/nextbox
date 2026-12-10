@@ -109,7 +109,7 @@ So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 6
 
 ## What SLOOP on the Next does today
 
-Milestones 2, 3 and 4 (song and files) are done and accepted on the hardware; milestone 5a (the performance layers) is built and measured, and waits for the owner's check on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.

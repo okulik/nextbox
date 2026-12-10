@@ -5,7 +5,7 @@ Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's dae
 Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). Built: TRACKS, playing notes on
 four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, recording (REC), the steps (STEPS),
 NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
-ROLL, KEY and MIX (milestone 5a, waiting for the owner's check on the hardware). The sound pages come in
+ROLL, KEY and MIX (milestone 5a, done and accepted on the hardware). The sound pages come in
 milestone 5b.
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 

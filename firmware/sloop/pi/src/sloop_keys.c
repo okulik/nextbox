@@ -16,9 +16,9 @@
  * Two Next keys can map to one SLOOP key. C3..E3 are keys 7..11 an octave down, the keys of C4..E4: a pitch whose key
  * another Next key holds takes key + 12 one octave down instead (the same pitch: 53 + (k + 12) + 12 (oct - 1) =
  * 53 + k + 12 oct, and 19..23 are keys), so Z and Q held together both sound. Not at the lowest octave, where the
- * alternate would play below -3 (KEYS_OCT_MIN): there the second retakes the key. With CHORD or a 7-note scale under
- * WHITE the alternate key plays the same notes; for scales of 5, 6, 8 or 12 notes under WHITE it walks the scale from
- * another white key and may land on another degree (seq.c kb_pitch). A pad and its double send the same key: a key
+ * alternate would play below -3 (KEYS_OCT_MIN): there the second retakes the key. With CHORD or a 7-note (heptatonic)
+ * scale under WHITE the alternate key plays the same notes; for other scales (5, 6, 8 or 12 notes) the alternate may
+ * walk from another white key and land on another degree (seq.c kb_pitch). A pad and its double send the same key: a key
  * down is counted, a second down on a key held releases it and presses it again (the double hits again; on one Next
  * key it means its up was lost, and the note it left ends), and it goes up when the count is back to 0; a key held by
  * its number also goes up at a change of track or a stop (keys_block). Each pitch remembers the key it went down on:
