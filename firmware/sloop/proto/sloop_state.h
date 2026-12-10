@@ -94,7 +94,11 @@
  *              sheet: 10 RATCHET 0..3 (0 when no hit), 11 NUDGE of the step, 12 FILL 0..2. TXT 0 the lane short name
  *              (KICK), TXT 1 the level name (NORM, GHOST, SOFT, HARD; -- when no hit)
  *   SLV_ERASE  0 LENGTH (steps)
- *   SLV_SONG   0 ENTRY (the cursor), 1 SECTION (of the cursor entry, 0..3), 2 BARS (its bars), 3 LENGTH (the count) */
+ *   SLV_SONG   0 ENTRY (the cursor), 1 SECTION (of the cursor entry, 0..3), 2 BARS (its bars), 3 LENGTH (the count)
+ *   SLV_PUNCH  0 FILTER (G_FILT -64..63), 1 DUST (G_DUST 0..127), 2 DUCK (G_DUCK 0..127), 3 TRK FLT (P_TFLT of the
+ *              selected track, -64..63), 4 FADE (G_FXFADE 0..15), 5 the effect held (SLOOP punch.req: 0..15 the white
+ *              keys, 16..26 the black keys, -1 none), 6 the throws (bit 0 REV THROW, bit 1 ECHO THROW)
+ *   SLV_ROLL   0 RATE (G_ROLL: 0 1/8, 1 1/16, 2 1/32, 3 32T, 4 1/64) */
 
 /* version 3: the song, from SLS_V3 (SLOOP FELUCCA_ARRANGER: arranger.c, seq.c, project.c) */
 #define SLS_V3        228

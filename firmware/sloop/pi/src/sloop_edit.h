@@ -41,7 +41,8 @@ int      edit_fresh(void);                             /* 1 while fresh (SLS_G_F
 int      edit_busy(void);
 
 /* The app detached: the held steps, a step entry and the erase keys let go, as a change of screen does, and every key
- * it held goes up (sloop_keys.c); the section taps of the SAVE layer are dropped (the transport stops: no chain). */
+ * and hold key it held goes up (sloop_keys.c: the punch, the rolls and the throws end); the section taps of the SAVE
+ * layer are dropped (the transport stops: no chain). */
 void edit_detached(void);
 
 /* A message for the state block: SLOOP's words, in capitals; an FM-1 button named in it becomes the Next key that

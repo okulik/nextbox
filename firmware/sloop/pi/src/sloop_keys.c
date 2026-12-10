@@ -25,8 +25,13 @@
  * its up (the same d1, the octave of its own time) ends that key, not the one the pitch would be now (Review Focus 4),
  * whatever layer the up comes in, and its next down ends it if its up was lost. A key up in the block its down came in
  * (a very fast tap, or events bunched by a stall) waits for that block to render (keys_block), so the note sounds
- * (Review Focus 3). The layers FX, ROLL, SCALE and MIX come with plan 5a tasks 4 and 5: their downs are ignored until
- * then. */
+ * (Review Focus 3). A key down on a key held in another layer takes it: a pitch that held it is let go (its up ends
+ * nothing more); the presses of a key number cannot be told apart, so it goes up with the last of them.
+ *
+ * The layers (plan 5a task 4): PUNCH (SLOOP FX: the punch-in effects, seq.c key_down KS_FX, and the throws) and ROLL
+ * (ARP: note repeat, KS_ROLL) are views (SLC_VIEW SLV_PUNCH, SLV_ROLL) that hold their layer open as ly_lock; leaving
+ * one lets go of every key held in it (keys_view), as letting go of FX or ARP does on the FM-1. A punch or a roll goes
+ * on over a stop, as there. The layers SCALE and MIX come with task 5: their downs are ignored until then. */
 #include "slnx.h"
 
 #define KEYS_N    27u                   /* the FM-1 keys, key 0 = F3 */
@@ -92,9 +97,16 @@ static void keys_key(uint32_t k, int down)
 /* a Next key down on key k in the layer; a note played goes to the NOTES entry (the pen: key_down writes it) */
 static void keys_down(uint32_t k, uint32_t layer)
 {
-    uint32_t bit = 1u << k;
+    uint32_t bit = 1u << k, p;
     if (ks.n[k] || (ks.late & bit))
         keys_key(k, 0);                 /* held: released first */
+    if (ks.n[k] && ks.layer[k] != layer)
+        for (p = 0; p < 128u; p++)      /* held in another layer: a pitch on it lets go (Review Focus 1) */
+            if (ks.pk[p] == k + 1u) {
+                ks.pk[p] = 0;
+                if (ks.n[k])
+                    ks.n[k]--;
+            }
     ks.late &= ~bit;
     ks.fresh |= bit;
     keys_key(k, 1);
@@ -122,13 +134,14 @@ static void keys_let_go(uint32_t k);
 
 /* a key held by its number (a pad, a tile) goes up when the selected track changes or the transport stops: a pad and
  * its double send one key, so a lost up of either leaves the count at 1 and no later press ends it (a pitch knows its
- * own down: its next press does). Seen after each block and before each event. */
+ * own down: its next press does). Not at a stop a punch or a roll, which go on over a stop as on the FM-1 (closing the
+ * layer lets go of them). Seen after each block and before each event. */
 static void keys_watch(void)
 {
-    uint32_t k;
-    if (ks.bykey && (song.sel != ks.sel || (ks.playing && !song.playing)))
+    uint32_t k, sel = song.sel != ks.sel;
+    if (ks.bykey && (sel || (ks.playing && !song.playing)))
         for (k = 0; k < KEYS_N; k++)
-            if ((ks.bykey >> k) & 1u)
+            if (((ks.bykey >> k) & 1u) && (sel || (kb_kind[k] != KS_FX && kb_kind[k] != KS_ROLL)))
                 keys_let_go(k);
     ks.sel = song.sel;
     ks.playing = song.playing != 0;
@@ -161,8 +174,8 @@ static void keys_let_go(uint32_t k)
             ks.pk[p] = 0;
 }
 
-/* the view left the layer (plan 5a task 4): every key held in it goes up, as letting go of the layer button does */
-void keys_view_left(uint32_t old_layer)
+/* the view left the layer: every key held in it goes up, as letting go of the layer button does */
+static void keys_view_left(uint32_t old_layer)
 {
     uint32_t k;
     for (k = 0; k < KEYS_N; k++)
@@ -170,13 +183,43 @@ void keys_view_left(uint32_t old_layer)
             keys_let_go(k);
 }
 
-/* the app detached (edit_detached): every key it held goes up */
+/* ported from ui_input.c:938 (FX + OCT- / OCT+, held: REV THROW / ECHO THROW): the throws of the hold keys down */
+static uint8_t keys_throws(void)
+{
+    return (uint8_t)((fm1_in.buttons & dyn_bit[0] ? 1u : 0u) | (fm1_in.buttons & dyn_bit[1] ? 2u : 0u));
+}
+
+/* the layer a view holds open: PUNCH FX, ROLL ARP, the others none */
+static uint32_t keys_view_layer(uint32_t view)
+{
+    return view == SLV_PUNCH ? LY_FX : view == SLV_ROLL ? LY_ROLL : LY_PLAY;
+}
+
+/* SLC_VIEW, another view (edit_view): a layer view left lets go of every key held in it and of the layer, so the punch
+ * and the rolls end (seq.c key_up, :2412 ARP up: the rolls end); a layer view opened holds its layer open (ly_lock,
+ * as SLOOP's layer locked open). The throws are the hold keys down while the view is PUNCH, the ones already down as
+ * it opens too, and none off it (ported from ui_input.c:907 and :938) */
+static void keys_view(uint32_t old_view, uint32_t view)
+{
+    uint32_t old_layer = keys_view_layer(old_view), layer = keys_view_layer(view);
+    if (old_layer != LY_PLAY) {
+        keys_view_left(old_layer);
+        ly_lock = LY_PLAY;
+    }
+    if (layer != LY_PLAY)
+        ly_lock = (uint8_t)layer;
+    thr_req = view == SLV_PUNCH ? keys_throws() : 0u;
+}
+
+/* the app detached (edit_detached): every key it held goes up, and its hold keys (the throws end) */
 static void keys_release_all(void)
 {
     uint32_t k;
     for (k = 0; k < KEYS_N; k++)
         if (ks.n[k] || ((ks.late >> k) & 1u))
             keys_let_go(k);
+    fm1_in.buttons = 0;
+    thr_req = 0;
 }
 
 void sloop_event(const uint8_t ev[4])
@@ -186,11 +229,12 @@ void sloop_event(const uint8_t ev[4])
     if (st != SLNX_EV_ON && st != SLNX_EV_OFF && st != SLNX_EV_CTL)
         return;
     keys_watch();                       /* (a track selected or a stop since the last block: before this key) */
-    if (layer == LY_PLAY || layer == LY_ERASE) {
+    if (layer <= LY_ROLL) {             /* PLAY, FX, ERASE, ROLL */
         fm1_in.buttons = (f & SLK_H0 ? dyn_bit[0] : 0u) | (f & SLK_H1 ? dyn_bit[1] : 0u);
         ly_lock = (uint8_t)layer;
+        thr_req = layer == LY_FX && ed.view == SLV_PUNCH ? keys_throws() : 0u;   /* (an event late from PUNCH: none) */
     } else if (st != SLNX_EV_OFF) {
-        return;                         /* (FX and ROLL: task 4; SCALE and MIX: task 5; 4 and 7 are never sent) */
+        return;                         /* (SCALE and MIX: task 5; 4 and 7 are never sent) */
     }                                   /* (an up in another layer still ends what its down started) */
     if (st == SLNX_EV_CTL)
         return;                         /* a hold key changed: no key */
@@ -211,7 +255,6 @@ void sloop_event(const uint8_t ev[4])
             oct--;
         }
         song.octave = (int8_t)oct;
-        ks.pk[d1] = (uint8_t)(k + 1u);
     } else {                            /* the key its down went to */
         k = ks.pk[d1];
         if (!k)
@@ -221,10 +264,12 @@ void sloop_event(const uint8_t ev[4])
     }
     if (st == SLNX_EV_ON) {
         keys_down(k, layer);
-        if (d1 & SLK_KEY)
+        if (d1 & SLK_KEY) {
             ks.bykey |= 1u << k;
-        else
+        } else {
             ks.bykey &= ~(1u << k);
+            ks.pk[d1] = (uint8_t)(k + 1u);   /* (after keys_down: a press of another layer let go of its pitches) */
+        }
     } else {
         keys_up(k);
     }

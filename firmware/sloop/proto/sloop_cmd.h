@@ -21,7 +21,10 @@
  *   SLC_VIEW       a0: the screen the app shows (SLV_*); a1: the DRUMS group (SLV_D_*, 0 on the other screens).
  *                  Another screen lets go of the held steps and erase keys and opens a new undo session for the
  *                  layer edits (one opening of a layer is one undo); another DRUMS group alone does neither (the
- *                  GRID keys hold nothing). The state block echoes it (SLS_VIEW).
+ *                  GRID keys hold nothing). The state block echoes it (SLS_VIEW). SLV_PUNCH and SLV_ROLL hold their
+ *                  layer open, as a SLOOP layer locked open; leaving one lets go of every key held in it, so the punch,
+ *                  the throws and the rolls end, as letting go of FX or ARP does. While SLV_PUNCH is the view the
+ *                  throws follow the hold keys (SLK_H0 REV THROW, SLK_H1 ECHO THROW), one down as it opens too.
  *   SLC_REC        a0: SLR_TOGGLE (the REC key: arm when stopped, record at once when playing, off again),
  *                  SLR_CLOSE (close the free take: the loop and its tempo), SLR_DROP (drop the free take).
  *                  SLR_CLOSE and SLR_DROP do nothing while no free take runs; SLR_TOGGLE does nothing while one runs.
@@ -100,7 +103,9 @@
 #define SLV_SONG      8   /* SONG */
 #define SLV_OPEN      9   /* OPEN, the file browser */
 #define SLV_SAVEAS    10  /* SAVE AS */
-#define SLV_N         11
+#define SLV_PUNCH     11  /* the PUNCH layer (SLOOP FX): its keys come with SLK_L_FX */
+#define SLV_ROLL      12  /* the ROLL layer (SLOOP ARP): its keys come with SLK_L_ROLL */
+#define SLV_N         13
 /* SLC_VIEW DRUMS groups */
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1

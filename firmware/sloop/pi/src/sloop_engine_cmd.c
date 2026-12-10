@@ -49,12 +49,13 @@ uint16_t sloop_bank_of(uint32_t engine, uint32_t preset)
 static int global_ok(uint32_t id)
 {
     return id == SL_G_BPM || id == SL_G_SWING || id == SL_G_CLOCK || id == SL_G_TUNE || id == SL_G_DRLVL ||
-           id == SL_G_DRREV;
+           id == SL_G_DRREV || id == SL_G_FILT || id == SL_G_DUST || id == SL_G_DUCK || id == SL_G_ROLL ||
+           id == SL_G_FXFADE;
 }
 static int param_ok(uint32_t id)
 {
     return id == SL_P_LEVEL || id == SL_P_PAN || id == SL_P_SLEN || id == SL_P_MUTE || id == SL_P_SDIV ||
-           id == SL_P_SSWING || id == SL_P_SGATE;
+           id == SL_P_SSWING || id == SL_P_SGATE || id == SL_P_TFLT;
 }
 
 static uint8_t rs(int r) { return r < 0 ? SLNX_RS_BADARG : SLNX_RS_OK; }

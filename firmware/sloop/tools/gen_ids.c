@@ -77,6 +77,11 @@ int main(int argc, char **argv)
     ids(f, "TUNE", G_TUNE, 1);
     ids(f, "DRLVL", G_DRLVL, 1);
     ids(f, "DRREV", G_DRREV, 1);
+    ids(f, "FILT", G_FILT, 1);
+    ids(f, "DUST", G_DUST, 1);
+    ids(f, "DUCK", G_DUCK, 1);
+    ids(f, "ROLL", G_ROLL, 1);
+    ids(f, "FXFADE", G_FXFADE, 1);
     ids(f, "LEVEL", P_LEVEL, 0);
     ids(f, "PAN", P_PAN, 0);
     ids(f, "SLEN", P_SLEN, 0);
@@ -84,6 +89,7 @@ int main(int argc, char **argv)
     ids(f, "SDIV", P_SDIV, 0);
     ids(f, "SSWING", P_SSWING, 0);
     ids(f, "SGATE", P_SGATE, 0);
+    ids(f, "TFLT", P_TFLT, 0);
     fprintf(f, "\n#define SL_NENGINES %u\n#define SL_NKITS %u\n", (unsigned)core_engines(), (unsigned)core_kits());
     fprintf(f, "\n#ifndef SL_IDS_NO_NAMES\nstatic const char *const sl_engine_name[SL_NENGINES] = {\n");
     for (i = 0; i < core_engines(); i++) {

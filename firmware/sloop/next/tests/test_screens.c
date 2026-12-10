@@ -153,11 +153,12 @@ static void test_rows(void)
      * does (savel.h, song.h) */
     CHECK(screen_tab[SCREEN_SAVE].status == savel_status && screen_tab[SCREEN_SONG].status == 0);
     CHECK(screen_tab[SCREEN_SAVE].leave == savel_leave && screen_tab[SCREEN_SONG].leave == song_leave);
-    /* each screen is the SLV_* of its view (al_view sends it as it is) */
+    /* each screen is the SLV_* of its view (al_view sends it as it is); the views PUNCH and ROLL have no screen until
+     * plan 5a task 6 */
     CHECK(SCREEN_TRACKS == SLV_TRACKS && SCREEN_CARDS == SLV_CARDS && SCREEN_REC == SLV_REC);
     CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
     CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_SAVE == SLV_SAVE && SCREEN_SONG == SLV_SONG);
-    CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_N == SLV_N);
+    CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_N == SLV_PUNCH);
 }
 
 /* DELETE as a tap at the press, no hold ring (main.c keys): OPEN (delete the file) and SAVE AS (rub out) only */

@@ -245,6 +245,7 @@ static void ed_release(void)
 }
 
 static void keys_release_all(void);             /* (sloop_keys.c) */
+static void keys_view(uint32_t old_view, uint32_t view);
 
 void edit_detached(void)
 {
@@ -262,6 +263,7 @@ int edit_view(uint32_t view, uint32_t group)
     if (view != ed.view) {
         if (ed.view == SLV_SAVE)
             chain_release();                    /* Deviation 3: leaving the SAVE layer is letting go of SAVE */
+        keys_view(ed.view, view);               /* (the layer views PUNCH and ROLL: their keys, the throws) */
         ed_release();
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
@@ -2202,6 +2204,19 @@ static void ed_vals(uint8_t *b)
         ed_put16(b + SLS_VAL(1), arrangement.entry[ed.song_cursor].scene);
         ed_put16(b + SLS_VAL(2), arrangement.entry[ed.song_cursor].bars);
         ed_put16(b + SLS_VAL(3), arrangement.count);
+        break;
+    case SLV_PUNCH:                             /* ui_layers.c:725-756 layer_screen_draw LY_FX: the dials, FADE, the
+                                                 * effect held, the throws of its sub line */
+        ed_put16(b + SLS_VAL(0), song.g[G_FILT]);
+        ed_put16(b + SLS_VAL(1), song.g[G_DUST]);
+        ed_put16(b + SLS_VAL(2), song.g[G_DUCK]);
+        ed_put16(b + SLS_VAL(3), TSEL->p[P_TFLT]);
+        ed_put16(b + SLS_VAL(4), song.g[G_FXFADE]);
+        ed_put16(b + SLS_VAL(5), punch.req);
+        ed_put16(b + SLS_VAL(6), thr_req);
+        break;
+    case SLV_ROLL:                              /* ui_layers.c:805-807, LY_ROLL: RATE */
+        ed_put16(b + SLS_VAL(0), song.g[G_ROLL]);
         break;
     default:
         break;

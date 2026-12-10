@@ -97,6 +97,9 @@ int32_t  core_octave(void);                    /* song.octave: the octave the la
 void     core_live_held(uint32_t k, uint32_t held[4]);   /* the notes of track k held by a key (seq.c live_held) */
 /* the notes the arp of track k plays now (seq.c arp_list, up to 65), their count */
 uint32_t core_arp_notes(uint32_t k, uint32_t list[65]);
+/* the tracks a note started on since the last call, bit k (voice.c vis_hit, then cleared), and the last note each
+ * started (vis_note; the drum track: the lane's note) */
+uint32_t core_hits(uint8_t note[4]);
 void     core_set_song(const arr_config_t *c); /* the song order as is, unchecked (arr_valid is the player's) */
 void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
