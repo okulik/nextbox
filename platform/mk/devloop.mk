@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck filecheck welcome latency
+        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -153,6 +153,15 @@ kbdcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/kbdcheck.py nextpi:/opt/nextbox/kbdcheck.py
 	ssh nextpi python3 /opt/nextbox/kbdcheck.py
+
+# ghostcheck (Plan 5a task 1): which keys the keyboard reports ghost for a list of key combinations. APP is running on
+# the Next (make run-next APP=...); the Mac shows the keys to hold and prints a table (tools/ghostcheck.py, run on the
+# Pi with the build's map). GHOST_ARGS passes options, e.g. GHOST_ARGS="--combos 9+1+2,0+Q" or "--dump".
+ghostcheck:
+	@test -f $(BUILD)/next/$(APP).map || { echo "ghostcheck: no $(BUILD)/next/$(APP).map: make run-next APP=$(APP) first"; exit 1; }
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/ghostcheck.py $(BUILD)/next/$(APP).map nextpi:/opt/nextbox/
+	ssh -tt nextpi python3 /opt/nextbox/ghostcheck.py --map /opt/nextbox/$(APP).map $(GHOST_ARGS)
 
 # filecheck (Plan 4 task 1): the result of the filespike app (make run-next APP=filespike), read from the Pi by
 # tools/filecheck.py, with nextboxd's stats and log. Prints each step, the longest calls, the screen check and the
