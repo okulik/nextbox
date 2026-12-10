@@ -30,10 +30,13 @@ KEYS = {name: (r, 1 << b) for r, row in enumerate(MATRIX) for b, name in enumera
 for _r in (8, 9):
     for _b in range(8):
         KEYS["X%d.%d" % (_r, _b)] = (_r, 1 << _b)
-NAMES = {v: k for k, v in KEYS.items()}
+KEYS["TV"] = KEYS["X9.3"]      # TRUE VIDEO and INV VIDEO: keys of NR 0xB1, outside the 8x5 matrix
+KEYS["IV"] = KEYS["X9.4"]
+NAMES = {v: k for k, v in KEYS.items()}    # the aliases come last, so they win
 
-HOLD0 = (4, 0x02)         # key 9
-HOLD1 = (4, 0x01)         # key 0
+# The hold keys: TRUE VIDEO and INV VIDEO. 9 and 0 ghost on the KS3 (spike 1d, 2026-12-10), these two do not.
+HOLD0 = (9, 0x08)         # TRUE VIDEO (X9.3)
+HOLD1 = (9, 0x10)         # INV VIDEO (X9.4)
 
 COMBOS = ("9+1+2", "9+2+3", "0+1+2", "0+1+3", "9+0+1", "9+0+Q", "9+W+Q", "0+A+S", "9+1", "0+Q")
 

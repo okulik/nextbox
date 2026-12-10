@@ -63,9 +63,18 @@ class GhostcheckTest(unittest.TestCase):
         raw[8] = 0x01                     # an extended key
         self.assertEqual(ghostcheck.decode_rows(bytes(raw)), {"9", "X8.0"})
 
-    def test_hold_keys_default_to_9_and_0(self):
-        self.assertEqual(ghostcheck.KEYS["9"], ghostcheck.HOLD0)
-        self.assertEqual(ghostcheck.KEYS["0"], ghostcheck.HOLD1)
+    def test_hold_keys_are_true_video_and_inv_video(self):
+        self.assertEqual(ghostcheck.HOLD0, (9, 0x08))
+        self.assertEqual(ghostcheck.HOLD1, (9, 0x10))
+        self.assertEqual(ghostcheck.KEYS["TV"], ghostcheck.HOLD0)
+        self.assertEqual(ghostcheck.KEYS["IV"], ghostcheck.HOLD1)
+        self.assertEqual(ghostcheck.KEYS["X9.3"], ghostcheck.HOLD0)
+
+    def test_aliases_name_the_keys(self):
+        raw = bytearray(10)
+        raw[9] = 0x18
+        self.assertEqual(ghostcheck.decode_rows(bytes(raw)), {"TV", "IV"})
+        self.assertEqual(ghostcheck.parse_combo("tv+iv+1"), ["TV", "IV", "1"])
 
     def test_combo_clean(self):
         rc, _ = self.run_combos(["9+1+2"], [[]] * 20 + [["9"], ["9", "1", "2"]] + [["9", "1", "2"]] * 30 + [[]])
