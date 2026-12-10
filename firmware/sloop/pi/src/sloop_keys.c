@@ -15,15 +15,18 @@
  *
  * Two Next keys can map to one SLOOP key. C3..E3 are keys 7..11 an octave down, the keys of C4..E4: a pitch whose key
  * another Next key holds takes key + 12 one octave down instead (the same pitch: 53 + (k + 12) + 12 (oct - 1) =
- * 53 + k + 12 oct, and 19..23 are keys), so Z and Q held together both sound. With CHORD or a 7-note scale under WHITE
- * the alternate key plays the same notes; for scales of 5, 6, 8 or 12 notes under WHITE it walks the scale from
+ * 53 + k + 12 oct, and 19..23 are keys), so Z and Q held together both sound. Not at the lowest octave, where the
+ * alternate would play below -3 (KEYS_OCT_MIN): there the second retakes the key. With CHORD or a 7-note scale under
+ * WHITE the alternate key plays the same notes; for scales of 5, 6, 8 or 12 notes under WHITE it walks the scale from
  * another white key and may land on another degree (seq.c kb_pitch). A pad and its double send the same key: a key
  * down is counted, a second down on a key held releases it and presses it again (the double hits again; on one Next
- * key it means its up was lost, and the note it left ends), and it goes up when the count is back to 0. Each pitch remembers the key it went down on: its up (the same d1, the octave of its
- * own time) ends that key, not the one the pitch would be now (Review Focus 4), whatever layer the up comes in. A key
- * up in the block its down came in (a very fast tap, or events bunched by a stall) waits for that block to render
- * (keys_block), so the note sounds (Review Focus 3). The layers FX, ROLL, SCALE and MIX come with plan 5a tasks 4 and
- * 5: their downs are ignored until then. */
+ * key it means its up was lost, and the note it left ends), and it goes up when the count is back to 0; a key held by
+ * its number also goes up at a change of track or a stop (keys_block). Each pitch remembers the key it went down on:
+ * its up (the same d1, the octave of its own time) ends that key, not the one the pitch would be now (Review Focus 4),
+ * whatever layer the up comes in, and its next down ends it if its up was lost. A key up in the block its down came in
+ * (a very fast tap, or events bunched by a stall) waits for that block to render (keys_block), so the note sounds
+ * (Review Focus 3). The layers FX, ROLL, SCALE and MIX come with plan 5a tasks 4 and 5: their downs are ignored until
+ * then. */
 #include "slnx.h"
 
 #define KEYS_N    27u                   /* the FM-1 keys, key 0 = F3 */
@@ -38,6 +41,8 @@ static struct {
     uint8_t pk[128];                    /* the key pitch p went down on, + 1 (0: up) */
     uint32_t fresh;                     /* bit k: key k went down since the last block */
     uint32_t late;                      /* bit k: key k is up (count 0), its key_up waits for the block (keys_block) */
+    uint32_t bykey;                     /* bit k: key k went down by its number (a pad, a tile: SLK_KEY) */
+    uint8_t sel, playing;               /* song.sel and song.playing at the last block */
 } ks;
 
 /* once, from core_init: each layer button and hold key as an fm1_in.buttons bit (on the FM-1 its UI sets them) */
@@ -50,8 +55,14 @@ static void keys_init(void)
     dyn_bit[1] = 1u << 9;
 }
 
+/* the octaves SLOOP plays keys in (ui_input.c:1249 clamps its octave buttons so): seq.c:1546 keeps a held key's
+ * octave + 3 in 3 bits for the arp, so one below -3 would come back as +4 */
+#define KEYS_OCT_MIN (-3)
+#define KEYS_OCT_MAX 3
+
 /* row 147, row 43: the SLOOP key of a pitch at the Next octave oct, *oct_out the octave it plays in (C3..E3: one
- * down). KEYS_NONE: no key plays the pitch at that octave */
+ * down). KEYS_NONE: no key plays the pitch at that octave, or only outside KEYS_OCT_MIN..KEYS_OCT_MAX (the Next sends
+ * octaves -2..3: never) */
 static uint32_t keys_pitch_to_k(uint32_t pitch, int32_t oct, int32_t *oct_out)
 {
     int32_t k = (int32_t)pitch - 53 - 12 * oct;
@@ -60,7 +71,7 @@ static uint32_t keys_pitch_to_k(uint32_t pitch, int32_t oct, int32_t *oct_out)
         oct--;
     }
     *oct_out = oct;
-    return k >= 0 && k < (int32_t)KEYS_N ? (uint32_t)k : KEYS_NONE;
+    return k >= 0 && k < (int32_t)KEYS_N && oct >= KEYS_OCT_MIN && oct <= KEYS_OCT_MAX ? (uint32_t)k : KEYS_NONE;
 }
 
 /* ported from seq.c:2406 keyboard_block: key k down or up, kb_prev after it (key_down sees the keys down before it) */
@@ -107,17 +118,34 @@ static void keys_up(uint32_t k)
     ed_entry_let_go();
 }
 
-/* after each block (core_render): the key ups that waited for it */
+static void keys_let_go(uint32_t k);
+
+/* a key held by its number (a pad, a tile) goes up when the selected track changes or the transport stops: a pad and
+ * its double send one key, so a lost up of either leaves the count at 1 and no later press ends it (a pitch knows its
+ * own down: its next press does). Seen after each block and before each event. */
+static void keys_watch(void)
+{
+    uint32_t k;
+    if (ks.bykey && (song.sel != ks.sel || (ks.playing && !song.playing)))
+        for (k = 0; k < KEYS_N; k++)
+            if ((ks.bykey >> k) & 1u)
+                keys_let_go(k);
+    ks.sel = song.sel;
+    ks.playing = song.playing != 0;
+}
+
+/* after each block (core_render): the key ups that waited for it, and keys_watch */
 static void keys_block(void)
 {
     uint32_t k, late = ks.late;
     ks.fresh = ks.late = 0;
-    if (!late)
-        return;
-    for (k = 0; k < KEYS_N; k++)
-        if ((late >> k) & 1u)
-            keys_key(k, 0);
-    ed_entry_let_go();
+    if (late) {
+        for (k = 0; k < KEYS_N; k++)
+            if ((late >> k) & 1u)
+                keys_key(k, 0);
+        ed_entry_let_go();
+    }
+    keys_watch();
 }
 
 /* key k up whatever its count (no up will come for it): a late up of a pitch on it does nothing */
@@ -126,6 +154,7 @@ static void keys_let_go(uint32_t k)
     uint32_t p;
     ks.n[k] = 0;
     ks.late &= ~(1u << k);
+    ks.bykey &= ~(1u << k);
     keys_key(k, 0);
     for (p = 0; p < 128u; p++)
         if (ks.pk[p] == k + 1u)
@@ -156,6 +185,7 @@ void sloop_event(const uint8_t ev[4])
     int32_t oct;
     if (st != SLNX_EV_ON && st != SLNX_EV_OFF && st != SLNX_EV_CTL)
         return;
+    keys_watch();                       /* (a track selected or a stop since the last block: before this key) */
     if (layer == LY_PLAY || layer == LY_ERASE) {
         fm1_in.buttons = (f & SLK_H0 ? dyn_bit[0] : 0u) | (f & SLK_H1 ? dyn_bit[1] : 0u);
         ly_lock = (uint8_t)layer;
@@ -176,8 +206,8 @@ void sloop_event(const uint8_t ev[4])
         k = keys_pitch_to_k(d1, (int32_t)(f >> SLK_OCT_SHIFT) - 3, &oct);
         if (k == KEYS_NONE)
             return;
-        if (ks.n[k] && k + 12u < KEYS_N && !ks.n[k + 12u]) {   /* another Next key holds it: the same pitch an */
-            k += 12u;                                           /* octave of keys up, one octave down */
+        if (ks.n[k] && k + 12u < KEYS_N && !ks.n[k + 12u] && oct > KEYS_OCT_MIN) {   /* another Next key holds */
+            k += 12u;                   /* it: the same pitch an octave of keys up, one octave down */
             oct--;
         }
         song.octave = (int8_t)oct;
@@ -189,8 +219,13 @@ void sloop_event(const uint8_t ev[4])
         k--;
         ks.pk[d1] = 0;
     }
-    if (st == SLNX_EV_ON)
+    if (st == SLNX_EV_ON) {
         keys_down(k, layer);
-    else
+        if (d1 & SLK_KEY)
+            ks.bykey |= 1u << k;
+        else
+            ks.bykey &= ~(1u << k);
+    } else {
         keys_up(k);
+    }
 }

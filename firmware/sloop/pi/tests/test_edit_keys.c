@@ -644,6 +644,32 @@ static uint64_t octave_pair_same_chord_body(void)
 }
 static void test_octave_pair_same_chord(void) { CHECK_FRESH(octave_pair_same_chord_body); }
 
+/* at the lowest Next octave (-2) C3 is key 7 at octave -3: the alternate would be -4, which SLOOP has not (the arp
+ * keeps a key's octave + 3 in 3 bits, seq.c:1546): C3 pressed under C4 retakes key 7 instead; C4 under C3 still takes
+ * key 19 (octave -3) */
+static uint64_t octave_pair_floor_arp_body(void)
+{
+    uint32_t l[65];
+    setup();
+    core_set_param(0, P_AMODE, 1);                    /* UP, not latched */
+    key(36, 1, -2, 0);                                /* C4 at octave -2: key 7, octave -2 */
+    key(24, 1, -2, 0);                                /* C3: key 7 held, no octave -4: retaken */
+    CHECK(core_keys_down() == 1u << 7 && core_octave() == -3);
+    CHECK(core_arp_notes(0, l) == 1 && l[0] == 24);
+    key(36, 0, -2, 0);                                /* (its key was retaken: the count goes to 1) */
+    key(24, 0, -2, 0);
+    CHECK(core_keys_down() == 0 && core_arp_notes(0, l) == 0);
+    key(24, 1, -2, 0);                                /* the other order: C4 takes key 19 at octave -3 */
+    key(36, 1, -2, 0);
+    CHECK(core_keys_down() == (1u << 7 | 1u << 19) && core_octave() == -3);
+    CHECK(core_arp_notes(0, l) == 2 && l[0] == 24 && l[1] == 36);
+    key(24, 0, -2, 0);
+    key(36, 0, -2, 0);
+    CHECK(core_keys_down() == 0 && core_arp_notes(0, l) == 0);
+    return fresh_ok();
+}
+static void test_octave_pair_floor_arp(void) { CHECK_FRESH(octave_pair_floor_arp_body); }
+
 /* Review Focus 2: a key up lost; the next press of the key ends the stuck note first */
 static uint64_t repress_ends_stuck_note_body(void)
 {
@@ -658,6 +684,38 @@ static uint64_t repress_ends_stuck_note_body(void)
     return fresh_ok();
 }
 static void test_repress_ends_stuck_note(void) { CHECK_FRESH(repress_ends_stuck_note_body); }
+
+/* Review Focus 2 for the pads: a pad and its double send one key, so a lost up leaves it counted; a change of track
+ * or a stop lets it go (no NOTES entry or pen chord waits on it) */
+static uint64_t lost_pad_up_cleared_body(void)
+{
+    setup();
+    CHECK(SEL(SLC_DRUMS) == OK);
+    pad(4, 1, 0);                                     /* (its up never comes) */
+    pad(4, 1, 0);                                     /* pressed again: a hit, still counted */
+    pad(4, 0, 0);
+    CHECK(core_keys_down() == 1u << key_of_lane(4));
+    CHECK(SEL(0) == OK);
+    blocks(1);
+    CHECK(core_keys_down() == 0);
+    pad(4, 0, 0);                                     /* a late up: nothing */
+    CHECK(core_keys_down() == 0);
+    CHECK(VIEW(SLV_NOTES) == OK && val(0) == 0);
+    down(60); up(60);                                 /* the NOTES entry moves on again */
+    CHECK(on(0, 0) && note(0, 0, 0) == 60 && val(0) == 1);
+    CHECK(VIEW(SLV_TRACKS) == OK && SEL(SLC_DRUMS) == OK);   /* a stop does it too */
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == OK);
+    blocks(4);
+    pad(6, 1, 0);
+    CHECK(core_keys_down() == 1u << key_of_lane(6));
+    blocks(100);
+    CHECK(core_keys_down() == 1u << key_of_lane(6));  /* (playing on: held) */
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_STOP, 0, 0, 0, 0) == OK);
+    blocks(2);
+    CHECK(core_keys_down() == 0);
+    return fresh_ok();
+}
+static void test_lost_pad_up_cleared(void) { CHECK_FRESH(lost_pad_up_cleared_body); }
 
 /* the layers T4 and T5 take (1 FX, 3 ROLL, 5 SCALE, 6 MIX) and the two never sent (4, 7): nothing yet, but an up;
  * events that are no key */
@@ -683,6 +741,8 @@ static uint64_t other_layers_ignored_body(void)
     ev(SLNX_EV_ON, 27 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));    /* no such key */
     ev(SLNX_EV_ON, 100, flags(SLK_L_PLAY, 0, 0));     /* out of the 27 keys at octave 0 */
     ev(SLNX_EV_OFF, 30, flags(SLK_L_PLAY, 0, 0));     /* an up with no down */
+    ev(SLNX_EV_ON, 101, flags(SLK_L_PLAY, 4, 0));     /* octave 4 (SLK_OCT 7, never sent): SLOOP stops at 3 */
+    ev(SLNX_EV_ON, 12, flags(SLK_L_PLAY, -3, 0));     /* C3 at octave -3 (SLK_OCT 0, never sent): would be -4 */
     CHECK(none_held(0) && core_keys_down() == 0 && core_state_digest() == d);
     return fresh_ok();
 }
@@ -738,7 +798,9 @@ int main(void)
     RUN(test_octave_change_while_held);
     RUN(test_octave_pair_held_together);
     RUN(test_octave_pair_same_chord);
+    RUN(test_octave_pair_floor_arp);
     RUN(test_repress_ends_stuck_note);
+    RUN(test_lost_pad_up_cleared);
     RUN(test_other_layers_ignored);
     RUN(test_detach_releases_held_keys);
     RUN(test_erase_op_retired);
