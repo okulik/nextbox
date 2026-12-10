@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host test of lkey.c (the KEY layer, spec 10.19 rows 143, 149; mockup m5-performance.html screen 3) through the host
  * screen (scr_host.c): the piano rows on every track at the cells of ERASE (LE_*, keybed.c), each key from its code
- * (SLV_KEY, SLS_KEYC: the root green with black text, in the scale white, out of it G2, silent -, the chord labels
- * with m and 5); the sub line; the dials CHORD SCALE KEYS TRANSP (the drum track SCALE only) and what they send;
+ * (SLV_KEY, SLS_KEYC: the root green with black text, in the scale white, out of it G3, silent -, the chord labels
+ * with M and 5); the sub line; the dials CHORD SCALE KEYS TRANSP (the drum track SCALE only) and what they send;
  * closing. Built with keybed.c, lpunch.c (the helpers of the layers), savel.c and song.c (the tile helpers of the
  * bank), vals.c, names.c and shared.c. */
 #include <stdint.h>
@@ -147,7 +147,7 @@ static uint8_t bpal(uint8_t r, uint8_t b)
     return host_pal[LE_BROW_Y(r) + LE_NOTE_DY][BX(b) + 1];
 }
 
-/* The codes: the root a green tile with black text (D: X), in the scale white (E: C), out of it G2 (C#: S, a black
+/* The codes: the root a green tile with black text (D: X), in the scale white (E: C), out of it G3 (C#: S, a black
  * key; the white key Z made out of the scale), silent - (F#: G), the key letters; KEY at 2 x in green */
 static void test_codes_drawn(void)
 {
@@ -163,10 +163,10 @@ static void test_codes_drawn(void)
     CHECK(has(y + LE_LET_DY, WX(1), "X") && host_pal[y + LE_LET_DY][WX(1)] == PAL_INV_T(1));
     CHECK(has(y + LE_NOTE_DY, WX(2) + 2, "E ") && wpal(0, 2) == PAL_MSG);
     CHECK(has(y + LE_LET_DY, WX(2), "C") && host_pal[y + LE_LET_DY][WX(2)] == PAL_HELP);
-    CHECK(has(y + LE_NOTE_DY, WX(0) + 2, "C ") && wpal(0, 0) == PL_DIM);
-    CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(1) + 1, "C# ") && bpal(0, 1) == PL_BDIM);
+    CHECK(has(y + LE_NOTE_DY, WX(0) + 2, "C ") && wpal(0, 0) == PAL_HELP);
+    CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(1) + 1, "C# ") && bpal(0, 1) == PAL_G3);
     CHECK(has(LE_BROW_Y(0) + LE_LET_DY, BX(1) + 1, "S") && host_pal[LE_BROW_Y(0) + LE_LET_DY][BX(1) + 1] == PAL_G3);
-    CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(4) + 1, "-  ") && bpal(0, 4) == PL_BDIM);
+    CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(4) + 1, "-  ") && bpal(0, 4) == PAL_G3);
     CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(6) + 1, "A# ") && bpal(0, 6) == PAL_WHITE);   /* A#: in D minor */
     CHECK(has(LE_WROW_Y(1) + LE_NOTE_DY, WX(1) + 2, "D") && wpal(1, 1) == PAL_INV_T(1));  /* W: D again */
     CHECK(host_ch[y][WX(1)] == 0 && host_ch[y][WX(1) + LE_WKEY_W - 1] == KBT_EDGE);      /* no band in KEY */
@@ -184,7 +184,7 @@ static void test_codes_drawn(void)
     CHECK(host_styles == scr_styles_m2);
 }
 
-/* Chord mode: each key the chord it plays, its first note and m for a minor third, 5 for a power chord */
+/* Chord mode: each key the chord it plays, its first note and M for a minor third, 5 for a power chord */
 static void test_chord_labels(void)
 {
     sl_view_t v = state(0);
@@ -195,11 +195,11 @@ static void test_chord_labels(void)
     code(&v, 1, 1 | SLS_KC_M | SLS_KC_SCALE);                  /* S: C# minor, a black key */
     code(&v, 5, 7 | SLS_KC_5 | SLS_KC_SCALE);                  /* V: G5 */
     show(&v);
-    CHECK(has(LE_WROW_Y(0) + LE_NOTE_DY, WX(0), " Dm ") && wpal(0, 0) == PAL_INV_T(1));
-    CHECK(has(LE_WROW_Y(0) + LE_NOTE_DY, WX(1), " Em ") && wpal(0, 1) == PAL_MSG);
+    CHECK(has(LE_WROW_Y(0) + LE_NOTE_DY, WX(0), " DM ") && wpal(0, 0) == PAL_INV_T(1));
+    CHECK(has(LE_WROW_Y(0) + LE_NOTE_DY, WX(1), " EM ") && wpal(0, 1) == PAL_MSG);
     CHECK(has(LE_WROW_Y(0) + LE_NOTE_DY, WX(2) + 2, "F ") && wpal(0, 2) == PAL_MSG);
     CHECK(has(LE_WROW_Y(0) + LE_NOTE_DY, WX(3), " G5 "));
-    CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(1) + 1, "C#m") && bpal(0, 1) == PAL_WHITE);
+    CHECK(has(LE_BROW_Y(0) + LE_NOTE_DY, BX(1) + 1, "C#M") && bpal(0, 1) == PAL_WHITE);
     lkey_leave();
 }
 

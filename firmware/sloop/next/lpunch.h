@@ -44,12 +44,10 @@
 
 /* The text styles of the layers (the others those of scr.h: PAL_HELP G3 on G1 a key letter, PAL_INV_WHITE a held
  * or lit tile, PAL_INV_T(k) a band row (its ramp) and the tile of an unmuted track, PAL_G3 a black tile, PAL_G4
- * TAP>, PAL_MSG a key in the scale or in the pattern) */
+ * TAP>, PAL_MSG a key in the scale or in the pattern, PAL_HELP and PAL_G3 a key out of the scale) */
 #define PL_BPM   1                /* white on G2: the tempo tile of MIX */
 #define PL_TILE  7                /* G4 on G1: the label of a tile */
 #define PL_MUTED 13               /* G3 on G2: a muted track */
-#define PL_BDIM  2                /* G2 on black: a black key out of the scale (keybed.h) */
-#define PL_DIM   3                /* G2 on G1: a key out of the scale (keybed.h) */
 
 /* Its tiles, from TL_COUNT (163): the band row (the top 2 pixel rows in the dim ramp colour of the style, or white,
  * over G1); the G2 outline of a black tile (1 pixel); the transport; the rule between the blocks; the keys of ROLL

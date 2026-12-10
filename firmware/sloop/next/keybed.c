@@ -38,8 +38,8 @@ static const char LET[] = "ZSXDCVGBHNJMQ2W3ER5T6Y7U1234QWERASDFZXCV";
 /* Semitone s of a row: its white key (0..6), or 0x80 and the white key after it for a black key (erase.c KPOS) */
 static const uint8_t KPOS[12] = { 0, 0x81, 1, 0x82, 2, 3, 0x84, 4, 0x85, 5, 0x86, 6 };
 /* The text style of each kind (KB_*): a white key or pad, then a black key */
-static const uint8_t PALS[10] = {
-    PL_DIM, PAL_HELP, PAL_MSG, PAL_INV_WHITE, PAL_INV_T(1), PL_BDIM, PAL_G3, PAL_WHITE, PAL_INV_WHITE, PAL_INV_T(1),
+static const uint8_t PALS[8] = {
+    PAL_HELP, PAL_MSG, PAL_INV_WHITE, PAL_INV_T(1), PAL_G3, PAL_WHITE, PAL_INV_WHITE, PAL_INV_T(1),
 };
 /* The cells of a shape: the top row with the band (first, middle, last), without it, the sides of the text rows,
  * the bottom row; a white key or pad (0), a black key (11) */
@@ -133,7 +133,7 @@ static void keys(uint8_t n, uint8_t y_upper, uint8_t y_lower, kb_tile_fn f)
             }
         }
         k = st & 7;
-        pal = lp_at(PALS, (uint8_t)((K.sh ? 5 : 0) + k));
+        pal = lp_at(PALS, (uint8_t)((K.sh ? 4 : 0) + k));
         if (st & 0x80)
             row(0, 0, PAL_INV_T((st >> 4) & 3));
         else

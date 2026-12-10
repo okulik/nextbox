@@ -190,8 +190,6 @@ void lp_full(const char *title, uint8_t pal)
     style(&t[PL_BPM], C_G2, C_WHITE);
     style(&t[PL_TILE], C_G1, C_G4);
     style(&t[PL_MUTED], C_G2, C_G3);
-    style(&t[PL_BDIM], C_BLACK, C_G2);
-    style(&t[PL_DIM], C_G1, C_G2);
     scr_styles(t);
     art(SPANS, sizeof SPANS / 4);
     for (i = 0; i < n; i++)

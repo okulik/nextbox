@@ -4,7 +4,8 @@
  * of ERASE, LE_*, through keybed.h; the header and the dials of PUNCH, LP_*):
  *   - the piano rows on every track (row 149), each key from its code (SLV_KEY, SLS_KEYC in the TXT bytes, at the
  *     octave of the last key event): the root a green tile with black text, a key in the scale white text, out of it
- *     G2, a silent key -; its note, or in chord mode the chord it plays with m (a minor third) or 5 (POWER);
+ *     G3 (SLOOP G2, too dim on the KS3), a silent key -; its note, or in chord mode the chord it plays with M (a
+ *     minor third) or 5 (POWER);
  *   - the header: KEY at 2 x in green, the sub line KEY: the root and the scale of the song (SLV_KEY values 4 and 1),
  *     and the chord of a synth track in chord mode (KEY: D MIN  TRIAD), the transport, bar.beat, the tempo, the
  *     track;

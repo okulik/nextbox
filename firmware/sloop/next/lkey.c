@@ -65,8 +65,9 @@ static const char *name(const sl_view_t *v, uint8_t k)
     return lp_pick((const char *const *)lp_pick((const char *const *)NAMES, k), x > lp_at(LAST, k) ? 0 : x);
 }
 
-/* Tile i from its code (SLS_KEYC): the root green, in the scale white, out of it G2; its note, or the chord it plays
- * with m (a minor third) or 5 (POWER); a silent key - (ported from ui_layers.c:925-941) */
+/* Tile i from its code (SLS_KEYC): the root green, in the scale white, out of it G3 (SLOOP G2, too dim on the KS3:
+ * spec row 127); its note, or the chord it plays with M (a minor third: SLOOP m, in capitals as the app writes
+ * everything) or 5 (POWER); a silent key - (ported from ui_layers.c:925-941) */
 static void tile(uint8_t i, uint8_t *style, char *label)
 {
     uint8_t c;
@@ -74,7 +75,7 @@ static void tile(uint8_t i, uint8_t *style, char *label)
     if (!K.v)
         return;                           /* no state: G3, no label */
     c = (uint8_t)K.v->txt[i >= SLS_TXT_LEN][i >= SLS_TXT_LEN ? i - SLS_TXT_LEN : i];
-    *style = (c & SLS_KC_ROOT) ? KB_ROOT : (c & SLS_KC_SCALE) ? KB_LIT : KB_DIM;
+    *style = (c & SLS_KC_ROOT) ? KB_ROOT : (c & SLS_KC_SCALE) ? KB_LIT : KB_GREY;
     if (c == SLS_KC_SILENT) {
         label[0] = 45;                    /* - */
         label[1] = 0;
@@ -83,7 +84,7 @@ static void tile(uint8_t i, uint8_t *style, char *label)
     label = kb_note(label, c & SLS_KC_NOTE);
     c &= SLS_KC_KIND;
     if (c) {
-        label[0] = c == SLS_KC_M ? 109 : 53;   /* m, 5 */
+        label[0] = c == SLS_KC_M ? 77 : 53;    /* M, 5 */
         label[1] = 0;
     }
 }

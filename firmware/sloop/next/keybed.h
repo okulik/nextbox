@@ -11,7 +11,7 @@
  * top band in the colour of track k. Each row of a tile is drawn through scr_tiles_diff, so a frame writes only
  * the cells that changed.
  *
- * Text styles: those of the layers (lpunch.h lp_full: PL_DIM, PL_BDIM) and of scr.h. Its tiles are those of the
+ * Text styles: those of the layers (lpunch.h lp_full) and of scr.h. Its tiles are those of the
  * layers (lpunch.h KBT_*, and for a black key the PUNCH black tile outline LPT_BTL ..), defined by lp_full.
  *
  * It also keeps the variables of ROLL and KEY (kb_ram, below). The code, rodata and variables are in the screen
@@ -24,15 +24,14 @@
 #include "model.h"
 #include "lpunch.h"
 
-/* The kind of a tile (the low 3 bits of its style): the label in G2, G3 or white on G1 (on black for a black key);
- * the tile white with black text (held); the tile green with black text (the root) */
-#define KB_DIM   0
-#define KB_GREY  1
-#define KB_LIT   2
-#define KB_HELD  3
-#define KB_ROOT  4
+/* The kind of a tile (the low 3 bits of its style): the label in G3 or white on G1 (on black for a black key); the
+ * tile white with black text (held); the tile green with black text (the root) */
+#define KB_GREY  0
+#define KB_LIT   1
+#define KB_HELD  2
+#define KB_ROOT  3
 #define KB_BAND(k) ((uint8_t)(0x80 | (k) << 4))   /* or-ed: the top band in the colour of track k (0..3) */
-#define KB_LABEL 8                                /* the label buffer: up to 7 characters (room: a pad 11, a key 5 or 3) */
+#define KB_LABEL 8                                /* the label buffer: up to 7 characters (a pad has room for 11) */
 
 /* The style (KB_* | KB_BAND) and the label of tile i (a piano key 0..23, a pad 0..15), written into *style and
  * label (KB_LABEL bytes, NUL terminated) */
