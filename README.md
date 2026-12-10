@@ -109,14 +109,23 @@ So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 6
 
 ## What SLOOP on the Next does today
 
-Milestones 2 and 3 are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2 and 3 are done and accepted on the hardware; milestone 5a (the performance layers) is built and measured, and waits for the owner's check on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.
 - Play live on the Next's keyboard as a piano over two octaves, with octave up and down; on the drum track the keys are 16 drum pads, doubled for fast rolls.
+- The keyboard plays like the FM-1's keybed: the song key, SCALE, KEYS (SNAP or WHITE), CHORD and TRANSP change what the keys play, and a key can sound a whole chord.
 - Pick tracks and sounds; SLOOP's factory presets and drum kits, with the PRESETS card.
 - Play / stop, tempo, and the metronome click.
-- Key to sound in 10 ms on average, 12.7 ms at worst (measured end to end).
+- Key to sound in about 7.5 ms on average, 9.7 ms at worst; 12.8 ms end to end with the keyboard scan (measured with the performance layers on).
+
+**Performance (milestone 5a)**
+- PUNCH (S+F): SLOOP's 27 punch effects on the keys, one at a time, with REV and ECHO throws on the TRUE VIDEO and INV VIDEO keys, FADE on `;` and `"`, and the filter, dust, duck and track filter dials.
+- ROLL (S+A): hold pads or piano keys to repeat them at a chosen rate while the music plays or records.
+- KEY (S+K): press a piano key to set the song key; pick the scale, chord mode, the KEYS snap and the transpose, with the chord each key plays shown on it.
+- MIX (S+G): mute and solo the four tracks, play a FILL or arm the next BAR as a fill, tap the tempo, set the track levels.
+- On the drum track, hold TRUE VIDEO for a ghost hit and INV VIDEO for a hard one, while playing or recording.
+- The Pi keeps the render CPU under 48 % with a roll and under 40 % with a punch and both throws (SLOOP's heaviest demo playing).
 
 **Screens**
 - TRACKS, the home screen, laid out like SLOOP's, with dials you change from the arrow keys.
@@ -134,7 +143,7 @@ Milestones 2 and 3 are done and accepted on the hardware. Key by key: [firmware/
 ## Coming next
 
 - **Milestone 4, song and files (in progress):** sections A–D, the quick chain, song mode and SONG REC; the SONG screen; save, save as, open and new song as `.nxb` files in `C:/NEXTBOX/SLOOP/` on the Next's card, with autosave; and the app coming back to its song after a power cycle. Songs are stored as unchanged SLOOP project data, so SLOOP 2.8.5 can read them.
-- **Milestone 5, sound and performance:** the ENV, LFO, FX, SEL, EDIT and ARP pages for every engine; the punch FX, roll, key and mix layers; the HOME menu.
+- **Milestone 5b, sound:** the ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, the rest of GLO's pages, and the HOME menu.
 - **Milestone 6, packaging:** one `nextbox-sloop.nex` that runs on a stock AlpineNext, with no Mac needed.
 - Later: the visualiser, more firmware modules (SIDOU, ChoralRoot, Hortator), and a MIDI controller as a second source of notes.
 
