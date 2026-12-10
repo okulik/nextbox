@@ -28,7 +28,7 @@ int nb_run_attach(const nb_opts_t *o, link_t *link);
 void nb_stop(void);
 const stats_t *nb_stats(void);
 
-extern const engine_t testeng_engine, testdemo_engine;
+extern const engine_t testeng_engine, testdemo_engine, testev_engine;
 extern _Atomic unsigned testeng_demo_inits, testeng_demo_ticks;
 extern unsigned testeng_notes;                  /* testeng.c */
 extern _Atomic unsigned testeng_counter;
@@ -40,9 +40,11 @@ extern _Atomic unsigned testeng_file_ask, testeng_file_polls, testeng_taken_n;
 extern unsigned testeng_taken_len, testeng_taken_kind, testeng_taken_ok, testeng_taken_det;
 extern uint8_t testeng_taken_buf[SLNX_FILE_MAX];
 uint8_t testeng_file_byte(unsigned i);
+extern uint8_t testeng_ev[64][4];               /* testev: the events its hook got */
+extern _Atomic unsigned testeng_ev_n;
 #define TESTENG_FILE_LEN  10000                 /* testeng.c: its image */
 #define TESTENG_FILE_KIND 0x5C
-static const engine_t *const engines[] = { &testeng_engine, &testdemo_engine, NULL };
+static const engine_t *const engines[] = { &testeng_engine, &testdemo_engine, &testev_engine, NULL };
 
 #define PAGE       50
 #define BULK_P0    60                           /* the app's bulk pages */
@@ -94,14 +96,15 @@ static void bump_hb(void)
 }
 
 /* The Z80's side of the event ring: write entry `head`, then advance head. */
-static void push_ev(uint8_t st, uint8_t d1, uint8_t d2)
+static void push_ev_tick(uint8_t st, uint8_t d1, uint8_t d2, uint8_t tick)
 {
     uint8_t *p = pg(), h = p[SLNX_OFF_EV_HEAD];
     uint8_t *e = p + SLNX_OFF_EVRING + h * 4;
-    e[0] = st; e[1] = d1; e[2] = d2; e[3] = 0;
+    e[0] = st; e[1] = d1; e[2] = d2; e[3] = tick;
     atomic_thread_fence(memory_order_release);
     p[SLNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
 }
+static void push_ev(uint8_t st, uint8_t d1, uint8_t d2) { push_ev_tick(st, d1, d2, 0); }
 
 /* The Z80's side of the command ring: entry at CMD_HEAD (seq, op, a0..a4, sum), then advance head. */
 static uint8_t cmd_sum(const uint8_t *e)
@@ -273,6 +276,46 @@ static void test_attach_and_events(void)
     CHECK(testeng_notes - notes == 4);
     const char *log = finish();
     CHECK(count(log, "attached page=50") == 1);
+}
+
+/* An engine with the event hook gets every event as its 4 bytes (status, d1, d2, tick), in ring order, the
+ * hold key event (SLNX_EV_CTL) and a key number (data1 bit 7) included, and the daemon decodes no note for it. */
+static void test_event_hook_gets_raw_events(void)
+{
+    static const uint8_t want[5][4] = {
+        { SLNX_EV_ON | 1, 60, 0x6C, 7 }, { SLNX_EV_CTL | 1, 0, 0x7C, 8 }, { SLNX_EV_OFF | 1, 60, 0x74, 9 },
+        { SLNX_EV_ON | 2, 0x85, 0xC1, 10 }, { SLNX_EV_CTL | 2, 0, 0xC1, 11 },
+    };
+    start_extra = "--engine testev";
+    atomic_store(&testeng_ev_n, 0);
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    unsigned notes = testeng_notes;
+    for (int i = 0; i < 5; i++) push_ev_tick(want[i][0], want[i][1], want[i][2], want[i][3]);
+    CHECK(wait_events(5, 200) >= 0);
+    CHECK(atomic_load(&testeng_ev_n) == 5);
+    for (int i = 0; i < 5; i++) CHECK(!memcmp(testeng_ev[i], want[i], 4));
+    CHECK(testeng_notes == notes);
+    finish();
+    start_extra = "";
+}
+
+/* With no hook the daemon decodes the notes as before: the note on and off reach note, SLNX_EV_CTL is ignored. */
+static void test_no_hook_keeps_note_decode(void)
+{
+    atomic_store(&testeng_ev_n, 0);
+    start(NULL);
+    CHECK(wait_attached(1, 1000) >= 0);
+    unsigned notes = testeng_notes;
+    push_ev(SLNX_EV_CTL | 0, 0, 0x6C);
+    push_ev(SLNX_EV_ON | 0, 60, 0x6C);
+    push_ev(SLNX_EV_OFF | 0, 60, 0x64);
+    CHECK(wait_events(2, 200) >= 0);
+    usleep(20000);
+    CHECK(nb_stats()->events == 2);
+    CHECK(testeng_notes - notes == 2);
+    CHECK(atomic_load(&testeng_ev_n) == 0);
+    finish();
 }
 
 static void test_heartbeat_detach(void)
@@ -853,6 +896,8 @@ int main(void)
     if (!sram) return 1;
     uint64_t t0 = now_ms();
     RUN(test_attach_and_events);
+    RUN(test_event_hook_gets_raw_events);
+    RUN(test_no_hook_keeps_note_decode);
     RUN(test_heartbeat_detach);
     RUN(test_foreign_logged_once);
     RUN(test_reattach);

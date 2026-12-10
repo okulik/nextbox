@@ -478,8 +478,16 @@ static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
     if (f == 0) { c->delay = audio_delay_frames(c->au); apply_commands(c->gen); }
     evq_item_t it;
     while (evq_pop(&g_q, &it)) {
-        if (it.gen != c->gen || !evq_apply(&it.ev, note_cb, NULL)) continue;
-        g_st.events++;
+        if (it.gen != c->gen) continue;
+        if (g_eng->event) {                    /* the engine decodes every event itself (engine.h) */
+            const uint8_t ev[4] = { it.ev.status, it.ev.data1, it.ev.data2, it.ev.tick };
+            g_eng->event(ev);
+            g_st.events++;
+            if ((it.ev.status & 0xF0) != SLNX_EV_ON) continue;   /* the latency figures follow the key downs */
+        } else {
+            if (!evq_apply(&it.ev, note_cb, NULL)) continue;
+            g_st.events++;
+        }
         uint32_t k2d = evq_key_to_dac_us(it.t_read_us, p0_ns / 1000u, c->delay, f, g_eng->rate);
         if (k2d > g_st.key_to_dac_us_max) g_st.key_to_dac_us_max = k2d;
         if (it.ev.key_us && it.t_read_us >= it.ev.key_us && it.t_read_us - it.ev.key_us <= K2S_KNOWN_US)

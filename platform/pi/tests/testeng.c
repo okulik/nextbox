@@ -6,7 +6,8 @@
  * until it is cleared; testeng_held says it is parked.
  * Files: file_poll returns what the test put in testeng_file_ask (once): NB_FILE_SEND with TESTENG_FILE_LEN bytes
  * (testeng_file_byte(i)) of kind TESTENG_FILE_KIND, or NB_FILE_TAKE; each call is counted. file_taken records its
- * arguments (the image copied) and counts its calls. */
+ * arguments (the image copied) and counts its calls.
+ * testev: testeng plus the raw event hook, which logs every event it gets (4 bytes each) in testeng_ev. */
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,9 @@ _Atomic unsigned testeng_bulk_mask, testeng_dirty_calls, testeng_bulk_calls[8], 
 _Atomic unsigned testeng_file_ask, testeng_file_polls, testeng_taken_n;
 unsigned testeng_taken_len, testeng_taken_kind, testeng_taken_ok, testeng_taken_det;   /* det: detached calls then */
 uint8_t testeng_taken_buf[SLNX_FILE_MAX];
+/* the event log of testev: the bytes of each event land before the count moves */
+uint8_t testeng_ev[64][4];
+_Atomic unsigned testeng_ev_n;
 static unsigned notes_on;
 
 static int te_init(void) { return 0; }
@@ -157,4 +161,20 @@ const engine_t testdemo_engine = {
     .demo_init = te_demo_init, .demo_tick = te_demo_tick,
     .fwid = "testeng", .command = te_command, .state = te_state,
     .bulk_dirty = te_bulk_dirty, .bulk = te_bulk, .detached = te_detached,
+};
+
+/* testev: testeng plus the raw event hook (test_attach.c: the daemon passes every event and decodes no note) */
+static void te_event(const uint8_t ev[4])
+{
+    unsigned i = atomic_load(&testeng_ev_n);
+    if (i < 64) memcpy(testeng_ev[i], ev, 4);
+    atomic_store(&testeng_ev_n, i + 1);
+}
+
+const engine_t testev_engine = {
+    .name = "testev", .rate = 44100, .block_frames = TESTENG_FRAMES,
+    .init = te_init, .render = te_render, .note = te_note, .event = te_event, .panic = te_panic,
+    .option = te_option, .usage = "  --level N       0..127, read only by the tests\n",
+    .check_options = te_check_options, .describe = te_describe,
+    .fwid = "testeng", .command = te_command, .state = te_state,
 };

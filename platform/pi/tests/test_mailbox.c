@@ -739,9 +739,9 @@ static void test_bad_event_skipped(void)
     fx_init();
     CHECK(attach(120) >= 0);
     push_ev(120, SLNX_EV_ON | 2, 60, 100, 1);
-    push_ev(120, 0xA0, 60, 100, 2);            /* not a note status */
-    push_ev(120, SLNX_EV_ON, 0x80, 100, 3);    /* data byte with bit 7 */
-    push_ev(120, SLNX_EV_ON, 60, 0x80, 4);
+    push_ev(120, 0xA0, 60, 100, 2);            /* not a key status */
+    push_ev(120, SLNX_EV_ON | 4, 60, 100, 3);  /* no track 4 */
+    push_ev(120, SLNX_EV_CTL | 5, 0, 0x08, 4);
     push_ev(120, SLNX_EV_OFF | 3, 60, 0, 5);
     int n = tick();
     CHECK(n == 2);
@@ -749,6 +749,24 @@ static void test_bad_event_skipped(void)
     CHECK(ev[1].status == (SLNX_EV_OFF | 3) && ev[1].tick == 5);
     CHECK(mb_bad(mb) == 3);
     CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 5);
+    fx_free();
+}
+
+/* The key events of a Next app: the hold key event (SLNX_EV_CTL), data1 with bit 7 (a key number, not a pitch)
+ * and a flags byte with bit 7 in data2 all pass, unchanged. */
+static void test_key_events_pass(void)
+{
+    fx_init();
+    CHECK(attach(120) >= 0);
+    push_ev(120, SLNX_EV_CTL | 1, 0, 0x18, 1);
+    push_ev(120, SLNX_EV_ON | 2, 0x85, 0xC1, 2);
+    push_ev(120, SLNX_EV_OFF | 2, 0x85, 0xC1, 3);
+    int n = tick();
+    CHECK(n == 3);
+    CHECK(ev[0].status == (SLNX_EV_CTL | 1) && ev[0].data1 == 0 && ev[0].data2 == 0x18 && ev[0].tick == 1);
+    CHECK(ev[1].status == (SLNX_EV_ON | 2) && ev[1].data1 == 0x85 && ev[1].data2 == 0xC1 && ev[1].tick == 2);
+    CHECK(ev[2].status == (SLNX_EV_OFF | 2) && ev[2].data1 == 0x85 && ev[2].data2 == 0xC1 && ev[2].tick == 3);
+    CHECK(mb_bad(mb) == 0);
     fx_free();
 }
 
@@ -1492,6 +1510,7 @@ int main(void)
     RUN(test_torn_command_counted_not_applied);
     RUN(test_head_reread_mismatch_skips_tick);
     RUN(test_bad_event_skipped);
+    RUN(test_key_events_pass);
     RUN(test_attach_drops_old_commands);
     RUN(test_reply_written);
     RUN(test_state_seqlock);

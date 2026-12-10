@@ -11,19 +11,23 @@
 ;   - scans the 8 half-rows of port 0xFE and NR 0xB0/0xB1 into kbd_st (pairs: previous raw scan, debounced);
 ;     a key changes state when two scans in a row agree on the new value (about 2 ms);
 ;   - after a scan that changed a debounced row, calls kbd_decode (see kbd.h): for each changed key the UI key
-;     ring entry, then on rows 0..7 the note on (0x90 | kbd_track, note, KBD_VEL, tick) or the note off that
-;     the per-key memory holds (0x80 | part, note, KBD_VEL, tick), through evr_push; with KBD_F_CLICK each note
-;     on also toggles the beeper (port 0xFE bit 4), the reference click of spike 1c.
+;     ring entry, then for a hold key (kbd_hold, any row) its bit in kd_hb and the hold key event (0xB0 |
+;     kbd_track, 0, data2, tick), or on rows 0..7 the note on (0x90 | kbd_track, note, data2, tick) or the note
+;     off that the per-key memory holds (0x80 | part, note, data2, tick), through evr_push, where data2 =
+;     kbd_ev_d2 | kd_hb; with KBD_F_CLICK each note on also toggles the beeper (port 0xFE bit 4), the reference
+;     click of spike 1c.
 ; Cost without a key change: about 1,300 T-states (46 us at 28 MHz; see the report of Task 13), interrupts off.
 ;
 ; evr_push is C (common/evring.c), compiled by zsdcc with the stack calling convention (__sdcccall(0)): the
-; caller pushes the arguments right to left, one byte each for uint8_t (push af / inc sp), and removes them;
-; the result is in L. It may change AF, BC, DE, HL; it keeps IX; IY is reserved (sdcc_iy).
+; caller pushes the arguments right to left, one byte each for uint8_t (ev_push pushes two at a time: HL = tick,
+; data2, then DE = data1, status), and removes them; the result is in L. It may change AF, BC, DE, HL; it keeps
+; IX; IY is reserved (sdcc_iy).
 
     SECTION code_user
 
     PUBLIC _kbd_tick_out, _kbd_start, _kbd_stop, _nr_read, _nr_write16, _kbd_decode, _kbd_ui_pop
     PUBLIC _kbd_st, _kbd_ticks, _kbd_base, _kbd_fe, _kbd_map, _kbd_track, _kbd_flags, _kbd_keymap, _kbd_ui_drop
+    PUBLIC _kbd_ev_d2, _kbd_hold
     PUBLIC kbd_ui_head, kbd_ui_tail, kbd_ui_buf  ; for the map: a tool on the Pi types keys into the ring
     EXTERN _evr_push
 
@@ -35,13 +39,16 @@ ENDIF
     defc CTC0      = 0x183B
     defc CTC_TC    = 109
     defc KBD_VEL   = 100            ; kbd.h KBD_VEL
+    defc EV_H0     = 0x08           ; kbd.h KBD_EV_H0, KBD_EV_H1
+    defc EV_H1     = 0x10
     defc EV_ON     = 0x90           ; SLNX_EV_ON | part
     defc EV_OFF    = 0x80           ; SLNX_EV_OFF | part
+    defc EV_CTL    = 0xB0           ; SLNX_EV_CTL | part
     defc F_NOTES   = 0x01           ; kbd.h KBD_F_*
     defc F_CLICK   = 0x02
     defc F_FIXED   = 0x04
     defc UI_N      = 32             ; UI key ring entries (a power of 2)
-    defc KBD_CLR   = 2 * 10 + 10 + 2 * 40 + 3   ; kbd_st up to kbd_ui_drop, cleared by kbd_start
+    defc KBD_CLR   = 2 * 10 + 10 + 2 * 40 + 3 + 1   ; kbd_st up to kd_hb, cleared by kbd_start
 
 kbd_isr:
     push af
@@ -146,8 +153,41 @@ kd_loop:
     push bc
     push de
     push hl
+    ld hl, kd_row                   ; then each changed bit of row C, lowest first
+    ld (hl), c                      ; kd_row
+    inc hl
+    ld (hl), 1                      ; kd_bit, the bit of the key
+    inc hl
     ld a, c
-    call kd_bits
+    add a, a
+    add a, a
+    add a, c
+    ld (hl), a                      ; kd_key = row * 5, the key of bit 0 (rows 0..7)
+    inc hl
+    ld a, c
+    add a, a
+    add a, a
+    add a, a
+    ld (hl), a                      ; kd_code = row << 3, the UI code of bit 0
+kb_loop:
+    ld hl, kd_new
+    srl (hl)                        ; carry = this bit is down now
+    ld a, (kd_code)
+    jr c, kb_down
+    or 0x80                         ; up
+kb_down:
+    dec hl
+    srl (hl)                        ; kd_chg: carry = this bit changed
+    call c, kb_key
+    ld hl, kd_code
+    inc (hl)
+    dec hl
+    inc (hl)                        ; kd_key
+    dec hl
+    sla (hl)                        ; kd_bit
+    ld a, (kd_chg)
+    or a
+    jr nz, kb_loop                  ; a changed bit left
     pop hl
     pop de
     pop bc
@@ -160,52 +200,6 @@ kd_next:
     cp 10
     jr c, kd_loop
     ret
-
-; A = row, kd_chg = its changed bits, kd_new = its new state: each changed bit, lowest first.
-kd_bits:
-    ld (kd_row), a
-    ld c, a
-    add a, a
-    add a, a
-    add a, a
-    ld (kd_code), a                 ; row << 3, the UI code of bit 0
-    ld a, c
-    add a, a
-    add a, a
-    add a, c
-    ld (kd_key), a                  ; row * 5, the key of bit 0 (rows 0..7)
-kb_loop:
-    ld hl, kd_chg
-    ld a, (hl)
-    or a
-    ret z                           ; no changed bit left
-    srl (hl)                        ; carry = this bit changed
-    ld hl, kd_new
-    jr nc, kb_same
-    srl (hl)                        ; carry = this bit is down now
-    jr nc, kb_up
-    ld a, (kd_code)
-    call ui_push
-    ld a, (kd_row)
-    cp 8
-    call c, key_down
-    jr kb_adv
-kb_up:
-    ld a, (kd_code)
-    or 0x80
-    call ui_push
-    ld a, (kd_row)
-    cp 8
-    call c, key_up
-    jr kb_adv
-kb_same:
-    srl (hl)
-kb_adv:
-    ld hl, kd_code
-    inc (hl)
-    ld hl, kd_key
-    inc (hl)
-    jr kb_loop
 
 ; A = UI code: into the ring, or counted in kbd_ui_drop when it is full.
 ui_push:
@@ -246,6 +240,28 @@ _kbd_ui_pop:
     inc (hl)                        ; after the read: the slot is free again
     ld l, a
     ret
+
+; A = the UI code of the key that changed (0x80 set: up), kd_row, kd_bit and kd_key name it: the UI code, then the
+; hold key event if a kbd_hold pair is its row and bit (a pair with bit 0 is no key), else on rows 0..7 its note.
+kb_key:
+    call ui_push                    ; keeps C = the UI code
+    ld de, (kd_row)                 ; E = row, D = bit, as a kbd_hold pair
+    ld hl, (_kbd_hold)
+    or a
+    sbc hl, de
+    ld b, EV_H0
+    jr z, kk_hold
+    ld hl, (_kbd_hold + 2)
+    or a
+    sbc hl, de
+    ld b, EV_H1
+    jr z, kk_hold
+    ld a, e
+    cp 8
+    ret nc                          ; rows 8, 9: no notes
+    bit 7, c
+    jr nz, key_up
+    ; fall through
 
 ; kd_key went down: the note on, if the flags, the keymap and the shift keys allow it; remembered for the note off.
 key_down:
@@ -310,21 +326,37 @@ key_up:
     and 0x03
     or EV_OFF
     ld e, a                         ; E = status
+    jr ev_push
+
+; B = the bit (EV_H0, EV_H1) of the hold key that changed, C = its UI code: kd_hb follows the key, then, while the
+; notes are on, the hold key event.
+kk_hold:
+    ld hl, kd_hb
+    ld a, (hl)
+    or b
+    bit 7, c
+    jr z, kh_down
+    xor b                           ; up
+kh_down:
+    ld (hl), a
+    ld a, (_kbd_flags)
+    and F_NOTES
+    ret z
+    ld a, (_kbd_track)
+    and 0x03
+    or EV_CTL
+    ld e, a                         ; E = status
+    ld d, 0                         ; D = data1
     ; fall through
 
-; E = status, D = note: evr_push(status, note, KBD_VEL, tick).
+; E = status, D = data1: evr_push(status, data1, kbd_ev_d2 | kd_hb, tick).
 ev_push:
-    ld a, (_kbd_ticks)
-    push af
-    inc sp                          ; tick
-    ld a, KBD_VEL
-    push af
-    inc sp                          ; d2
+    ld hl, (kd_hb)                  ; L = kd_hb, H = the tick (kbd_ticks low byte, the next byte)
+    ld a, (_kbd_ev_d2)
+    or l
+    ld l, a                         ; L = data2
+    push hl
     push de
-    inc sp                          ; d1 = D
-    ld a, e
-    push af
-    inc sp                          ; status
     call _evr_push
     pop af
     pop af                          ; the 4 argument bytes
@@ -467,10 +499,14 @@ _kbd_keymap:
     defw _kbd_map
 _kbd_tick_out:
     defw 0
+_kbd_ev_d2:
+    defb KBD_VEL
+_kbd_hold:
+    defb 0, 0, 0, 0                 ; hold key 0 row, bit, hold key 1 row, bit (bit 0: none)
 
     SECTION bss_user
 
-; from _kbd_st to _kbd_ui_drop: KBD_CLR bytes, in this order, cleared by kbd_start
+; from _kbd_st to kd_hb: KBD_CLR bytes, in this order, cleared by kbd_start
 _kbd_st:
     defs 2 * 10
 kbd_dec:
@@ -483,19 +519,24 @@ kbd_ui_tail:
     defs 1                          ; written by kbd_ui_pop only
 _kbd_ui_drop:
     defs 1
-kbd_ui_buf:
-    defs UI_N
+; EV_H0, EV_H1: the hold keys down, as their own changes said. Just before kbd_ticks: ev_push reads both at once.
+kd_hb:
+    defs 1
 _kbd_ticks:
     defs 2
+kbd_ui_buf:
+    defs UI_N
 kd_dirty:
     defs 1                          ; the scan changed a debounced row
-kd_row:
-    defs 1                          ; kbd_decode working state
 kd_chg:
-    defs 1
+    defs 1                          ; kbd_decode working state, in this order (kb_loop and kb_key walk it)
 kd_new:
     defs 1
-kd_code:
+kd_row:
+    defs 1
+kd_bit:
     defs 1
 kd_key:
+    defs 1
+kd_code:
     defs 1

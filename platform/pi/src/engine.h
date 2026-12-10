@@ -14,6 +14,10 @@ typedef struct engine {
     int  (*init)(void);          /* 0 ok */
     void (*render)(int16_t *out);
     void (*note)(uint32_t part, uint32_t note, uint32_t on);   /* part 0..3, from SLNX_EV_ON/OFF | part */
+    /* The raw event hook, optional. When set, attach mode passes it every event of the attach (status, data1,
+     * data2, tick), in ring order, on the audio thread before each block, and calls note for none of them.
+     * NULL: the daemon decodes SLNX_EV_ON / SLNX_EV_OFF into note and ignores every other event. */
+    void (*event)(const uint8_t ev[4]);
     void (*panic)(void);         /* all notes off */
     /* Engine options: called for each argument the daemon does not know, argv[i]. Returns how many argv entries
      * it consumed (1 or 2), 0 if it does not know the option, -1 if the option is bad (it reports why).

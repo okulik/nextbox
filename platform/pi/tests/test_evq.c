@@ -64,10 +64,12 @@ static void events_map_to_notes(void)
     mb_event_t on = { SLNX_EV_ON | 2, 60, 100, 0, 0 }, off = { SLNX_EV_OFF | 2, 60, 0, 0, 0 };
     mb_event_t on_v0 = { SLNX_EV_ON | 3, 36, 0, 0, 0 };          /* MIDI: note on, velocity 0 = note off */
     mb_event_t other = { 0xB0, 1, 2, 0, 0 };                      /* not a note: ignored */
+    mb_event_t key = { SLNX_EV_ON | 1, 0x85, 100, 0, 0 };         /* data1 bit 7: a key number, not a pitch */
     CHECK(evq_apply(&on, rec_note, &r) == 1);
     CHECK(evq_apply(&off, rec_note, &r) == 1);
     CHECK(evq_apply(&on_v0, rec_note, &r) == 1);
     CHECK(evq_apply(&other, rec_note, &r) == 0);
+    CHECK(evq_apply(&key, rec_note, &r) == 0);
     CHECK(r.n == 3);
     CHECK(r.k[0] == 2 && r.note[0] == 60 && r.on[0] == 1);
     CHECK(r.k[1] == 2 && r.note[1] == 60 && r.on[1] == 0);

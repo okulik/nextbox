@@ -33,6 +33,7 @@
 #define SLNX_OFF_EVRING  0x100  /* 256 entries x 4 bytes: status, data1, data2, tick */
 #define SLNX_EV_ON  0x90        /* | track (0..3) */
 #define SLNX_EV_OFF 0x80        /* | track */
+#define SLNX_EV_CTL 0xB0        /* | track: a hold key changed; data1 0, data2 the flags byte with the hold bits */
 #define SLNX_OFF_CMD_HEAD  0x13 /* u8, written by Z80 only */
 #define SLNX_OFF_CMD_TAIL  0x14 /* u8, written by Pi only */
 #define SLNX_OFF_REPLY_ST  0x15 /* u8, Pi: status of the last command; written before REPLY_SEQ */
