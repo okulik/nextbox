@@ -46,10 +46,15 @@ class Rig:
         def view(_dbg, _page, v, _sleep):
             self.log.append(("view", v))
 
+        def select(_dbg, _page, t, _sleep):
+            self.log.append(("select", t))
+
         with mock.patch.object(perfcheck.smoke, "read_stats", self.stats), \
                 mock.patch.object(perfcheck.smoke, "find_mailbox", lambda *_: 7), \
                 mock.patch.object(perfcheck, "send_event", event), \
                 mock.patch.object(perfcheck, "send_view", view), \
+                mock.patch.object(perfcheck, "send_select", select), \
+                mock.patch.object(perfcheck, "read_state", lambda *_: (1, 5)), \
                 mock.patch.object(perfcheck, "PHASE_HOOK", mark):
             rc = perfcheck.main(list(argv), dbg=object(), out=out, sleep=lambda s: None)
         return rc, out.getvalue()
@@ -70,6 +75,7 @@ class EventBytes(unittest.TestCase):
         # the holds up, then the key up; the view back to TRACKS
         self.assertEqual(ph["throws"].end, [(0xB0, 0x00, 0x61), (0x80, 0x80, 0x61)])
         # ROLL: pads of lanes 0 and 2 = keys 0 and 4, on the drum track 3, layer ROLL 3 | 0x60 = 0x63
+        self.assertEqual((ph["roll"].view, ph["roll"].track), (0, 3))
         self.assertEqual(ph["roll"].start, [(0x93, 0x80, 0x63), (0x93, 0x84, 0x63)])
         self.assertEqual(ph["roll"].end, [(0x83, 0x80, 0x63), (0x83, 0x84, 0x63)])
         for p in ph.values():
@@ -79,11 +85,12 @@ class EventBytes(unittest.TestCase):
         rig = Rig()
         rc, _ = rig.run()
         self.assertEqual(rc, 0)
-        evs = [e for e in rig.log if e[0] in ("ev", "view")]
+        evs = [e for e in rig.log if e[0] in ("ev", "view", "select")]
         self.assertEqual(evs, [
             ("view", 11), ("ev", 0x90, 0x80, 0x61), ("ev", 0xB0, 0x00, 0x79),
-            ("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("view", 0),
-            ("ev", 0x93, 0x80, 0x63), ("ev", 0x93, 0x84, 0x63), ("ev", 0x83, 0x80, 0x63), ("ev", 0x83, 0x84, 0x63)])
+            ("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("view", 0), ("select", 3),
+            ("ev", 0x93, 0x80, 0x63), ("ev", 0x93, 0x84, 0x63), ("ev", 0x83, 0x80, 0x63), ("ev", 0x83, 0x84, 0x63),
+            ("select", 1), ("view", 5)])
 
 
 class Verdict(unittest.TestCase):
@@ -132,8 +139,25 @@ class Verdict(unittest.TestCase):
         rig.stats = breaking
         rc, out = rig.run()
         self.assertEqual(rc, 1)
-        evs = [e for e in rig.log if e[0] in ("ev", "view")]
-        self.assertEqual(evs[-3:], [("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("view", 0)])
+        evs = [e for e in rig.log if e[0] in ("ev", "view", "select")]
+        self.assertEqual(evs[-3:], [("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("view", 5)])
+
+    def test_select_and_view_restored_when_the_run_breaks_in_roll(self):
+        rig = Rig()
+        stats = rig.stats
+        calls = []
+
+        def breaking(sock):
+            calls.append(1)
+            if len(calls) > 230:        # in the roll phase: the drum track selected, both pads down
+                raise perfcheck.smoke.SmokeError("socket gone")
+            return stats(sock)
+        rig.stats = breaking
+        rc, _ = rig.run()
+        self.assertEqual(rc, 1)
+        evs = [e for e in rig.log if e[0] in ("ev", "view", "select")]
+        self.assertEqual(evs[-4:], [("ev", 0x80 | 3, 0x84, 0x63), ("ev", 0x80 | 3, 0x80, 0x63),
+                                    ("select", 1), ("view", 5)])
 
     def test_max_and_average_reported_per_phase(self):
         _, out = Rig(cpu={"punch": 30}).run()

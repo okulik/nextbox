@@ -11,8 +11,9 @@ nextboxd's stats socket every 100 ms, as filesmoke.py does, through four phases:
   punch     5 s   the Pi view set to PUNCH (SLC_VIEW SLV_PUNCH: the throws only follow the hold keys while the view is
                   PUNCH, sloop_keys.c keys_view), then a PUNCH tile down: white key 0 (F3) on track 0
   throws    5 s   both hold keys down, as TRUE VIDEO and INV VIDEO are on the Next (REV THROW, ECHO THROW): a CTL event
-  roll     10 s   the holds up, the punch up, the view back to TRACKS (SLV_TRACKS), then two ROLL pads down on the
-                  drum track: the pads of lanes 0 and 2 (drums.c key_of_lane: keys 0 and 4)
+  roll     10 s   the holds up, the punch up, the view to TRACKS (SLV_TRACKS), the drum track selected (SLC_SELECT 3:
+                  the Pi plays a key on the selected track and ignores the event's track nibble), then two ROLL pads
+                  down: the pads of lanes 0 and 2 (drums.c key_of_lane: keys 0 and 4)
 
 The events are the Next key events of proto/sloop_cmd.h: status 0x90 | track down, 0x80 | track up, 0xB0 | track a hold
 key changed (d1 0); d1 = SLOOP key number | 0x80; d2 = SLK_LAYER | holds | SLK_OCT, octave 0 being 3 << 5 = 0x60, so
@@ -20,8 +21,8 @@ PUNCH is 0x61 (+ SLK_H0 0x08 + SLK_H1 0x10 = 0x79) and ROLL 0x63.
 
 It prints the average and the maximum render CPU per phase, the xruns that happened during the run, and
 key_to_dac_us_max (since nextboxd started). It exits 1 if any phase averages 60 % or more, or any xrun happened.
-The Pi view is set to PUNCH and back to TRACKS behind the app's back: the app shows what it likes. The keys and the
-view are let go whatever happens.
+The Pi's view and selected track are read from the state block first, changed behind the app's back as above, and put
+back at the end; the keys and holds are let go too, whatever happens.
 """
 import argparse
 import os
@@ -41,7 +42,8 @@ PERIOD_NS = 1451247          # 64 frames at 44,100 Hz: render CPU = period_ns_av
 STATS_S = 0.1
 LIMIT_PCT = 60.0
 
-SLC_VIEW, SLV_TRACKS, SLV_PUNCH = 0x17, 0, 11
+SLC_SELECT, SLC_VIEW, SLV_TRACKS, SLV_PUNCH = 0x11, 0x17, 0, 11
+SLS_SEL, SLS_VIEW = 1, 123      # the state block (proto/sloop_state.h): the selected track, the screen
 EV_ON, EV_OFF, EV_CTL = 0x90, 0x80, 0xB0
 SLK_KEY, SLK_H0, SLK_H1 = 0x80, 0x08, 0x10
 OCT0 = 3 << 5                # SLK_OCT: the Next octave 0, + 3
@@ -55,10 +57,10 @@ DRUM_TRACK = 3
 
 class Phase:
     """seconds: the sampling time; view: set (SLC_VIEW) before start, None to leave it; start: the events (status, d1,
-    d2) written at the start; end: written after the sampling."""
+    d2) written at the start; end: written after the sampling. track: selected (SLC_SELECT) before start."""
 
-    def __init__(self, name, seconds, view=None, start=(), end=()):
-        self.name, self.seconds, self.view = name, seconds, view
+    def __init__(self, name, seconds, view=None, start=(), end=(), track=None):
+        self.name, self.seconds, self.view, self.track = name, seconds, view, track
         self.start, self.end = list(start), list(end)
 
 
@@ -67,7 +69,7 @@ PHASES = (
     Phase("punch", 5, view=SLV_PUNCH, start=[(EV_ON | 0, SLK_KEY | PUNCH_KEY, D2_PUNCH)]),
     Phase("throws", 5, view=SLV_PUNCH, start=[(EV_CTL | 0, 0, D2_THROWS)],
           end=[(EV_CTL | 0, 0, D2_PUNCH), (EV_OFF | 0, SLK_KEY | PUNCH_KEY, D2_PUNCH)]),
-    Phase("roll", 10, view=SLV_TRACKS,
+    Phase("roll", 10, view=SLV_TRACKS, track=DRUM_TRACK,
           start=[(EV_ON | DRUM_TRACK, SLK_KEY | k, D2_ROLL) for k in ROLL_KEYS],
           end=[(EV_OFF | DRUM_TRACK, SLK_KEY | k, D2_ROLL) for k in ROLL_KEYS]),
 )
@@ -78,8 +80,8 @@ def send_event(dbg, page, status, d1, d2, sleep):
     smoke.push_event(dbg, page, status, d1, d2, sleep)
 
 
-def send_view(dbg, page, view, sleep):
-    """SLC_VIEW view, as the Z80 writes a command (entry, then CMD_HEAD, CPU paused), then waits for its reply."""
+def send_cmd(dbg, page, op, a0, sleep):
+    """One-argument command, as the Z80 writes it (entry, then CMD_HEAD, CPU paused), then waits for the reply."""
     for _ in range(smoke.FULL_TRIES):
         dbg.cpu_pause()
         try:
@@ -88,7 +90,7 @@ def send_view(dbg, page, view, sleep):
             if (head + 1) & (smoke.CMD_N - 1) != tail:
                 prev = dbg.mem_read(page, smoke.OFF_CMDRING + smoke.CMD_LEN * ((head - 1) & (smoke.CMD_N - 1)), 1)[0]
                 seq = (prev + 1) & 0xFF or 1
-                body = bytes((seq, SLC_VIEW, view, 0, 0, 0, 0))
+                body = bytes((seq, op, a0, 0, 0, 0, 0))
                 entry = body + bytes(((smoke.CMD_SUM_SEED + sum(body)) & 0xFF,))
                 dbg.mem_write(page, smoke.OFF_CMDRING + smoke.CMD_LEN * head, entry)
                 dbg.mem_write(page, smoke.OFF_CMD_HEAD, bytes(((head + 1) & (smoke.CMD_N - 1),)))
@@ -99,7 +101,28 @@ def send_view(dbg, page, view, sleep):
     else:
         raise smoke.SmokeError("command ring full: nextboxd is not reading it")
     if not smoke.wait_reply(dbg, page, seq, sleep):
-        raise smoke.SmokeError("no reply to SLC_VIEW %d (seq %d)" % (view, seq))
+        raise smoke.SmokeError("no reply to command 0x%02X %d (seq %d)" % (op, a0, seq))
+
+
+def send_view(dbg, page, view, sleep):
+    send_cmd(dbg, page, SLC_VIEW, view, sleep)
+
+
+def send_select(dbg, page, track, sleep):
+    send_cmd(dbg, page, SLC_SELECT, track, sleep)
+
+
+def read_state(dbg, page, sleep):
+    """(the selected track, the view) the Pi applied, from the state block (seq even and unchanged around the reads)."""
+    for _ in range(smoke.STATE_POLLS):
+        seq = dbg.mem_read(page, smoke.OFF_STATE_SEQ, 1)[0]
+        if not seq & 1:
+            sel = dbg.mem_read(page, smoke.OFF_STATE + SLS_SEL, 1)[0]
+            view = dbg.mem_read(page, smoke.OFF_STATE + SLS_VIEW, 1)[0]
+            if dbg.mem_read(page, smoke.OFF_STATE_SEQ, 1)[0] == seq:
+                return sel, view
+        sleep(0.01)
+    raise smoke.SmokeError("state block torn or not written: cannot read the selected track and the view")
 
 
 def sample(sock, seconds, sleep):
@@ -113,26 +136,39 @@ def sample(sock, seconds, sleep):
     return out
 
 
+def let_go_by(ev, held):
+    """True if the event ev (a key up, or a hold change) lets go of the held event: the same key, or a hold change."""
+    if ev[0] & 0xF0 == EV_OFF:
+        return held[0] & 0xF0 == EV_ON and (held[0] & 0x0F, held[1]) == (ev[0] & 0x0F, ev[1])
+    return ev[0] & 0xF0 == EV_CTL and held[0] & 0xF0 == EV_CTL
+
+
 def run_phases(dbg, page, sock, out, sleep):
-    """The phases in order; returns {name: [percent]}. Whatever happens, the keys held and the view are let go."""
-    results, held, view = {}, [], None
+    """The phases in order; returns {name: [percent]}. Whatever happens, the keys held are let go and the selected
+    track and the view the Pi had come back."""
+    results, held = {}, []
+    sel0, view0 = read_state(dbg, page, sleep)
+    sel, view = sel0, view0
     try:
         for ph in PHASES:
             if PHASE_HOOK:
                 PHASE_HOOK(ph.name)
             if ph.view is not None and ph.view != view:
-                send_view(dbg, page, ph.view, sleep)
                 view = ph.view
+                send_view(dbg, page, view, sleep)
+            if ph.track is not None and ph.track != sel:
+                sel = ph.track
+                send_select(dbg, page, sel, sleep)
             for ev in ph.start:
                 send_event(dbg, page, *ev, sleep)
                 held.append(ev)
             results[ph.name] = sample(sock, ph.seconds, sleep)
             for ev in ph.end:
                 send_event(dbg, page, *ev, sleep)
+                held = [h for h in held if not let_go_by(ev, h)]
             print("perfcheck: %s done" % ph.name, file=out, flush=True)
-        held = []
     finally:
-        # Held keys let go in reverse, with the layer bits of their own down; the view back to TRACKS
+        # Held keys let go in reverse, with the layer bits of their own down; then the track and the view
         for st, d1, d2 in reversed(held):
             if st & 0xF0 in (EV_ON, EV_CTL):
                 try:
@@ -140,11 +176,12 @@ def run_phases(dbg, page, sock, out, sleep):
                                D2_PUNCH if d2 & SLK_H0 else d2, sleep)
                 except (smoke.SmokeError, pidbg.PiDbgError):
                     pass
-        if view not in (None, SLV_TRACKS):
-            try:
-                send_view(dbg, page, SLV_TRACKS, sleep)
-            except (smoke.SmokeError, pidbg.PiDbgError):
-                pass
+        for changed, send, was in ((sel != sel0, send_select, sel0), (view != view0, send_view, view0)):
+            if changed:
+                try:
+                    send(dbg, page, was, sleep)
+                except (smoke.SmokeError, pidbg.PiDbgError):
+                    pass
     return results
 
 
