@@ -531,6 +531,10 @@ needs moved to a shared page.
   scan 1 ms and debounce 2 ms the worst is 12.8 ms end to end, under the 15 ms gate; the average is 0.5-0.6 ms
   above row 65's 7.0 ms. `key_to_dac_us_max` since nextboxd started: 8,763 µs.
 
+  **Full draws of the layer screens (O2, `app_full_ms` read from the Pi during the owner's run):** PUNCH 42–43 ms,
+  ROLL 42 ms, KEY 39–47 ms, MIX 35–36 ms; TRACKS 79–91 ms and REC 58–60 ms as before. The largest partial draw on the
+  layer screens was 17 ms; on TRACKS just after REC closed a take, 55–56 ms.
+
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
   every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`
