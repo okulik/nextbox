@@ -7,11 +7,12 @@
  * 24 bytes at SLS_TRK(k) (the 112 bytes of version 1, unchanged), then the edit state of version 2 at SLS_V2:
  * recording, undo, the screen, the message and the values the open screen shows, then the song of version 3 at
  * SLS_V3: song mode, the sections, the quick chain, SONG REC and the song order. Bytes marked zero are written as
- * zero. */
+ * zero. Version 4 has the layout of version 3: the key events mean something new (sloop_cmd.h SLK_*), so a Next
+ * and a Pi of different versions do not pair. */
 #ifndef SLOOP_STATE_H
 #define SLOOP_STATE_H
 
-#define SLS_VER     3
+#define SLS_VER     4
 #define SLS_LEN     292
 
 /* header */

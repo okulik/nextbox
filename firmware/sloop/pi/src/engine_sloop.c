@@ -6,7 +6,9 @@
  * and took-N.nxb (a settings image: .cfg), N counting from 1 for each of the four. A debug aid (the files smoke): the
  * audio thread copies the image into one of DUMP_SLOTS buffers and a thread of the engine writes the file, so no
  * file I/O runs on the audio thread; with every buffer still being written, an image is not kept (and logged).
- * Notes go to core_note as they come: for part 3 (drums) the app sends the GM note of the pad, sl_lane_note[pad]. */
+ * The Next keys come as raw events (the event hook, sloop_event): SLOOP's own key_down / key_up play them, with the
+ * layer, the hold keys and the octave of the flags byte (proto/sloop_cmd.h SLK_*). .note (core_note) is not called
+ * while .event is set. */
 #include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -178,7 +180,7 @@ static void sloop_demo_tick(void) { demo_tick(&g_demo); }
 
 const engine_t sloop_engine = {
     .name = "sloop", .rate = CORE_RATE, .block_frames = CORE_FRAMES,
-    .init = sloop_init, .render = core_render, .note = core_note, .panic = core_panic,
+    .init = sloop_init, .render = core_render, .note = core_note, .event = sloop_event, .panic = core_panic,
     .option = sloop_option,
     .usage = "  --preset ENGINE:N  attach mode: track 0 plays that preset (e.g. ANALOG:10)\n"
              "  --dump-dir DIR     attach mode: each file image made or taken also to DIR (made-N.nxb, took-N.cfg, ...)\n",

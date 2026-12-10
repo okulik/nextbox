@@ -149,8 +149,6 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return changed(edit_step(a[0], a[1]));
     case SLC_GRID:
         return changed(edit_grid(a[0]));
-    case SLC_ERASE:
-        return rs(edit_erase(a[0], a[1], a[2]));
     case SLC_SECTION:
         return rs(edit_section(a[0], a[1], a[2]));
     case SLC_SONG:
@@ -163,7 +161,7 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return rs(edit_fav(a[0], fav_key()));
     case SLC_FILE:
         return cmd_file(a);
-    default:
+    default:                           /* (SLC_ERASE too: retired, the ERASE keys are key events) */
         return SLNX_RS_BADOP;
     }
 }

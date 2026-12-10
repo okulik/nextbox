@@ -40,10 +40,8 @@
  *                  goes on (NORM) or off; a step left empty loses its locks, nudge and fill condition. The grid cursor
  *                  moves to the step. Each key is one undo. Only on SLV_DRUMS with the group SLV_D_GRID and the drum
  *                  track selected, and inside its length: else SLNX_RS_BADARG.
- *   SLC_ERASE      a0: the kind (SLX_*); a1: a note 0..127 (SLX_NOTE) or a lane 0..15 (the others); a2: 1 down, 0 up.
- *                  On the selected track: SLX_NOTE on a synth track only, the other kinds on the drum track only (else
- *                  SLNX_RS_BADARG, as a note or lane out of range). Only on SLV_ERASE: on another screen a key down
- *                  does nothing. ERASED says a key took something out.
+ *   SLC_ERASE      retired (plan 5a): answered SLNX_RS_BADOP. The ERASE keys are key events (below, SLK_L_ERASE);
+ *                  ERASED says a key took something out.
  *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D); a2: SLS_SEC_STORE only, 0 or 1 (below),
  *                  ignored by the others. SLOOP ui_layers.c LY_SONG and the SECTION page.
  *   SLC_SONG       a0: SLG_* (below). SLOOP ui_layers.c LY_SONG keys 13 and 14, and the SONG screen (ui_song.c).
@@ -75,7 +73,7 @@
 #define SLC_CLEAR     0x1B
 #define SLC_STEP      0x1C
 #define SLC_GRID      0x1D
-#define SLC_ERASE     0x1E
+#define SLC_ERASE     0x1E   /* retired: answered SLNX_RS_BADOP, the op reserved */
 #define SLC_SECTION   0x1F
 #define SLC_SONG      0x20
 #define SLC_TOOL      0x21
@@ -108,7 +106,35 @@
 #define SLV_D_KIT     1
 #define SLV_D_SOUND   2
 
-/* SLC_ERASE kinds (SLOOP seq.c key_down, LY_ERASE; editor_live.c ERASE)
+/* The key event (plan 5a, spec 10.19 row 147): every Next key goes to the Pi on the SLNX event ring (not a command)
+ * and the Pi runs the key code of SLOOP for it (seq.c key_down / key_up), as the FM-1 keybed. Four bytes:
+ *   status  SLNX_EV_ON | track: a key down; SLNX_EV_OFF | track: its up; SLNX_EV_CTL | track: a hold key changed (d1 0,
+ *           no key pressed). The keys play the selected track, as on the FM-1.
+ *   d1      bit 7 clear: a pitch (kbd_base + the kbd_map entry: the piano rows). SLK_KEY set: SLOOP key number k in
+ *           bits 0..6 (0..26, key 0 = F3): the pads (lane l sends drums.c key_of_lane(l), its double the same; in
+ *           ERASE on the drum track every double sends 1, a black key) and the tiles. A key up carries the d1 of its
+ *           down.
+ *   d2      the flags byte: SLK_LAYER (SLOOP LY_*: SLK_L_*), SLK_H0, SLK_H1, SLK_OCT.
+ *   tick    the Next tick of the event.
+ * A pitch is SLOOP key k = pitch - 53 - 12 * oct, oct the octave of SLK_OCT; a k below 0 is k + 12, one octave down
+ * (C3..E3 at octave 0). With KEYS OFF, CHORD OFF and TRANSP 0 every key plays the pitch itself. The level of a drum
+ * hit is the hold state of its own event: hold 0 GHOST, hold 1 HARD, none NORM. */
+#define SLK_KEY       0x80  /* d1: a SLOOP key number, not a pitch */
+#define SLK_LAYER     0x07  /* d2 bits 0..2: the layer */
+#define SLK_L_PLAY    0     /* the keys play (TRACKS, NOTES, DRUMS, REC) */
+#define SLK_L_FX      1     /* PUNCH */
+#define SLK_L_ERASE   2     /* ERASE */
+#define SLK_L_ROLL    3     /* ROLL */
+#define SLK_L_SCALE   5     /* KEY */
+#define SLK_L_MIX     6     /* MIX (4 and 7 are never sent) */
+#define SLK_H0        0x08  /* d2: hold key 0 is down (TRUE VIDEO: GHOST, REV THROW; SLOOP OCT-) */
+#define SLK_H1        0x10  /* d2: hold key 1 is down (INV VIDEO: HARD, ECHO THROW; SLOOP OCT+) */
+#define SLK_OCT       0xE0  /* d2 bits 5..7: the Next octave + 3, the octave being (kbd_base - 48) / 12 */
+#define SLK_OCT_SHIFT 5
+
+/* SLC_ERASE (0x1E) is retired (plan 5a): the Pi answers it SLNX_RS_BADOP, and the op stays reserved. The ERASE keys
+ * are key events with SLK_L_ERASE. The kinds below stay until the Next app sends key events (plan 5a task 6).
+ * Its kinds were (SLOOP seq.c key_down, LY_ERASE; editor_live.c ERASE):
  *   SLX_NOTE      a note key: down takes the note out of the pattern (stopped: every step; playing: the step playing
  *                 and each step the sequencer enters while it is down); up lets it go. The keys down together are one
  *                 erase, one undo. Another screen or track lets go of them all.

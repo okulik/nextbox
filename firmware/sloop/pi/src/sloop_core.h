@@ -87,7 +87,16 @@ int      core_song_pos(uint8_t *entry, uint8_t *bar);
 int8_t   core_live_sec(void);                  /* live_sec: the section last jumped to, loaded or stored, -1 none */
 int8_t   core_next_sec(void);                  /* live_req: the section asked for at the next bar, -1 none */
 
+/* The Next key event (proto/sloop_cmd.h SLK_*: status, d1, d2, tick), through SLOOP's own key_down and key_up
+ * (sloop_keys.c, spec 10.19 row 147): the engine_t event hook, on the audio thread before each block. */
+void     sloop_event(const uint8_t ev[4]);
+
 /* test hooks */
+uint32_t core_keys_down(void);                 /* the SLOOP keys held, bit k (fm1_in.notes) */
+int32_t  core_octave(void);                    /* song.octave: the octave the last key went down in */
+void     core_live_held(uint32_t k, uint32_t held[4]);   /* the notes of track k held by a key (seq.c live_held) */
+/* the notes the arp of track k plays now (seq.c arp_list, up to 65), their count */
+uint32_t core_arp_notes(uint32_t k, uint32_t list[65]);
 void     core_set_song(const arr_config_t *c); /* the song order as is, unchecked (arr_valid is the player's) */
 void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
