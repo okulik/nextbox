@@ -126,6 +126,13 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return changed(0);
     case SLC_PARAM:
         if (a[0] >= SLC_NTRACKS || !param_ok(a[0], a[1]) || a[2] > SLC_MODE_ADD) return SLNX_RS_BADARG;
+        if (a[1] == SL_P_SCALE) {
+            /* ported from ui_layers.c:552-556 (the SCALE knob of the scale layer): every synth part, ADD from track
+             * 0's, whatever track is named (the drum track keeps its own) */
+            int32_t v = arg16(a + 3) + (a[2] == SLC_MODE_ADD ? core_param(0, SL_P_SCALE) : 0);
+            for (uint32_t k = 0; k < SLC_DRUMS; k++) core_set_param(k, SL_P_SCALE, v);
+            return changed(0);
+        }
         core_set_param(a[0], a[1], arg16(a + 3) + (a[2] == SLC_MODE_ADD ? core_param(a[0], a[1]) : 0));
         return changed(0);
     case SLC_SOUND:

@@ -14,6 +14,9 @@
  *                  erase keys.
  *   SLC_GLOBAL     a0: id (SL_G_*); a1: mode; a2..a3: i16 value. Clamped to the range of the id.
  *   SLC_PARAM      a0: track 0..3; a1: id (SL_P_*); a2: mode; a3..a4: i16 value. Clamped to the range of the id.
+ *                  SL_P_SCALE is the scale of the song, as SLOOP sets it in the scale layer: whatever track is named,
+ *                  it sets tracks 0..2 (ADD from the value of track 0), not the drum track. The drum track refuses
+ *                  SL_P_CHORD, SL_P_QUANT and SL_P_TRANS.
  *   SLC_SOUND      a0: track 0..3; a1: mode; a2..a3: i16 value. Tracks 0..2: a preset bank row (sloop_bank.h,
  *                  0..SLB_N-1); track 3: a drum kit (0..SL_NKITS-1). SET takes a row or kit in range, ADD wraps.
  *   SLC_NEW        no arguments: a new project (SLOOP TOOLS > NEW).

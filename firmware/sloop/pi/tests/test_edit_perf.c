@@ -922,7 +922,8 @@ static uint64_t key_codes_follow_octave_body(void)
 }
 static void test_key_codes_follow_octave(void) { CHECK_FRESH(key_codes_follow_octave_body); }
 
-/* the ids of KEY: SLOOP ranges; the drum track takes SCALE and ROOT, not CHORD, KEYS and TRANSP (SLOOP blanks them) */
+/* the ids of KEY: SLOOP ranges; the drum track takes SCALE (every synth track: test_scale_sets_every_synth_track) and
+ * ROOT, not CHORD, KEYS and TRANSP (SLOOP blanks them) */
 static uint64_t key_params_body(void)
 {
     static const uint8_t ID[5] = {SL_P_CHORD, SL_P_SCALE, SL_P_QUANT, SL_P_TRANS, SL_P_ROOT};
@@ -942,6 +943,28 @@ static uint64_t key_params_body(void)
     return fresh_ok();
 }
 static void test_key_params(void) { CHECK_FRESH(key_params_body); }
+
+/* ported from ui_layers.c:552-556 (the SCALE knob of the scale layer): SCALE set on any track is every synth track
+ * (ADD from track 0), whichever is selected or named; the drum track keeps its own */
+static uint64_t scale_sets_every_synth_track_body(void)
+{
+    setup();
+    int32_t drum = core_param(SLC_DRUMS, SL_P_SCALE);
+    for (uint32_t named = 0; named < 4; named++) {
+        CHECK(PARAM(named, SL_P_SCALE, SET, (int16_t)(3 + named)) == OK);
+        for (uint32_t k = 0; k < 3; k++) CHECK(core_param(k, SL_P_SCALE) == (int32_t)(3 + named));
+        CHECK(core_param(SLC_DRUMS, SL_P_SCALE) == drum);
+    }
+    core_set_param(1, SL_P_SCALE, 9);                 /* tracks apart (SLOOP SEL page): ADD goes from track 0's */
+    CHECK(PARAM(1, SL_P_SCALE, ADD, 2) == OK);       /* (6 + 2, not 9 + 2) */
+    for (uint32_t k = 0; k < 3; k++) CHECK(core_param(k, SL_P_SCALE) == 8);
+    CHECK(PARAM(1, SL_P_SCALE, ADD, 40) == OK && core_param(2, SL_P_SCALE) == 15);
+    CHECK(PARAM(0, SL_P_SCALE, SET, -4) == OK && core_param(1, SL_P_SCALE) == 0);
+    CHECK(SEL(2) == OK && VIEW(SLV_KEY) == OK && PARAM(2, SL_P_SCALE, SET, 2) == OK && val(1) == 2);
+    CHECK(PARAM(2, SL_P_SCALE, 9, 1) == BAD && core_param(0, SL_P_SCALE) == 2);   /* (a bad mode: nothing) */
+    return fresh_ok();
+}
+static void test_scale_sets_every_synth_track(void) { CHECK_FRESH(scale_sets_every_synth_track_body); }
 
 /* --------------------------------------------------------------------------------------------------- MIX --- */
 /* tile i (0..15) of MIX down or up, then a block; down and up */
@@ -1256,6 +1279,7 @@ int main(void)
     RUN(test_key_codes_silent_in_white);
     RUN(test_key_codes_follow_octave);
     RUN(test_key_params);
+    RUN(test_scale_sets_every_synth_track);
     RUN(test_mix_mute_toggles);
     RUN(test_mix_solo_toggles);
     RUN(test_fill_while_held);
