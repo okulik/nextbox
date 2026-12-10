@@ -1,0 +1,161 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milestone 5a: the performance layers on the Next</title>
+<style>body{background:#0b0b0e;color:#ddd;font-family:system-ui,sans-serif;margin:24px;max-width:1500px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:18px}.card{border:1px solid #333;border-radius:8px;overflow:hidden}
+.card-body{padding:8px 14px}.subtitle{color:#aaa}.section{margin:14px 0}
+code{color:#ffc618}
+</style></head><body>
+<p class="subtitle">Mockup from the milestone 5 design round, 2026-12-10 (spec 10.19). The owner approved it as drawn ("A", "all good"). The four performance layers of milestone 5a, and the live drum hit levels (spec 10.3, 10.19; inventory 2.3).</p>
+<h2>Screen 1: the FX layer (PUNCH)</h2>
+<p class="subtitle">S+F toggles the layer. While music plays, hold a key: its effect punches in, let go and it punches out. One effect at a time, as on the FM-1: a new key takes over, and its release ends it; both throws can be held with it (3 of the 4 keys the Next keyboard reads at once). 16 effects are SLOOP's white tiles on the 4 × 4 block 1 2 3 4 / Q W E R / A S D F / Z X C V, as in every layer. The 11 "black key" effects go on the block to its right (5 6 7 8 / T Y U I / G H J K / B N M), row for row, as ERASE's MUTE keys do. The screen lays them out as the keys sit (owner: A).</p>
+
+<div class="cards">
+  <div class="card" data-choice="a">
+    <div class="card-image" style="background:#000;padding:8px"><canvas id="ca" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>PUNCH, as the keys sit</h3>
+    <p>White effects as a 4 × 4 block on the left, black effects as a block on the right, each tile with its key letter: the screen is a map of your hands. Row colours (blue, green, yellow, orange bands) tie each black row to its white row.</p></div>
+  </div>
+</div>
+
+<div class="section" style="margin-top:14px">
+<h3>The same in both</h3>
+<ul>
+<li><b>Throws:</b> on the FM-1, FX + OCT− held = REV THROW, OCT+ = ECHO THROW (both = both), with punch-ins too. In the layer, 1 is a tile, so <b>9 = REV THROW, 0 = ECHO THROW</b> while held (same left/right order as OCT− / OCT+). The sub line says <code>REV THROW</code> / <code>ECHO THROW</code> / <code>REV + ECHO THROW</code>.</li>
+<li><b>FADE</b> (how fast a punch fades in and out, 0-15): on the FM-1 the SELECT encoder; on the Next <b>; and "</b>, which are tempo elsewhere. Shown top right.</li>
+<li><b>Dials</b> as on the FM-1: FILTER (master DJ filter OFF / LPnn / HPnn), DUST, DUCK, TRK FLT (the selected track's filter). ↑↓ pick, ←→ turn.</li>
+<li>The held effect: white tile, black text. Shown: STUTT held with ECHO THROW.</li>
+</ul>
+</div>
+
+<script>
+(function(){
+const COL=[["#287cff","#1a52aa","#0e2856"],["#1ecc70","#14884c","#0a4226"],["#ffc618","#aa8410","#564208"],["#ff621a","#aa4212","#562008"]];
+const G1="#1a1a1e",G2="#36363c",G3="#76767e",G4="#c4c4cc",W="#fff",LINE="#303038",OR="#ff621a";
+function mk(id){const c=document.getElementById(id),x=c.getContext("2d");const cw=c.width/80,ch=c.height/32;
+ x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);x.textBaseline="top";
+ return {x,cw,ch,
+  r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  box(cx,cy,w,h,col){x.strokeStyle=col;x.lineWidth=2;x.strokeRect(cx*cw+1,cy*ch+1,w*cw-2,h*ch-2)},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "DejaVu Sans Mono",Menlo,monospace`;
+    for(let i=0;i<s.length;i++){x.save();x.translate((cx+i*sc)*cw,cy*ch);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}},
+  dial(cx,cy,rad,k,v){const X=cx*cw,Y=cy*ch,R=rad;x.lineWidth=R*0.28;const a0=0.75*Math.PI,a1=a0+1.5*Math.PI*v;
+    x.strokeStyle=COL[k][2];x.beginPath();x.arc(X,Y,R,a0,2.25*Math.PI);x.stroke();
+    x.strokeStyle=COL[k][0];x.beginPath();x.arc(X,Y,R,a0,a1);x.stroke();
+    x.strokeStyle=W;x.lineWidth=2;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a1)*R,Y+Math.sin(a1)*R);x.stroke();}};}
+function head(s){s.t(0,0.2,"PUNCH",OR,2);s.t(12,1.2,"ECHO THROW",G4);
+ s.t(50,0.6,"FADE",G3);s.t(55,0.6,"4",W);
+ s.x.fillStyle=W;s.x.beginPath();s.x.moveTo(60*s.cw,0.5*s.ch);s.x.lineTo(62*s.cw,1.1*s.ch);s.x.lineTo(60*s.cw,1.7*s.ch);s.x.fill();
+ s.t(63,0.6,"3.1",W);s.t(68,0.6,"92 BPM",G4);s.t(68,1.8,"TRACK",G3);s.r(74,1.75,3,1,COL[1][0]);s.t(75,1.8,"2","#000");
+ s.r(0,3.3,80,0.1,LINE);}
+function dials(s){s.r(0,22.5,80,0.08,LINE);
+ [["FILTER","LP60",.35],["DUST","0",0],["DUCK","20",.2],["TRK FLT","OFF",.5]].forEach((q,k)=>{const cx=10+k*20;s.dial(cx,24.9,s.ch*1.05,k,q[2]);s.t(cx-q[0].length/2,26.7,q[0],G3);s.t(cx-q[1].length/2,27.8,q[1],G4);});}
+function help(s){s.r(0,30.7,80,1.3,G1);s.t(1,30.85,"HOLD A KEY: PUNCH  9 REV THROW  0 ECHO THROW  ; \" FADE  ↑↓←→ DIALS  S+F CLOSE",G3);}
+const WH=[["LOOP 4","LOOP 8","LOOP16","LOOP32"],["STUTT","REV","STOP","HALF"],["LOW","HIGH","PHONE","CRUSH"],["ALIAS","GATE","ECHO","WOBBLE"]];
+const BK=[["K LOW","K MID","K HIGH"],["REWIND","OCT UP","FLANGE"],["PAN","FREEZE","LOOP8T"],["MONO","FADE"]];
+const WK=["1234","QWER","ASDF","ZXCV"],BKK=["567","TYU","GHJ","BN"];
+const HELD="STUTT";
+function wtile(s,x,y,w,h,n,key,r){const held=n==HELD;s.r(x,y,w,h,held?W:G1);if(!held)s.r(x,y,w,0.3,COL[r][2]);
+ s.t(x+(w-n.length)/2,y+h/2-0.4,n,held?"#000":G4);s.t(x+0.4,y+0.5,key,held?"#00000088":G2);}
+function btile(s,x,y,w,h,n,key){s.r(x,y,w,h,"#000");s.box(x,y,w,h,G2);s.t(x+(w-n.length)/2,y+h/2-0.4,n,G3);s.t(x+0.4,y+0.5,key,G2);}
+// A: as the keys sit
+(function(){const s=mk("ca");head(s);
+ for(let r=0;r<4;r++){for(let i=0;i<4;i++)wtile(s,1+i*10.4,4.2+r*4.5,9.8,4,WH[r][i],WK[r][i],r);
+  BK[r].forEach((n,i)=>btile(s,44+i*11.6,4.2+r*4.5,11,4,n,BKK[r][i]));}
+ s.r(42.6,4.2,0.08,17.6,LINE);
+ dials(s);help(s);})();
+})();
+</script>
+
+<hr style="border-color:#333;margin:28px 0">
+<h2>Screens 2-4: ROLL, KEY and MIX, and live drum hit levels</h2>
+<p class="subtitle">These follow rules already on the Next: a layer that plays notes uses the keys that play them (the piano rows on a synth track, the pad block on the drum track, as ERASE does); a layer of switches uses the 4 × 4 block. </p>
+
+<div class="cards">
+  <div class="card" data-choice="roll">
+    <div class="card-image" style="background:#000;padding:8px"><canvas id="c1" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>ARP layer: ROLL (S+A)</h3>
+    <p>Hold a pad (or a piano key on a synth track) and it repeats at RATE while the music plays: drum rolls, ratchets. Held = white tile; a sound already in the pattern has a top band in the track colour. Two or three held at once roll together. One dial, RATE (1/8, 1/16, 1/32, 32T, 1/64), as on the FM-1. Shown: the drum track, SNARE and HAT held.</p></div>
+  </div>
+  <div class="card" data-choice="key">
+    <div class="card-image" style="background:#000;padding:8px"><canvas id="c2" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>SEL layer: KEY (S+K)</h3>
+    <p>Press a piano key to set the song key: the root that SCALE, CHORD and KEYS (SNAP, WHITE) follow. The root is a green tile; notes in the scale are white, the others dim. In chord mode each tile shows the chord it plays (GM, AM, F…). The FM-1 reaches only its 16 white keys; the Next reaches all 25, so any root is one press. Dials: CHORD, SCALE, KEYS, TRANSP. Shown: D minor, triads.</p></div>
+  </div>
+  <div class="card" data-choice="mix">
+    <div class="card-image" style="background:#000;padding:8px"><canvas id="c3" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>GLO layer: MIX (S+G)</h3>
+    <p>SLOOP's tiles on the 4 × 4 block: <b>1-4</b> mute tracks 1-4, <b>Q W E R</b> solo them, <b>A</b> FILL (a fill while held), <b>S</b> BAR (the next bar is a fill; tap again to cancel), <b>V</b> TAP: tap the tempo on it; it shows the BPM and flashes on the beat (C just shows <code>TAP></code> pointing at it, as on the FM-1). Dials: the four track levels. Shown: track 3 muted, track 1 soloed. (SLOOP's MIDI LEARN gesture is left out: no MIDI yet.)</p></div>
+  </div>
+</div>
+
+<div class="section" style="margin-top:14px">
+<h3>Live ghost and hard drum hits</h3>
+<p>On the FM-1, holding OCT− while you hit a pad records it as a GHOST hit, OCT+ as HARD (the rest are NORM). On the Next's drum track the octave keys do nothing and 1 is a pad, so: <b>hold 9 = GHOST, hold 0 = HARD</b>, the same keys as the throws in PUNCH. Works wherever the pads play (TRACKS, DRUMS, while recording). A held 9 or 0 uses one of the four keys the keyboard can read at once, leaving three for pads.</p>
+</div>
+
+<script>
+(function(){
+const COL=[["#287cff","#1a52aa","#0e2856"],["#1ecc70","#14884c","#0a4226"],["#ffc618","#aa8410","#564208"],["#ff621a","#aa4212","#562008"]];
+const G1="#1a1a1e",G2="#36363c",G3="#76767e",G4="#c4c4cc",W="#fff",LINE="#303038";
+function mk(id){const c=document.getElementById(id),x=c.getContext("2d");const cw=c.width/80,ch=c.height/32;
+ x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);x.textBaseline="top";
+ return {x,cw,ch,
+  r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  box(cx,cy,w,h,col){x.strokeStyle=col;x.lineWidth=2;x.strokeRect(cx*cw+1,cy*ch+1,w*cw-2,h*ch-2)},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "DejaVu Sans Mono",Menlo,monospace`;
+    for(let i=0;i<s.length;i++){x.save();x.translate((cx+i*sc)*cw,cy*ch);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}},
+  dial(cx,cy,rad,k,v){const X=cx*cw,Y=cy*ch,R=rad;x.lineWidth=R*0.28;const a0=0.75*Math.PI,a1=a0+1.5*Math.PI*v;
+    x.strokeStyle=COL[k][2];x.beginPath();x.arc(X,Y,R,a0,2.25*Math.PI);x.stroke();
+    x.strokeStyle=COL[k][0];x.beginPath();x.arc(X,Y,R,a0,a1);x.stroke();
+    x.strokeStyle=W;x.lineWidth=2;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a1)*R,Y+Math.sin(a1)*R);x.stroke();}};}
+function head(s,title,col,sub,k){s.t(0,0.2,title,col,2);s.t(12,1.2,sub,G4);
+ s.x.fillStyle=W;s.x.beginPath();s.x.moveTo(60*s.cw,0.5*s.ch);s.x.lineTo(62*s.cw,1.1*s.ch);s.x.lineTo(60*s.cw,1.7*s.ch);s.x.fill();
+ s.t(63,0.6,"3.1",W);s.t(68,0.6,"92 BPM",G4);s.t(68,1.8,"TRACK",G3);s.r(74,1.75,3,1,COL[k][0]);s.t(75,1.8,String(k+1),"#000");
+ s.r(0,3.3,80,0.1,LINE);}
+function dials(s,d){s.r(0,22.5,80,0.08,LINE);
+ d.forEach((q,k)=>{if(!q)return;const cx=10+k*20;s.dial(cx,24.9,s.ch*1.05,k,q[2]);s.t(cx-q[0].length/2,26.7,q[0],G3);s.t(cx-q[1].length/2,27.8,q[1],G4);});}
+function help(s,txt){s.r(0,30.7,80,1.3,G1);s.t(1,30.85,txt,G3);}
+const NN=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+// 1. ROLL on the drum track
+(function(){const s=mk("c1");head(s,"ROLL",COL[3][0],"HOLD + KEY",3);
+ const L=["KICK","KICK2","SNARE","CLAP","HAT","OPEN","PEDAL","RIM","SNR 2","TOM L","TOM H","CRASH","RIDE","SHAKE","CONGA","BELL"];
+ const PRESENT=new Set([0,2,4,5,7,13]);const HELD=new Set([2,4]);
+ L.forEach((n,i)=>{const x=1+(i%4)*12.2,y=4.2+Math.floor(i/4)*4.5,w=11.6,h=4,held=HELD.has(i);
+  s.r(x,y,w,h,held?W:G1);if(PRESENT.has(i)&&!held)s.r(x,y,w,0.3,COL[3][0]);
+  s.t(x+(w-n.length)/2,y+1.6,n,held?"#000":(PRESENT.has(i)?W:G3));s.t(x+0.4,y+0.5,"1234QWERASDFZXCV"[i],held?"#00000088":G2);});
+ s.r(50.6,4.2,0.08,17.6,LINE);s.t(52,4.6,"RATE 1/32",W);s.t(52,6.2,"HELD PADS REPEAT",G3);s.t(52,7.2,"WHILE PLAYING",G3);
+ dials(s,[["RATE","1/32",.5],null,null,null]);help(s,"HOLD A PAD: ROLL  ↑↓←→ RATE  S+A CLOSE");})();
+// 2. KEY on a synth track, piano rows, D minor triads
+(function(){const s=mk("c2");head(s,"KEY",COL[1][0],"KEY: D MIN  TRIAD",0);
+ const ROOT=2,SC=[0,2,3,5,7,8,10];const TRI={0:"",2:"M",3:"",5:"M",7:"M",8:"",10:""};
+ function inS(p){return SC.includes(((p%12)-ROOT+12)%12);}
+ function lab(p){const d=((p%12)-ROOT+12)%12;if(!inS(p))return NN[p%12];return NN[p%12]+(TRI[d]||"");}
+ function row(y,keys,base){const whites=[],blacks=[];let wi=0;
+  for(let i=0;i<keys.length;i++){const p=base+i,isB=[1,3,6,8,10].includes(p%12);if(isB)blacks.push([keys[i],p,wi]);else{whites.push([keys[i],p,wi]);wi++;}}
+  const tw=5.3;
+  whites.forEach(([k,p,i])=>{const x=1+i*(tw+0.4),root=p%12==ROOT;s.r(x,y,tw,4.3,root?COL[1][0]:G1);
+   const n=lab(p);s.t(x+0.4,y+2.9,k,root?"#00000088":G2);s.t(x+(tw-n.length)/2,y+1.6,n,root?"#000":(inS(p)?W:G2));});
+  blacks.forEach(([k,p,i])=>{const x=1+i*(tw+0.4)-2.1;s.r(x,y-2.6,3.8,2.3,"#000");s.box(x,y-2.6,3.8,2.3,G2);
+   const n=lab(p);s.t(x+0.3,y-2.1,n,inS(p)?W:G2);s.t(x+0.3,y-1.1,k,G2);});}
+ row(8.6,"Q2W3ER5T6Y7U",60);row(17.6,"ZSXDCVGBHNJM/",48);
+ dials(s,[["CHORD","TRIAD",.2],["SCALE","MIN",.15],["KEYS","OFF",0],["TRANSP","0",.5]]);
+ help(s,"PRESS A KEY: SET THE KEY  ↑↓ DIAL ←→ TURN  S+K CLOSE");})();
+// 3. MIX
+(function(){const s=mk("c3");head(s,"MIX",W,"MUTE  SOLO  FILL  TAP",0);
+ const T=[["MUTE 1","MUTE 2","MUTE 3","MUTE 4"],["SOLO 1","SOLO 2","SOLO 3","SOLO 4"],["FILL","BAR","",""],["","","TAP>","92"]];
+ const K=["1234","QWER","ASDF","ZXCV"];
+ for(let r=0;r<4;r++)for(let i=0;i<4;i++){const x=1+i*12.2,y=4.2+r*4.5,w=11.6,h=4,n=T[r][i];let bg=G1,fg=G3;
+  if(r==0){if(i==2){bg=G2;fg=G3;}else{bg=COL[i][0];fg="#000";}}
+  if(r==1){if(i==0){bg=W;fg="#000";}else{s.r(x,y,w,h,G1);s.r(x,y,w,0.3,COL[i][2]);bg=null;fg=G4;}}
+  if(r==2&&i<2){fg=G4;}
+  if(r==3&&i==2){bg="#000";fg=G4;}
+  if(r==3&&i==3){bg=G2;fg=W;}
+  if(bg)s.r(x,y,w,h,bg);if(r==2&&i==1)s.r(x,y,w,0.3,W);
+  if(n)s.t(x+(w-n.length)/2,y+1.6,n,fg);s.t(x+0.4,y+0.5,K[r][i],(r==0&&i!=2)||(r==1&&i==0)?"#00000088":G2);}
+ dials(s,[["1","80",.8],["2","72",.72],["3","90",.9],["4","64",.64]]);
+ help(s,"1-4 MUTE  Q-R SOLO  A FILL  S BAR  V TAP  ↑↓←→ LEVELS  S+G CLOSE");})();
+})();
+</script>
+
+</body></html>
