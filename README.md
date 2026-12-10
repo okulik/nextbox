@@ -101,7 +101,8 @@ sound card. The steps below are read from the Next's FPGA core,
      sample in twelve repeats the one before. This sample-and-hold step adds a little distortion at high
      frequencies.
    - **Quiet, with an offset.** The 13-bit mix goes into the 16-bit word as `'0' & mix & "00"`, so it is always
-     positive: a constant DC offset, which carries no sound. The Pi's 0–1023 then peaks about 24 dB below HDMI's full scale.
+     positive: a constant DC offset, which carries no sound. The Pi's 0–1023 then peaks about 24 dB below HDMI's
+     full scale.
 
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
 16 bits SLOOP renders. That is a limit of the Next's Pi audio input, not of SLOOP.
