@@ -203,6 +203,16 @@ filesmoke: $(HOSTDIR)/test_sloop_files $(HOSTDIR)/nxb_render
 	scp -q nextpi:/tmp/filesmoke-card.nxb $(HOSTDIR)/filesmoke-card.nxb
 	$(HOSTDIR)/test_sloop_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
 
+# perfcheck (plan 5a task 9): the render CPU with punches and rolls running, on the KS3. Needs nextbox-sloop on the Next and
+# nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
+# and ROLL key events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase
+# averages 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
+.PHONY: perfcheck
+perfcheck:
+	$(NXDEV_RSYNC)
+	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/perfcheck.py nextpi:/opt/nextbox/
+	ssh nextpi python3 /opt/nextbox/perfcheck.py
+
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
 $(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
