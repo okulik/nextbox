@@ -123,7 +123,8 @@ act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss);
  * A key-up gives the same action with bit 7 of the arg set (ACT_TILE, ACT_DOUBLE, ACT_PIANO; the arg is read as
  * uint8_t). ACT_PIANO up is the note at the octave of the up, not of the down: a screen that changes octave while
  * a key is held lets go of what it holds itself. Any mode but KL_NONE clears KBD_F_NOTES (in a layer the notes stop),
- * unless KL_NOTES is or-ed in (DRUMS KIT and SOUND play the pads); KL_NONE sets it again. Interrupts are not
+ * unless KL_NOTES is or-ed in (DRUMS KIT and SOUND play the pads, ERASE and the four layers of plan 5a send their
+ * keys: keys_flags); KL_NONE sets it again. Interrupts are not
  * touched: KBD_F_NOTES is one bit of one byte, and keys_apply_track keeps it.
  * Two modes take every matrix key, shifted or not (plan 4 T9):
  *   KL_TEXT   typing a name (SAVE AS, spec 10.17): a letter gives ACT_CHAR with its capital (with Caps Shift or
@@ -166,24 +167,67 @@ extern uint8_t keys_rep;          /* the key repeating (its UI code), or KEYS_RE
 void keys_hold(uint8_t code, uint16_t now);
 act_t keys_repeat(uint16_t now, uint8_t held);
 
-/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_LAYER but for the letters S (the SEQ layer,
- * plan 3 T13), E (the ERASE layer, plan 3 T16) and O (the SAVE layer, plan 4 T9), ACT_VIS, ACT_MENU, and ACT_PAGES
- * but for the letters G (GLO) and P (PRESETS), which T17 builds, S (SEQ NOTES on a synth track, plan 3 T14; DRUMS on
- * the drum track, T15), E on the drum track (DRUMS, T15) and O (SONG on TRACKS or DRUMS, else the SAVE pages, plan 4
- * T9).
+/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_VIS, ACT_MENU, and ACT_PAGES but for the
+ * letters G (GLO) and P (PRESETS), which T17 builds, S (SEQ NOTES on a synth track, plan 3 T14; DRUMS on the drum
+ * track, T15), E on the drum track (DRUMS, T15) and O (SONG on TRACKS or DRUMS, else the SAVE pages, plan 4 T9).
+ * Every ACT_LAYER is built: S (the SEQ layer, plan 3 T13), E (ERASE, T16), O (the SAVE layer, plan 4 T9), and F
+ * (PUNCH), A (ROLL), K (KEY), G (MIX) since plan 5a T6.
  * ACT_UNDO, ACT_REDO and ACT_CLEAR (DELETE, through hold.h) since plan 3 T11; ACT_REC (SLC_REC, the REC screens)
  * since T12.
  * (A screen may take a key before this: ENTER loads a sound on PRESETS, cards.h.) */
 uint8_t keys_ready(act_t a);
 
-/* The keyboard context of track 0..3: kbd_track, and kbd_keymap/kbd_flags. Track 3 (the drums) gets the drum
- * pads with KBD_F_FIXED: 1234 / QWER / ASDF / ZXCV play sl_lane_note[0..15], and 5678 / TYUI / GHJK / BNM double
- * lanes 0..14 (pad 16 has no double). Tracks 0..2 get the piano (kbd_map) without KBD_F_FIXED. The other flags
- * are kept. The three are switched with interrupts off: the ISR must never see a half-written kbd_keymap, nor a
- * keymap with the flags of the other one. Interrupts come back as they were. */
+/* The key events (spec 10.19, row 147; sloop_cmd.h SLK_*): the ISR sends every note key, pad and tile to the Pi with
+ * d2 the flags byte, kbd_ev_d2 (kbd.h) with the hold bits added. The hold keys (plan 5a T1, the KS3 ghost check: 9
+ * and 0 ghosted) are TRUE VIDEO, hold 0 (GHOST, REV THROW), and INV VIDEO, hold 1 (HARD, ECHO THROW): both on
+ * NR 0xB1, whose bits are the hold bits of the flags byte. Main sets kbd_hold to KEYS_HOLD0_ROW, KEYS_HOLD0_BIT,
+ * KEYS_HOLD1_ROW, KEYS_HOLD1_BIT once, before kbd_start (every key up). */
+#define KEYS_HOLD0_ROW (KC_TRUEVID >> 3)
+#define KEYS_HOLD0_BIT (1 << (KC_TRUEVID & 7))
+#define KEYS_HOLD1_ROW (KC_INVVID >> 3)
+#define KEYS_HOLD1_BIT (1 << (KC_INVVID & 7))
+
+/* The drum pads: the lane of each key (kbd_map order: rows 0..7, bits 0..4), 0xFF none. 1234 / QWER / ASDF / ZXCV
+ * are lanes 0..15; 5678 / TYUI / GHJK / BNM double lanes 0..14, marked KEYS_DBL (0xFF has it too). Resident: the
+ * layer keys (KL_TILES, KL_PADS) and lmap.c read it. */
+#define KEYS_DBL 0x10
+extern const uint8_t keys_lane[8 * 5];
+
+/* ---- lmap.c (bank 27, screens.h SB_LMAP): call these with that bank mapped ---- */
+
+/* The layer map lmap (40 bytes like kbd_map, KBD_F_FIXED) and the keymap of the selected track and the screen
+ * shown (app_screen, cards.h), which keys_apply_track sets:
+ *   - the piano rows (kbd_map, not fixed, the notes at kbd_base): a synth track, ROLL and ERASE on one, and KEY
+ *     on every track (row 149);
+ *   - the pads: lane l (keys_lane, the doubles the same) sends SLOOP key key_of_lane(l) | SLK_KEY: the drum track,
+ *     ROLL on it;
+ *   - ERASE on the drum track: the pads, and every double 1 | SLK_KEY (F#3, a black key: MUTE mode on or off);
+ *   - the tiles (PUNCH and MIX): the 4 x 4 block as the pads (tile i is the white key whose punch_key is i, which
+ *     is key_of_lane(i)), the black block 5 6 7 / T Y U / G H J / B N PUNCH_BLACK 1, 3, 5, 8, 10, 13, 15, 17, 20,
+ *     22, 25 | SLK_KEY row for row, and 8, I, K, M nothing.
+ * lmap is filled at each call; the ISR may read it meanwhile, and a key down then takes its old or its new entry
+ * (one byte each), as a key pressed during the switch may. lmap itself is resident (the ISR reads it). */
+extern uint8_t lmap[8 * 5];
+
+/* The keyboard context of track 0..3 on app_screen: kbd_track, and kbd_keymap/kbd_flags: the map above, with
+ * KBD_F_FIXED for lmap. The other flags are kept. The three are switched with interrupts off: the ISR must never see
+ * a half-written kbd_keymap, nor a keymap with the flags of the other one. Interrupts come back as they were. Main
+ * calls it at each track change and at each switch of the screen. */
 void keys_apply_track(uint8_t track);
 
-/* ACT_OCT_DN (dir -1) / ACT_OCT_UP (+1): kbd_base in steps of 12 within 24..84. Nothing on the drum track. */
+/* The flags byte of app_screen: kbd_ev_d2 = its layer (SLK_L_*: TRACKS, NOTES, DRUMS, REC and every other screen
+ * SLK_L_PLAY; ERASE SLK_L_ERASE; PUNCH SLK_L_FX; ROLL SLK_L_ROLL; KEY SLK_L_SCALE; MIX SLK_L_MIX) | the octave
+ * ((kbd_base - 48) / 12 + 3 << SLK_OCT_SHIFT). When that changes it, it pushes one SLNX_EV_CTL | kbd_track, 0,
+ * kbd_ev_d2 | the hold bits held now onto the event ring (with interrupts off: the ISR is its other producer), so
+ * the layer, the octave and the hold keys of the Pi are current even after keys that sent nothing (the notes off).
+ * Main calls it after every key, the octave keys included, and every frame (main.c switched). Call it only once the
+ * mailbox is open (evr_init). */
+void keys_flags(void);
+
+/* ---- resident again ---- */
+
+/* ACT_OCT_DN (dir -1) / ACT_OCT_UP (+1): kbd_base in steps of 12 within 24..84 (main.c switched then sends the new
+ * octave: keys_flags). Nothing on the drum track. */
 void keys_octave(int8_t dir);
 
 #define KEYS_BASE_MIN 24

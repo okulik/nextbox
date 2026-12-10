@@ -126,6 +126,8 @@ dzrp-bench:
 # event ring as the Z80 would, waits 3 s and checks events +216, xruns=0, ev_dropped=0. Prints "smoke OK" or the
 # failing counter (exit 1).
 # Nobody may play keys on the Next while it runs: only the Z80 writes the ring head normally.
+# SMOKE_ARGS passes options to smoke.py, e.g. SMOKE_ARGS="--d2 0x60" (the data2 of every event: smoke.py --help); a
+# module may give it a default for its engine.
 # welcome: after a soft reset the Next stops at the NextZXOS Welcome screen; this presses SPACE from the Pi and waits
 # for the dev launcher. RESET=1 soft-resets first.
 RESET ?= 0
@@ -133,7 +135,7 @@ RESET ?= 0
 smoke:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py nextpi:/opt/nextbox/smoke.py
-	ssh nextpi python3 /opt/nextbox/smoke.py
+	ssh nextpi python3 /opt/nextbox/smoke.py $(SMOKE_ARGS)
 
 # tune: plays a Standard MIDI File on the app's four tracks through the event ring (tools/tune.py, run on the Pi,
 # with smoke.py next to it). FILE is the .mid on this machine; TUNE_ARGS passes options, e.g.

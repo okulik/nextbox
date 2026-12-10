@@ -13,6 +13,11 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 
 .PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross sloop-next sloop-font-force
 
+# make smoke (platform/mk/devloop.mk): the sloop engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
+# SLK_*, plan 5a), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
+# velocity of a note (100 = layer 4, which the engine ignores) the loop would play nothing.
+SMOKE_ARGS ?= --d2 0x60
+
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h

@@ -65,12 +65,13 @@ extern uint8_t steps_page;
 /* The tiles of the page whose key is down (bit i: tile i), as the layer sent them: SLC_STEP down went for each.
  * Cleared off the layer (screens.h screens_switched), as the Pi lets its held steps go at a view change */
 extern uint16_t steps_down;
-/* The screen the layers (STEPS, ERASE: erase.h) were opened from, shown again when either closes. One layer opened
- * over the other keeps it, so they replace each other and never close into each other (spec 10.9, 10.10) */
+/* The screen the layers (STEPS, ERASE: erase.h, and PUNCH, ROLL, KEY, MIX: cards.h SCREEN_IS_LAYER) were opened
+ * from, shown again when any of them closes. One layer opened over another keeps it, so they replace each other and
+ * never close into each other (spec 10.9, 10.10, 10.19) */
 extern uint8_t steps_from;
 
 /* S+S (ACT_LAYER with LET_S) on another screen: app_screen becomes SCREEN_STEPS, steps_from that screen (not
- * ERASE: then it stays). Main sends SLC_VIEW SLV_STEPS at the switch, sets the layer keys (keys_layer KL_TILES)
+ * another layer: then it stays). Main sends SLC_VIEW SLV_STEPS at the switch, sets the layer keys (keys_layer KL_TILES)
  * and draws the layer in full. */
 void steps_open(void);
 

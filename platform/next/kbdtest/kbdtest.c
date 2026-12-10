@@ -45,9 +45,9 @@ typedef struct {
     const uint8_t *hold;            /* kbd_hold for the case, 0 = none */
 } case_t;
 
-/* the drum map of the tests: absolute notes (KBD_F_FIXED); Z = 36, Q = 38 */
+/* the drum map of the tests: absolute entries (KBD_F_FIXED); Z = 36, Q = 38, X = 0x85 (bit 7 set: sent as it is) */
 static const uint8_t DRUM[8 * 5] = {
-    0xFF, 36, 0xFF, 0xFF, 0xFF,     /* CAPS Z X C V */
+    0xFF, 36, 0x85, 0xFF, 0xFF,     /* CAPS Z X C V */
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF,   /* A S D F G */
     38, 0xFF, 0xFF, 0xFF, 0xFF,     /* Q W E R T */
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
@@ -67,6 +67,7 @@ static const uint8_t DRUM[8 * 5] = {
 #define UP    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define K_Z   {0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define K_Q   {0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0}
+#define K_X   {0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define K_CS  {0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define K_CSZ {0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define K_SS  {0, 0, 0, 0, 0, 0, 0, 0x02, 0, 0}
@@ -83,6 +84,7 @@ static const uint8_t DRUM[8 * 5] = {
 
 #define C_Z   0x01                  /* UI codes: row << 3 | bit, 0x80 on release */
 #define C_Q   0x10
+#define C_X   0x02
 #define C_CS  0x00
 #define C_SS  0x39
 #define C_SP  0x38
@@ -118,6 +120,11 @@ static const step_t S_NOTES_OFF[] = { {K_Z, 0, 0, 48, PIANO}, {UP, 0, 0, 48, PIA
 
 static const step_t S_FIXED[] = { {K_Q, 0, NF, 60, DRUM}, {UP, 0, NF, 60, DRUM} };
 static const uint8_t E_FIXED[] = { 0x90, 38, V, 0x80, 38, V };
+
+/* a fixed entry with bit 7 set goes out whole, on and off (an app sends its own key numbers that way) */
+static const step_t S_FIXED7[] = { {K_X, 0, NF, 48, DRUM}, {UP, 0, NF, 48, DRUM} };
+static const uint8_t E_FIXED7[] = { 0x90, 0x85, V, 0x80, 0x85, V };
+static const uint8_t U_X[] = { C_X, C_X | REL };
 
 static const step_t S_UI[] = { {K_SP, 0, N, 48, PIANO}, {UP, 0, N, 48, PIANO}, {K_EN, 0, N, 48, PIANO},
                                {UP, 0, N, 48, PIANO} };
@@ -189,6 +196,7 @@ static const case_t CASES[] = {
     CASE_H("hold_change_sends_ctl", S_HOLDS, E_HOLDS, U_HOLDS, 0, HOLDS),
     CASE_H("hold_key_sends_no_note", S_HOLD1, E_HOLD1, U_HOLD1, 0, HOLDS),
     CASE_H("no_ctl_without_notes_flag", S_NOCTL, E_NOCTL, U_HOLD0, 0, HOLDS),
+    CASE("fixed_keeps_bit7", S_FIXED7, E_FIXED7, U_X, 0),
 };
 #define NCASES (sizeof(CASES) / sizeof(case_t))
 
@@ -265,7 +273,7 @@ int main(void)
             ;
     }
     MB[KT_OFF] = 0;                 /* no result yet */
-    printf("\x16\x01\x01kbdtest  mailbox page %u\n\n", page);
+    printf("\x16\x01\x01kbdtest  mailbox page %u\n", page);   /* one line: 19 cases fit the 24 rows */
     reset_keys();
     for (i = 0; i < NCASES; i++) {
         ok = run_case(&CASES[i]);

@@ -284,11 +284,11 @@ key_down:
     ld a, (_kbd_flags)
     and F_FIXED
     ld a, e
-    jr nz, kdn_note                 ; an absolute note
+    jr nz, kdn_note                 ; an absolute entry: all 8 bits (an app may send its own codes with bit 7)
     ld a, (_kbd_base)
     add a, e
-kdn_note:
     and 0x7F
+kdn_note:
     ld d, a                         ; D = note
     ld a, (_kbd_track)
     and 0x03

@@ -84,6 +84,7 @@ KC_1, KC_Q, KC_W, KC_E, KC_R, KC_A, KC_S, KC_F, KC_Z = 0x18, 0x10, 0x11, 0x12, 0
 KC_O, KC_ENTER, KC_SS, KC_DOWN, KC_BREAK = 0x29, 0x30, 0x39, 0x42, 0x4D
 STEP_KEYS = ((0, KC_1), (4, KC_Q), (8, KC_A), (12, KC_Z))     # steps 1 5 9 13: tiles 0 4 8 12 of the SEQ layer
 NOTE = 48                                                     # C3, through the event ring as the keyboard sends it
+FLAGS = 0x60         # its d2, the flags byte of the key events (proto/sloop_cmd.h SLK_*): layer PLAY, octave 0 (+ 3)
 # files_tm (files.h files_tm_t, in bank 31): the timing files.c keeps, in ticks of CTC channel 0 (kbd.asm)
 TM_LEN, TM_JOB = 34, 4       # call_max u16, call_fn, call_st, then job[15] u16 by job number
 CTC_HZ = 1003.4
@@ -365,9 +366,9 @@ class Session:
 
     def pattern(self):
         self.keys(sym_shift(KC_1))                            # track 1
-        smoke.push_event(self.dbg, self.page, 0x90, NOTE, 100, self.sleep)
+        smoke.push_event(self.dbg, self.page, 0x90, NOTE, FLAGS, self.sleep)
         self.idle(0.1)
-        smoke.push_event(self.dbg, self.page, 0x80, NOTE, 0, self.sleep)
+        smoke.push_event(self.dbg, self.page, 0x80, NOTE, FLAGS, self.sleep)
         self.to_screen(sym_shift(KC_S), SCREEN_STEPS, "the SEQ layer")
         occ = self.state()[SLS_TRK_OCC0:SLS_TRK_OCC0 + 8]
         taps = [k for s, k in STEP_KEYS if not occ[s // 8] >> (s % 8) & 1]

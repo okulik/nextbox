@@ -388,7 +388,10 @@ static void test_v_and_closing(void)
     show(&v);
     CHECK(key(ACT_LAYER, LET_S) == 0 && app_screen == SCREEN_TRACKS);
     show(&v);
-    CHECK(key(ACT_LAYER, LET_F) == 0 && app_screen == SCREEN_SAVE);   /* not built: NOT YET, the layer stays */
+    CHECK(key(ACT_LAYER, LET_F) == 0 && app_screen == SCREEN_TRACKS);   /* PUNCH (plan 5a T6): as S+S */
+    app_screen = SCREEN_PUNCH;            /* opened over PUNCH: S+F goes back to it */
+    savel_open();
+    CHECK(key(ACT_LAYER, LET_F) == 1 && app_screen == SCREEN_PUNCH);
     show(&v);
     CHECK(key(ACT_PLAY, 0) == 0 && key(ACT_REC, 0) == 0 && app_screen == SCREEN_SAVE);
     /* opened over SONG: back to SONG */

@@ -734,7 +734,7 @@ void steps_draw(const sl_view_t *v, vals_t *vl, sl_diff_t diff, uint8_t full, ui
 
 void steps_open(void)
 {
-    if (app_screen != SCREEN_ERASE)       /* over ERASE: its origin stays (the layers replace each other) */
+    if (!SCREEN_IS_LAYER(app_screen))     /* over another layer: its origin stays (the layers replace each other) */
         steps_from = app_screen;
     app_screen = SCREEN_STEPS;
     steps_down = 0;

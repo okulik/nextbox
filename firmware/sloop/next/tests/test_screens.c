@@ -2,8 +2,9 @@
 /* Host test of the screen table (screentab.c, screens.h): every screen has a row, with a bank of the screens and
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
- * cards.c, steps.c, notes.c, drums.c, erase.c; the rows of milestone 4, savel.c, song.c, open.c, saveas.c) and
- * what they use, through the host screen (scr_host.c). */
+ * cards.c, steps.c, notes.c, drums.c, erase.c; the rows of milestone 4, savel.c, song.c, open.c, saveas.c; the
+ * four layers of plan 5a, lpunch.c, lroll.c, lkey.c, lmix.c) and what they use, through the host screen
+ * (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -21,9 +22,16 @@
 #include "../song.h"
 #include "../open.h"
 #include "../saveas.h"
+#include "../lpunch.h"
+#include "../lroll.h"
+#include "../lkey.h"
+#include "../lmix.h"
 #include "../files.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
+#define SL_IDS_NO_NAMES
+#define SL_IDS_NO_LANES
+#include "sloop_ids.h"                /* SL_G_FXFADE */
 
 /* What kbd.asm owns on the Next */
 uint8_t kbd_track, kbd_base = 48;
@@ -50,11 +58,11 @@ uint8_t app_file(uint8_t job, uint16_t arg)
     return FR_STARTED;
 }
 
-static uint8_t sent_n, sent_op;
+static uint8_t sent_n, sent_op, sent_a[5];
 
 static uint8_t cap(uint8_t op, const uint8_t *a5)
 {
-    (void)a5;
+    memcpy(sent_a, a5, 5);
     sent_n++;
     sent_op = op;
     return 1;
@@ -110,6 +118,14 @@ static void show(uint8_t s, const sl_view_t *v)
         open_open();
     else if (s == SCREEN_SAVEAS)
         saveas_open();
+    else if (s == SCREEN_PUNCH)
+        lpunch_open();
+    else if (s == SCREEN_ROLL)
+        lroll_open();
+    else if (s == SCREEN_KEY)
+        lkey_open();
+    else if (s == SCREEN_MIX)
+        lmix_open();
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -120,7 +136,7 @@ static void test_rows(void)
 {
     uint8_t s, b;
 
-    CHECK(SCREEN_N == 11);
+    CHECK(SCREEN_N == 15);
     for (s = 0; s < SCREEN_N; s++) {
         b = screen_tab[s].bank;
         CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES || b == SB_SONG ||
@@ -153,12 +169,17 @@ static void test_rows(void)
      * does (savel.h, song.h) */
     CHECK(screen_tab[SCREEN_SAVE].status == savel_status && screen_tab[SCREEN_SONG].status == 0);
     CHECK(screen_tab[SCREEN_SAVE].leave == savel_leave && screen_tab[SCREEN_SONG].leave == song_leave);
-    /* each screen is the SLV_* of its view (al_view sends it as it is); the views PUNCH and ROLL have no screen until
-     * plan 5a task 6 */
+    /* the four layers of plan 5a (T6: stubs) in bank 30 */
+    for (s = SCREEN_PUNCH; s <= SCREEN_MIX; s++)
+        CHECK(screen_tab[s].bank == SB_SONG && screen_tab[s].leave != 0);
+    CHECK(screen_tab[SCREEN_PUNCH].draw == lpunch_tab_draw && screen_tab[SCREEN_ROLL].key == lroll_tab_key);
+    CHECK(screen_tab[SCREEN_KEY].leave == lkey_leave && screen_tab[SCREEN_MIX].draw == lmix_tab_draw);
+    /* each screen is the SLV_* of its view (al_view sends it as it is) */
     CHECK(SCREEN_TRACKS == SLV_TRACKS && SCREEN_CARDS == SLV_CARDS && SCREEN_REC == SLV_REC);
     CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
     CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_SAVE == SLV_SAVE && SCREEN_SONG == SLV_SONG);
-    CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_N == SLV_PUNCH);
+    CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_PUNCH == SLV_PUNCH);
+    CHECK(SCREEN_ROLL == SLV_ROLL && SCREEN_KEY == SLV_KEY && SCREEN_MIX == SLV_MIX && SCREEN_N == SLV_N);
 }
 
 /* DELETE as a tap at the press, no hold ring (main.c keys): OPEN (delete the file) and SAVE AS (rub out) only */
@@ -261,7 +282,7 @@ static void test_keys(void)
     app_screen = SCREEN_TRACKS;
 }
 
-/* The key of main on a layer: the layer first, then main (ACT_LAYER: the other layer opens over it) */
+/* The key of main on a layer: the layer first, then main (ACT_LAYER: the other layer opens over it), as main.c act */
 static void layer_key(uint8_t let)
 {
     act_t a = act(ACT_LAYER, let);
@@ -271,9 +292,92 @@ static void layer_key(uint8_t let)
             savel_open();
         else if (let == LET_E)
             erase_open();
+        else if (let == LET_F)
+            lpunch_open();
+        else if (let == LET_A)
+            lroll_open();
+        else if (let == LET_K)
+            lkey_open();
+        else if (let == LET_G)
+            lmix_open();
         else
             steps_open();
     }
+}
+
+/* PUNCH, ROLL, KEY and MIX (plan 5a T6) replace each other and STEPS and ERASE, with one origin (steps_from): the
+ * same S+ key or BREAK closes any of them to the screen the first was opened from; over the SAVE layer they open from
+ * where it was opened */
+static void test_layer_replaces_layer(void)
+{
+    static const uint8_t let[6] = { LET_F, LET_A, LET_K, LET_G, LET_S, LET_E };
+    static const uint8_t scr[6] = { SCREEN_PUNCH, SCREEN_ROLL, SCREEN_KEY, SCREEN_MIX, SCREEN_STEPS, SCREEN_ERASE };
+    uint8_t i, j;
+
+    kbd_track = 0;
+    app_screen = SCREEN_NOTES;
+    for (i = 0; i < 6; i++) {
+        layer_key(let[i]);
+        CHECK(app_screen == scr[i] && steps_from == SCREEN_NOTES);
+    }
+    layer_key(LET_F);
+    CHECK(app_screen == SCREEN_PUNCH && steps_from == SCREEN_NOTES);
+    layer_key(LET_F);                         /* the same key closes */
+    CHECK(app_screen == SCREEN_NOTES);
+    /* every pair: the second replaces the first, then the same key or BREAK goes back to TRACKS */
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 6; j++) {
+            app_screen = SCREEN_TRACKS;
+            layer_key(let[i]);
+            layer_key(let[j]);
+            CHECK(app_screen == (i == j ? SCREEN_TRACKS : scr[j]));
+            if (i != j) {
+                if (j & 1)
+                    layer_key(let[j]);
+                else
+                    CHECK(screen_map(app_screen)->key(act(ACT_HOME, 0), 0) == 1);
+                CHECK(app_screen == SCREEN_TRACKS);
+            }
+        }
+    /* over the SAVE layer: it closes, and the layer opens from TRACKS */
+    app_screen = SCREEN_TRACKS;
+    layer_key(LET_O);
+    layer_key(LET_G);
+    CHECK(app_screen == SCREEN_MIX && steps_from == SCREEN_TRACKS);
+    CHECK(screen_map(SCREEN_MIX)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    /* the other keys of the stubs go to main: SPACE, ENTER, S+1, EDIT */
+    layer_key(LET_K);
+    CHECK(screen_map(SCREEN_KEY)->key(act(ACT_PLAY, 0), 0) == 0);
+    CHECK(screen_map(SCREEN_KEY)->key(act(ACT_REC, 0), 0) == 0);
+    CHECK(screen_map(SCREEN_KEY)->key(act(ACT_TRACK, 1), 0) == 0);
+    CHECK(screen_map(SCREEN_KEY)->key(act(ACT_UNDO, 0), 0) == 0);
+    layer_key(LET_K);
+    CHECK(app_screen == SCREEN_TRACKS);
+}
+
+/* PUNCH and MIX take the octave keys and do nothing (1 is a tile there); PUNCH steps FADE with ; and " */
+static void test_punch_mix_keys(void)
+{
+    app_link.send = cap;
+    app_screen = SCREEN_TRACKS;
+    kbd_base = 48;
+    layer_key(LET_F);
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_PUNCH)->key(act(ACT_OCT_UP, 0), 0) == 1 && kbd_base == 48);
+    CHECK(screen_map(SCREEN_PUNCH)->key(act(ACT_OCT_DN, 0), 0) == 1 && kbd_base == 48 && sent_n == 0);
+    CHECK(screen_map(SCREEN_PUNCH)->key(act(ACT_TEMPO, 1), 0) == 1 && sent_n == 1 && sent_op == SLC_GLOBAL);
+    CHECK(sent_a[0] == SL_G_FXFADE && sent_a[1] == SLC_MODE_ADD && sent_a[2] == 1 && sent_a[3] == 0);
+    CHECK(screen_map(SCREEN_PUNCH)->key(act(ACT_TEMPO, -10), 1) == 1 && sent_n == 2);
+    CHECK(sent_a[2] == 0xF6 && sent_a[3] == 0xFF);
+    layer_key(LET_G);
+    sent_n = 0;
+    CHECK(screen_map(SCREEN_MIX)->key(act(ACT_OCT_UP, 0), 0) == 1 && sent_n == 0);
+    CHECK(screen_map(SCREEN_MIX)->key(act(ACT_OCT_DN, 0), 0) == 1 && sent_n == 0);
+    CHECK(screen_map(SCREEN_MIX)->key(act(ACT_TEMPO, 1), 0) == 0);   /* MIX: the tempo, main */
+    layer_key(LET_A);
+    CHECK(screen_map(SCREEN_ROLL)->key(act(ACT_OCT_UP, 0), 0) == 0);  /* ROLL, KEY: the octave, main */
+    layer_key(LET_A);
+    CHECK(app_screen == SCREEN_TRACKS);
 }
 
 /* The SAVE layer over STEPS or ERASE: S+S (S+E) goes back to that layer as it was, so BREAK still leaves it to
@@ -403,5 +507,7 @@ int main(void)
     RUN(test_layers_origin);
     RUN(test_save_layer_over_layers);
     RUN(test_switched_steps_down);
+    RUN(test_layer_replaces_layer);
+    RUN(test_punch_mix_keys);
     T_DONE();
 }

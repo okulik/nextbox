@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host test of erase.c (the ERASE layer, spec 10.10) through the host screen (scr_host.c): the piano keys of a synth
  * track and the pads of the drum track at the cells of layout.h (LE_*), their letters, notes and names, the marks of
- * the pattern copy PAT(sel), the held keys, MUTE mode, the sub line, the dials; its keys (SLC_ERASE, SLC_EDIT, the
- * octave, the lost ups, closing); that a small change writes only the cells that changed (O1); and the work of a
- * full draw. Built with vals.c, names.c and shared.c. */
+ * the pattern copy PAT(sel), the held keys, MUTE mode, the sub line, the dials; its keys (no erase command since plan
+ * 5a T6: the ISR sends them as key events; SLC_EDIT, the octave, the lost ups, closing); that a small change writes
+ * only the cells that changed (O1); and the work of a full draw. Built with vals.c, names.c and shared.c. */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -41,12 +41,6 @@ static uint8_t fake_send(uint8_t op, const uint8_t *a5)
         n_ops++;
     }
     return 1;
-}
-
-/* Op i was SLC_ERASE {kind, n, down} */
-static int erase_op(int i, uint8_t kind, uint8_t n, uint8_t down)
-{
-    return i < n_ops && ops[i] == SLC_ERASE && args[i][0] == kind && args[i][1] == n && args[i][2] == down;
 }
 
 /* ERASE applied on track trk, length 16, stopped, no undo, an empty pattern copy */
@@ -310,43 +304,43 @@ static void test_drum_mute_off(void)
 
 /* ---- the keys ---- */
 
-static void test_keys_send_erase(void)
+/* The keys of the layer send nothing (plan 5a T6: the ISR sends them, keys.h lmap): they only mark the keys held */
+static void test_erase_sends_no_command(void)
 {
     sl_view_t v = erasev(0), d = erasev(DRUMS);
 
     show(&v);
     hold(KC_Z, 1);
-    CHECK(key(&v, ACT_PIANO, 48) == 1 && n_ops == 1 && erase_op(0, SLX_NOTE, 48, 1));
-    CHECK(key(&v, ACT_PIANO, 48) == 1 && n_ops == 1);   /* down again (a repeat code): no second down */
+    CHECK(key(&v, ACT_PIANO, 48) == 1 && n_ops == 0);
+    again(&v, 0);
+    CHECK(box_pal(WX(0), LE_WROW_Y(0), LE_WKEY_W, LE_KEY_H, PE_HELD));
+    CHECK(key(&v, ACT_PIANO, 48) == 1 && n_ops == 0);   /* down again (a repeat code) */
     hold(KC_Z, 0);
-    CHECK(key(&v, ACT_PIANO, 48 | 0x80) == 1 && n_ops == 2 && erase_op(1, SLX_NOTE, 48, 0));
-    CHECK(key(&v, ACT_PIANO, 48 | 0x80) == 1 && n_ops == 2);   /* an up with no down: nothing */
-    /* the drum track: the pads */
+    CHECK(key(&v, ACT_PIANO, 48 | 0x80) == 1 && n_ops == 0);
+    again(&v, 0);
+    CHECK(!box_pal(WX(0), LE_WROW_Y(0), LE_WKEY_W, LE_KEY_H, PE_HELD));
+    CHECK(key(&v, ACT_PIANO, 48 | 0x80) == 1 && n_ops == 0);   /* an up with no down */
+    /* the drum track: the pads, MUTE mode, the doubles */
     show(&d);
     hold(KC_3, 1);
-    CHECK(key(&d, ACT_TILE, 2) == 1 && n_ops == 1 && erase_op(0, SLX_LANE, 2, 1));
-    /* MUTE mode: a pad mutes (its up nothing); the pad still held from before gets its SLX_LANE up */
-    d.er = SLS_ER_MUTE;
+    CHECK(key(&d, ACT_TILE, 2) == 1 && n_ops == 0);
+    again(&d, 0);
+    CHECK(box_pal(PX(2), PY(2), LE_PAD_W, LE_KEY_H, PE_HELD));
+    d.er = SLS_ER_MUTE;                   /* MUTE mode: a pad down marks nothing (the Pi mutes it) */
     hold(KC_Q, 1);
-    CHECK(key(&d, ACT_TILE, 4) == 1 && n_ops == 2 && erase_op(1, SLX_MUTE, 4, 1));
+    CHECK(key(&d, ACT_TILE, 4) == 1 && n_ops == 0);
     hold(KC_Q, 0);
-    CHECK(key(&d, ACT_TILE, 4 | 0x80) == 1 && n_ops == 2);
+    CHECK(key(&d, ACT_TILE, 4 | 0x80) == 1 && n_ops == 0);
     hold(KC_3, 0);
-    CHECK(key(&d, ACT_TILE, 2 | 0x80) == 1 && n_ops == 3 && erase_op(2, SLX_LANE, 2, 0));
+    CHECK(key(&d, ACT_TILE, 2 | 0x80) == 1 && n_ops == 0);
+    CHECK(key(&d, ACT_DOUBLE, 6) == 1 && key(&d, ACT_DOUBLE, 6 | 0x80) == 1 && n_ops == 0);
+    d.er = 0;
+    CHECK(key(&d, ACT_DOUBLE, 12) == 1 && n_ops == 0);
+    again(&d, SLD_VALS);
+    CHECK(!box_pal(PX(2), PY(2), LE_PAD_W, LE_KEY_H, PE_HELD));
     /* space, enter, EDIT, S+S, S+1: main */
     CHECK(key(&d, ACT_PLAY, 0) == 0 && key(&d, ACT_UNDO, 0) == 0 && key(&d, ACT_LAYER, LET_S) == 0);
     CHECK(key(&d, ACT_TRACK, 1) == 0 && key(&d, ACT_REC, 0) == 0);
-}
-
-static void test_double_toggles_mode(void)
-{
-    sl_view_t d = erasev(DRUMS);
-
-    show(&d);
-    CHECK(key(&d, ACT_DOUBLE, 6) == 1 && n_ops == 1 && erase_op(0, SLX_MUTEMODE, 0, 1));
-    CHECK(key(&d, ACT_DOUBLE, 6 | 0x80) == 1 && n_ops == 1);
-    d.er = SLS_ER_MUTE;
-    CHECK(key(&d, ACT_DOUBLE, 12) == 1 && n_ops == 2 && erase_op(1, SLX_MUTEMODE, 0, 1));
 }
 
 /* The dials: one SLC_EDIT of -1 or 1 a key, by its sign; LENGTH does not repeat */
@@ -422,25 +416,25 @@ static void test_undo_sub_line(void)
     CHECK(host_pal[LS_TRACK_Y][LS_TTILE_X] == PAL_INV_T(0) && host_pal[0][LS_TITLE_X] == PAL_RED);
 }
 
-/* 1 and 0 change the octave: the held notes go up first (main changes it) */
-static void test_octave_lets_go(void)
+/* 1 and 0 go to main (it changes the octave); a held key keeps its mark, and its up at the new octave lets it go */
+static void test_octave_keeps_marks(void)
 {
     sl_view_t v = erasev(0);
 
     show(&v);
     hold(KC_X, 1);
-    hold(KC_U, 1);
     key(&v, ACT_PIANO, 50);
-    key(&v, ACT_PIANO, 71);
-    CHECK(n_ops == 2);
-    CHECK(key(&v, ACT_OCT_UP, 1) == 0 && n_ops == 4);
-    CHECK(erase_op(2, SLX_NOTE, 50, 0) && erase_op(3, SLX_NOTE, 71, 0));
-    /* the ups of the keys at the new octave: nothing more */
+    CHECK(key(&v, ACT_OCT_UP, 1) == 0 && key(&v, ACT_OCT_DN, -1) == 0 && n_ops == 0);
     kbd_base = 60;
-    CHECK(key(&v, ACT_PIANO, 62 | 0x80) == 1 && n_ops == 4);
+    again(&v, 0);
+    CHECK(box_pal(WX(1), LE_WROW_Y(0), LE_WKEY_W, LE_KEY_H, PE_HELD));
+    hold(KC_X, 0);
+    CHECK(key(&v, ACT_PIANO, 62 | 0x80) == 1 && n_ops == 0);
+    again(&v, 0);
+    CHECK(!box_pal(WX(1), LE_WROW_Y(0), LE_WKEY_W, LE_KEY_H, PE_HELD));
 }
 
-/* A key whose up code was lost: its up goes at the next key, or the next frame of the row */
+/* A key whose up code was lost: its mark goes at the next key, or the next frame of the row; nothing is sent */
 static void test_lost_up_healed(void)
 {
     sl_view_t v = erasev(0), d = erasev(DRUMS);
@@ -449,7 +443,9 @@ static void test_lost_up_healed(void)
     hold(KC_X, 1);
     key(&v, ACT_PIANO, 50);
     hold(KC_X, 0);                        /* let go, its up code lost */
-    CHECK(key(&v, ACT_DIAL_NEXT, 0) == 1 && n_ops == 2 && erase_op(1, SLX_NOTE, 50, 0));
+    CHECK(key(&v, ACT_DIAL_NEXT, 0) == 1 && n_ops == 0);
+    again(&v, 0);
+    CHECK(!box_pal(WX(1), LE_WROW_Y(0), LE_WKEY_W, LE_KEY_H, PE_HELD));
     /* the frame of the row heals it too */
     hold(KC_7, 1);
     key(&v, ACT_PIANO, 70);
@@ -459,10 +455,10 @@ static void test_lost_up_healed(void)
     app_link.pat_ok = 0x0F;
     kbd_track = 0;
     erase_tab_draw(&app_view, 0, 0);
-    CHECK(n_ops == 3);                    /* 7 still held */
+    CHECK(box_pal(BX(6), LE_BROW_Y(1), LE_BKEY_W, LE_KEY_H, PE_HELD));   /* 7 still held */
     hold(KC_7, 0);
     erase_tab_draw(&app_view, 0, 0);
-    CHECK(n_ops == 4 && erase_op(3, SLX_NOTE, 70, 0));
+    CHECK(!box_pal(BX(6), LE_BROW_Y(1), LE_BKEY_W, LE_KEY_H, PE_HELD) && n_ops == 0);
     /* a pad */
     show(&d);
     hold(KC_V, 1);
@@ -470,7 +466,9 @@ static void test_lost_up_healed(void)
     hold(KC_V, 0);
     hold(KC_A, 1);
     key(&d, ACT_TILE, 8);
-    CHECK(n_ops == 3 && erase_op(1, SLX_LANE, 15, 0) && erase_op(2, SLX_LANE, 8, 1));
+    again(&d, 0);
+    CHECK(!box_pal(PX(15), PY(15), LE_PAD_W, LE_KEY_H, PE_HELD) && box_pal(PX(8), PY(8), LE_PAD_W, LE_KEY_H, PE_HELD));
+    CHECK(n_ops == 0);
 }
 
 /* S+E opens it over the screen before and closes it again (BREAK too); over STEPS it takes the origin of STEPS
@@ -492,17 +490,18 @@ static void test_open_close(void)
     app_screen = SCREEN_STEPS;
     erase_open();
     CHECK(key(&v, ACT_HOME, 0) == 1 && app_screen == SCREEN_DRUMS);
-    /* the Pi let go of the keys at the view: no up goes for Z */
+    /* opened again: no key marked; an up of a key held before does nothing */
     erase_open();
     n_ops = 0;
     hold(KC_Z, 0);
     CHECK(key(&v, ACT_PIANO, 48 | 0x80) == 1 && n_ops == 0);
-    /* another track: the held keys forgotten, nothing sent for them */
+    /* another track: the held keys forgotten */
     hold(KC_X, 1);
     key(&v, ACT_PIANO, 50);
-    CHECK(n_ops == 1);
+    CHECK(erase_key(act(ACT_DIAL_NEXT, 0), &v, &vl, 1, fake_send) == 1 && n_ops == 0);
+    again(&v, 0);
+    CHECK(!box_pal(WX(1), LE_WROW_Y(0), LE_WKEY_W, LE_KEY_H, PE_HELD));
     hold(KC_X, 0);
-    CHECK(erase_key(act(ACT_DIAL_NEXT, 0), &v, &vl, 1, fake_send) == 1 && n_ops == 1);
 }
 
 /* A track change between synth and drums: the key area cleared once and drawn for the new kind */
@@ -637,12 +636,11 @@ int main(void)
     RUN(test_held_red);
     RUN(test_drum_pads_named);
     RUN(test_drum_mute_off);
-    RUN(test_keys_send_erase);
-    RUN(test_double_toggles_mode);
+    RUN(test_erase_sends_no_command);
     RUN(test_dials_send);
     RUN(test_transp_blank_on_drums);
     RUN(test_undo_sub_line);
-    RUN(test_octave_lets_go);
+    RUN(test_octave_keeps_marks);
     RUN(test_lost_up_healed);
     RUN(test_open_close);
     RUN(test_track_kind_follows);

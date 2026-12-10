@@ -430,6 +430,21 @@ static void tile_key(uint8_t i)
     S.again_t = 0;                        /* (C does nothing) */
 }
 
+/* The screen of the layer of S+ letter let (ACT_LAYER): S, E, F, A, K, G; 0xFF none (O, the layer itself) */
+static uint8_t layer_of(uint8_t let)
+{
+    static const uint8_t LAYER_LET[6] = { LET_S, LET_E, LET_F, LET_A, LET_K, LET_G };
+    static const uint8_t LAYER_SCR[6] = {
+        SCREEN_STEPS, SCREEN_ERASE, SCREEN_PUNCH, SCREEN_ROLL, SCREEN_KEY, SCREEN_MIX,
+    };
+    uint8_t i;
+
+    for (i = 0; i < 6; i++)
+        if (at(LAYER_LET, i) == let)
+            return at(LAYER_SCR, i);
+    return 0xFF;
+}
+
 uint8_t savel_key(act_t a, uint8_t rep)
 {
     (void)rep;
@@ -443,14 +458,12 @@ uint8_t savel_key(act_t a, uint8_t rep)
     case ACT_DIAL_NEXT:
     case ACT_DIAL_CHANGE:
         return 1;                         /* the layer owns the knobs and gives them nothing (SLOOP) */
-    case ACT_LAYER:                       /* S+O closes it; S+S, S+E close it and open from where it was opened */
-        if (a.arg != LET_O && a.arg != LET_S && a.arg != LET_E)
-            return 0;                     /* (main: NOT YET, the layer stays) */
+    case ACT_LAYER:                       /* S+O closes it; another layer key closes it, and main opens that layer
+                                           * from where it was opened (every S+ layer is built since plan 5a T6) */
         shut();
         /* over that same layer: back to it, as it is (opening it again from itself would make it its own origin,
          * steps_from, and BREAK could never leave it) */
-        return a.arg == LET_O || (a.arg == LET_S && S.from == SCREEN_STEPS) ||
-               (a.arg == LET_E && S.from == SCREEN_ERASE);
+        return a.arg == LET_O || S.from == layer_of(a.arg);
     case ACT_HOME:
         shut();
         return 1;

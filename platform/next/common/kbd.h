@@ -32,7 +32,8 @@ extern uint8_t kbd_fe;                /* port 0xFE as the ISR writes it: border 
 
 /* Notes. A key going down sends a note on (status 0x90 | kbd_track, note, data2) only when KBD_F_NOTES is set,
  * it is not a hold key, its kbd_keymap entry is not 0xFF, and neither Caps Shift (row 0 bit 0) nor Symbol Shift
- * (row 7 bit 1) is held. The note is kbd_base + the entry, or the entry itself with KBD_F_FIXED. Each of the 40
+ * (row 7 bit 1) is held. The note is kbd_base + the entry (7 bits), or the entry itself with KBD_F_FIXED (all 8
+ * bits: an app may send its own codes with bit 7 set, any but 0xFF). Each of the 40
  * keys remembers the status and note it sent; its release sends that note off (0x80 | the same part, the same
  * note, data2), whatever kbd_track, kbd_base, kbd_keymap or kbd_flags became since. Main code may change these
  * between interrupts.

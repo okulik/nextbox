@@ -25,7 +25,7 @@ TRY_S = 0.1
 CASES = ("on_off", "octave", "off_after_octave", "off_after_track", "off_after_map", "cs_blocks_on",
          "ss_blocks_on", "notes_off_flag", "fixed_map", "ui_ring", "ui_full", "extended_rows", "d2_is_kbd_ev_d2",
          "d2_default_is_vel", "hold_bit_set_while_held", "hold_change_sends_ctl", "hold_key_sends_no_note",
-         "no_ctl_without_notes_flag")
+         "no_ctl_without_notes_flag", "fixed_keeps_bit7")
 
 
 class KbdcheckError(Exception):

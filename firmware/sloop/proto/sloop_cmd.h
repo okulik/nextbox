@@ -153,19 +153,10 @@
 #define SLK_OCT_SHIFT 5
 
 /* SLC_ERASE (0x1E) is retired (plan 5a): the Pi answers it SLNX_RS_BADOP, and the op stays reserved. The ERASE keys
- * are key events with SLK_L_ERASE. The kinds below stay until the Next app sends key events (plan 5a task 6).
- * Its kinds were (SLOOP seq.c key_down, LY_ERASE; editor_live.c ERASE):
- *   SLX_NOTE      a note key: down takes the note out of the pattern (stopped: every step; playing: the step playing
- *                 and each step the sequencer enters while it is down); up lets it go. The keys down together are one
- *                 erase, one undo. Another screen or track lets go of them all.
- *   SLX_LANE      a drum sound (pad) key: as SLX_NOTE, for the lane.
- *   SLX_MUTEMODE  down: the drum MUTE mode on or off (er_mute, SLS_ER_MUTE). Up does nothing.
- *   SLX_MUTE      down: the lane muted or back (drum_mute, SLS_DMUTE): the sequencer skips it, the pads still play
- *                 it. The app sends it for a pad in MUTE mode. Up does nothing. */
-#define SLX_NOTE      0
-#define SLX_LANE      1
-#define SLX_MUTEMODE  2
-#define SLX_MUTE      3
+ * are key events with SLK_L_ERASE (SLOOP seq.c key_down, LY_ERASE): a note key or pad takes its note or sound out of
+ * the pattern while held (stopped: every step; playing: each step the sequencer enters), the keys down together one
+ * erase and one undo; on the drum track a black key (every double: 1 | SLK_KEY) turns MUTE mode on or off
+ * (SLS_ER_MUTE), in which a pad mutes its lane or brings it back (SLS_DMUTE). */
 
 /* SLC_REC */
 #define SLR_TOGGLE    0

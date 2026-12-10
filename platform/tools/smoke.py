@@ -18,6 +18,9 @@ Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and 
   6. if `state_writes` > 0, checks that STATE_SEQ is even and STATE_LEN is 1..2048.
 It prints "smoke OK" or the failing counter, and exits non-zero on failure.
 
+--d2 N gives every event (note on and note off) the data2 byte N, for an engine that reads data2 as something
+other than a velocity; without it a note on carries its velocity and a note off 0.
+
 SAFETY: only the Z80 writes head in normal use. Run smoke only while nobody plays keys on the Next: a key event
 that the app's keyboard interrupt is half-way through when the CPU pauses can overwrite one of smoke's events
 (smoke then fails; the Next is not harmed). Smoke is a second producer on the command ring too (step 5), so
@@ -210,17 +213,18 @@ def check(before, after):
     return bad
 
 
-def play(dbg, page, sleep, clock):
-    """Write EVENTS into the ring, each at its time from now (a late one goes at once)."""
+def play(dbg, page, sleep, clock, d2=None):
+    """Write EVENTS into the ring, each at its time from now (a late one goes at once); d2: the data2 of every event,
+    None for the velocity of a note on and 0 for a note off."""
     t0 = clock()
     for t, status, note, vel in EVENTS:
         wait = t0 + t - clock()
         if wait > 0:
             sleep(wait)
-        push_event(dbg, page, status, note, vel, sleep)
+        push_event(dbg, page, status, note, vel if d2 is None else d2, sleep)
 
 
-def smoke(dbg, sock, out, sleep, clock=time.monotonic):
+def smoke(dbg, sock, out, sleep, clock=time.monotonic, d2=None):
     before = read_stats(sock)
     if "attached" not in before:
         raise SmokeError("nextboxd's stats have no attached= key: deploy the current nextboxd (make run-pi)")
@@ -230,7 +234,7 @@ def smoke(dbg, sock, out, sleep, clock=time.monotonic):
     page = find_mailbox(dbg, before)
     print("smoke: nextboxd attached to page %d, events=%d; writing %d events" % (page, before.get("events", 0),
                                                                             EXPECTED), file=out, flush=True)
-    play(dbg, page, sleep, clock)
+    play(dbg, page, sleep, clock, d2)
     sleep(WAIT_S)
     after = read_stats(sock)
     bad = check(before, after)
@@ -257,11 +261,13 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep, clock=time.monotonic):
     out = out or sys.stdout
     ap = argparse.ArgumentParser(prog="smoke", description=__doc__.split("\n\n")[0])
     ap.add_argument("--sock", default=STATS_SOCK, help="nextboxd's stats socket (default %s)" % STATS_SOCK)
+    ap.add_argument("--d2", type=lambda v: int(v, 0), choices=range(256), metavar="N",
+                    help="data2 of every event, 0..255 (default: the velocity of a note on, 0 for a note off)")
     args = ap.parse_args(argv)
     try:
         if dbg is None:
             dbg = pidbg.PiDbg(pidbg.SpidevXfer())
-        return smoke(dbg, args.sock, out, sleep, clock)
+        return smoke(dbg, args.sock, out, sleep, clock, args.d2)
     except (SmokeError, pidbg.PiDbgError) as e:
         print("smoke FAILED: %s" % e, file=out)
         return 1
