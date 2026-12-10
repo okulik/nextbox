@@ -88,11 +88,20 @@ sound card. The steps below are read from the Next's FPGA core,
    - The core keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`).
    - Its mixer (`audio/audio_mixer.vhd`, at 28 MHz) adds the Pi to the Next's other sources: the AY/Turbosound
      chips, the 8-bit DACs, the beeper and the EAR/MIC sound. SLOOP leaves those silent.
+   - The mix is an unsigned 13-bit value, 0–8191. The Pi's share of it is 0–1023.
 5. **The 3.5 mm jack and the internal speaker.**
    - A first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`, after Xilinx XAPP154), clocked at 28 MHz,
-     turns the 12-bit mix into a 1-bit stream on one pin per channel.
+     turns the low 12 bits of the mix into a 1-bit stream on one pin per channel.
    - An RC low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
-6. **HDMI:** the mix goes to the TV as digital PCM at 48 kHz, and the TV does the conversion.
+6. **HDMI.** The HDMI encoder (`video/hdmi/hdmidataencoder.v`, wired up in `zxnext_top_issue5.vhd`) sends the same
+   mix to the TV as 16-bit digital PCM at 48 kHz, and the TV does the conversion. The 10-bit limit applies here too,
+   and 48 kHz is only the rate of the HDMI stream, not a better copy of SLOOP's sound:
+   - **No real rate conversion.** At each 48 kHz tick the encoder takes whatever value the mixer holds at that
+     moment; its averaging code is commented out. The Pi's samples change 44,100 times a second, so about one HDMI
+     sample in twelve repeats the one before. This sample-and-hold step adds a little distortion at high
+     frequencies.
+   - **Quiet, with an offset.** The 13-bit mix goes into the 16-bit word as `'0' & mix & "00"`, so it is always
+     positive: a constant DC offset, which carries no sound. The Pi's 0–1023 then peaks about 24 dB below HDMI's full scale.
 
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
 16 bits SLOOP renders. That is a limit of the Next's Pi audio input, not of SLOOP.
