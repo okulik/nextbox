@@ -31,7 +31,14 @@
  * The layers (plan 5a task 4): PUNCH (SLOOP FX: the punch-in effects, seq.c key_down KS_FX, and the throws) and ROLL
  * (ARP: note repeat, KS_ROLL) are views (SLC_VIEW SLV_PUNCH, SLV_ROLL) that hold their layer open as ly_lock; leaving
  * one lets go of every key held in it (keys_view), as letting go of FX or ARP does on the FM-1. A punch or a roll goes
- * on over a stop, as there. The layers SCALE and MIX come with task 5: their downs are ignored until then. */
+ * on over a stop, as there.
+ *
+ * KEY (SLOOP SCALE) and MIX (GLO) are the layers SLOOP's UI runs (seq.c key_down LY_SCALE / LY_MIX: lk_q, then
+ * ui_layers.c layer_key): their keys never reach key_down; their downs go to sloop_edit.c, KEY with the pitch class of
+ * the key (row 149: the piano rows, on every track), MIX with the key number of a tile (a pitch there does nothing).
+ * Only the MIX tile A holds something, a fill: its up ends it whatever layer it comes in, and so does leaving MIX, the
+ * app going and STOP (seq.c seq_stop); a change of track does not (the fill is the song's, and the tile is no pad).
+ * The hold keys have no part in KEY or MIX. The codes of the KEY view are drawn at the octave of the last event. */
 #include "slnx.h"
 
 #define KEYS_N    27u                   /* the FM-1 keys, key 0 = F3 */
@@ -47,6 +54,8 @@ static struct {
     uint32_t fresh;                     /* bit k: key k went down since the last block */
     uint32_t late;                      /* bit k: key k is up (count 0), its key_up waits for the block (keys_block) */
     uint32_t bykey;                     /* bit k: key k went down by its number (a pad, a tile: SLK_KEY) */
+    uint32_t mix;                       /* bit k: key k went down in MIX (seq.c KS_UI), its up goes there */
+    int8_t oct;                         /* the Next octave of the last event (SLK_OCT - 3) */
     uint8_t sel, playing;               /* song.sel and song.playing at the last block */
 } ks;
 
@@ -189,16 +198,58 @@ static uint8_t keys_throws(void)
     return (uint8_t)((fm1_in.buttons & dyn_bit[0] ? 1u : 0u) | (fm1_in.buttons & dyn_bit[1] ? 2u : 0u));
 }
 
-/* the layer a view holds open: PUNCH FX, ROLL ARP, the others none */
+/* ported from ui_layers.c:918-957 (layer_screen_draw LY_SCALE: the white keys, their notes or in chord mode their
+ * chords, in the scale, the root lit): the code of each Next piano key (sloop_state.h SLS_KEYC), key i the pitch
+ * kbd_base + i at the octave of the last event, as SLOOP key k (the one its down would press, keys_pitch_to_k). A key
+ * that plays nothing (seq.c kb_pitch: a black key in WHITE or chord mode) is SLS_KC_SILENT; SLOOP draws only its 16
+ * white keys, and leaves the label of a silent one empty */
+static void keys_codes(uint8_t c[SLS_KEYC_N])
+{
+    const track_t *t = TSEL;
+    uint32_t root = (uint32_t)trk[0].p[P_ROOT] % 12u, mask = SCALE_MASK[clamp(trk[0].p[P_SCALE], 0, NSCALES - 1)];
+    uint32_t i, k, pc, n, m, in, kind;
+    int32_t o;
+    uint8_t ch[4];
+    for (i = 0; i < SLS_KEYC_N; i++) {
+        k = keys_pitch_to_k((uint32_t)(48 + 12 * ks.oct + (int32_t)i), ks.oct, &o);
+        n = k == KEYS_NONE ? KB_SILENT : kb_scaled(t) ? kb_pitch(t, k, o) : kb_map(t, k);
+        c[i] = SLS_KC_SILENT;
+        if (n == KB_SILENT)
+            continue;
+        pc = (53u + k) % 12u;
+        kind = 0;
+        if (!is_drum(t) && t->p[P_CHORD]) {           /* chord mode: the chord this key plays */
+            m = chord_notes(t, n, ch);
+            if (!m)
+                continue;
+            kind = t->p[P_CHORD] == 5 ? SLS_KC_5 : m > 1u && ch[1] - ch[0] == 3 ? SLS_KC_M : 0u;
+            pc = ch[0] % 12u;
+            in = 1;
+        } else {
+            in = (mask >> ((pc + 12u - root) % 12u)) & 1u;
+        }
+        c[i] = (uint8_t)(pc | kind | (in ? SLS_KC_SCALE : 0u) | (pc == root ? SLS_KC_ROOT : 0u));
+    }
+}
+
+/* the MIX keys held go up: no up will come for them (the fill ends) */
+static void keys_mix_let_go(void)
+{
+    ks.mix = 0;
+    fill_held = 0;
+}
+
+/* the layer a view holds open: PUNCH FX, ROLL ARP, the others none (KEY and MIX hold none: their keys never reach
+ * key_down) */
 static uint32_t keys_view_layer(uint32_t view)
 {
     return view == SLV_PUNCH ? LY_FX : view == SLV_ROLL ? LY_ROLL : LY_PLAY;
 }
 
-/* SLC_VIEW, another view (edit_view): a layer view left lets go of every key held in it and of the layer, so the punch
- * and the rolls end (seq.c key_up, :2412 ARP up: the rolls end); a layer view opened holds its layer open (ly_lock,
- * as SLOOP's layer locked open). The throws are the hold keys down while the view is PUNCH, the ones already down as
- * it opens too, and none off it (ported from ui_input.c:907 and :938) */
+/* SLC_VIEW, another view (edit_view): a layer view left lets go of every key held in it and of the layer, so the punch,
+ * the rolls and a fill held end (seq.c key_up, :2412 ARP up: the rolls end); a layer view opened holds its layer open
+ * (ly_lock, as SLOOP's layer locked open). The throws are the hold keys down while the view is PUNCH, the ones already
+ * down as it opens too, and none off it (ported from ui_input.c:907 and :938) */
 static void keys_view(uint32_t old_view, uint32_t view)
 {
     uint32_t old_layer = keys_view_layer(old_view), layer = keys_view_layer(view);
@@ -209,6 +260,8 @@ static void keys_view(uint32_t old_view, uint32_t view)
     if (layer != LY_PLAY)
         ly_lock = (uint8_t)layer;
     thr_req = view == SLV_PUNCH ? keys_throws() : 0u;
+    if (old_view == SLV_MIX)
+        keys_mix_let_go();              /* (SLOOP: GLO let go, the fill ends with its key) */
 }
 
 /* the app detached (edit_detached): every key it held goes up, and its hold keys (the throws end) */
@@ -218,8 +271,34 @@ static void keys_release_all(void)
     for (k = 0; k < KEYS_N; k++)
         if (ks.n[k] || ((ks.late >> k) & 1u))
             keys_let_go(k);
+    keys_mix_let_go();
     fm1_in.buttons = 0;
     thr_req = 0;
+}
+
+/* a key down in KEY or MIX (ui_layers.c layer_key, the down): KEY the key of the song, the pitch class of a pitch or
+ * of a key number (SLOOP: (53 + k) % 12); MIX a tile, by its key number. A pitch held already lets go of what its
+ * down started (its up was lost); it then holds nothing */
+static void keys_ui_down(uint32_t layer, uint32_t d1)
+{
+    uint32_t k = d1 & 0x7Fu;
+    if (!(d1 & SLK_KEY)) {
+        if (ks.pk[d1]) {
+            keys_up(ks.pk[d1] - 1u);
+            ks.pk[d1] = 0;
+        }
+        if (layer == LY_SCALE)
+            ed_scale_key(d1 % 12u);
+        return;
+    }
+    if (k >= KEYS_N)
+        return;
+    if (layer == LY_SCALE) {
+        ed_scale_key((53u + k) % 12u);
+    } else {
+        ks.mix |= 1u << k;
+        ed_mix_key(k, 1);
+    }
 }
 
 void sloop_event(const uint8_t ev[4])
@@ -229,12 +308,16 @@ void sloop_event(const uint8_t ev[4])
     if (st != SLNX_EV_ON && st != SLNX_EV_OFF && st != SLNX_EV_CTL)
         return;
     keys_watch();                       /* (a track selected or a stop since the last block: before this key) */
+    ks.oct = (int8_t)((int32_t)(f >> SLK_OCT_SHIFT) - 3);
     if (layer <= LY_ROLL) {             /* PLAY, FX, ERASE, ROLL */
         fm1_in.buttons = (f & SLK_H0 ? dyn_bit[0] : 0u) | (f & SLK_H1 ? dyn_bit[1] : 0u);
         ly_lock = (uint8_t)layer;
         thr_req = layer == LY_FX && ed.view == SLV_PUNCH ? keys_throws() : 0u;   /* (an event late from PUNCH: none) */
+    } else if (st == SLNX_EV_ON && (layer == LY_SCALE || layer == LY_MIX)) {
+        keys_ui_down(layer, d1);
+        return;
     } else if (st != SLNX_EV_OFF) {
-        return;                         /* (SCALE and MIX: task 5; 4 and 7 are never sent) */
+        return;                         /* (a hold key in KEY or MIX: no part there; 4 and 7 are never sent) */
     }                                   /* (an up in another layer still ends what its down started) */
     if (st == SLNX_EV_CTL)
         return;                         /* a hold key changed: no key */
@@ -242,6 +325,10 @@ void sloop_event(const uint8_t ev[4])
         k = d1 & 0x7Fu;
         if (k >= KEYS_N)
             return;
+        if (st == SLNX_EV_OFF && ((ks.mix >> k) & 1u)) {
+            ks.mix &= ~(1u << k);       /* a MIX key up (seq.c key_up KS_UI) */
+            ed_mix_key(k, 0);
+        }
     } else if (st == SLNX_EV_ON) {
         if (ks.pk[d1]) {                /* down already: its up was lost */
             keys_up(ks.pk[d1] - 1u);

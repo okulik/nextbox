@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The performance layers on the key path (sloop_keys.c, spec 10.19 rows 141-146): PUNCH (SLOOP FX: the punch-in
- * effects, the throws, FADE, the dials) and ROLL (SLOOP ARP: note repeat at RATE), the views SLV_PUNCH and SLV_ROLL,
- * and the odd timings of Review Focus 1, 2 and 5. Through sloop_event, sloop_command, sloop_state, the pattern image
+/* The performance layers on the key path (sloop_keys.c, spec 10.19 rows 141-149): PUNCH (SLOOP FX: the punch-in
+ * effects, the throws, FADE, the dials), ROLL (SLOOP ARP: note repeat at RATE), KEY (SLOOP SCALE: the key of the
+ * song), MIX (SLOOP GLO: mute, solo, fill, tap tempo), the views SLV_PUNCH, SLV_ROLL, SLV_KEY and SLV_MIX, and the odd
+ * timings of Review Focus 1, 2 and 5. Through sloop_event, sloop_command, sloop_state, the pattern image
  * and the notes the tracks start (core_hits), on the host core. Each test runs in a fresh process: SLOOP keeps global
  * state. */
 #include <stdint.h>
@@ -16,12 +17,6 @@
 #include "sloop_ids.h"
 #include "../src/sloop_core.h"
 #include "../src/sloop_engine_cmd.h"
-
-/* SLOOP core.h track parameters the tests set through core_set_param, by their place next to the ids sloop_ids.h
- * names (as test_edit_keys.c, which checks them against their ranges) */
-#define P_SCALE (SL_P_SLEN - 3)
-#define P_QUANT (SL_P_SLEN - 2)
-#define P_TRANS (SL_P_SLEN - 1)
 
 #define FRESH_OK 0x600dULL
 static int fresh_base;
@@ -48,6 +43,7 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define SET                    SLC_MODE_SET
 #define ADD                    SLC_MODE_ADD
 #define OK                     SLNX_RS_OK
+#define BAD                    SLNX_RS_BADARG
 
 static uint8_t g_s[SLS_LEN];
 static const uint8_t *st(void)
@@ -60,14 +56,17 @@ static const uint8_t *st(void)
 }
 static int16_t i16(const uint8_t *b, int off) { return (int16_t)(uint16_t)(b[off] | b[off + 1] << 8); }
 static int16_t val(int i) { return i16(st(), SLS_VAL(i)); }
-static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) core_render(b); }
+/* the blocks rendered: sloop_edit.c ed_ms is their time, from the start of the process (each test runs in a fresh
+ * one, and the parent never renders) */
+static uint32_t g_blocks;
+static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) { core_render(b); g_blocks++; } }
 /* the new project's stop is taken by the first block; track 0 polyphonic, held notes sustain, no arp, TRANSP 0 (as
  * test_edit_keys.c) */
 static void setup(void)
 {
     core_init(); core_new_project(); CHECK(sloop_cmd_init() == 0); blocks(2);
     core_poly_sustain(0);
-    core_set_param(0, P_TRANS, 0);
+    core_set_param(0, SL_P_TRANS, 0);
 }
 
 /* ------------------------------------------------------------------------------------------- the key event --- */
@@ -149,6 +148,7 @@ static uint64_t hash_blocks(int n)
     uint64_t h = 1469598103934665603ULL;
     while (n-- > 0) {
         core_render(b);
+        g_blocks++;
         const uint8_t *p = (const uint8_t *)b;
         for (size_t i = 0; i < sizeof b; i++) { h ^= p[i]; h *= 1099511628211ULL; }
     }
@@ -571,9 +571,9 @@ static uint64_t roll_synth_pitch_same_as_play_body(void)
     static const uint8_t P[5] = {60, 64, 48, 71, 76};
     uint8_t notes[4];
     setup();
-    core_set_param(0, P_TRANS, 2);
-    core_set_param(0, P_QUANT, 1);                    /* SNAP into C minor */
-    core_set_param(0, P_SCALE, 2);
+    core_set_param(0, SL_P_TRANS, 2);
+    core_set_param(0, SL_P_QUANT, 1);                 /* SNAP into C minor */
+    core_set_param(0, SL_P_SCALE, 2);
     for (int i = 0; i < 5; i++) {
         CHECK(VIEW(SLV_TRACKS) == OK);
         pkey(P[i], 1, SLK_L_PLAY);
@@ -730,6 +730,504 @@ static uint64_t punch_view_values_body(void)
 }
 static void test_punch_view_values(void) { CHECK_FRESH(punch_view_values_body); }
 
+/* --------------------------------------------------------------------------------------------------- KEY --- */
+/* SLOOP seq.c SCALE_MASK: MAJ and MIN */
+#define MAJ 0xAB5u
+#define MIN 0x5ADu
+static int in_mask(uint32_t mask, uint32_t pc, uint32_t root)
+{
+    return (int)((mask >> ((pc + 12u - root) % 12u)) & 1u);
+}
+/* the code of a Next piano key (sloop_state.h SLS_KEYC): its label note, its kind (SLS_KC_M, SLS_KC_5 or 0), in the
+ * scale, the root */
+static uint8_t code(uint32_t note, uint32_t kind, int in, int root)
+{
+    return (uint8_t)(note | kind | (in ? SLS_KC_SCALE : 0) | (root ? SLS_KC_ROOT : 0));
+}
+static uint8_t code_of(uint32_t i) { return st()[SLS_KEYC + i]; }
+static int black(uint32_t i) { return (0x54Au >> (i % 12u)) & 1u; }   /* C# D# F# G# A# (key i plays 48 + i at 0) */
+/* a piano key pressed and let go in KEY, at octave 0 */
+static void kkey(uint8_t p) { pkey(p, 1, SLK_L_SCALE); pkey(p, 0, SLK_L_SCALE); }
+static int msg_is(const char *m)
+{
+    const uint8_t *s = st();
+    int ok = strncmp((const char *)s + SLS_MSG, m, SLS_MSG_LEN) == 0;
+    for (int i = (int)strlen(m); i < SLS_MSG_LEN; i++) ok &= s[SLS_MSG + i] == 0;
+    if (!ok) printf("  message %.24s, expected %s\n", (const char *)s + SLS_MSG, m);
+    return ok;
+}
+
+/* ported from ui_layers.c:356 LY_SCALE: a key down is the key of the song, on every synth track (not the drum track);
+ * the pitch class of the Next key, at any octave; no note plays */
+static uint64_t key_sets_root_every_synth_track_body(void)
+{
+    setup();
+    CHECK(VIEW(SLV_KEY) == OK && st()[SLS_VIEW] == SLV_KEY);
+    hits();
+    for (uint8_t p = 48; p < 72; p++) {               /* the 24 piano keys at octave 0 */
+        pkey(p, 1, SLK_L_SCALE);
+        for (uint32_t k = 0; k < 3; k++) CHECK(core_param(k, SL_P_ROOT) == p % 12);
+        CHECK(core_param(SLC_DRUMS, SL_P_ROOT) == 0 && val(4) == p % 12);
+        CHECK(core_keys_down() == 0 && none_held(0));
+        pkey(p, 0, SLK_L_SCALE);
+    }
+    ev(SLNX_EV_ON, 86, flags(SLK_L_SCALE, 3, 0));    /* D at octave 3, C# at octave -2 */
+    ev(SLNX_EV_OFF, 86, flags(SLK_L_SCALE, 3, 0));
+    blocks(1);
+    CHECK(core_param(0, SL_P_ROOT) == 2 && core_param(2, SL_P_ROOT) == 2);
+    ev(SLNX_EV_ON, 25, flags(SLK_L_SCALE, -2, 0));
+    ev(SLNX_EV_OFF, 25, flags(SLK_L_SCALE, -2, 0));
+    blocks(1);
+    CHECK(core_param(1, SL_P_ROOT) == 1 && core_octave() == 0);
+    CHECK(hits() == 0 && core_keys_down() == 0 && none_held(0));
+    pkey(60, 1, SLK_L_PLAY);                          /* the keys play again (KEYS OFF: as before); a note let go */
+    CHECK(held_one(0, 60));                           /* in KEY ends */
+    pkey(60, 0, SLK_L_SCALE);
+    CHECK(none_held(0) && core_keys_down() == 0 && core_param(0, SL_P_ROOT) == 1);
+    pkey(64, 1, SLK_L_PLAY);                          /* its up lost, then pressed in KEY: the note ends, E the key */
+    CHECK(held_one(0, 64));
+    pkey(64, 1, SLK_L_SCALE);
+    CHECK(none_held(0) && core_keys_down() == 0 && core_param(0, SL_P_ROOT) == 4);
+    pkey(64, 0, SLK_L_SCALE);
+    CHECK(none_held(0) && core_keys_down() == 0);
+    return fresh_ok();
+}
+static void test_key_sets_root_every_synth_track(void) { CHECK_FRESH(key_sets_root_every_synth_track_body); }
+
+/* ui_layers.c:359: KEY D, KEY C#, each time (the message moves) */
+static uint64_t key_message_body(void)
+{
+    setup();
+    CHECK(VIEW(SLV_KEY) == OK);
+    kkey(62);
+    CHECK(msg_is("KEY D"));
+    uint8_t seq = st()[SLS_MSG_SEQ];
+    kkey(62);
+    CHECK(msg_is("KEY D") && st()[SLS_MSG_SEQ] == (uint8_t)(seq + 1));
+    kkey(49);
+    CHECK(msg_is("KEY C#"));
+    kkey(70);
+    CHECK(msg_is("KEY A#"));
+    return fresh_ok();
+}
+static void test_key_message(void) { CHECK_FRESH(key_message_body); }
+
+/* row 149: KEY on the piano rows on every track; with the drum track selected the song key is the synth tracks', no
+ * hit plays, and the codes are plain (SLOOP blanks chord mode there); a pad in KEY is SLOOP's key, its white key */
+static uint64_t key_from_drum_track_body(void)
+{
+    setup();
+    CHECK(PARAM(0, SL_P_CHORD, SET, 1) == OK);
+    CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_KEY) == OK);
+    hits();
+    ev(SLNX_EV_ON | SLC_DRUMS, 67, flags(SLK_L_SCALE, 0, 0));
+    blocks(1);
+    for (uint32_t k = 0; k < 3; k++) CHECK(core_param(k, SL_P_ROOT) == 7);
+    CHECK(core_param(SLC_DRUMS, SL_P_ROOT) == 0 && core_keys_down() == 0);
+    ev(SLNX_EV_OFF | SLC_DRUMS, 67, flags(SLK_L_SCALE, 0, 0));
+    blocks(1);
+    for (uint32_t i = 0; i < 24; i++)                 /* (SCALE CHR: every note in) */
+        CHECK(code_of(i) == code(i % 12u, 0, 1, i % 12u == 7));
+    pad(2, 1, SLK_L_SCALE, 0);                        /* key 4, A3 */
+    pad(2, 0, SLK_L_SCALE, 0);
+    CHECK(core_param(0, SL_P_ROOT) == 9 && hits() == 0 && core_keys_down() == 0);
+    CHECK(SEL(0) == OK && code_of(1) == SLS_KC_SILENT);   /* track 0 in chord mode: C# is no chord */
+    return fresh_ok();
+}
+static void test_key_from_drum_track(void) { CHECK_FRESH(key_from_drum_track_body); }
+
+/* ported from ui_layers.c:918-957: each key its note, in the scale of track 0 or not, the root lit; the dials CHORD
+ * SCALE KEYS TRANSP and the root */
+static uint64_t key_codes_major_body(void)
+{
+    setup();
+    CHECK(PARAM(0, SL_P_SCALE, SET, 1) == OK && VIEW(SLV_KEY) == OK);
+    for (uint32_t i = 0; i < 24; i++)
+        CHECK(code_of(i) == code(i % 12u, 0, in_mask(MAJ, i % 12u, 0), i % 12u == 0));
+    kkey(55);                                         /* G major */
+    for (uint32_t i = 0; i < 24; i++)
+        if (code_of(i) != code(i % 12u, 0, in_mask(MAJ, i % 12u, 7), i % 12u == 7)) {
+            CHECK(0);
+            printf("  key %u: %02x\n", (unsigned)i, code_of(i));
+        }
+    CHECK(PARAM(0, SL_P_QUANT, SET, 1) == OK && PARAM(0, SL_P_TRANS, SET, -5) == OK);
+    const uint8_t *s = st();
+    CHECK(i16(s, SLS_VAL(0)) == 0 && i16(s, SLS_VAL(1)) == 1 && i16(s, SLS_VAL(2)) == 1);
+    CHECK(i16(s, SLS_VAL(3)) == -5 && i16(s, SLS_VAL(4)) == 7);
+    for (int i = 5; i < SLS_NVALS; i++) CHECK(i16(s, SLS_VAL(i)) == 0);
+    CHECK(PARAM(1, SL_P_CHORD, SET, 2) == OK && val(0) == 0);   /* the selected track's (SLOOP t) */
+    CHECK(SEL(1) == OK && val(0) == 2 && val(2) == 0 && val(1) == 1);   /* SCALE: track 0's */
+    return fresh_ok();
+}
+static void test_key_codes_major(void) { CHECK_FRESH(key_codes_major_body); }
+
+/* D minor triads: the white keys play D m, E m (diminished: a minor third, as ui_layers.c labels it), F, G m, A m, A#,
+ * C, in both rows; the black keys no chord; POWER chords are 5 */
+static uint64_t key_codes_chord_mode_minor_body(void)
+{
+    static const struct { uint8_t i, note; uint8_t kind; } W[7] = {
+        {0, 2, SLS_KC_M}, {2, 4, SLS_KC_M}, {4, 5, 0}, {5, 7, SLS_KC_M}, {7, 9, SLS_KC_M}, {9, 10, 0}, {11, 0, 0},
+    };
+    setup();
+    CHECK(PARAM(0, SL_P_SCALE, SET, 2) == OK && PARAM(0, SL_P_CHORD, SET, 1) == OK && VIEW(SLV_KEY) == OK);
+    kkey(62);
+    for (uint32_t row = 0; row < 24; row += 12)
+        for (int j = 0; j < 7; j++)
+            if (code_of(row + W[j].i) != code(W[j].note, W[j].kind, 1, W[j].note == 2)) {
+                CHECK(0);
+                printf("  key %u: %02x\n", (unsigned)(row + W[j].i), code_of(row + W[j].i));
+            }
+    for (uint32_t i = 0; i < 24; i++)
+        if (black(i)) CHECK(code_of(i) == SLS_KC_SILENT);
+    CHECK(val(0) == 1 && val(1) == 2 && val(4) == 2);
+    CHECK(PARAM(0, SL_P_CHORD, SET, 5) == OK);
+    CHECK(code_of(0) == code(2, SLS_KC_5, 1, 1) && code_of(4) == code(5, SLS_KC_5, 1, 0));
+    return fresh_ok();
+}
+static void test_key_codes_chord_mode_minor(void) { CHECK_FRESH(key_codes_chord_mode_minor_body); }
+
+/* KEYS WHITE (seq.c kb_pitch): the black keys play nothing; SNAP: every key plays */
+static uint64_t key_codes_silent_in_white_body(void)
+{
+    setup();
+    CHECK(PARAM(0, SL_P_SCALE, SET, 1) == OK && PARAM(0, SL_P_QUANT, SET, 2) == OK && VIEW(SLV_KEY) == OK);
+    for (uint32_t i = 0; i < 24; i++)
+        CHECK(code_of(i) == (black(i) ? SLS_KC_SILENT : code(i % 12u, 0, 1, i % 12u == 0)));
+    pkey(49, 1, SLK_L_PLAY);                          /* (so they do) */
+    CHECK(none_held(0));
+    pkey(49, 0, SLK_L_PLAY);
+    CHECK(PARAM(0, SL_P_QUANT, SET, 1) == OK);
+    for (uint32_t i = 0; i < 24; i++)
+        CHECK(code_of(i) == code(i % 12u, 0, !black(i), i % 12u == 0));
+    return fresh_ok();
+}
+static void test_key_codes_silent_in_white(void) { CHECK_FRESH(key_codes_silent_in_white_body); }
+
+/* the codes at the octave of the last event (its SLK_OCT): the labels are pitch classes, the same at every octave but
+ * where a note runs past 127 (seq.c kb_pitch clamps it): chord mode, TRANSP +24, at octave 3 the top key U plays G9
+ * (127) and its chord has that one note */
+static uint64_t key_codes_follow_octave_body(void)
+{
+    setup();
+    CHECK(PARAM(0, SL_P_SCALE, SET, 1) == OK && PARAM(0, SL_P_CHORD, SET, 1) == OK);
+    CHECK(PARAM(0, SL_P_TRANS, SET, 24) == OK && VIEW(SLV_KEY) == OK);
+    CHECK(code_of(23) == code(11, SLS_KC_M, 1, 0) && code_of(0) == code(0, 0, 1, 1));
+    ev(SLNX_EV_CTL, 0, flags(SLK_L_SCALE, 3, 0));
+    CHECK(code_of(23) == code(7, 0, 1, 0) && code_of(0) == code(0, 0, 1, 1));
+    ev(SLNX_EV_ON, 60, flags(SLK_L_PLAY, 0, 0));      /* an event of another layer at octave 0 */
+    ev(SLNX_EV_OFF, 60, flags(SLK_L_PLAY, 0, 0));
+    blocks(1);
+    CHECK(code_of(23) == code(11, SLS_KC_M, 1, 0));
+    return fresh_ok();
+}
+static void test_key_codes_follow_octave(void) { CHECK_FRESH(key_codes_follow_octave_body); }
+
+/* the ids of KEY: SLOOP ranges; the drum track takes SCALE and ROOT, not CHORD, KEYS and TRANSP (SLOOP blanks them) */
+static uint64_t key_params_body(void)
+{
+    static const uint8_t ID[5] = {SL_P_CHORD, SL_P_SCALE, SL_P_QUANT, SL_P_TRANS, SL_P_ROOT};
+    static const int16_t V[5] = {3, 7, 2, -12, 11};
+    setup();
+    int32_t drum_trans = core_param(SLC_DRUMS, SL_P_TRANS);
+    CHECK(SL_P_CHORD_MIN == 0 && SL_P_CHORD_MAX == 5 && SL_P_SCALE_MIN == 0 && SL_P_SCALE_MAX == 15);
+    CHECK(SL_P_QUANT_MIN == 0 && SL_P_QUANT_MAX == 2 && SL_P_TRANS_MIN == -24 && SL_P_TRANS_MAX == 24);
+    CHECK(SL_P_ROOT_MIN == 0 && SL_P_ROOT_MAX == 11);
+    for (uint32_t k = 0; k < 3; k++)
+        for (int i = 0; i < 5; i++) CHECK(PARAM(k, ID[i], SET, V[i]) == OK && core_param(k, ID[i]) == V[i]);
+    CHECK(PARAM(0, SL_P_CHORD, SET, 9) == OK && core_param(0, SL_P_CHORD) == 5);
+    CHECK(PARAM(0, SL_P_TRANS, ADD, -40) == OK && core_param(0, SL_P_TRANS) == -24);
+    CHECK(PARAM(SLC_DRUMS, SL_P_CHORD, SET, 1) == BAD && PARAM(SLC_DRUMS, SL_P_QUANT, SET, 1) == BAD);
+    CHECK(PARAM(SLC_DRUMS, SL_P_TRANS, SET, 1) == BAD && core_param(SLC_DRUMS, SL_P_TRANS) == drum_trans);
+    CHECK(PARAM(SLC_DRUMS, SL_P_SCALE, SET, 2) == OK && PARAM(SLC_DRUMS, SL_P_ROOT, SET, 4) == OK);
+    return fresh_ok();
+}
+static void test_key_params(void) { CHECK_FRESH(key_params_body); }
+
+/* --------------------------------------------------------------------------------------------------- MIX --- */
+/* tile i (0..15) of MIX down or up, then a block; down and up */
+static void mtile(uint32_t i, int down) { knum(white_key(i), down, SLK_L_MIX, 0); }
+static void mtap(uint32_t i) { mtile(i, 1); mtile(i, 0); }
+static int mute_flag(uint32_t k) { return (st()[SLS_TRK(k) + SLS_T_FLAGS] & SLS_TF_MUTE) != 0; }
+
+/* ported from ui_layers.c:433: 1 2 3 4 mute tracks 1-4, on and off; the tiles are the pads of the drum track, and
+ * hit nothing */
+static uint64_t mix_mute_toggles_body(void)
+{
+    setup();
+    CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_MIX) == OK);
+    hits();
+    for (uint32_t k = 0; k < 4; k++) {
+        mtap(k);
+        CHECK(core_param(k, SL_P_MUTE) == 1 && mute_flag(k));
+        for (uint32_t j = k + 1; j < 4; j++) CHECK(core_param(j, SL_P_MUTE) == 0);
+    }
+    for (uint32_t k = 0; k < 4; k++) {
+        mtap(k);
+        CHECK(core_param(k, SL_P_MUTE) == 0 && !mute_flag(k));
+    }
+    CHECK(hits() == 0 && core_keys_down() == 0 && st()[SLS_SOLO] == 0);
+    return fresh_ok();
+}
+static void test_mix_mute_toggles(void) { CHECK_FRESH(mix_mute_toggles_body); }
+
+/* ported from ui_layers.c:435: Q W E R solo tracks 1-4 (song.solo), on and off */
+static uint64_t mix_solo_toggles_body(void)
+{
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK);
+    mtap(4); mtap(6);
+    CHECK(st()[SLS_SOLO] == 0x5);
+    mtap(7); mtap(5);
+    CHECK(st()[SLS_SOLO] == 0xF);
+    mtap(4); mtap(5); mtap(6); mtap(7);
+    CHECK(st()[SLS_SOLO] == 0);
+    for (uint32_t k = 0; k < 4; k++) CHECK(core_param(k, SL_P_MUTE) == 0);
+    CHECK(core_keys_down() == 0 && none_held(0));
+    return fresh_ok();
+}
+static void test_mix_solo_toggles(void) { CHECK_FRESH(mix_solo_toggles_body); }
+
+/* ported from ui_layers.c:437 and :340: A (key 9) is a fill while it is held (fill_now); a track change leaves it (the
+ * fill is the song's), STOP ends it (seq.c seq_stop) until A is pressed again */
+static uint64_t fill_while_held_body(void)
+{
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK && TRANSPORT(SLC_TR_PLAY) == OK);
+    blocks(2);
+    CHECK(val(4) == 0);
+    mtile(8, 1);
+    CHECK(val(4) == SLS_MF_NOW);
+    blocks(50);
+    CHECK(val(4) == SLS_MF_NOW);
+    mtile(8, 0);
+    CHECK(val(4) == 0);
+    mtile(8, 1);
+    CHECK(SEL(1) == OK);
+    blocks(1);
+    CHECK(val(4) == SLS_MF_NOW);
+    CHECK(TRANSPORT(SLC_TR_STOP) == OK);
+    blocks(2);
+    CHECK(val(4) == 0);
+    CHECK(TRANSPORT(SLC_TR_PLAY) == OK);
+    blocks(2);
+    CHECK(val(4) == 0);
+    mtile(8, 0);
+    mtile(8, 1);
+    CHECK(val(4) == SLS_MF_NOW);
+    mtile(8, 0);
+    CHECK(val(4) == 0 && core_keys_down() == 0);
+    return fresh_ok();
+}
+static void test_fill_while_held(void) { CHECK_FRESH(fill_while_held_body); }
+
+/* ported from ui_layers.c:439: S (key 10) arms a fill for the next bar, again cancels it; the bar plays as a fill,
+ * one bar */
+static uint64_t bar_arms_and_cancels_body(void)
+{
+    int n;
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK);
+    mtap(9);
+    CHECK(val(4) == SLS_MF_ARM && msg_is("FILL: NEXT BAR"));
+    mtap(9);
+    CHECK(val(4) == 0 && msg_is("FILL BAR OFF"));
+    CHECK(GLOBAL(SL_G_BPM, SET, 240) == OK && TRANSPORT(SLC_TR_PLAY) == OK);
+    blocks(10);
+    mtap(9);
+    CHECK(val(4) == SLS_MF_ARM);
+    uint32_t bar = (uint32_t)CORE_RATE / CORE_FRAMES; /* blocks a bar at 240 BPM: 4 beats of 1/4 s */
+    for (n = 0; n < (int)(2u * bar) && !(val(4) & SLS_MF_BAR); n++) blocks(1);
+    CHECK(val(4) == (SLS_MF_BAR | SLS_MF_NOW));
+    for (n = 0; n < (int)(2u * bar) && (val(4) & SLS_MF_BAR); n++) blocks(1);
+    CHECK(val(4) == 0);
+    if (n < (int)bar - 2 || n > (int)bar + 2) {
+        CHECK(0);
+        printf("  the fill bar: %d blocks, a bar %u\n", n, (unsigned)bar);
+    }
+    return fresh_ok();
+}
+static void test_bar_arms_and_cancels(void) { CHECK_FRESH(bar_arms_and_cancels_body); }
+
+/* closing MIX ends a fill held there (its up may never come), not one armed; the late up does nothing; the app gone
+ * ends it too */
+static uint64_t fill_ends_on_view_leave_body(void)
+{
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK && TRANSPORT(SLC_TR_PLAY) == OK);
+    blocks(2);
+    mtile(8, 1);
+    mtap(9);
+    CHECK(val(4) == (SLS_MF_NOW | SLS_MF_ARM));
+    CHECK(VIEW(SLV_TRACKS) == OK);
+    blocks(1);
+    CHECK(VIEW(SLV_MIX) == OK && val(4) == SLS_MF_ARM);
+    mtile(8, 0);
+    CHECK(val(4) == SLS_MF_ARM);
+    mtile(8, 1);
+    CHECK(VIEW(SLV_PUNCH) == OK);                     /* MIX straight to another layer */
+    blocks(1);
+    CHECK(VIEW(SLV_MIX) == OK && !(val(4) & SLS_MF_NOW));
+    mtile(8, 1);
+    sloop_detached();
+    blocks(1);
+    CHECK(!(val(4) & SLS_MF_NOW));
+    return fresh_ok();
+}
+static void test_fill_ends_on_view_leave(void) { CHECK_FRESH(fill_ends_on_view_leave_body); }
+
+/* ----------------------------------------------------------------------------------------------- tap tempo --- */
+/* sloop_edit.c ed_ms: the time of the blocks rendered (as g_blocks counts them), in whole ms */
+static uint32_t now_ms(void) { return (uint32_t)((uint64_t)g_blocks * CORE_FRAMES * 1000u / CORE_RATE); }
+static void until_ms(uint32_t t) { while (now_ms() < t) blocks(1); }
+/* V (key 9 of the third row: tile 15) tapped, down and up in one block */
+static void tap(void)
+{
+    ev(SLNX_EV_ON, (uint8_t)(white_key(15) | SLK_KEY), flags(SLK_L_MIX, 0, 0));
+    ev(SLNX_EV_OFF, (uint8_t)(white_key(15) | SLK_KEY), flags(SLK_L_MIX, 0, 0));
+}
+static int bpm(void) { return i16(st(), SLS_BPM); }
+/* taps at t[i] ms from the first, the tempo after each into out[i] */
+static void taps(const uint32_t *t, int n, int *out)
+{
+    uint32_t t0 = now_ms();
+    for (int i = 0; i < n; i++) {
+        until_ms(t0 + t[i]);
+        tap();
+        out[i] = bpm();
+    }
+}
+
+/* ported from ui_layers.c:310 tap_tempo: the mean of the last three gaps (two taps at 500 ms: 120 BPM) */
+static uint64_t tap_tempo_mean_of_three_body(void)
+{
+    static const uint32_t T[5] = {0, 450, 950, 1500, 2000};   /* gaps 450 500 550 500 */
+    static const int WANT[5] = {SL_G_BPM_DEF, 133, 126, 120, 116};
+    int b[5];
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK);
+    taps(T, 5, b);
+    for (int i = 0; i < 5; i++)
+        if (b[i] != WANT[i]) { CHECK(0); printf("  tap %d: %d BPM, expected %d\n", i, b[i], WANT[i]); }
+    CHECK(core_global(SL_G_BPM) == 116);
+    static const uint32_t E[4] = {0, 500, 1000, 1500};
+    until_ms(now_ms() + 2100);
+    taps(E, 4, b);
+    CHECK(b[1] == 120 && b[2] == 120 && b[3] == 120);
+    CHECK(core_keys_down() == 0 && none_held(0));
+    return fresh_ok();
+}
+static void test_tap_tempo_mean_of_three(void) { CHECK_FRESH(tap_tempo_mean_of_three_body); }
+
+/* a pause over 2 s starts a new count (the tap after it sets nothing); 2 s itself does not */
+static uint64_t tap_restarts_after_2s_body(void)
+{
+    static const uint32_t T[5] = {0, 500, 2501, 3101, 5101};
+    int b[5];
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK);
+    taps(T, 5, b);
+    CHECK(b[1] == 120 && b[2] == 120 && b[3] == 100);
+    CHECK(b[4] == 46);                                /* gaps 600 2000: 120000 / 2600 */
+    return fresh_ok();
+}
+static void test_tap_restarts_after_2s(void) { CHECK_FRESH(tap_restarts_after_2s_body); }
+
+/* 40..240 BPM: taps 100 ms apart are 240, 1900 ms apart 40 */
+static uint64_t tap_clamped_40_240_body(void)
+{
+    static const uint32_t F[3] = {0, 100, 200}, S[3] = {0, 1900, 3800};
+    int b[3];
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK);
+    taps(F, 3, b);
+    CHECK(b[1] == 240 && b[2] == 240);
+    until_ms(now_ms() + 2100);
+    taps(S, 3, b);
+    CHECK(b[0] == 240 && b[1] == 40 && b[2] == 40);
+    return fresh_ok();
+}
+static void test_tap_clamped_40_240(void) { CHECK_FRESH(tap_clamped_40_240_body); }
+
+/* row 143: SLOOP MIDI LEARN (the black key F#3, key 1) is left out; it and the other black keys, the tiles 10..14 and
+ * a piano key do nothing in MIX */
+static uint64_t midi_learn_key_ignored_body(void)
+{
+    setup();
+    CHECK(VIEW(SLV_MIX) == OK);
+    uint32_t d = core_state_digest();
+    uint8_t seq = st()[SLS_MSG_SEQ];
+    int16_t bpm0 = (int16_t)bpm();
+    for (uint32_t k = 0; k < 27; k++)
+        if (punch_fx_of_key(k) >= 16) { knum(k, 1, SLK_L_MIX, 0); knum(k, 0, SLK_L_MIX, 0); }
+    for (uint32_t i = 10; i < 15; i++) mtap(i);
+    pkey(60, 1, SLK_L_MIX);
+    CHECK(none_held(0));
+    pkey(60, 0, SLK_L_MIX);
+    CHECK(core_state_digest() == d && st()[SLS_MSG_SEQ] == seq && bpm() == bpm0);
+    CHECK(st()[SLS_SOLO] == 0 && val(4) == 0 && core_keys_down() == 0);
+    return fresh_ok();
+}
+static void test_midi_learn_key_ignored(void) { CHECK_FRESH(midi_learn_key_ignored_body); }
+
+/* ported from ui_layers.c:959-992: the levels 0..100 (the drum track: G_DRLVL), the fills, the beat flash of TAP (a
+ * quarter of each beat, playing); the others zero */
+static uint64_t mix_view_values_body(void)
+{
+    setup();
+    CHECK(PARAM(0, SL_P_LEVEL, SET, 127) == OK && PARAM(1, SL_P_LEVEL, SET, 64) == OK);
+    CHECK(PARAM(2, SL_P_LEVEL, SET, 0) == OK && GLOBAL(SL_G_DRLVL, SET, 100) == OK);
+    CHECK(VIEW(SLV_MIX) == OK);
+    const uint8_t *s = st();
+    CHECK(i16(s, SLS_VAL(0)) == 100 && i16(s, SLS_VAL(1)) == 50 && i16(s, SLS_VAL(2)) == 0);
+    CHECK(i16(s, SLS_VAL(3)) == 78 && i16(s, SLS_VAL(4)) == 0 && i16(s, SLS_VAL(5)) == 0);
+    for (int i = 6; i < SLS_NVALS; i++) CHECK(i16(s, SLS_VAL(i)) == 0);
+    for (int i = 0; i < 2 * SLS_TXT_LEN; i++) CHECK(s[SLS_TXT0 + i] == 0);
+    mtap(9);
+    CHECK(val(4) == SLS_MF_ARM);
+    mtap(9);
+    CHECK(TRANSPORT(SLC_TR_PLAY) == OK);
+    blocks(2);
+    uint32_t beat = (uint32_t)CORE_RATE * 60u / (uint32_t)core_global(SL_G_BPM) / CORE_FRAMES, on = 0, flips = 0;
+    int last = val(5);
+    for (uint32_t i = 0; i < 2u * beat; i++) {
+        blocks(1);
+        int f = val(5);
+        on += (uint32_t)f;
+        flips += f != last;
+        last = f;
+    }
+    if (flips < 3 || on < beat / 2u - 4u || on > beat / 2u + 4u) {
+        CHECK(0);
+        printf("  flash: %u of %u blocks on, %u flips\n", (unsigned)on, (unsigned)(2u * beat), (unsigned)flips);
+    }
+    CHECK(TRANSPORT(SLC_TR_STOP) == OK);
+    blocks(2);
+    CHECK(val(5) == 0);
+    return fresh_ok();
+}
+static void test_mix_view_values(void) { CHECK_FRESH(mix_view_values_body); }
+
+/* the song changed (SLS_CHG): a KEY key, a mute, a tempo tapped; not a solo (as SLC_SOLO), a fill, the first tap */
+static uint64_t key_mix_change_counter_body(void)
+{
+    setup();
+    uint16_t c = (uint16_t)i16(st(), SLS_CHG);
+    CHECK(VIEW(SLV_KEY) == OK);
+    kkey(64);
+    CHECK((uint16_t)i16(st(), SLS_CHG) == (uint16_t)(c + 1));
+    CHECK(VIEW(SLV_MIX) == OK);
+    mtap(2);
+    CHECK((uint16_t)i16(st(), SLS_CHG) == (uint16_t)(c + 2));
+    mtap(5); mtap(8); mtap(9); mtap(9);
+    tap();
+    CHECK((uint16_t)i16(st(), SLS_CHG) == (uint16_t)(c + 2));
+    blocks(600);
+    tap();
+    CHECK((uint16_t)i16(st(), SLS_CHG) == (uint16_t)(c + 3));
+    return fresh_ok();
+}
+static void test_key_mix_change_counter(void) { CHECK_FRESH(key_mix_change_counter_body); }
+
 int main(void)
 {
     RUN(test_punch_key_starts_effect);
@@ -750,5 +1248,24 @@ int main(void)
     RUN(test_release_after_layer_change);
     RUN(test_view_change_releases_layer_keys);
     RUN(test_punch_view_values);
+    RUN(test_key_sets_root_every_synth_track);
+    RUN(test_key_message);
+    RUN(test_key_from_drum_track);
+    RUN(test_key_codes_major);
+    RUN(test_key_codes_chord_mode_minor);
+    RUN(test_key_codes_silent_in_white);
+    RUN(test_key_codes_follow_octave);
+    RUN(test_key_params);
+    RUN(test_mix_mute_toggles);
+    RUN(test_mix_solo_toggles);
+    RUN(test_fill_while_held);
+    RUN(test_bar_arms_and_cancels);
+    RUN(test_fill_ends_on_view_leave);
+    RUN(test_tap_tempo_mean_of_three);
+    RUN(test_tap_restarts_after_2s);
+    RUN(test_tap_clamped_40_240);
+    RUN(test_midi_learn_key_ignored);
+    RUN(test_mix_view_values);
+    RUN(test_key_mix_change_counter);
     T_DONE();
 }

@@ -52,10 +52,12 @@ static int global_ok(uint32_t id)
            id == SL_G_DRREV || id == SL_G_FILT || id == SL_G_DUST || id == SL_G_DUCK || id == SL_G_ROLL ||
            id == SL_G_FXFADE;
 }
-static int param_ok(uint32_t id)
+/* on the drum track not CHORD, KEYS (P_QUANT) and TRANSP: SLOOP blanks them there (ui_layers.c:951) */
+static int param_ok(uint32_t k, uint32_t id)
 {
+    if (id == SL_P_CHORD || id == SL_P_QUANT || id == SL_P_TRANS) return k != SLC_DRUMS;
     return id == SL_P_LEVEL || id == SL_P_PAN || id == SL_P_SLEN || id == SL_P_MUTE || id == SL_P_SDIV ||
-           id == SL_P_SSWING || id == SL_P_SGATE || id == SL_P_TFLT;
+           id == SL_P_SSWING || id == SL_P_SGATE || id == SL_P_TFLT || id == SL_P_SCALE || id == SL_P_ROOT;
 }
 
 static uint8_t rs(int r) { return r < 0 ? SLNX_RS_BADARG : SLNX_RS_OK; }
@@ -123,7 +125,7 @@ uint8_t sloop_command(const uint8_t cmd[8])
         core_set_global(a[0], arg16(a + 2) + (a[1] == SLC_MODE_ADD ? core_global(a[0]) : 0));
         return changed(0);
     case SLC_PARAM:
-        if (a[0] >= SLC_NTRACKS || !param_ok(a[1]) || a[2] > SLC_MODE_ADD) return SLNX_RS_BADARG;
+        if (a[0] >= SLC_NTRACKS || !param_ok(a[0], a[1]) || a[2] > SLC_MODE_ADD) return SLNX_RS_BADARG;
         core_set_param(a[0], a[1], arg16(a + 3) + (a[2] == SLC_MODE_ADD ? core_param(a[0], a[1]) : 0));
         return changed(0);
     case SLC_SOUND:

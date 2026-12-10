@@ -25,6 +25,8 @@
  *                  layer open, as a SLOOP layer locked open; leaving one lets go of every key held in it, so the punch,
  *                  the throws and the rolls end, as letting go of FX or ARP does. While SLV_PUNCH is the view the
  *                  throws follow the hold keys (SLK_H0 REV THROW, SLK_H1 ECHO THROW), one down as it opens too.
+ *                  Leaving SLV_MIX ends a fill held there (its key up may never come); a fill armed for the next bar
+ *                  stays.
  *   SLC_REC        a0: SLR_TOGGLE (the REC key: arm when stopped, record at once when playing, off again),
  *                  SLR_CLOSE (close the free take: the loop and its tempo), SLR_DROP (drop the free take).
  *                  SLR_CLOSE and SLR_DROP do nothing while no free take runs; SLR_TOGGLE does nothing while one runs.
@@ -105,7 +107,9 @@
 #define SLV_SAVEAS    10  /* SAVE AS */
 #define SLV_PUNCH     11  /* the PUNCH layer (SLOOP FX): its keys come with SLK_L_FX */
 #define SLV_ROLL      12  /* the ROLL layer (SLOOP ARP): its keys come with SLK_L_ROLL */
-#define SLV_N         13
+#define SLV_KEY       13  /* the KEY layer (SLOOP SEL, the scale layer): its keys come with SLK_L_SCALE */
+#define SLV_MIX       14  /* the MIX layer (SLOOP GLO): its keys come with SLK_L_MIX */
+#define SLV_N         15
 /* SLC_VIEW DRUMS groups */
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1
@@ -124,7 +128,14 @@
  * A pitch is SLOOP key k = pitch - 53 - 12 * oct, oct the octave of SLK_OCT; a k below 0 is k + 12, one octave down
  * (C3..E3 at octave 0); a k another Next key holds is k + 12, one octave down (C3 and C4 held together). With KEYS
  * OFF, CHORD OFF and TRANSP 0 every key plays the pitch itself. The level of a drum hit is the hold state of its own
- * event: hold 0 GHOST, hold 1 HARD, none NORM. */
+ * event: hold 0 GHOST, hold 1 HARD, none NORM.
+ * SLK_L_SCALE (KEY) and SLK_L_MIX play nothing (SLOOP ui_layers.c layer_key, the layers its UI runs). A key down in
+ * KEY sets the key of the song, ROOT of every synth track: the pitch class of a pitch (the piano rows, on every
+ * track), or of SLOOP key k ((53 + k) mod 12). In MIX only the key numbers (the tiles) count, by punch.c punch_key w:
+ * w 0..3 MUTE of track w on or off, 4..7 the solo of track w - 4, 8 a fill while it is held (its up ends it), 9 a fill
+ * for the next bar on or off (FILL: NEXT BAR, FILL BAR OFF), 15 tap tempo (the mean of the last three gaps, 40..240
+ * BPM; a gap over 2 s starts again); key 1 (SLOOP MIDI LEARN) and the others nothing. The hold keys have no part in
+ * either: their SLNX_EV_CTL there does nothing. An up in either ends what its down started in another layer. */
 #define SLK_KEY       0x80  /* d1: a SLOOP key number, not a pitch */
 #define SLK_LAYER     0x07  /* d2 bits 0..2: the layer */
 #define SLK_L_PLAY    0     /* the keys play (TRACKS, NOTES, DRUMS, REC) */

@@ -19,6 +19,7 @@
  *   counters     the change and settings counters and fresh (edit_changed, edit_cfg_changed, edit_taken)
  *   song         sections (play, the quick chain, store, load, erase), song mode, SONG REC, the SONG screen, TOOLS
  *                (ui_layers.c LY_SONG, ui_song.c, project.c, ui_input.c), and PLAY in song mode
+ *   KEY, MIX     the keys of the KEY and MIX layers (ui_layers.c layer_key, tap_tempo); they come as key events
  *   user, favs   the USER page (upreset.c up_ui) and the favourites (ui.c fav_toggle)
  *   fields       edit_field: the SLC_EDIT dispatch
  *   state        edit_state: the version 2 and 3 fields of the state block */
@@ -51,6 +52,7 @@ static struct {
     uint8_t song_cursor;        /* ui_song.c:4 song_cursor: the SONG entry under the cursor */
     uint8_t song_store_armed, song_load_armed;   /* ui_song.c:4: ENTER (REC) and 0 (OCT+) asked for their again */
     uint32_t song_store_t;      /* ui_song.c:5 song_store_t: when (ed_ms) */
+    uint32_t tap_ms[4], tap_n;  /* ui.tap_ms, ui.tap_n: the last taps of MIX TAP (ed_ms), and their count */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
 
 /* ------------------------------------------------------------------------------------------------- counters --- */
@@ -246,6 +248,7 @@ static void ed_release(void)
 
 static void keys_release_all(void);             /* (sloop_keys.c) */
 static void keys_view(uint32_t old_view, uint32_t view);
+static void keys_codes(uint8_t c[SLS_KEYC_N]);
 
 void edit_detached(void)
 {
@@ -263,7 +266,7 @@ int edit_view(uint32_t view, uint32_t group)
     if (view != ed.view) {
         if (ed.view == SLV_SAVE)
             chain_release();                    /* Deviation 3: leaving the SAVE layer is letting go of SAVE */
-        keys_view(ed.view, view);               /* (the layer views PUNCH and ROLL: their keys, the throws) */
+        keys_view(ed.view, view);               /* (the layer views: their keys, the throws, the fill held) */
         ed_release();
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
@@ -1893,6 +1896,73 @@ int edit_transport(uint32_t op)
     return 0;
 }
 
+/* ------------------------------------------------------------------------------------------------ KEY, MIX --- */
+/* The KEY layer (SLOOP SEL, LY_SCALE) and the MIX layer (SLOOP GLO, LY_MIX): seq.c key_down hands their keys to the
+ * UI (lk_q), here to these from sloop_keys.c, which gives the KEY layer the pitch class of the key and MIX the key
+ * number of each tile. Neither plays a note. The FM-1 ms timer of the taps is ed_ms. */
+
+/* ported from ui_layers.c:356 layer_key LY_SCALE: the key of the song, on every synth part */
+static void ed_scale_key(uint32_t root)
+{
+    uint32_t i;
+    for (i = 0; i < NPART; i++)
+        trk[i].p[P_ROOT] = (int16_t)root;
+    ed_say("KEY ", N_NOTE[root % 12u]);
+    edit_changed();
+}
+
+/* ported from ui_layers.c:310 tap_tempo: the tempo of the last three gaps between taps (fewer at the start), a gap over
+ * 2 s starting a new count (ui.bpm_t, the tempo shown big for a while, is the Next screen: the TAP tile shows it) */
+static void tap_tempo(void)
+{
+    uint32_t now = ed_ms(), i, n, sum = 0;
+    if (ed.tap_n && now - ed.tap_ms[(ed.tap_n - 1u) & 3u] > 2000u)
+        ed.tap_n = 0;                                   /* a pause: a new count */
+    ed.tap_ms[ed.tap_n & 3u] = now;
+    ed.tap_n++;
+    if (ed.tap_n < 2u)
+        return;
+    n = ed.tap_n - 1u > 3u ? 3u : ed.tap_n - 1u;
+    for (i = 0; i < n; i++)
+        sum += ed.tap_ms[(ed.tap_n - 1u - i) & 3u] - ed.tap_ms[(ed.tap_n - 2u - i) & 3u];
+    if (sum) {
+        song.g[G_BPM] = (int16_t)clamp((int32_t)((60000u * n + sum / 2u) / sum), 40, 240);
+        edit_changed();
+    }
+}
+
+/* ported from ui_layers.c:430 layer_key LY_MIX and :340 (its up): key k of MIX down or up, by its tile w (punch_key) */
+static void ed_mix_key(uint32_t k, int down)
+{
+    int32_t w = punch_key(k);
+    if (!down) {
+        if (w == 8)
+            fill_held = 0;                              /* A let go: the fill ends */
+        return;
+    }
+    if (k == 1u) {
+        return;                                         /* (2.6) MIDI LEARN: left out, no MIDI (row 143) */
+    } else if (w >= 0 && w < 4) {
+        trk[w].p[P_MUTE] = (int16_t)!trk[w].p[P_MUTE];
+        edit_changed();
+    } else if (w >= 4 && w < 8) {
+        song.solo ^= (uint8_t)(1u << (w - 4));          /* (not counted, as SLC_SOLO) */
+    } else if (w == 8) {
+        fill_held = 1;                                  /* FILL while held */
+    } else if (w == 9) {
+        fill_arm = (uint8_t)!fill_arm;                  /* FILL NEXT BAR (again: cancelled) */
+        edit_msg(fill_arm ? "FILL: NEXT BAR" : "FILL BAR OFF");
+    } else if (w == 15) {
+        tap_tempo();
+    }
+}
+
+/* ported from ui_draw.c:549 trk_level: LEVEL 0..127 (the drum track: GLO > DRUMS LEVEL) */
+static uint32_t ed_trk_level(uint32_t c)
+{
+    return (uint32_t)(c == TRK_DRUM ? song.g[G_DRLVL] : trk[c].p[P_LEVEL]) & 127u;
+}
+
 /* --------------------------------------------------------------------------------------------- user, favs --- */
 /* ported from upreset.c:355 up_ui, the SAVE > USER page GO values (its AGAIN is the Next's): LOAD into the selected
  * track (playing too), SAVE and ERASE stopped only (SLOOP: a flash erase stops the audio; kept as SLOOP says it). The
@@ -2180,6 +2250,7 @@ static void ed_vals_drums(uint8_t *b)
 /* SLS_VAL by screen (sloop_state.h) */
 static void ed_vals(uint8_t *b)
 {
+    uint32_t i;
     switch (ed.view) {
     case SLV_DRUMS:
         ed_vals_drums(b);
@@ -2217,6 +2288,23 @@ static void ed_vals(uint8_t *b)
         break;
     case SLV_ROLL:                              /* ui_layers.c:805-807, LY_ROLL: RATE */
         ed_put16(b + SLS_VAL(0), song.g[G_ROLL]);
+        break;
+    case SLV_KEY:                               /* ui_layers.c:946-950, LY_SCALE: the dials (SCALE and the root of
+                                                 * track 0, as its tiles), the codes of the keys */
+        ed_put16(b + SLS_VAL(0), TSEL->p[P_CHORD]);
+        ed_put16(b + SLS_VAL(1), trk[0].p[P_SCALE]);
+        ed_put16(b + SLS_VAL(2), TSEL->p[P_QUANT]);
+        ed_put16(b + SLS_VAL(3), TSEL->p[P_TRANS]);
+        ed_put16(b + SLS_VAL(4), trk[0].p[P_ROOT]);
+        keys_codes(b + SLS_KEYC);
+        break;
+    case SLV_MIX:                               /* ui_layers.c:973-992, LY_MIX: the levels, FILL and BAR lit, TAP on
+                                                 * the beat */
+        for (i = 0; i < 4u; i++)
+            ed_put16(b + SLS_VAL(i), (int32_t)ed_trk_level(i) * 100 / 127);
+        ed_put16(b + SLS_VAL(4), (fill_now ? SLS_MF_NOW : 0) | (fill_bar_on ? SLS_MF_BAR : 0) |
+                                 (fill_arm ? SLS_MF_ARM : 0));
+        ed_put16(b + SLS_VAL(5), song.playing && clk_pos < BEAT_U / 4u);
         break;
     default:
         break;

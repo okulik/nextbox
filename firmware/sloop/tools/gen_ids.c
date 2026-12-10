@@ -90,6 +90,11 @@ int main(int argc, char **argv)
     ids(f, "SSWING", P_SSWING, 0);
     ids(f, "SGATE", P_SGATE, 0);
     ids(f, "TFLT", P_TFLT, 0);
+    ids(f, "CHORD", P_CHORD, 0);
+    ids(f, "SCALE", P_SCALE, 0);
+    ids(f, "QUANT", P_QUANT, 0);
+    ids(f, "TRANS", P_TRANS, 0);
+    ids(f, "ROOT", P_ROOT, 0);
     fprintf(f, "\n#define SL_NENGINES %u\n#define SL_NKITS %u\n", (unsigned)core_engines(), (unsigned)core_kits());
     fprintf(f, "\n#ifndef SL_IDS_NO_NAMES\nstatic const char *const sl_engine_name[SL_NENGINES] = {\n");
     for (i = 0; i < core_engines(); i++) {

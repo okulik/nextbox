@@ -717,14 +717,14 @@ static uint64_t lost_pad_up_cleared_body(void)
 }
 static void test_lost_pad_up_cleared(void) { CHECK_FRESH(lost_pad_up_cleared_body); }
 
-/* the layers T5 takes (5 SCALE, 6 MIX) and the two never sent (4, 7): nothing yet, but an up; events that are no
- * key */
+/* the two layers never sent (4, 7) and a piano key in MIX (its keys are the tiles: test_edit_perf.c): nothing, but an
+ * up; events that are no key */
 static uint64_t other_layers_ignored_body(void)
 {
-    static const int L[4] = {4, SLK_L_SCALE, SLK_L_MIX, 7};
+    static const int L[3] = {4, SLK_L_MIX, 7};
     setup();
     uint32_t d = core_state_digest();
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         ev(SLNX_EV_ON, 60, flags(L[i], 0, 0));
         CHECK(none_held(0) && core_keys_down() == 0 && core_octave() == 0);
         ev(SLNX_EV_OFF, 60, flags(L[i], 0, 0));
