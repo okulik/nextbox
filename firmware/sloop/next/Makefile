@@ -71,7 +71,7 @@ HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
   test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song test_fname \
-  test_files test_open test_saveas
+  test_files test_open test_saveas test_lpunch test_lmix
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
@@ -142,6 +142,17 @@ $(HOST)/test_song: tests/test_song.c savel.c savel.h song.c song.h files.h cards
   $(SCREEN_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_song.c savel.c song.c vals.c names.c shared.c tests/scr_host.c
+
+# lpunch.c (and lmix.c with it: the helpers of the layers) with savel.c and song.c, the tile helpers of the bank
+$(HOST)/test_lpunch: tests/test_lpunch.c lpunch.c lpunch.h savel.c savel.h song.c song.h steps.h files.h cards.h \
+  vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_lpunch.c lpunch.c savel.c song.c vals.c names.c shared.c tests/scr_host.c
+
+$(HOST)/test_lmix: tests/test_lmix.c lmix.c lmix.h lpunch.c lpunch.h savel.c savel.h song.c song.h steps.h files.h \
+  cards.h vals.c vals.h keys.h $(PNC)/kbd.h $(SCREEN_DEP)
+	@mkdir -p $(HOST)
+	$(HOSTCC_APP) -o $@ tests/test_lmix.c lmix.c lpunch.c savel.c song.c vals.c names.c shared.c tests/scr_host.c
 
 $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c rec.h cards.c cards.h steps.c steps.h \
   notes.c notes.h drums.c drums.h erase.c erase.h savel.c savel.h song.c song.h open.c open.h saveas.c saveas.h \
