@@ -23,8 +23,9 @@
  *       SCREEN_IS_LAYER);
  *   SPACE, ENTER, S+1..4, EDIT and the rest: 0, main.
  *
- * It also keeps what the layers of plan 5a in bank 30 share (below, bank 30 only): the full draw, the header, a
- * tile, a dial, the key-help line with its message timer.
+ * It also keeps what the layers of plan 5a in bank 30 share (below, bank 30 only): the opening, the table of the
+ * dials, their keys, the full draw (with the tiles of the keys of ROLL and KEY, keybed.h), the header, a tile, a dial,
+ * the key-help line with its message timer.
  *
  * Text styles: the layer loads its own table right after the clear of its full draw (the milestone 2 table but for
  * PL_*), and lpunch_leave clears the screen and loads scr_styles_m2 again (O1, as steps.h). Its tiles (LPT_*, from
@@ -39,16 +40,20 @@
 #include <stdint.h>
 #include "model.h"
 #include "keys.h"
+#include "vals.h"
 
 /* The text styles of the layers (the others those of scr.h: PAL_HELP G3 on G1 a key letter, PAL_INV_WHITE a held
  * or lit tile, PAL_INV_T(k) a band row (its ramp) and the tile of an unmuted track, PAL_G3 a black tile, PAL_G4
- * TAP>) */
+ * TAP>, PAL_MSG a key in the scale or in the pattern) */
 #define PL_BPM   1                /* white on G2: the tempo tile of MIX */
 #define PL_TILE  7                /* G4 on G1: the label of a tile */
 #define PL_MUTED 13               /* G3 on G2: a muted track */
+#define PL_BDIM  2                /* G2 on black: a black key out of the scale (keybed.h) */
+#define PL_DIM   3                /* G2 on G1: a key out of the scale (keybed.h) */
 
 /* Its tiles, from TL_COUNT (163): the band row (the top 2 pixel rows in the dim ramp colour of the style, or white,
- * over G1); the G2 outline of a black tile (1 pixel); the transport; the rule between the blocks; the title */
+ * over G1); the G2 outline of a black tile (1 pixel); the transport; the rule between the blocks; the keys of ROLL
+ * and KEY; the title */
 #define LPT_BAND   ((uint8_t)163)
 #define LPT_BAND_W ((uint8_t)164)
 #define LPT_BTL    ((uint8_t)165)
@@ -61,8 +66,19 @@
 #define LPT_BBR    ((uint8_t)172)
 #define LPT_PLAY   ((uint8_t)173)  /* 2 tiles: the transport playing, then 2 stopped */
 #define LPT_VRULE  ((uint8_t)177)
-#define LPT_TITLE  ((uint8_t)178)  /* 4 per character, up to 5: PUNCH at 2 x */
-#define LPT_END    (178 + 4 * 5)   /* the first tile not used (198) */
+/* the keys of ROLL and KEY (keybed.h): a white key or pad, the band row (the top 2 pixel rows in the ART_FULL of the
+ * style, over G1) and with the edge (2 pixels black), the edge alone, the bottom row (2 pixel rows black) and with
+ * the edge; a black key, its top row with the band inside the G2 outline (LPT_BTL .., over black) */
+#define KBT_BAND   ((uint8_t)178)
+#define KBT_BAND_E ((uint8_t)179)
+#define KBT_EDGE   ((uint8_t)180)
+#define KBT_BOT    ((uint8_t)181)
+#define KBT_BOT_E  ((uint8_t)182)
+#define KBT_BTL_B  ((uint8_t)183)
+#define KBT_BT_B   ((uint8_t)184)
+#define KBT_BTR_B  ((uint8_t)185)
+#define LPT_TITLE  ((uint8_t)186)  /* 4 per character, up to 5: PUNCH at 2 x */
+#define LPT_END    (186 + 4 * 5)   /* the first tile not used (206) */
 
 #define LP_HELP_FRAMES 75         /* a message shows 1.5 s */
 
@@ -84,8 +100,17 @@ void lpunch_help(const char *msg);
 /* ---- bank 30 only: what the layers of plan 5a share (lmix.c; all in SB_SONG, so these calls stay in the bank) ---- */
 
 uint8_t lp_at(const uint8_t *t, uint8_t i);
+/* The opening of a layer: app_screen becomes scr, steps_from the screen before (not another layer: then it stays) */
+void lp_open(uint8_t scr);
+/* The table of the screen shown, n values (the rule of vals.h: passed down, never kept in a local) */
+void lp_use(const val_t *t, uint8_t n);
+/* The keys every layer has: UP / DOWN walk the dials (vals_walk), LEFT / RIGHT turn them (vals_step on kbd_track,
+ * main sends the sum once a frame), its own S+ key (ACT_LAYER with let) or BREAK go back to steps_from; 1 used, 0
+ * main (another S+ layer key and the rest) */
+uint8_t lp_key(act_t a, uint8_t let);
 const char *lp_pick(const char *const *t, uint8_t i);
-/* The full draw: the clear, the styles of the layers, their tiles, the title at 2 x in text style pal, the rules,
+/* The full draw: the clear, the styles of the layers, their tiles, the title at 2 x in the ART_FULL of text style pal
+ * on black (PAL_T4 orange, PAL_WHITE white, PAL_INV_T(1) green: the ramp of the style), the rules,
  * TRACK; the dial frame and the help line drawn again by what follows */
 void lp_full(const char *title, uint8_t pal);
 /* The header from v (0: none yet): the transport, bar.beat of the selected track, the tempo, the track tile */

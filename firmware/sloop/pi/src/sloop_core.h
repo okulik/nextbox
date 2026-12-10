@@ -44,6 +44,10 @@ void     core_set_param(uint32_t k, uint32_t id, int32_t v);
 /* GP[id] and TP[id]; TP has no range for P_E0.. (the engine's), and an unknown id gives 0, 0, 0 */
 void     core_global_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def);
 void     core_param_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def);
+/* The name of value v of an enum (F_ENUM: params.c N_CHORD, N_SCALE, N_QUANT, N_ROLL ...), "" for another kind of
+ * parameter or v out of range */
+const char *core_global_name(uint32_t id, int32_t v);
+const char *core_param_name(uint32_t id, int32_t v);
 
 /* Sounds. Names are "" out of range. */
 uint32_t    core_track_engine(uint32_t k);     /* the engine asked for (eng_req) */

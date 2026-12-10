@@ -85,11 +85,10 @@ const char *lp_pick(const char *const *t, uint8_t i)
     return t[i];
 }
 
-/* The table of the screen (the rule of vals.h), passed down, not kept in a local (steps.c use) */
-static void use(const val_t *t)
+void lp_use(const val_t *t, uint8_t n)
 {
-    if (app_vals.tab != t || app_vals.n != 4)
-        vals_set(&app_vals, t, 4);
+    if (app_vals.tab != t || app_vals.n != n)
+        vals_set(&app_vals, t, n);
 }
 
 /* v as SLOOP shows a filter (ported from params.c:270 param_format F_FILT, without the unit): OFF, LPnn, HPnn */
@@ -118,7 +117,7 @@ static void style(scr_style_t *s, uint16_t bg, uint16_t ink)
     s->dim = C_G2;
 }
 
-/* The tiles of the layers (LPT_*) as spans: tile - LPT_BAND, rows y0..y1, pixels x0..x1, colour (as erase.c) */
+/* The tiles of the layers (LPT_*, KBT_*) as spans: tile - LPT_BAND, rows y0..y1, pixels x0..x1, colour (as erase.c) */
 #define SP(t, y0, y1, x0, x1, c) (uint8_t)((t) - LPT_BAND), (uint8_t)((y0) << 4 | (y1)), (uint8_t)((x0) << 4 | (x1)), c
 static const uint8_t SPANS[] = {
     SP(LPT_BAND, 0, 1, 0, 7, ART_DIM),
@@ -140,6 +139,23 @@ static const uint8_t SPANS[] = {
     SP(LPT_PLAY + 2, 1, 6, 4, 7, ART_G3),        /* a G3 square stopped */
     SP(LPT_PLAY + 3, 1, 6, 0, 3, ART_G3),
     SP(LPT_VRULE, 0, 7, 3, 4, ART_G2),
+    SP(KBT_BAND, 0, 1, 0, 7, ART_FULL),
+    SP(KBT_BAND, 2, 7, 0, 7, ART_G1),
+    SP(KBT_BAND_E, 0, 1, 0, 5, ART_FULL),
+    SP(KBT_BAND_E, 2, 7, 0, 5, ART_G1),
+    SP(KBT_BAND_E, 0, 7, 6, 7, ART_BLACK),
+    SP(KBT_EDGE, 0, 7, 6, 7, ART_BLACK),
+    SP(KBT_BOT, 6, 7, 0, 7, ART_BLACK),
+    SP(KBT_BOT_E, 6, 7, 0, 5, ART_BLACK),
+    SP(KBT_BOT_E, 0, 7, 6, 7, ART_BLACK),
+    SP(KBT_BTL_B, 0, 1, 1, 7, ART_FULL),
+    SP(KBT_BTL_B, 2, 7, 1, 7, ART_BLACK),
+    SP(KBT_BTL_B, 0, 7, 0, 0, ART_G2),
+    SP(KBT_BT_B, 0, 1, 0, 7, ART_FULL),
+    SP(KBT_BT_B, 2, 7, 0, 7, ART_BLACK),
+    SP(KBT_BTR_B, 0, 1, 0, 6, ART_FULL),
+    SP(KBT_BTR_B, 2, 7, 0, 6, ART_BLACK),
+    SP(KBT_BTR_B, 0, 7, 7, 7, ART_G2),
 };
 
 /* The tiles of the layers (LPT_*): the n spans of p (SPANS), the transport triangle */
@@ -174,10 +190,12 @@ void lp_full(const char *title, uint8_t pal)
     style(&t[PL_BPM], C_G2, C_WHITE);
     style(&t[PL_TILE], C_G1, C_G4);
     style(&t[PL_MUTED], C_G2, C_G3);
+    style(&t[PL_BDIM], C_BLACK, C_G2);
+    style(&t[PL_DIM], C_G1, C_G2);
     scr_styles(t);
     art(SPANS, sizeof SPANS / 4);
     for (i = 0; i < n; i++)
-        scr_glyph_big((uint8_t)(LPT_TITLE + 4 * i), (uint8_t)title[i], ART_INK, ART_BG);
+        scr_glyph_big((uint8_t)(LPT_TITLE + 4 * i), (uint8_t)title[i], ART_FULL, ART_BLACK);
     for (i = 0; i < 4 * n; i++)
         r[(i >> 1) & 1][2 * (i >> 2) + (i & 1)] = (uint8_t)(LPT_TITLE + i);
     scr_tiles(0, 0, r[0], (uint8_t)(2 * n), pal);
@@ -341,11 +359,38 @@ static void dials(const sl_view_t *v, uint8_t valid, uint8_t frames)
     }
 }
 
-void lpunch_open(void)
+void lp_open(uint8_t scr)
 {
     if (!SCREEN_IS_LAYER(app_screen))     /* over another layer: its origin stays (the layers replace each other) */
         steps_from = app_screen;
-    app_screen = SCREEN_PUNCH;
+    app_screen = scr;
+}
+
+uint8_t lp_key(act_t a, uint8_t let)
+{
+    switch (a.k) {
+    case ACT_DIAL_PREV:
+    case ACT_DIAL_NEXT:
+        vals_walk(&app_vals, a.k == ACT_DIAL_PREV ? -1 : 1);
+        return 1;
+    case ACT_DIAL_CHANGE:                 /* main sends the sum once a frame (a VK_PARAM: the selected track) */
+        vals_step(&app_vals, a.arg, kbd_track, app_link.send);
+        return 1;
+    case ACT_LAYER:
+        if ((uint8_t)a.arg != let)
+            return 0;                     /* another layer: main opens it over this one */
+        /* fall through: its own S+ key closes the layer, as BREAK */
+    case ACT_HOME:
+        app_screen = steps_from;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+void lpunch_open(void)
+{
+    lp_open(SCREEN_PUNCH);
 }
 
 void lpunch_help(const char *msg)
@@ -358,7 +403,7 @@ void lpunch_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
     uint8_t valid = v && v->view == SLV_PUNCH, f;
     char b[4], t[7];
 
-    use(V_PUNCH);
+    lp_use(V_PUNCH, 4);
     if (full) {
         lp_full("PUNCH", PAL_T4);
         scr_tfill(LP_VRULE_X, LP_TILE_Y(0), 1, LP_DRULE_Y - LP_TILE_Y(0), LPT_VRULE, PAL_WHITE);
@@ -386,7 +431,7 @@ uint8_t lpunch_tab_key(act_t a, uint8_t rep)
     uint8_t b[5] = { SL_G_FXFADE, SLC_MODE_ADD, 0, 0, 0 };
 
     (void)rep;
-    use(V_PUNCH);
+    lp_use(V_PUNCH, 4);
     switch (a.k) {
     case ACT_OCT_DN:
     case ACT_OCT_UP:                      /* 1 is a tile here: no octave */
@@ -396,22 +441,8 @@ uint8_t lpunch_tab_key(act_t a, uint8_t rep)
         b[3] = a.arg < 0 ? 0xFF : 0;
         app_link.send(SLC_GLOBAL, b);
         return 1;
-    case ACT_DIAL_PREV:
-    case ACT_DIAL_NEXT:
-        vals_walk(&app_vals, a.k == ACT_DIAL_PREV ? -1 : 1);
-        return 1;
-    case ACT_DIAL_CHANGE:                 /* main sends the sum once a frame (TRK FLT: the selected track) */
-        vals_step(&app_vals, a.arg, kbd_track, app_link.send);
-        return 1;
-    case ACT_LAYER:
-        if (a.arg != LET_F)
-            return 0;                     /* another layer: main opens it over this one */
-        /* fall through: S+F closes the layer, as BREAK */
-    case ACT_HOME:
-        app_screen = steps_from;
-        return 1;
-    default:
-        return 0;
+    default:                              /* the dials (TRK FLT: the selected track), S+F or BREAK, the rest */
+        return lp_key(a, LET_F);
     }
 }
 

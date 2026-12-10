@@ -205,6 +205,12 @@ void core_param_desc(uint32_t id, int32_t *min, int32_t *max, int32_t *def)
 {
     core_desc(id < P_COUNT ? &TP[id] : 0, min, max, def);
 }
+static const char *core_name(const param_desc_t *d, int32_t v)
+{
+    return d && d->fmt == F_ENUM && d->names && v >= d->min && v <= d->max ? d->names[v] : "";
+}
+const char *core_global_name(uint32_t id, int32_t v) { return core_name(id < G_COUNT ? &GP[id] : 0, v); }
+const char *core_param_name(uint32_t id, int32_t v) { return core_name(id < P_COUNT ? &TP[id] : 0, v); }
 
 uint32_t core_track_engine(uint32_t k) { return k < NTRK ? trk[k].eng_req : 0; }
 uint32_t core_track_preset(uint32_t k) { return k < NTRK ? trk[k].preset : 0; }

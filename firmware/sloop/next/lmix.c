@@ -41,12 +41,6 @@ static const val_t V_MIX[4] = {
 };
 static const char HELP[] = "1-4 MUTE  Q-R SOLO  A FILL  S BAR  V TAP  ARROWS LEVELS  S+G CLOSE";
 
-static void use(const val_t *t)
-{
-    if (app_vals.tab != t || app_vals.n != 4)
-        vals_set(&app_vals, t, 4);
-}
-
 /* Tile i (SLOOP LY_MIX) from the mutes (bit k track k), the solos, the fills (SLS_MF_*), the beat flash, the tempo */
 static void tile(uint8_t i, uint8_t mute, uint8_t solo, uint8_t fills, uint8_t flash, int16_t bpm)
 {
@@ -89,9 +83,7 @@ static void tile(uint8_t i, uint8_t mute, uint8_t solo, uint8_t fills, uint8_t f
 
 void lmix_open(void)
 {
-    if (!SCREEN_IS_LAYER(app_screen))     /* over another layer: its origin stays (the layers replace each other) */
-        steps_from = app_screen;
-    app_screen = SCREEN_MIX;
+    lp_open(SCREEN_MIX);
 }
 
 void lmix_help(const char *msg)
@@ -105,7 +97,7 @@ void lmix_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
     int16_t bpm = 0;
     char b[2], n[8], t[7];
 
-    use(V_MIX);
+    lp_use(V_MIX, 4);
     if (full) {
         lp_full("MIX", PAL_WHITE);
         sv_put(LP_SUB_X, LP_SUB_Y, LP_SUB_W, 0, "MUTE  SOLO  FILL  TAP", PAL_G4);
@@ -147,14 +139,10 @@ uint8_t lmix_tab_key(act_t a, uint8_t rep)
     uint8_t k;
 
     (void)rep;
-    use(V_MIX);
+    lp_use(V_MIX, 4);
     switch (a.k) {
     case ACT_OCT_DN:
     case ACT_OCT_UP:                      /* 1 is a tile here: no octave */
-        return 1;
-    case ACT_DIAL_PREV:
-    case ACT_DIAL_NEXT:
-        vals_walk(&app_vals, a.k == ACT_DIAL_PREV ? -1 : 1);
         return 1;
     case ACT_DIAL_CHANGE:                 /* the level of the track of the dial, sent at once for that track (main
                                            * would send a pending sum for the selected one); a full ring drops it */
@@ -165,20 +153,12 @@ uint8_t lmix_tab_key(act_t a, uint8_t rep)
         if (!vals_flush(&app_vals, k, app_link.send))
             app_vals.pend = 0;
         return 1;
-    case ACT_LAYER:
-        if (a.arg != LET_G)
-            return 0;                     /* another layer: main opens it over this one */
-        /* fall through: S+G closes the layer, as BREAK */
-    case ACT_HOME:
-        app_screen = steps_from;
-        return 1;
-    default:
-        return 0;
+    default:                              /* UP, DOWN, S+G or BREAK, the rest */
+        return lp_key(a, LET_G);
     }
 }
 
 void lmix_leave(void)
 {
-    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
-    scr_styles(scr_styles_m2);
+    lpunch_leave();
 }

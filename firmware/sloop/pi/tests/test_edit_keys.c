@@ -775,6 +775,17 @@ static uint64_t erase_op_retired_body(void)
 }
 static void test_erase_op_retired(void) { CHECK_FRESH(erase_op_retired_body); }
 
+/* The names of an enum (core_param_name, core_global_name: gen_ids writes the KEY and ROLL names of the Next app
+ * from them); "" for another kind of parameter or a value out of range */
+static void test_enum_names(void)
+{
+    CHECK(strcmp(core_param_name(SL_P_CHORD, 1), "TRIAD") == 0 && strcmp(core_param_name(SL_P_CHORD, 5), "POWER") == 0);
+    CHECK(strcmp(core_param_name(SL_P_SCALE, 2), "MIN") == 0 && strcmp(core_param_name(SL_P_SCALE, 15), "DIMWH") == 0);
+    CHECK(strcmp(core_param_name(SL_P_QUANT, 2), "WHITE") == 0 && strcmp(core_global_name(SL_G_ROLL, 3), "32T") == 0);
+    CHECK(core_param_name(SL_P_CHORD, 6)[0] == 0 && core_param_name(SL_P_CHORD, -1)[0] == 0);
+    CHECK(core_param_name(SL_P_LEVEL, 0)[0] == 0 && core_global_name(1000, 0)[0] == 0);
+}
+
 int main(void)
 {
     RUN(test_param_ids);
@@ -804,5 +815,6 @@ int main(void)
     RUN(test_other_layers_ignored);
     RUN(test_detach_releases_held_keys);
     RUN(test_erase_op_retired);
+    RUN(test_enum_names);
     T_DONE();
 }

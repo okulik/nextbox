@@ -536,4 +536,20 @@
 #define LP_DIAL_CX(k)   (10 + 20 * (k))
 #define LP_HELP_Y       31
 
+/* ==== ROLL and KEY (spec 10.19 rows 143, 149, docs/mockups/m5-performance.html screens 2 and 3): lroll.c, lkey.c,
+ * keybed.c ==== */
+/* The header, its rules, the dials and the help line are those of PUNCH (LP_*). The keys are those of ERASE (LE_*,
+ * keybed.h): the piano rows, the white keys of the upper row from row LK_UPPER_Y and of the lower row from row
+ * LK_LOWER_Y (each with its black keys LE_KEY_H rows above), or the 16 pads at LE_PAD_X, LE_PAD_Y. ROLL: beyond the
+ * rule on column LK_PRULE_X (rows LK_RULE_Y0 .. LE_AREA_Y1 - 1), RATE and its value on row LK_RATE_Y from column
+ * LK_PANEL_X, two notes on rows LK_NOTE_Y(0..1). */
+#define LK_UPPER_Y      LE_WROW_Y(1)
+#define LK_LOWER_Y      LE_WROW_Y(0)
+#define LK_PRULE_X      50
+#define LK_RULE_Y0      4
+#define LK_PANEL_X      52
+#define LK_PANEL_W      28
+#define LK_RATE_Y       4
+#define LK_NOTE_Y(i)    (6 + (i))
+
 #endif
