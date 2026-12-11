@@ -199,8 +199,5 @@ void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8
 /* n cells from (x, y) down, cell i tile c[2i] in text style c[2i + 1], each written only if it differs from what
  * it shows (the roll of NOTES, notes.c, a column at a time). No clipping, as scr_tiles_diff. */
 void scr_col_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
-/* The same across: n cells from (x, y), cell i tile c[2i] in text style c[2i + 1], each written only if it differs
- * (the card screen, pages.c, a row of a part at a time: its cells change style often, so one call a row). */
-void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
 
 #endif

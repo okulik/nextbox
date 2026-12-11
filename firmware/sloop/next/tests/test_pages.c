@@ -444,7 +444,7 @@ static void test_value_change_rewrites_only_its_cells(void)
         CHECK(pages_rect((uint8_t)(4 + i), &r));
         CHECK(host_cells > 0 && host_cells == changed());
         CHECK(changed_inside(&r));
-        CHECK(host_calls <= 5u * r.h);                    /* only the rows of its quarter, a call a run */
+        CHECK(host_calls == r.h + 3u);                    /* a call a row of its quarter, and the bar and footer */
     }
     /* the same image again: nothing written */
     snap();
@@ -490,9 +490,34 @@ static void test_graph_column_only(void)
     CHECK(host_cells > 0 && changed_cols(&col) <= 2);
 }
 
+static int is_tall(uint8_t t)
+{
+    return t >= PG_TTALL;                                 /* to 255 */
+}
+
+/* 1 when the screen shows what a_ch, a_pal, a_def held: the same cells, a tall tile by its glyph (its number may
+ * differ: the cache keeps its pairs) */
+static int same_screen(uint8_t a_ch[SCR_H][SCR_W], uint8_t a_pal[SCR_H][SCR_W], uint8_t a_def[256][32])
+{
+    uint8_t x, y, t, u;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            t = a_ch[y][x];
+            u = host_ch[y][x];
+            if (a_pal[y][x] != host_pal[y][x])
+                return 0;
+            if (t != u && !(is_tall(t) && is_tall(u) && memcmp(a_def[t], host_tdef[u], 32) == 0))
+                return 0;
+            if (t == u && is_tall(t) && memcmp(a_def[t], host_tdef[u], 32))
+                return 0;
+        }
+    return 1;
+}
+
 static void test_layout_change_full_redraw(void)
 {
-    static uint8_t a_ch[SCR_H][SCR_W], a_pal[SCR_H][SCR_W];
+    static uint8_t a_ch[SCR_H][SCR_W], a_pal[SCR_H][SCR_W], a_def[256][32];
 
     fresh_view();
     open_on_clear(SLG_B_EDIT);
@@ -507,12 +532,13 @@ static void test_layout_change_full_redraw(void)
     draw();
     memcpy(a_ch, host_ch, sizeof a_ch);
     memcpy(a_pal, host_pal, sizeof a_pal);
+    memcpy(a_def, host_tdef, sizeof a_def);
     CHECK(!at(56, 19, "T4") && at(42, 19, "VOICE 2"));
     /* the same as the 4 cards drawn on a clear screen */
     open_on_clear(SLG_B_EDIT);
     post();
     draw();
-    CHECK(memcmp(a_ch, host_ch, sizeof a_ch) == 0 && memcmp(a_pal, host_pal, sizeof a_pal) == 0);
+    CHECK(same_screen(a_ch, a_pal, a_def));
 }
 
 /* 1 when tile t is half h (0 the top, 1 the bottom) of the tall glyph of c: rows 4 h .. 4 h + 3 of its unscii
@@ -530,11 +556,6 @@ static int tall_def(uint8_t t, uint8_t c, uint8_t h)
                 return 0;
         }
     return 1;
-}
-
-static int is_tall(uint8_t t)
-{
-    return t >= PG_TTALL;                                 /* to 255 */
 }
 
 /* Medium text: the app font twice as tall, two tiles a character (top, bottom) from the cache of the screen; the
@@ -591,6 +612,130 @@ static void test_tall_cache_fallback(void)
         }
     CHECK(n == 2 * PG_NTALL);                             /* every tile of the cache in use */
     CHECK(small);                                         /* the last characters in the app font */
+}
+
+/* The drawing hook: per cell the tile it shows and the glyph that is (hk_def: a tall tile by both tiles of its pair,
+ * the character), what it showed before the draw (hk_org); a cell not written again whose glyph was defined anew is
+ * marked (hk_sus) */
+static uint8_t hk_ch[SCR_H][SCR_W], hk_def[SCR_H][SCR_W][64], hk_org[SCR_H][SCR_W][64], hk_sus[SCR_H][SCR_W];
+
+static void glyph_of(uint8_t t, uint8_t *d)
+{
+    memset(d, 0, 64);
+    if (is_tall(t))
+        memcpy(d, host_tdef[PG_TTALL + ((t - PG_TTALL) & 0xFE)], 64);
+    else
+        memcpy(d, host_tdef[t], 32);
+}
+
+static void hk(void)
+{
+    static uint8_t g[64];
+    uint8_t x, y, t;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            t = host_ch[y][x];
+            glyph_of(t, g);
+            if (t != hk_ch[y][x]) {
+                hk_ch[y][x] = t;
+                memcpy(hk_def[y][x], g, 64);
+            } else if (is_tall(t) && memcmp(hk_def[y][x], g, 64)) {
+                hk_sus[y][x] = 1;
+                memcpy(hk_def[y][x], g, 64);
+            }
+        }
+}
+
+static void hk_start(void)
+{
+    uint8_t x, y;
+
+    memcpy(hk_ch, host_ch, sizeof hk_ch);
+    memset(hk_sus, 0, sizeof hk_sus);
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            glyph_of(host_ch[y][x], hk_def[y][x]);
+            memcpy(hk_org[y][x], hk_def[y][x], 64);
+        }
+    host_hook = hk;
+}
+
+/* The cells that showed another character for a while though they show the same one after the draw (row 174: an
+ * unchanged value is never drawn as another and back) */
+static uint32_t hk_end(void)
+{
+    static uint8_t g[64];
+    uint8_t x, y;
+    uint32_t n = 0;
+
+    hk();
+    host_hook = 0;
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            glyph_of(host_ch[y][x], g);
+            n += hk_sus[y][x] && memcmp(g, hk_org[y][x], 64) == 0;
+        }
+    return n;
+}
+
+/* A new header (another track), a new layout or a full draw from main keeps the tiles of the tall glyphs still
+ * shown: no cell of an unchanged value shows another character meanwhile */
+static void test_tall_tiles_kept(void)
+{
+    fresh_view();
+    open_on_clear(SLG_B_FX);
+    fx();
+    post();
+    draw();
+    hk_start();
+    im[SLG_H_TRACK] = 2;                                  /* another track: the whole screen again */
+    val(0, 0, "L0", "XYZ", "MS");                         /* new characters first in the order of the draw */
+    post();
+    draw();
+    CHECK(hk_end() == 0);
+    hk_start();
+    pages_draw(&v, 1);                                    /* main: a full draw */
+    CHECK(hk_end() == 0);
+    open_on_clear(SLG_B_EDIT);
+    fill(SLG_B_EDIT, 5);
+    post();
+    draw();
+    hk_start();
+    fill(SLG_B_EDIT, 4);                                  /* a new layout */
+    val(0, 0, "L0", "QW", "KHZ");
+    post();
+    draw();
+    CHECK(hk_end() == 0);
+}
+
+/* A full cache: the new characters take the pairs of those the image no longer needs (the sweep), and the values
+ * that stay keep theirs */
+static void test_tall_sweep(void)
+{
+    static const char *const A[8] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX" };
+    static const char *const B[4] = { "YZ0", "123", "456", "789" };
+    uint8_t c, i, x, y, small = 0;
+
+    fresh_view();
+    open_on_clear(SLG_B_EDIT);
+    fill(SLG_B_EDIT, 5);
+    for (c = 2; c < 5; c++)                               /* the medium cards: 24 characters (M and S the units */
+        for (i = 0; i < 4; i++)                           /* of the big cards too) */
+            val(c, i, "L", c < 4 ? A[4 * (c - 2) + i] : "A", "");
+    post();
+    draw();
+    hk_start();
+    for (i = 0; i < 4; i++)                               /* 12 new characters, 2 pairs free */
+        val(3, i, "L", B[i], "");
+    post();
+    draw();
+    CHECK(hk_end() == 0);
+    for (y = 19; y < 29; y++)
+        for (x = 0; x < SCR_W; x++)
+            small |= host_ch[y][x] >= '0' - 32 && host_ch[y][x] <= 'Z' - 32 && host_ch[y - 1][x] == 0 &&
+                     host_pal[y][x] == PAL_G4;
+    CHECK(!small);                                        /* every value tall: none past the cache */
 }
 
 static void test_global_tag(void)
@@ -674,6 +819,8 @@ int main(void)
     RUN(test_layout_change_full_redraw);
     RUN(test_medium_tall_text);
     RUN(test_tall_cache_fallback);
+    RUN(test_tall_tiles_kept);
+    RUN(test_tall_sweep);
     RUN(test_global_tag);
     RUN(test_tiles_within_budget);
     T_DONE();

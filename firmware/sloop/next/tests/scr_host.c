@@ -14,6 +14,7 @@ const scr_style_t *host_styles;
 uint8_t host_tdef[256][32];
 uint8_t host_glyph[256];
 uint32_t host_calls, host_cells;
+void (*host_hook)(void);
 uint8_t host_bulk1[4 * 2048];
 
 const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
@@ -121,6 +122,8 @@ void scr_tiles_diff(uint8_t x, uint8_t y, const uint8_t *tiles, uint8_t n, uint8
 {
     uint8_t i;
 
+    if (host_hook)
+        host_hook();
     if (y >= SCR_H || x + n > SCR_W) {
         fprintf(stderr, "scr_tiles_diff off the screen: %u %u %u\n", x, y, n);
         abort();
@@ -138,6 +141,8 @@ void scr_col_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n)
 {
     uint8_t i;
 
+    if (host_hook)
+        host_hook();
     if (x >= SCR_W || y + n > SCR_H) {
         fprintf(stderr, "scr_col_diff off the screen: %u %u %u\n", x, y, n);
         abort();
@@ -155,6 +160,8 @@ void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n)
 {
     uint8_t i;
 
+    if (host_hook)
+        host_hook();
     if (y >= SCR_H || x + n > SCR_W) {
         fprintf(stderr, "scr_row_diff off the screen: %u %u %u\n", x, y, n);
         abort();

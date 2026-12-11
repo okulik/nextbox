@@ -11,8 +11,10 @@
  *     its knob colour, the value in G4 (white in the frame), its unit in G3, centred in its quarter;
  *   - three scales (PG_SC_*): big values are unscii at 4 x (4 x 4 cells a character) on 15 quadrant tiles; medium
  *     text is the app font (unscii) twice as tall, 8 x 16 pixels: two tiles a character, its top and bottom half,
- *     from a cache of PG_NTALL pairs defined as the characters first come and emptied on each full draw (a character
- *     past it is drawn in the app font, on the lower of its two rows); small text, every label too, is the app font.
+ *     from a cache of PG_NTALL pairs defined as the characters first come and kept: a pair is freed only when a new
+ *     character finds none free and the image no longer needs its character (a tile still shown never becomes
+ *     another glyph). A character past it is drawn in the app font, on the lower of its two rows. Small text, every
+ *     label too, is the app font.
  *     A value too wide for its quarter steps down (big to medium, then without its unit, then cut), at the same
  *     place, so a value never runs into the next quarter;
  *   - the graphs as filled columns, one a cell, in the colour of the selected track: a curve (ENV, LFO), bars (FX

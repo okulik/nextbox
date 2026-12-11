@@ -88,7 +88,7 @@ uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track);
  * nothing). Otherwise 0, *seq as it was: no second bulk page, a slot being written or not moved; a copy the Pi tore
  * by writing meanwhile may have written part of dst (pages.c tells it by the version byte, which it zeroes first).
  * It maps the second bulk page into slot 6 for the copy and the first page of the screen bank (screen_cur) back after
- * it, so dst must be outside slot 6 (pages_ram.asm: slot 7, the second page of bank 33). In the shared page. */
+ * it, so dst and seq must be outside slot 6 (pages_ram.asm: slot 7, the second page of bank 33). In the shared page. */
 uint8_t pg_fetch(uint8_t *dst, uint16_t max, uint8_t *seq);
 
 #endif

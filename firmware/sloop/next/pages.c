@@ -50,7 +50,6 @@ uint8_t pages_btn;
 /* The variables of the screen: pages_ram, in bank 33 (pages_ram.asm), zero when the app starts. Only the code of
  * pages.c reads them, with the bank mapped (main maps it before every call here). */
 typedef struct {
-    uint8_t seq;                  /* pg_fetch: the seq of the image copied last */
     uint8_t ok;                   /* pages_img holds a whole image of pages_btn that has a layout */
     uint8_t shown;                /* an image is drawn (pages_old): the screen is this one */
     uint8_t redo;                 /* the next image draws in full: the tiles, the rules, every card */
@@ -61,39 +60,40 @@ typedef struct {
     uint8_t x, pal;               /* where emit puts the next cell of the line, in which style */
     const uint8_t *lay, *card;    /* the card drawn: its PG_CARD bytes, its part of the image */
     uint8_t c;                    /* and its index */
-    uint8_t qx, qy, qw, qh;       /* a quarter (qrect) or a graph (grect) */
+    uint8_t qx, qy, qw, qh;       /* a quarter (qrect) or a graph (grect); lay .. qh kept by sweep_now (QKEEP) */
     uint8_t gf;                   /* the G_* of the graph column being worked out */
-    uint8_t tall_n;               /* the pairs of the tall glyph cache in use */
+    uint8_t tall_ok;              /* pages_tall and pages_pair hold the cache (they start as whatever page 67 held) */
+    uint8_t swept;                /* sweep ran for the image being drawn */
+    uint8_t ln, tn, un, vs, us, w;   /* the layout of a quarter (qlayout) */
 #ifdef PAGES_CANNED
     uint8_t can, can_up;          /* the canned image to show, the one in pages_img + 1 */
     uint8_t tick, tick_f;         /* the held arrow it plays after each: changes left, frames to the next */
 #endif
 } pg_t;
 /* The image (pages_img, where pg_fetch copies), the image drawn (pages_old), the line being made (pages_line: 80
- * tiles, 80 styles), the columns of the graph being drawn (pages_gcol: 80 heights, 80 styles, 80 G_*) and the tall
- * glyph cache (pages_tall: per character its pair, 0 none): on the Next in the second page of bank 33, slot 7
- * (pages_ram.asm). */
+ * cells of tile and style), the columns of the graph being drawn (pages_gcol: 80 heights, 80 styles, 80 G_*), the
+ * tall glyph cache (pages_tall: per character its pair + 1, 0 none, bit 7 the mark of need; pages_pair: per pair its
+ * character - 32, 0 free) and the seq of pg_fetch (pages_seq, outside slot 6 as pg_fetch wants): on the Next in the
+ * second page of bank 33, slot 7 (pages_ram.asm). */
 #ifdef __SDCC
 #define PAGES_RAM 48              /* the bytes of pages_ram in pages_ram.asm: at least sizeof (pg_t), checked here */
 typedef char pg_fits[sizeof(pg_t) <= PAGES_RAM ? 1 : -1];
 extern pg_t pages_ram;
 extern uint8_t pages_img[SLG_MAX], pages_old[SLG_MAX], pages_line[2 * SCR_W], pages_gcol[3 * SCR_W];
-extern uint8_t pages_tall[NCHARS];
+extern uint8_t pages_tall[NCHARS], pages_pair[PG_NTALL], pages_seq;
 #else
 static pg_t pages_ram;
 static uint8_t pages_img[SLG_MAX], pages_old[SLG_MAX], pages_line[2 * SCR_W], pages_gcol[3 * SCR_W];
-static uint8_t pages_tall[NCHARS];
+static uint8_t pages_tall[NCHARS], pages_pair[PG_NTALL], pages_seq;
 #endif
 #define S  pages_ram
-#define L  pages_line              /* the line: each cell its tile, then its style (scr_row_diff) */
+#define QKEEP (2 * sizeof(const uint8_t *) + 5)
+#define L  pages_line              /* the line: each cell its tile, then its style (row_diff) */
 #define GH pages_gcol
 #define GP (pages_gcol + SCR_W)
 #define GF (pages_gcol + 2 * SCR_W)
 
 static const uint8_t LAYOUTS[] = { PG_LAYOUTS };
-#define B2  0, PAL_WHITE
-#define B10 B2, B2, B2, B2, B2, B2, B2, B2, B2, B2
-static const uint8_t BLANKS[2 * SCR_W] = { B10, B10, B10, B10, B10, B10, B10, B10 };   /* spaces */
 static const char BTN_NAME[] = "ENV\0LFO\0FX\0SEL\0EDIT\0ARP\0GLO\0HOME";
 /* The tiles drawn from bit rows (8 rows, MSB left): the box (corners TL TR BL BR, across, down; lines through the
  * middle of the cell), the keys of the scale (the cap with the stem on the right, on the left; the stems) and the
@@ -132,13 +132,91 @@ static void emit(uint8_t tile)
 /* Cells x .. x + w - 1 of the line: spaces in PAL_WHITE */
 static void blank(uint8_t x, uint8_t w)
 {
-    memcpy(L + 2 * x, BLANKS, 2 * w);
+    uint8_t *d = L + 2 * x;
+
+    for (; w; w--) {
+        *d++ = 0;
+        *d++ = PAL_WHITE;
+    }
 }
+
+/* n cells from (x, y) across, cell i tile c[2i] in text style c[2i + 1], each written only if it differs from what
+ * it shows: scr_col_diff (scr.c) across, here as pages.c is its only caller (no resident bytes). The cell of (x, y)
+ * is the tilemap at 0x4000 in bank 5 + (80 y + x) 2, its tile then its attribute (style 16). */
+#ifdef __SDCC
+static void row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n) __naked
+{
+    (void)x;
+    (void)y;
+    (void)c;
+    (void)n;
+    __asm
+    ld hl, 6
+    add hl, sp
+    ld b, (hl)                ; n
+    dec hl
+    ld d, (hl)
+    dec hl
+    ld e, (hl)                ; de = c
+    dec hl
+    ld a, (hl)                ; y
+    dec hl
+    ld c, (hl)                ; x
+    push de
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld e, l
+    ld d, h
+    add hl, hl
+    add hl, hl
+    add hl, de
+    ld e, c
+    ld d, 0
+    add hl, de
+    add hl, hl
+    ld a, h
+    add a, 0x40
+    ld h, a                   ; hl = the cell of (x, y)
+    pop de
+    ld a, b
+    or a
+    ret z
+pgrd_loop:
+    ld a, (de)
+    cp (hl)
+    jr z, pgrd_t
+    ld (hl), a
+pgrd_t:
+    inc hl
+    inc de
+    ld a, (de)
+    add a, a
+    add a, a
+    add a, a
+    add a, a
+    cp (hl)
+    jr z, pgrd_a
+    ld (hl), a
+pgrd_a:
+    inc hl
+    inc de
+    djnz pgrd_loop
+    ret
+    __endasm;
+}
+#else
+#define row_diff scr_row_diff     /* the host screen (tests/scr_host.h) */
+void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
+#endif
 
 /* Cells x .. x + w - 1 of the line onto row y */
 static void put(uint8_t y, uint8_t x, uint8_t w)
 {
-    scr_row_diff(x, y, L + 2 * x, w);
+    row_diff(x, y, L + 2 * x, w);
 }
 
 /* ---- the tiles ---- */
@@ -232,20 +310,40 @@ static void def_rows(uint8_t t, const uint8_t *r, uint8_t c, uint8_t twice)
 #endif
 #define def_bits(t, r, c) def_rows(t, r, c, 0)
 
-/* The tall glyph of c (33..127): its pair, the rows of the unscii glyph each twice, defined as it first comes; 0
- * for the space, and with the cache full */
-static uint8_t tall(uint8_t c)
+/* Pair k of the tall glyph cache defined as its character: the rows of the unscii glyph each twice */
+static void def_pair(uint8_t k)
 {
-    uint8_t *m = pages_tall + (uint8_t)(c - 32), t;
-    const uint8_t *g;
+    const uint8_t *g = scr_font8((uint8_t)(pages_pair[k] + 32));
+    uint8_t t = (uint8_t)(PG_TTALL + 2 * k);
 
-    if (c == 32 || *m || S.tall_n >= PG_NTALL)
-        return *m;
-    t = (uint8_t)(PG_TTALL + 2 * S.tall_n++);
-    g = scr_font8(c);
     def_rows(t, g, ART_INK, 1);
     def_rows((uint8_t)(t + 1), g + 4, ART_INK, 1);
-    return *m = t;
+}
+
+static void sweep_now(void);
+
+/* The first tile of the tall glyph of c (33..127): its pair, a free one taken (and defined) as it first comes; 0
+ * with none free even after a sweep. A pair is freed only by the sweep, when the image being drawn no longer needs
+ * its character: so a tile still shown is never defined as another character (row 174). */
+static uint8_t tall(uint8_t c)
+{
+    uint8_t *m = pages_tall + (uint8_t)(c - 32), k;
+
+    if (!(*m & 0x7F)) {
+        for (k = 0; k < PG_NTALL && pages_pair[k]; k++)
+            ;
+        if (k == PG_NTALL && !S.swept) {
+            sweep_now();
+            for (k = 0; k < PG_NTALL && pages_pair[k]; k++)
+                ;
+        }
+        if (k == PG_NTALL)
+            return 0;
+        pages_pair[k] = (uint8_t)(c - 32);
+        *m = (uint8_t)(*m + k + 1);
+        def_pair(k);
+    }
+    return (uint8_t)(PG_TTALL - 2 + 2 * (*m & 0x7F));
 }
 
 /* ---- text ---- */
@@ -307,9 +405,8 @@ static void text(const uint8_t *s, uint8_t n, uint8_t sc, uint8_t r)
         }
         c = (uint8_t)(c - 32);
         if (sc == SC_M) {
-            k = pages_tall[c];
-            if (!k && c)
-                k = tall((uint8_t)(c + 32));
+            k = (uint8_t)(pages_tall[c] & 0x7F);
+            k = k ? (uint8_t)(PG_TTALL - 2 + 2 * k) : c ? tall((uint8_t)(c + 32)) : 0;
             c = k ? (uint8_t)(k + r) : r ? c : 0;
         }
         *d++ = c;
@@ -420,13 +517,14 @@ uint8_t pages_rect(uint8_t idx, pg_rect_t *r)
 
 /* ---- the cards ---- */
 
-/* Quarter i of the card: its label (small) in the colour of knob i, its value in G4 (white in the frame) and its
- * unit in G3 under it, centred. The scale of the card (PG_SC_*) gives the value big or medium and the unit medium or
- * small, the unit at the foot of the value; a value too wide steps down (big to medium, then no unit, then cut). */
-static void quarter(uint8_t i)
+/* The layout of quarter i of the card (S.q*, qrect): the lengths of its label, value and unit (S.ln, tn, un), the
+ * scales of its value and unit (S.vs, us) and the width of both (S.w). The scale of the card (PG_SC_*) gives the
+ * value big or medium and the unit medium or small; a value too wide steps down (big to medium, then no unit, then
+ * cut). */
+static void qlayout(uint8_t i)
 {
     const uint8_t *v = S.card + SLG_C_VAL(i);
-    uint8_t sc = (uint8_t)(S.lay[4] & 0x0F), ln = 0, tn = 0, un = 0, vs, us, vb, vh, uh, top, w, r, y, lx, vx, vp;
+    uint8_t sc = (uint8_t)(S.lay[4] & 0x0F), ln = 0, tn = 0, un = 0, vs, w;
 
     qrect(i);
     if (!(v[SLG_V_FLAGS] & SLG_VF_EMPTY)) {
@@ -437,8 +535,6 @@ static void quarter(uint8_t i)
     if (ln > S.qw)
         ln = S.qw;
     vs = sc == PG_SC_BIG ? SC_B : SC_M;
-    us = sc == PG_SC_MED ? SC_S : SC_M;
-    vb = ch(vs);
     for (;;) {
         w = (uint8_t)(tn * cw(vs));
         if (un)
@@ -452,14 +548,36 @@ static void quarter(uint8_t i)
         else
             tn--;
     }
+    S.ln = ln;
+    S.tn = tn;
+    S.un = un;
+    S.vs = vs;
+    S.us = sc == PG_SC_MED ? SC_S : SC_M;
+    S.w = w;
+}
+
+/* Quarter i of the card (qlayout): its label (small) in the colour of knob i, its value in G4 (white in the frame)
+ * and its unit in G3 at the foot of the value, centred */
+static void quarter(uint8_t i)
+{
+    const uint8_t *v = S.card + SLG_C_VAL(i);
+    uint8_t ln, tn, un, vs, us, vb, vh, uh, top, w, r, y, lx, vx, vp, k;
+
+    qlayout(i);
+    ln = S.ln;
+    tn = S.tn;
+    un = S.un;
+    vs = S.vs;
+    us = S.us;
+    vb = ch((S.lay[4] & 0x0F) == PG_SC_BIG ? SC_B : SC_M);
     vh = (uint8_t)(vb - ch(vs));              /* the rows of the value band above the value, the unit */
     uh = (uint8_t)(vb - ch(us));
     top = (uint8_t)(vb + 1);
     top = S.qh > top ? (uint8_t)(S.qh - top) : 0;
-    sc = top >= 3;                            /* a row between label and value when there are 3 to spare */
-    top = (uint8_t)((uint8_t)(top - sc) >> 1);
+    k = top >= 3;                             /* a row between label and value when there are 3 to spare */
+    top = (uint8_t)((uint8_t)(top - k) >> 1);
     lx = (uint8_t)(S.qx + ((uint8_t)(S.qw - ln) >> 1));
-    vx = (uint8_t)(S.qx + ((uint8_t)(S.qw - w) >> 1));
+    vx = (uint8_t)(S.qx + ((uint8_t)(S.qw - S.w) >> 1));
     w = (uint8_t)(tn * cw(vs));
     vp = (uint8_t)(4 * S.c + i) == S.frame ? PAL_WHITE : PAL_G4;
     for (r = 0; r < S.qh; r++) {
@@ -469,7 +587,7 @@ static void quarter(uint8_t i)
             pen(lx, PAL_T(i));
             text(v + SLG_V_LABEL, ln, SC_S, 0);
         }
-        y = (uint8_t)(y - 1 - sc);
+        y = (uint8_t)(y - 1 - k);
         if (y < vb) {
             pen(vx, vp);
             if (y >= vh)
@@ -481,6 +599,56 @@ static void quarter(uint8_t i)
         }
         put((uint8_t)(S.qy + r), S.qx, S.qw);
     }
+}
+
+/* Marks (pages_tall bit 7) the characters of s, n of them */
+static void need(const uint8_t *s, uint8_t n)
+{
+    for (; n; n--, s++)
+        if (*s > 32 && *s < 128)
+            pages_tall[*s - 32] |= 0x80;
+}
+
+/* Frees the pairs whose character no medium text of the image being drawn needs (a mark and sweep over the layouts
+ * of its quarters). A cell that shows a freed pair shows a text that changes, so the draw writes it again: the pairs
+ * still needed keep their tiles. */
+static void sweep(void)
+{
+    const uint8_t *l = img_layout(), *v;
+    uint8_t c, i, k;
+
+    for (c = 0; c < pages_img[SLG_H_NCARDS]; c++, l += PG_CARD_LEN) {
+        card_at(c, l);
+        for (i = 0; i < (S.card[SLG_C_NVALS] == 1 ? 1 : SLG_NVALS_MAX); i++) {
+            qlayout(i);
+            v = S.card + SLG_C_VAL(i);
+            if (S.vs == SC_M)
+                need(v + SLG_V_TEXT, S.tn);
+            if (S.us == SC_M)
+                need(v + SLG_V_UNIT, S.un);
+        }
+    }
+    for (k = 0; k < PG_NTALL; k++) {
+        c = pages_pair[k];
+        if (c && !(pages_tall[c] & 0x80)) {
+            pages_tall[c] = 0;
+            pages_pair[k] = 0;
+        }
+    }
+    for (c = 0; c < NCHARS; c++)
+        pages_tall[c] &= 0x7F;
+}
+
+/* The sweep, run when a new character finds no free pair, in the middle of a part: the card and quarter being drawn
+ * kept around it */
+static void sweep_now(void)
+{
+    uint8_t keep[QKEEP];
+
+    memcpy(keep, &S.lay, QKEEP);
+    sweep();
+    memcpy(&S.lay, keep, QKEEP);
+    S.swept = 1;
 }
 
 /* A height 0..SLG_CURVE_TOP in pixels of h rows */
@@ -616,7 +784,8 @@ static void graph(void)
     ih = below ? S.qh : (uint8_t)(S.qh - 2);
     if (ty < SLG_GR_CURVE || ty > SLG_GR_SCALE)
         iw = 0;
-    f += ty - 1;
+    else
+        f += ty - 1;
     for (cx = 0; cx < iw; cx++) {
         S.pal = pal;
         S.gf = 0;
@@ -690,14 +859,12 @@ static void card(uint8_t c, const uint8_t *l)
         graph();
 }
 
-/* Every card of the image, the tall glyph cache emptied first */
+/* Every card of the image */
 static void cards(void)
 {
     const uint8_t *l = img_layout();
     uint8_t c;
 
-    memset(pages_tall, 0, NCHARS);
-    S.tall_n = 0;
     for (c = 0; c < pages_img[SLG_H_NCARDS]; c++, l += PG_CARD_LEN)
         card(c, l);
 }
@@ -873,6 +1040,14 @@ static void def_tiles(void)
             r[i] = i >= 7 - q ? 0xFE : 0;
         def_bits((uint8_t)(PG_TLEVEL + q), r, ART_INK);
     }
+    if (!S.tall_ok) {
+        memset(pages_tall, 0, NCHARS);
+        memset(pages_pair, 0, PG_NTALL);
+        S.tall_ok = 1;
+    }
+    for (q = 0; q < PG_NTALL; q++)            /* the pairs kept: another screen may have used their tiles */
+        if (pages_pair[q])
+            def_pair(q);
     transport(0);
 }
 
@@ -942,7 +1117,7 @@ static uint8_t tick(void)
 void pages_open(uint8_t btn)
 {
     pages_btn = btn;
-    S.seq = S.ok = S.shown = S.frame = S.help_t = 0;
+    pages_seq = S.ok = S.shown = S.frame = S.help_t = 0;
     S.redo = 1;
 }
 
@@ -966,7 +1141,7 @@ void pages_draw(const sl_view_t *v, uint8_t full)
 #else
     y = pages_img[SLG_H_VER];
     pages_img[SLG_H_VER] = 0;     /* a copy writes it: so a copy that tore is told from none */
-    got = pg_fetch(pages_img, SLG_MAX, &S.seq);
+    got = pg_fetch(pages_img, SLG_MAX, &pages_seq);
     if (!got && !pages_img[SLG_H_VER])
         pages_img[SLG_H_VER] = y;
     else if (!got)
@@ -985,6 +1160,7 @@ void pages_draw(const sl_view_t *v, uint8_t full)
             row(LC_RULE_Y, v);
             row(LC_FRULE_Y, v);
         }
+        S.swept = 0;
         if (y || memcmp(pages_img, pages_old, SLG_HDR))
             cards();
         else

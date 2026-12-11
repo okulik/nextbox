@@ -17,6 +17,11 @@ extern uint8_t host_glyph[256];          /* the character of the last scr_glyph_
 /* The drawing calls (scr_put, scr_text, scr_fill, scr_tile, scr_tiles, scr_tfill, scr_tiles_diff, scr_col_diff,
  * scr_row_diff) and the cells they wrote, since a test cleared them (the three diff calls count only the cells that
  * differed) */
+/* scr_col_diff across: on the Next pages.c has it (row_diff, in its bank), the host one is here */
+void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
+/* When set, called at the start of each of the three diff calls, before it writes (test_pages.c: no tile still shown
+ * is defined anew as another glyph) */
+extern void (*host_hook)(void);
 extern uint32_t host_calls, host_cells;
 /* host_cells when scr_styles was called last: a test sees which cells were drawn before the styles came */
 extern uint32_t host_styles_cells;

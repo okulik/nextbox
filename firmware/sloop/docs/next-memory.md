@@ -537,20 +537,26 @@ needs moved to a shared page.
 
 - **Plan 5b task 4 (the generic card screen)**: `pages.c` (`SB_PAGES`) goes to bank 33 with its variables
   (`pages_ram`, 48 bytes, in the section: zero at start); its buffers are at fixed addresses in the second page of the
-  bank, slot 7, 0xF500-0xFEEF (`pages_ram.asm`): the image `pages_img` and the image drawn `pages_old` (1,024 each), the
-  line (80 cells of tile and style), the graph columns and the tall glyph cache. `pg_fetch` (`applink.c`, the shared
-  page, in assembly: zsdcc made 141 bytes of it) maps the second bulk page into slot 6 while it copies into slot 7, and
-  the first page of the screen bank back after it. The section stays within 8,192 bytes (mapcheck) in the app build;
-  the canned build (`PAGES_CANNED=1`) takes it to 8,728, which mapcheck allows there up to the buffers (`--limit
-  33=13568`). mapcheck at the O1 fix round: resident 168 free (210 at milestone 5a: `pages_btn` and `scr_row_diff`,
-  41 bytes), `PAGE_56` 0x0000-0x0FF9, 7 free (80 before), `BANK_33` 7,190 bytes, 1,002 free.
+  bank, slot 7, 0xF500-0xFF0A (`pages_ram.asm`): the image `pages_img` and the image drawn `pages_old` (1,024 each), the
+  line (80 cells of tile and style), the graph columns, the tall glyph cache (`pages_tall`, `pages_pair`) and the seq
+  of `pg_fetch` (`pages_seq`). `pg_fetch` (`applink.c`, the shared page, in assembly, 55 bytes: zsdcc made 141 of it)
+  maps the second bulk page into slot 6 while it copies into slot 7, and the first page of the screen bank back after
+  it. The section stays within 8,192 bytes (mapcheck) in the app build; the canned build (`PAGES_CANNED=1`) takes it
+  to 9,219, which mapcheck allows there up to the buffers (`--limit 33=13568`). mapcheck after the fix round of the
+  O1 changes: resident 209 free (210 at milestone 5a: `pages_btn`), `PAGE_56` 0x0000-0x0FE7, 25 free (80 before),
+  `BANK_33` 7,684 bytes, 508 free.
   - Speed (O1): the first version made every row of the screen from scratch, a call a cell, and took 160 to 230 ms a
     full draw on the KS3 at O1 (FX 3.9 M T-states in z88dk-ticks with the tall font). Each part (a quarter, a graph,
-    the borders) now works out its layout once and writes a row in one call (`scr_row_diff`, resident: `scr_col_diff`
-    across); `def_rows` (the tile definitions, also each half of a tall glyph) is in assembly. An image that differs
-    only in some values or graph data draws only those quarters and graphs (`pages_old`). Full draws on the KS3
-    (canned images): ENV 59, FX 73, EDIT 59, GLO 58 ms (z88dk-ticks: 1.65, 2.17, 1.73, 1.70 M); a frame with a change
-    of one value 10 to 11 ms, with the status bar and the footer (0.10 M, 3.6 ms, drawn every frame).
+    the borders) now works out its layout once and writes a row in one call (`row_diff`: `scr_col_diff` across, in
+    bank 33 since `pages.c` is its only caller); `def_rows` (the tile definitions, also each half of a tall glyph) is
+    in assembly. An image that differs only in some values or graph data draws only those quarters and graphs
+    (`pages_old`). Full draws on the KS3 (canned images): ENV 61, FX 74, EDIT 61, GLO 60 ms (z88dk-ticks: 1.68,
+    2.21, 1.79, 1.75 M); a frame with a change of one value 10 to 11 ms (0.20-0.23 M), of which the status bar and
+    the footer, drawn every frame, 0.10 M.
+  - The tall glyph cache keeps its pairs (row 174: a tile still shown is never defined as another character). A pair
+    is freed only when a new character finds none free: then a mark and sweep over the layouts of the image being
+    drawn frees the pairs of the characters it no longer needs, whose cells change anyway. A full draw after another
+    screen defines the kept pairs again (their tiles may have been used meanwhile).
   - zsdcc lessons: byte arithmetic that promotes to int (a product or a sum compared with a byte) costs a shift loop
     and a signed compare, so it is cast to `uint8_t`; a chain of `if`/`else` on one value hits warning 110 as a switch
     does, so the graph kinds go through a table of functions; a banked address stored in a local or added to in line
