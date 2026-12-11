@@ -11,6 +11,7 @@
 #include "fresh.h"
 #include "crc32.h"
 #include "sloop_ids.h"
+#include "sloop_page.h"
 #include "../src/sloop_core.h"
 #include "../src/sloop_files.h"
 
@@ -322,8 +323,8 @@ static void test_take_unknown_chunk_skipped(void) { CHECK_FRESH(unknown_chunk_bo
 /* ------------------------------------------------------------------------------------------- settings --- */
 static uint64_t cfg_body(void)
 {
-    static const char *const TAG[4] = {"NXC1", "UPB0", "UPB1", "FAVS"};
-    static const uint32_t LEN[4] = {NXB_HDR_LEN, NXC_UPB_LEN, NXC_UPB_LEN, NXC_FAVS_LEN};
+    static const char *const TAG[5] = {"NXC1", "UPB0", "UPB1", "FAVS", "HOME"};
+    static const uint32_t LEN[5] = {NXB_HDR_LEN, NXC_UPB_LEN, NXC_UPB_LEN, NXC_FAVS_LEN, NXC_HOME_LEN};
     uint32_t off = 0;
     fresh_song();
     CHECK(!core_user_used(5) && core_fav(0) == 0xFFFF);
@@ -333,7 +334,7 @@ static uint64_t cfg_body(void)
     CHECK(core_fav(0) == 0x8005 && core_fav(1) == 3 && core_fav(2) == 0xFFFF);
     uint16_t n = cfg_make(img, sizeof img);
     CHECK(n == NXC_LEN && cfg_make(img2, (uint16_t)(n - 1)) == 0);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         CHECK(off + 8 <= n && !memcmp(img + off, TAG[i], 4) && rd32(img + off + 4) == LEN[i]);
         if (off + 8 > n) break;
         off += 8 + rd32(img + off + 4);
@@ -360,7 +361,7 @@ static uint64_t cfg_body(void)
     CHECK(cfg_take(img, (uint16_t)m) == NXB_OK);
     CHECK(cfg_make(img2, sizeof img2) == n && !memcmp(img, img2, n));
 
-    CHECK(cfg_take(img, (uint16_t)(n - 8 - NXC_FAVS_LEN)) == NXB_OK);   /* no FAVS: no favourite */
+    CHECK(cfg_take(img, (uint16_t)(n - (8 + NXC_HOME_LEN) - (8 + NXC_FAVS_LEN))) == NXB_OK);   /* no FAVS: none */
     CHECK(core_user_used(5) && core_fav(0) == 0xFFFF);
     CHECK(core_fav_toggle(7, 1) == 0);
     memcpy(img2, img, n);                                /* not a settings image, or a newer one: nothing changes */
@@ -369,11 +370,104 @@ static uint64_t cfg_body(void)
     memcpy(img2, "NXC1", 4);
     img2[8] = 2;
     CHECK(cfg_take(img2, n) == NXB_NEWER);
-    CHECK(cfg_take(img, (uint16_t)(n - 1)) == NXB_BAD);  /* FAVS past the end */
+    CHECK(cfg_take(img, (uint16_t)(n - 1)) == NXB_BAD);  /* HOME past the end */
     CHECK(core_user_used(5) && core_fav(0) == 7 && core_fav(1) == 0xFFFF);
     return fresh_ok();
 }
 static void test_cfg_round_trip(void) { CHECK_FRESH(cfg_body); }
+
+/* HOME's four settings (sloop_page.c), the chunk HOME: COLOR, FILTER RESO, STEP ADVANCE OFF, DRUM PREVIEW */
+static int home_is(uint8_t theme, uint8_t reso, uint8_t adv_off, uint8_t dprev)
+{
+    int ok = core_home(0) == theme && core_home(1) == reso && core_home(2) == adv_off && core_home(3) == dprev;
+    if (!ok) printf("  home: %u %u %u %u, expected %u %u %u %u\n", core_home(0), core_home(1), core_home(2),
+                    core_home(3), theme, reso, adv_off, dprev);
+    return ok;
+}
+static void home_off_defaults(void)                 /* RED, 3, OFF, ON (SLC_PAGE on HOME, as the Next steps them) */
+{
+    CHECK(home_is(4, 0, 0, 0));                      /* SLOOP's defaults: MONO, OFF, ON, OFF */
+    CHECK(core_page_step(SLG_B_HOME, 0, -1) == 0);
+    for (int i = 0; i < 3; i++) CHECK(core_page_step(SLG_B_HOME, 4, 1) == 0);
+    CHECK(core_page_step(SLG_B_HOME, 8, -1) == 0 && core_page_step(SLG_B_HOME, 9, 1) == 0);
+    CHECK(home_is(3, 3, 1, 1));
+}
+/* the settings image made in a fresh process (render_fresh carries its bytes back) */
+static int16_t home_img[NXC_LEN / 2];
+static void home_make(int16_t *out, size_t n)
+{
+    fresh_song();
+    home_off_defaults();
+    if (cfg_make((uint8_t *)out, (uint16_t)(n * 2)) != NXC_LEN) memset(out, 0, n * 2);
+}
+static uint64_t cfg_home_take_body(void)
+{
+    const uint8_t *h = (const uint8_t *)home_img;
+    long at = chunk_at(h, NXC_LEN, "HOME");
+    fresh_song();
+    CHECK(at == NXC_LEN - 8 - NXC_HOME_LEN && rd32(h + at + 4) == NXC_HOME_LEN);
+    CHECK(at >= 0 && h[at + 8] == 3 && h[at + 9] == 3 && h[at + 10] == 1 && h[at + 11] == 1);
+    CHECK(home_is(4, 0, 0, 0) && core_tflt_reso() == 40);
+    CHECK(cfg_take(h, NXC_LEN) == NXB_OK);
+    CHECK(home_is(3, 3, 1, 1) && core_tflt_reso() == 40 + 3 * 7);
+    CHECK(cfg_make(img, sizeof img) == NXC_LEN && !memcmp(img, h, NXC_LEN));
+    return fresh_ok();
+}
+static void test_cfg_home_round_trip(void)
+{
+    CHECK(render_fresh(home_make, home_img, NXC_LEN / 2) == 0);
+    CHECK_FRESH(cfg_home_take_body);
+}
+
+/* an older settings file (no HOME, the Next's OPTS NAME CRC  after FAVS): SLOOP's defaults */
+static uint64_t cfg_without_home_body(void)
+{
+    fresh_song();
+    CHECK(core_fav_toggle(3, 1) == 0);
+    home_off_defaults();
+    uint32_t n = cfg_make(img, sizeof img) - (8 + NXC_HOME_LEN), m = n;
+    uint8_t opt = 2, c4[4];
+    CHECK(chunk_at(img, n, "HOME") < 0 && chunk_at(img, n, "FAVS") >= 0);
+    m += put_chunk(img + m, "OPTS", &opt, 1);
+    m += put_chunk(img + m, "NAME", "MY SONG", 7);
+    wr32(c4, crc_of(img, m));
+    m += put_chunk(img + m, "CRC ", c4, 4);
+    CHECK(cfg_take(img, (uint16_t)m) == NXB_OK);
+    CHECK(home_is(4, 0, 0, 0) && core_fav(0) == 3);
+    home_off_defaults();
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 0, 0, 0));
+    return fresh_ok();
+}
+static void test_cfg_without_home_defaults(void) { CHECK_FRESH(cfg_without_home_body); }
+
+/* each value out of its range gives its default, the others are taken; a chunk of another length, all defaults; a
+ * second HOME chunk, a bad image (nothing changes) */
+static uint64_t cfg_home_out_of_range_body(void)
+{
+    static const uint8_t BAD4[4] = {5, 11, 2, 2}, MIX[4] = {9, 7, 1, 255}, EDGE[4] = {0, 10, 1, 1};
+    fresh_song();
+    home_off_defaults();
+    uint32_t n = cfg_make(img, sizeof img);
+    long at = chunk_at(img, n, "HOME");
+    CHECK(at >= 0);
+    if (at < 0) return fresh_ok();
+    memcpy(img + at + 8, BAD4, 4);
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 0, 0, 0));
+    memcpy(img + at + 8, MIX, 4);
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 7, 1, 0));
+    memcpy(img + at + 8, EDGE, 4);                   /* the ends of the ranges are taken */
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(0, 10, 1, 1));
+    uint32_t m = (uint32_t)at;                       /* HOME of 5 bytes */
+    m += put_chunk(img + m, "HOME", "\x01\x02\x01\x01\x00", 5);
+    CHECK(cfg_take(img, (uint16_t)m) == NXB_OK && home_is(4, 0, 0, 0));
+    home_off_defaults();
+    m = (uint32_t)at;                                /* two HOME chunks */
+    m += put_chunk(img + m, "HOME", EDGE, 4);
+    m += put_chunk(img + m, "HOME", EDGE, 4);
+    CHECK(cfg_take(img, (uint16_t)m) == NXB_BAD && home_is(3, 3, 1, 1));
+    return fresh_ok();
+}
+static void test_cfg_home_out_of_range_defaults(void) { CHECK_FRESH(cfg_home_out_of_range_body); }
 
 /* ------------------------------------------------------------------------------------------- acceptance --- */
 /* Milestone 4 (spec 13): a scripted song (the loop, A to D, the order A 2, B 1, C 1, D 1, song mode) made by our core
@@ -521,6 +615,9 @@ int main(int argc, char **argv)
     RUN(test_take_missing_loop);
     RUN(test_take_unknown_chunk_skipped);
     RUN(test_cfg_round_trip);
+    RUN(test_cfg_home_round_trip);
+    RUN(test_cfg_without_home_defaults);
+    RUN(test_cfg_home_out_of_range_defaults);
     RUN(test_accept_host_build);
     T_DONE();
 }

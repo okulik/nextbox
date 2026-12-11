@@ -138,7 +138,7 @@ static uint64_t cards_follow_pages_table_body(void)
     CHECK(core_engines() == 12);
     for (uint32_t e = 0; e < core_engines(); e++) {
         core_track(0, e, 0);
-        for (uint8_t b = 0; b < SLG_B_N; b++)
+        for (uint8_t b = 0; b < SLG_B_HOME; b++)   /* (HOME: test_edit_home.c) */
             check_cards(b);
         image(SLG_B_EDIT);
         CHECK(img[SLG_H_NCARDS] == (e == 0 ? 5 : 4));   /* EDIT > FILTER on ANALOG (engine 0) only */
@@ -217,7 +217,7 @@ static uint64_t drum_track_cards_body(void)
     }
     image(SLG_B_GLO);
     CHECK(img[SLG_H_NCARDS] == 5);
-    for (uint8_t b = 0; b < SLG_B_N; b++)
+    for (uint8_t b = 0; b < SLG_B_HOME; b++)
         check_cards(b);
     return fresh_ok();
 }
@@ -380,9 +380,9 @@ static uint64_t image_length_and_max_body(void)
     CHECK(core_page_image(SLG_B_FX, b, (uint16_t)(len - 1)) == 0);
     CHECK(core_page_image(SLG_B_FX, b, len) == len && !memcmp(b, img, len));
     CHECK(core_page_image(SLG_B_N, b, sizeof b) == 0);
-    CHECK(image(SLG_B_HOME) == SLG_HDR);              /* HOME: a header, no cards (T3 fills it) */
-    CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == SLG_B_HOME && img[SLG_H_NCARDS] == 0);
-    CHECK(core_page_image(SLG_B_HOME, b, SLG_HDR - 1) == 0);
+    len = image(SLG_B_HOME);                          /* HOME: its four tabs (test_edit_home.c) */
+    CHECK(len == SLG_HDR + SLG_CARD_LEN * 4 && img[SLG_H_BTN] == SLG_B_HOME && img[SLG_H_NCARDS] == 4);
+    CHECK(core_page_image(SLG_B_HOME, b, (uint16_t)(len - 1)) == 0);
     return fresh_ok();
 }
 static void test_image_length_and_max(void) { CHECK_FRESH(image_length_and_max_body); }

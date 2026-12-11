@@ -70,9 +70,12 @@
  *                  name a step. A card of the track acts on the selected track, a global card (SLG_CF_GLOBAL) on
  *                  the song. SLNX_RS_BADARG for a bad button or value, an empty place (SLG_VF_EMPTY), an action row
  *                  (SLG_VF_ACTION), a page not shown for the selected track (ENV on the drum track), or steps 0
- *                  or -128. The page image (bulk slot SLG_SLOT) follows at once.
+ *                  or -128. The page image (bulk slot SLG_SLOT) follows at once. On HOME a setting moves as in the
+ *                  SLOOP menu (ui_menu.c mi_set): by the sign of the steps, one value an op; COLOR goes round,
+ *                  FILTER RESO stops at 0 and 10, STEP ADVANCE and DRUM PREVIEW are ON by a plus, OFF by a minus.
+ *                  The HOME settings are kept in the settings image (SLS_CFG_CHG), not in the song.
  * The change counters (sloop_state.h SLS_CHG, SLS_CFG_CHG): every op that changes the song moves SLS_CHG, every op
- * that changes the user sounds or favourites moves SLS_CFG_CHG (sloop_state.h says which).
+ * that changes the user sounds, favourites or HOME settings moves SLS_CFG_CHG (sloop_state.h says which).
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
 #ifndef SLOOP_CMD_H
 #define SLOOP_CMD_H

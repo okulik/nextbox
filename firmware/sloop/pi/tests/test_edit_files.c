@@ -17,6 +17,7 @@
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_ids.h"
+#include "sloop_page.h"
 #include "../src/sloop_core.h"
 #include "../src/sloop_files.h"
 #include "../src/sloop_engine_cmd.h"
@@ -358,8 +359,9 @@ static uint64_t cfg_job_body(void)
     static uint8_t want[NXC_LEN];
     setup();
     CHECK(slc(SLC_USER, SLU_SAVE, 5, 0, 0, 0) == OK);
+    CHECK(slc(SLC_PAGE, SLG_B_HOME, 0, 1, 0, 0) == OK && st()[SLS_THEME] == 0);   /* HOME COLOR: GREEN */
     uint16_t cc = cfg_chg();
-    CHECK(cc == 1);
+    CHECK(cc == 2);
     CHECK(cfg_make(want, sizeof want) == NXC_LEN);
     make(SLF_MAKE_CFG, SLF_K_CFG);
     CHECK(g_len == NXC_LEN && !memcmp(g_buf, want, NXC_LEN));
@@ -367,9 +369,10 @@ static uint64_t cfg_job_body(void)
     uint8_t img[NXC_LEN];
     memcpy(img, g_buf, NXC_LEN);
     CHECK(slc(SLC_USER, SLU_ERASE, 5, 0, 0, 0) == OK && !core_user_used(5) && cfg_chg() == cc + 1);
+    CHECK(slc(SLC_PAGE, SLG_B_HOME, 0, 1, 0, 0) == OK && st()[SLS_THEME] == 1 && cfg_chg() == cc + 2);
     uint16_t c = chg();
     CHECK(take(SLF_TAKE_CFG, img, NXC_LEN, SLF_K_CFG, 1) == SLF_R_OK);
-    CHECK(core_user_used(5));
+    CHECK(core_user_used(5) && st()[SLS_THEME] == 0);
     const uint8_t *s = st();
     CHECK(u16(s, SLS_CFG_SAVED) == u16(s, SLS_CFG_CHG) && u16(s, SLS_CHG) == c);
     img[8] = 9;                                 /* fmt 9 */

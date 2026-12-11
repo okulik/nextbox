@@ -86,9 +86,14 @@ void     core_page_text(char *dst, const char *src, uint8_t n);
 /* FNV-1a over that image (as core_track_digest), 0 when it is empty (btn >= SLG_B_N) */
 uint32_t core_page_digest(uint8_t btn);
 /* SLC_PAGE (sloop_cmd.h): value idx (card x 4 + place) of the image of btn moved by steps, as a knob turn of SLOOP
- * moves it (ui_input.c edit_param; a name list one name a step), then edit_changed. 0, or -1 (nothing changed) for a
- * bad button or index, an empty place, an action row, a page not shown for the selected track, steps 0 or -128. */
+ * moves it (ui_input.c edit_param; a name list one name a step), then edit_changed. On HOME a setting moves as SLOOP's
+ * menu moves it (ui_menu.c mi_set: by the sign of steps, one value a call), then edit_cfg_changed if it changed. 0, or
+ * -1 (nothing changed) for a bad button or index, an empty place, an action row (HOME's ABOUT), a page not shown for
+ * the selected track, steps 0 or -128. */
 int      core_page_step(uint8_t btn, uint8_t idx, int8_t steps);
+/* HOME's settings (sloop_page.c), i: 0 COLOR (0 GREEN, 1 AMBER, 2 CYAN, 3 RED, 4 MONO: SLS_THEME), 1 FILTER RESO
+ * 0..10 (0 OFF), 2 STEP ADVANCE (1 OFF), 3 DRUM PREVIEW (1 ON); 0 for another i. SLOOP's defaults: 4, 0, 0, 0. */
+uint8_t  core_home(uint32_t i);
 
 /* Song mode (SLOOP's FELUCCA_ARRANGER): sections A..D are 0..3 (s is taken modulo 4). Called on the audio thread,
  * between blocks (the command hook), as SLOOP's UI calls them with the IRQ off. */
@@ -121,6 +126,7 @@ void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
 uint32_t core_panic_req(void);
 uint32_t core_midi_drum_lane(uint32_t note);
+int32_t  core_tflt_reso(void);                 /* fx.c tflt_reso: the track filter resonance FILTER RESO gives */
 /* SLOOP's page table (params.c PAGES) as it is, for the tests of the page image: page i's title ("" out of range),
  * family (FAM_*, 0xFF out of range), param id of slot 0..3 (0xFF: an empty slot, or out of range), page_shown and
  * page_for_drum on the selected track (0 out of range). core_pg_value: page_desc of the slot on the selected track

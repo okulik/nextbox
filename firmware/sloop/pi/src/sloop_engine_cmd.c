@@ -308,7 +308,7 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver)
     put16(buf + SLS_BPM, core_global(SL_G_BPM));
     put16(buf + SLS_SWING, core_global(SL_G_SWING));
     put16(buf + SLS_TUNE, core_global(SL_G_TUNE));
-    buf[SLS_THEME] = 4;   /* (HOME COLOR is not kept yet: SLOOP default, MONO) */
+    buf[SLS_THEME] = core_home(0);   /* HOME COLOR (ed_theme, sloop_page.c) */
     for (uint32_t k = 0; k < SLC_NTRACKS; k++) {
         uint8_t *t = buf + SLS_TRK(k), steps = 0;
         if (k == SLC_DRUMS) {

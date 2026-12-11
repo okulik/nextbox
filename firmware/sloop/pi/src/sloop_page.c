@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The page image (proto/sloop_page.h, spec 10.20): the cards of a sound page button for the selected track, from
  * SLOOP's own page table (params.c PAGES, page_shown, page_for_drum), page_desc and param_format, with the graphs
- * of ui_draw.c as numbers; and SLC_PAGE, a value of those cards stepped (core_page_step). Included by sloop_core.c
- * after sloop_edit.c and sloop_keys.c, so it reaches the statics of params.c, voice.c, slicer.c and seq.c and
- * edit_changed; module.mk never compiles it alone. */
+ * of ui_draw.c as numbers, and HOME's settings (SLOOP's menu, ui_menu.c); and SLC_PAGE, a value of those cards
+ * stepped (core_page_step). Included by sloop_core.c after sloop_edit.c and sloop_keys.c, so it reaches the statics
+ * of params.c, voice.c, slicer.c, fx.c and seq.c, edit_changed and edit_cfg_changed; module.mk never compiles it
+ * alone. */
 #include "sloop_page.h"
 #include "sloop_state.h"
 
-/* the family of each button but HOME (T3 fills HOME) */
+/* the family of each button but HOME (HOME has its own rows, below) */
 static const uint8_t PG_FAM[SLG_B_HOME] = {FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_ARP, FAM_GLO};
 
 void core_page_text(char *dst, const char *src, uint8_t n)
@@ -194,14 +195,129 @@ static void pg_card_image(const page_t *pg, uint8_t *c)
         pg_value(pg, s, c + SLG_C_VAL(s));
 }
 
+/* ---------------------------------------------------------------------------------------------------- HOME --- */
+/* HOME (SLOOP's menu, ui_menu.c, held HOME on the FM-1): the rows the Next keeps (spec row 171), one card a tab, as
+ * the global constraints lay them out: SCREEN (COLOR), AUDIO (FILTER RESO), SEQ (STEP ADVANCE, DRUM PREVIEW), SYSTEM
+ * (ABOUT, an action). Its four settings, SLOOP's defaults at start (MONO, OFF, ON, OFF), kept in SETTINGS.CFG
+ * (sloop_files.c, the chunk HOME):
+ *   ed_theme         COLOR, settings.palette (0 GREEN .. 4 MONO): the Next draws with it (SLS_THEME). There is no
+ *                    user theme on the Pi (gfx.c theme_valid): the five built-in palettes.
+ *   flt_reso         FILTER RESO, fx.c own static (0 OFF .. 10): the track filter (fx.c tflt_reso) reads it.
+ *   ed_step_adv_off  STEP ADVANCE, panel.c:100 step_adv_off (1 OFF): the NOTES step entry (sloop_edit.c).
+ *   ed_drum_preview  DRUM PREVIEW, panel.c:102 drum_preview (1 ON): DRUMS and the SEQ layer (sloop_edit.c).
+ * sloop_edit.c, included before this file, declares the last two too (tentative definitions of the same statics). */
+static uint8_t ed_theme = 4;
+static uint8_t ed_step_adv_off, ed_drum_preview;
+
+enum { HM_COLOR, HM_FRESO, HM_ADV, HM_DPREV, HM_ABOUT, HM_N };
+#define HM_CARDS 4u
+static const struct {
+    uint8_t card, slot;
+    const char *name;                                   /* ui_menu.c:15 MI_NAME */
+} HM[HM_N] = {{0, 0, "COLOR"}, {1, 0, "FILTER RESO"}, {2, 0, "STEP ADVANCE"}, {2, 1, "DRUM PREVIEW"},
+              {3, 0, "ABOUT"}};
+static const char *const HM_TAB[HM_CARDS] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};   /* ui_menu.c:21 MS_NAME */
+static const char *const HM_PALETTE[5] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"}; /* gfx.c:46 PALETTES names */
+
+/* the row at value idx (card x 4 + place), HM_N for none */
+static uint32_t hm_row(uint32_t idx)
+{
+    uint32_t r = 0;
+    while (r < HM_N && (HM[r].card != idx / 4u || HM[r].slot != idx % 4u))
+        r++;
+    return r;
+}
+
+/* ported from ui_menu.c:47 mi_value, the rows the Next keeps (no user theme: COLOR is the palette name) */
+static const char *hm_value(uint32_t r, char b[4])
+{
+    switch (r) {
+    case HM_COLOR: return HM_PALETTE[ed_theme % 5u];
+    case HM_FRESO:                                      /* (2.7.2) the track filter resonance, 0 (clean) .. 10 */
+        if (!flt_reso)
+            return "OFF";
+        fmt_int(b, flt_reso > 10u ? 10 : flt_reso);
+        return b;
+    case HM_ADV: return ed_step_adv_off ? "OFF" : "ON";
+    case HM_DPREV: return ed_drum_preview ? "ON" : "OFF";
+    default: return "";                                 /* (an action: ABOUT) */
+    }
+}
+
+/* ported from ui_menu.c:233 mi_set, a knob turned s (SLOOP calls it once a frame with the turn of that frame: the
+ * sign moves the value, one value a call). COLOR round both ways over the five palettes (palette_set is the Next
+ * drawing with SLS_THEME), FILTER RESO stops at the ends, STEP ADVANCE and DRUM PREVIEW right ON, left OFF. */
+static void hm_set(uint32_t r, int32_t s)
+{
+    switch (r) {
+    case HM_COLOR:
+        ed_theme = (uint8_t)((ed_theme % 5u + (s < 0 ? 5u - 1u : 1u)) % 5u);
+        break;
+    case HM_FRESO:
+        if (s > 0 && flt_reso < 10u)
+            flt_reso++;
+        else if (s < 0 && flt_reso > 0u)
+            flt_reso--;
+        break;
+    case HM_ADV:
+        ed_step_adv_off = (uint8_t)(s > 0 ? 0u : 1u);
+        break;
+    case HM_DPREV:
+        ed_drum_preview = (uint8_t)(s > 0 ? 1u : 0u);
+        break;
+    default:
+        break;
+    }
+}
+
+static void hm_card_image(uint32_t c, uint8_t *cd)
+{
+    uint32_t r, s;
+    char b[4];
+    core_page_text((char *)cd + SLG_C_TITLE, HM_TAB[c], SLG_TITLE_LEN);
+    for (s = 0; s < SLG_NVALS_MAX; s++)
+        cd[SLG_C_VAL(s) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+    for (r = 0; r < HM_N; r++) {
+        uint8_t *v = cd + SLG_C_VAL(HM[r].slot);
+        if (HM[r].card != c)
+            continue;
+        if (HM[r].slot >= cd[SLG_C_NVALS])
+            cd[SLG_C_NVALS] = (uint8_t)(HM[r].slot + 1u);
+        core_page_text((char *)v + SLG_V_LABEL, HM[r].name, SLG_LABEL_LEN);
+        core_page_text((char *)v + SLG_V_TEXT, hm_value(r, b), SLG_TEXT_LEN);
+        v[SLG_V_FLAGS] = r == HM_ABOUT ? SLG_VF_ACTION : 0;
+    }
+}
+
+/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is */
+static int hm_step(uint8_t idx, int8_t steps)
+{
+    uint32_t r = hm_row(idx);
+    uint8_t was[4] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview};
+    if (r >= HM_ABOUT)
+        return -1;
+    hm_set(r, steps);
+    if (was[0] != ed_theme || was[1] != flt_reso || was[2] != ed_step_adv_off || was[3] != ed_drum_preview)
+        edit_cfg_changed();
+    return 0;
+}
+
+uint8_t core_home(uint32_t i)
+{
+    return i == 0 ? ed_theme : i == 1 ? flt_reso : i == 2 ? ed_step_adv_off : i == 3 ? ed_drum_preview : 0;
+}
+
 uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)
 {
     uint32_t c, n = 0;
     uint16_t len;
     if (btn >= SLG_B_N)
         return 0;
-    while (pg_nth(btn, n))
-        n++;
+    if (btn == SLG_B_HOME)
+        n = HM_CARDS;
+    else
+        while (pg_nth(btn, n))
+            n++;
     len = (uint16_t)(SLG_HDR + SLG_CARD_LEN * n);
     if (max < len)
         return 0;
@@ -213,7 +329,10 @@ uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)
     buf[SLG_H_NCARDS] = (uint8_t)n;
     buf[SLG_H_FLAGS] = is_drum(TSEL) ? SLG_HF_DRUM : 0;
     for (c = 0; c < n; c++)
-        pg_card_image(pg_nth(btn, c), buf + SLG_CARD(c));
+        if (btn == SLG_B_HOME)
+            hm_card_image(c, buf + SLG_CARD(c));
+        else
+            pg_card_image(pg_nth(btn, c), buf + SLG_CARD(c));
     return len;
 }
 
@@ -227,13 +346,15 @@ uint32_t core_page_digest(uint8_t btn)
 
 /* ported from ui_input.c:495 edit_param, for the cards of the page image: without MIDI LEARN (ml_knob), the lock
  * parameter of the SEQ layer (ui.lock_par) and accel (one step is one unit); the pages it reaches have no GO value,
- * browser or step editor. A value that cannot move (min = max) is left, as SLOOP leaves it. */
+ * browser or step editor. A value that cannot move (min = max) is left, as SLOOP leaves it. HOME: hm_step. */
 int core_page_step(uint8_t btn, uint8_t idx, int8_t steps)
 {
     const page_t *pg = pg_nth(btn, idx / 4u);
     const param_desc_t *d;
     int16_t *vp;
     int32_t v;
+    if (btn == SLG_B_HOME && steps && steps != -128)
+        return hm_step(idx, steps);
     if (!pg || !steps || steps == -128 || !(d = pg_place(pg, idx % 4u, &vp)))
         return -1;
     if (d->max == d->min)

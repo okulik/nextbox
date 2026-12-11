@@ -283,7 +283,7 @@ static uint64_t step_badarg_body(void)
     uint32_t d = core_state_digest();
     uint16_t chg = u16(st(), SLS_CHG);
     CHECK(PAGE(SLG_B_N, 0, 1) == BAD && PAGE(0xFF, 0, 1) == BAD);
-    CHECK(PAGE(SLG_B_HOME, 0, 1) == BAD);                  /* (HOME has no rows yet) */
+    CHECK(PAGE(SLG_B_HOME, 1, 1) == BAD && PAGE(SLG_B_HOME, 12, 1) == BAD);   /* HOME: empty, ABOUT */
     CHECK(PAGE(SLG_B_FX, idx_of(SLG_B_FX, "FILTER", 1), 1) == BAD);    /* past nvals (1) */
     CHECK(PAGE(SLG_B_LFO, idx_of(SLG_B_LFO, "LFO 2", 3), 1) == BAD);   /* SLOOP 0xFF slot */
     CHECK(PAGE(SLG_B_GLO, idx_of(SLG_B_GLO, "DRUMS", 0), 1) == BAD);   /* CH4: an empty place */

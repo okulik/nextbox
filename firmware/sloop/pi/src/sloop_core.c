@@ -340,6 +340,7 @@ uint32_t core_arp_notes(uint32_t k, uint32_t list[65])
     return k < NPART ? arp_list(&trk[k], list, &cnt) : 0;
 }
 uint32_t core_midi_drum_lane(uint32_t note) { return midi_drum_lane(note); }
+int32_t core_tflt_reso(void) { return tflt_reso(); }
 uint32_t core_hits(uint8_t note[4])
 {
     uint32_t h = vis_hit;

@@ -152,7 +152,7 @@ $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/f
 # the build that ran last left its binary for both.
 $(HOSTDIR)/test_sloop_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
   $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
-  $(HOSTDIR)/nxb_render
+  $(SLOOP_PROTO)/sloop_page.h $(HOSTDIR)/nxb_render
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -DNXB_RENDER='"$(abspath $(HOSTDIR))/nxb_render"' \
 	  -DNXB_ACCEPT_FILE='"$(abspath $(HOSTDIR))/test_files_accept.nxb"' -o $@ $(SLOOP_T)/test_files.c $(HOSTCORE_LINK) -lm
@@ -273,6 +273,11 @@ $(HOSTDIR)/test_edit_page: $(SLOOP_T)/test_edit_page.c $(NB_PT)/t.h $(SLOOP_T)/f
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_page.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
+$(HOSTDIR)/test_edit_home: $(SLOOP_T)/test_edit_home.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_home.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+
 $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
   $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
@@ -291,7 +296,7 @@ $(HOSTDIR)/test_edit_files: $(SLOOP_T)/test_edit_files.c $(NB_PT)/t.h $(SLOOP_T)
 
 SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
   test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_sloop_files test_edit_files test_page \
-  test_edit_page
+  test_edit_page test_edit_home
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the

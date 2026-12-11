@@ -154,15 +154,16 @@
  * the end of a recording pass (a loop round while recording, the end of recording, a free take closed), a note of
  * the NOTES step entry, SLC_SECTION STORE LOAD and ERASE, SLC_SECTION PLAY while stopped (a load; while playing
  * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, a key down in KEY (the
- * key of the song), a MUTE tile of MIX, a tap of MIX that set the tempo, and TAKEN OK of a song (which also sets
- * SLS_CHG_SAVED to it); not a solo of MIX (as SLC_SOLO) nor its fills. An op answered
+ * key of the song), a MUTE tile of MIX, a tap of MIX that set the tempo, SLC_PAGE (but on HOME), and TAKEN OK of a
+ * song (which also sets SLS_CHG_SAVED to it); not a solo of MIX (as SLC_SOLO) nor its fills. An op answered
  * SLNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked
  * AGAIN or said STOP FIRST, EMPTY or NOTHING TO UNDO; the other ops listed move it whenever taken (an SLC_EDIT field
- * off its screen too). SLS_CFG_CHG moves at SLC_USER SAVE and ERASE, an SLC_FAV that added or removed, and TAKEN OK
- * of the settings (which also sets SLS_CFG_SAVED to it). Both wrap at 65536. */
+ * off its screen too). SLS_CFG_CHG moves at SLC_USER SAVE and ERASE, an SLC_FAV that added or removed, an SLC_PAGE on
+ * HOME that changed a setting, and TAKEN OK of the settings (which also sets SLS_CFG_SAVED to it). Both wrap at
+ * 65536. */
 #define SLS_CHG       277  /* u16: the change counter of the song */
 #define SLS_CHG_SAVED 279  /* u16: as the last SLF_SAVED set it, or a take */
-#define SLS_CFG_CHG   281  /* u16: the settings counter (the user sounds and favourites) */
+#define SLS_CFG_CHG   281  /* u16: the settings counter (the user sounds, favourites and HOME settings) */
 #define SLS_CFG_SAVED 283  /* u16: as the last SLF_CFG_SAVED set it, or a take */
 #define SLS_JOB       285  /* u8: the file job, SLS_J_* */
 #define SLS_J_IDLE    0    /* none (at start, and after a detach ended one MAKING or TAKING) */
