@@ -20,6 +20,10 @@ extern uint32_t host_calls, host_cells;
 /* host_cells when scr_styles was called last: a test sees which cells were drawn before the styles came */
 extern uint32_t host_styles_cells;
 
+/* The second bulk page (mailbox.h mb_bulk[1]: bulk slots 4..7, slot 4 at its start), where pg_fetch (applink.h)
+ * reads the page image on the host */
+extern uint8_t host_bulk1[4 * 2048];
+
 /* Row y as text, SCR_W characters: glyph tiles as their ASCII character, art tiles as HOST_ART. */
 #define HOST_ART 0x7E   /* a tilde */
 const char *host_row(uint8_t y);

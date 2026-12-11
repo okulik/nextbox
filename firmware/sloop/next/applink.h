@@ -82,4 +82,13 @@ uint8_t al_slots(al_t *s, const volatile uint8_t *bulk);
  * Returns the event, for the ring on the screen (main.c). */
 uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track);
 
+/* The page image (proto/sloop_page.h): bulk slot SLG_SLOT, the first of the second bulk page (mb_bulk[1]), into dst
+ * (at most max bytes) with bk_copy (bulk.h): when its seq is even, nonzero and not *seq, and it did not move during
+ * the copy, *seq is that seq and it returns 1 (an empty image, which the Pi writes on a view with no page, copies
+ * nothing). Otherwise 0, *seq as it was: no second bulk page, a slot being written or not moved; a copy the Pi tore
+ * by writing meanwhile may have written part of dst (pages.c tells it by the version byte, which it zeroes first).
+ * It maps the second bulk page into slot 7 for the copy and the upper page of the screen bank (screen_cur) back after
+ * it, so dst must be in slot 6 or below (pages_ram.asm, bank 33). In the shared page. */
+uint8_t pg_fetch(uint8_t *dst, uint16_t max, uint8_t *seq);
+
 #endif

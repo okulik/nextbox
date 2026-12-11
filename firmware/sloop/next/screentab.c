@@ -19,6 +19,9 @@
 #include "lroll.h"
 #include "lkey.h"
 #include "lmix.h"
+#ifdef PAGES_CANNED
+#include "pages.h"
+#endif
 
 /* Indexed by app_screen (cards.h). A screen of plan 3 to come is one row more here, and its entries in its bank.
  * REC shares the bank and the key-help line of TRACKS (tracks.h trk_help_on): the same help, and the status of
@@ -30,7 +33,11 @@
  * its styles undone). The four layers of plan 5a (PUNCH, ROLL, KEY, MIX; stubs since T6) in bank 30 with the SAVE
  * layer, each with its own help line and no status (NO PI shows on the other screens). */
 const screen_row_t screen_tab[SCREEN_N] = {
+#ifdef PAGES_CANNED   /* the dev hook of plan 5b task 4 (Makefile): the card screen on canned images, from the start */
+    [SCREEN_TRACKS] = { SB_PAGES,  pages_tab_draw, pages_tab_key,  pages_help,  pages_status,  pages_leave, 0 },
+#else
     [SCREEN_TRACKS] = { SB_TRACKS, tracks_draw,    tracks_tab_key, tracks_help, tracks_status, 0,           0 },
+#endif
     [SCREEN_CARDS]  = { SB_CARDS,  cards_tab_draw, cards_tab_key,  cards_help,  cards_status,  0,           0 },
     [SCREEN_REC]    = { SB_TRACKS, rec_draw,       rec_tab_key,    tracks_help, 0,             0,           0 },
     [SCREEN_STEPS]  = { SB_LAYERS, steps_tab_draw, steps_tab_key,  steps_help,  steps_status,  steps_leave, 0 },

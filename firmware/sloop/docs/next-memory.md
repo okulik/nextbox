@@ -535,6 +535,19 @@ needs moved to a shared page.
   ROLL 42 ms, KEY 39–47 ms, MIX 35–36 ms; TRACKS 79–91 ms and REC 58–60 ms as before. The largest partial draw on the
   layer screens was 17 ms; on TRACKS just after REC closed a take, 55–56 ms.
 
+- **Plan 5b task 4 (the generic card screen)**: `pages.c` (`SB_PAGES`) goes to bank 33, with its page image
+  (`pages_img`, 1,024 bytes) and variables (`pages_ram`, 32) in `pages_ram.asm`; `pg_fetch` (`applink.c`, in
+  assembly: zsdcc made 141 bytes of it) joins the shared page. Like banks 31 and 32, bank 33 holds at most 8,192
+  bytes: `pg_fetch` maps the second bulk page into slot 7 while it copies. mapcheck: resident 209 free (210 before:
+  `pages_btn`), `PAGE_56` 0x0000-0x0FE8, 24 free (80 before), `BANK_33` 7,973 bytes, 219 free (of 8,192); the others
+  as at milestone 5a. The canned build (`PAGES_CANNED=1`) adds 1,387 bytes of images and decoder, past 8 KB:
+  mapcheck takes `--whole 33` there, since that build never calls `pg_fetch`. Three zsdcc lessons from fitting it:
+  arithmetic that promotes to int (a product or a sum compared with a byte) costs a shift loop and a signed
+  compare, so `pages.c` casts each to `uint8_t`; a chain of `if`/`else` on one value hits warning 110 as a switch
+  does, so the graph kinds go through a table of functions; and a banked address stored in a local is split into
+  bytes (the trap below), so such addresses come from small functions (`font46`, `canned_at`). The platform also
+  has a `pages.c`, so `build/next/pages.c.lis` after an app build is the platform one; compile the app file apart
+  for its listing.
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
   every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`
@@ -575,7 +588,8 @@ needs moved to a shared page.
   `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-59 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
-  section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), or `PAGE_56` is not at org
+  section is over 16,384 bytes, `BANK_31`, `BANK_32` or `BANK_33` over 8,192 (plan 4 task 9, plan 5b task 4;
+  `--whole 33` lifts it for the canned build), or `PAGE_56` is not at org
   0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the

@@ -14,6 +14,7 @@ const scr_style_t *host_styles;
 uint8_t host_tdef[256][32];
 uint8_t host_glyph[256];
 uint32_t host_calls, host_cells;
+uint8_t host_bulk1[4 * 2048];
 
 const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
 

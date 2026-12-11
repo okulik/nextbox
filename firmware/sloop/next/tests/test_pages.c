@@ -1,0 +1,654 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of pages.c (the generic card screen of plan 5b) and pg_fetch (applink.c) through the host screen
+ * (scr_host.c) and the host second bulk page (host_bulk1: bulk slot 4 at its start). The images are made here from
+ * the format of proto/sloop_page.h, as the Pi writes them. */
+#include <stdint.h>
+#include <string.h>
+#include "t.h"
+#include "scr_host.h"
+#include "kbd.h"
+#include "bulk.h"
+#include "../../../../platform/proto/slnx.h"
+#include "../../proto/sloop_page.h"
+#include "sloop_font46.h"
+#include "../pages.h"
+#include "../applink.h"
+#include "../layout.h"
+
+/* What kbd.asm owns on the Next: the octave the status bar shows */
+uint8_t kbd_track, kbd_base = 48;
+
+static sl_view_t v;
+
+/* ---- images ---- */
+
+static uint8_t im[SLG_MAX];
+
+static uint16_t im_len(void)
+{
+    return (uint16_t)SLG_CARD(im[SLG_H_NCARDS]);
+}
+
+static uint8_t *cd(uint8_t c)
+{
+    return im + SLG_CARD(c);
+}
+
+static void text(uint8_t *f, const char *s, uint8_t n)
+{
+    memset(f, 0, n);
+    memcpy(f, s, strlen(s) < n ? strlen(s) : n);
+}
+
+/* An image of button btn with n cards, every place empty */
+static void mk(uint8_t btn, uint8_t n)
+{
+    uint8_t c, i;
+
+    memset(im, 0, sizeof im);
+    im[SLG_H_VER] = SLG_VER;
+    im[SLG_H_BTN] = btn;
+    im[SLG_H_NCARDS] = n;
+    for (c = 0; c < n; c++)
+        for (i = 0; i < SLG_NVALS_MAX; i++)
+            cd(c)[SLG_C_VAL(i) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+}
+
+static void title(uint8_t c, const char *t, uint8_t graph, uint8_t flags)
+{
+    text(cd(c) + SLG_C_TITLE, t, SLG_TITLE_LEN);
+    cd(c)[SLG_C_GRAPH] = graph;
+    cd(c)[SLG_C_FLAGS] = flags;
+}
+
+static void val(uint8_t c, uint8_t i, const char *l, const char *t, const char *u)
+{
+    uint8_t *p = cd(c) + SLG_C_VAL(i);
+
+    text(p + SLG_V_LABEL, l, SLG_LABEL_LEN);
+    text(p + SLG_V_TEXT, t, SLG_TEXT_LEN);
+    text(p + SLG_V_UNIT, u, SLG_UNIT_LEN);
+    p[SLG_V_FLAGS] = 0;
+    if (cd(c)[SLG_C_NVALS] < i + 1)
+        cd(c)[SLG_C_NVALS] = (uint8_t)(i + 1);
+}
+
+/* Every card titled T0, T1 ... with four values (L0 .. L3, 12 MS) */
+static void fill(uint8_t btn, uint8_t n)
+{
+    char t[3] = "T0", l[3] = "L0";
+    uint8_t c, i;
+
+    mk(btn, n);
+    for (c = 0; c < n; c++) {
+        t[1] = (char)(48 + c);
+        title(c, t, SLG_GR_NONE, 0);
+        for (i = 0; i < 4; i++) {
+            l[1] = (char)(48 + i);
+            val(c, i, l, "12", "MS");
+        }
+    }
+}
+
+/* The mockup screen 1: ENV and ENV DEST, the envelope a ramp up and down */
+static void env(void)
+{
+    uint8_t j, *g;
+
+    mk(SLG_B_ENV, 2);
+    title(0, "ENV", SLG_GR_CURVE, 0);
+    val(0, 0, "ATK", "1.0", "MS");
+    val(0, 1, "DEC", "78", "MS");
+    val(0, 2, "SUS", "55", "%");
+    val(0, 3, "REL", "4.3", "MS");
+    g = cd(0) + SLG_C_GDATA;
+    for (j = 0; j < SLG_GDATA_LEN; j++)
+        g[j] = (uint8_t)(j < 16 ? 4 * j : 4 * (31 - j));
+    title(1, "ENV DEST", SLG_GR_NONE, 0);
+    val(1, 0, "FLT", "+68", "%");
+    val(1, 1, "PIT", "0", "%");
+    val(1, 2, "SHP", "0", "%");
+    val(1, 3, "ESYNC", "OFF", "");
+}
+
+/* The mockup screen 3: FX with its sends, SLICER with its pattern, DLY and REV/CHO of the song */
+static void fx(void)
+{
+    uint8_t *g;
+
+    fill(SLG_B_FX, 7);
+    title(0, "FX", SLG_GR_BARS, 0);
+    g = cd(0) + SLG_C_GDATA;
+    g[0] = 4;
+    g[1] = 5;
+    g[2] = 0;
+    g[3] = 12;
+    g[4] = 10;
+    title(1, "FILTER", SLG_GR_NONE, 0);
+    memset(cd(1) + SLG_C_VAL(1), 0, 3 * SLG_VAL_LEN);
+    cd(1)[SLG_C_VAL(1) + SLG_V_FLAGS] = cd(1)[SLG_C_VAL(2) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+    cd(1)[SLG_C_VAL(3) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+    cd(1)[SLG_C_NVALS] = 1;
+    val(1, 0, "FILT", "LP25", "%");
+    title(2, "SLICER", SLG_GR_PATTERN, 0);
+    g = cd(2) + SLG_C_GDATA;
+    g[0] = 0x49;
+    g[1] = 0x52;
+    g[2] = 5;
+    g[3] = 1;
+    g[4] = 95;
+    title(3, "INSERT", SLG_GR_NONE, 0);
+    title(4, "INSERT 2", SLG_GR_NONE, 0);
+    title(5, "DLY", SLG_GR_NONE, SLG_CF_GLOBAL);
+    title(6, "REV/CHO", SLG_GR_NONE, SLG_CF_GLOBAL);
+}
+
+/* ---- the slot ---- */
+
+static uint8_t seqn;
+
+/* The image into bulk slot 4 as the Pi writes it: data, length, version, then an even seq */
+static void post(void)
+{
+    uint8_t *s = host_bulk1;
+    uint16_t n = im_len();
+
+    s[SLNX_SLOT_SEQ] = (uint8_t)(seqn + 1);
+    memcpy(s + SLNX_BULK_HDR, im, n);
+    s[SLNX_SLOT_VER] = SLG_VER;
+    s[SLNX_SLOT_LEN] = (uint8_t)n;
+    s[SLNX_SLOT_LEN + 1] = (uint8_t)(n >> 8);
+    seqn = (uint8_t)(seqn + 2);
+    if (!seqn)
+        seqn = 2;
+    s[SLNX_SLOT_SEQ] = seqn;
+}
+
+/* ---- the screen ---- */
+
+static uint8_t snap_ch[SCR_H][SCR_W], snap_pal[SCR_H][SCR_W];
+
+static void clear(void)
+{
+    memset(host_ch, 0, sizeof host_ch);
+    memset(host_pal, 0, sizeof host_pal);
+    host_cells = host_calls = 0;
+}
+
+static void snap(void)
+{
+    memcpy(snap_ch, host_ch, sizeof snap_ch);
+    memcpy(snap_pal, host_pal, sizeof snap_pal);
+}
+
+/* Cells that differ from the snapshot */
+static uint32_t changed(void)
+{
+    uint32_t n = 0;
+    uint8_t x, y;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            n += host_ch[y][x] != snap_ch[y][x] || host_pal[y][x] != snap_pal[y][x];
+    return n;
+}
+
+/* 1 when every cell that differs from the snapshot is inside r */
+static int changed_inside(const pg_rect_t *r)
+{
+    uint8_t x, y;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            if ((host_ch[y][x] != snap_ch[y][x] || host_pal[y][x] != snap_pal[y][x]) &&
+                (x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + r->h))
+                return 0;
+    return 1;
+}
+
+/* The columns that differ from the snapshot: their count, and the last in *x */
+static uint8_t changed_cols(uint8_t *col)
+{
+    uint8_t x, y, n = 0, d;
+
+    for (x = 0; x < SCR_W; x++) {
+        for (d = 0, y = 0; y < SCR_H; y++)
+            d |= host_ch[y][x] != snap_ch[y][x] || host_pal[y][x] != snap_pal[y][x];
+        if (d) {
+            n++;
+            *col = x;
+        }
+    }
+    return n;
+}
+
+static int at(uint8_t x, uint8_t y, const char *s)
+{
+    return strncmp(host_row(y) + x, s, strlen(s)) == 0;
+}
+
+static void open_on_clear(uint8_t btn)
+{
+    clear();
+    pages_open(btn);
+}
+
+static void draw(void)
+{
+    pages_draw(&v, 0);
+}
+
+static void fresh_view(void)
+{
+    uint8_t k;
+
+    memset(&v, 0, sizeof v);
+    v.bpm = 101;
+    for (k = 0; k < 4; k++) {
+        v.trk[k].engine = k;
+        v.trk[k].slen = 16;
+        v.trk[k].pos = -1;
+    }
+}
+
+/* ---- pg_fetch ---- */
+
+static void tear(void)
+{
+    host_bulk1[SLNX_SLOT_SEQ] = (uint8_t)(host_bulk1[SLNX_SLOT_SEQ] + 1);   /* the Pi started writing again */
+}
+
+static void test_fetch_rejects_odd_and_moved(void)
+{
+    static uint8_t dst[SLG_MAX];
+    uint8_t seq = 0, y;
+    pg_rect_t r;
+
+    env();
+    post();
+    host_bulk1[SLNX_SLOT_SEQ] |= 1;                       /* being written */
+    memset(dst, 0xAA, sizeof dst);
+    CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0);
+    CHECK(seq == 0 && dst[0] == 0xAA);
+    host_bulk1[SLNX_SLOT_SEQ] &= 0xFE;                    /* done */
+    CHECK(pg_fetch(dst, SLG_MAX, &seq) == 1);
+    CHECK(seq == host_bulk1[SLNX_SLOT_SEQ] && memcmp(dst, im, im_len()) == 0);
+    CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0);             /* the same seq: nothing new */
+    y = seq;
+    post();
+    bk_test_mid = tear;                                   /* the seq moves during the copy */
+    CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0);
+    bk_test_mid = 0;
+    CHECK(seq == y);                                      /* not taken: read again once written */
+
+    /* on the screen: a torn copy keeps what was drawn */
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    env();
+    post();
+    draw();
+    CHECK(at(2, 2, "ENV") && pages_rect(1, &r));
+    snap();
+    host_cells = 0;
+    val(0, 1, "DEC", "99", "MS");
+    post();
+    bk_test_mid = tear;
+    draw();
+    bk_test_mid = 0;
+    CHECK(host_cells == 0 && changed() == 0);
+    host_bulk1[SLNX_SLOT_SEQ] &= 0xFE;                    /* the Pi finished it: drawn now */
+    host_bulk1[SLNX_SLOT_SEQ] = (uint8_t)(host_bulk1[SLNX_SLOT_SEQ] + 2);
+    draw();
+    CHECK(host_cells > 0 && changed_inside(&r));
+}
+
+static void test_fetch_ignores_seq0(void)
+{
+    static uint8_t dst[SLG_MAX];
+    uint8_t seq = 0;
+
+    env();
+    post();
+    host_bulk1[SLNX_SLOT_SEQ] = 0;                        /* cleared at attach */
+    memset(dst, 0xAA, sizeof dst);
+    CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0 && dst[0] == 0xAA);
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    pages_draw(&v, 1);
+    draw();
+    CHECK(host_cells == 0);
+    /* an empty image (the Pi on a view with no page) copies nothing, and nothing is drawn */
+    post();
+    host_bulk1[SLNX_SLOT_LEN] = host_bulk1[SLNX_SLOT_LEN + 1] = 0;
+    CHECK(pg_fetch(dst, SLG_MAX, &seq) == 1 && dst[0] == 0xAA);
+    draw();
+    CHECK(host_cells == 0);
+}
+
+static void test_image_of_other_button_ignored(void)
+{
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    fx();                                                 /* FX, still in the slot from the screen before */
+    post();
+    pages_draw(&v, 1);
+    draw();
+    CHECK(host_cells == 0);
+    env();
+    post();
+    draw();
+    CHECK(host_cells > 0 && at(2, 2, "ENV"));
+    snap();
+    host_cells = 0;
+    fx();
+    post();
+    draw();
+    CHECK(host_cells == 0 && changed() == 0);
+}
+
+static void test_first_draw_waits_for_image(void)
+{
+    uint8_t before[TL_COUNT][32];
+
+    memset(host_tdef, 0x5A, sizeof host_tdef);
+    memcpy(before, host_tdef, sizeof before);
+    fresh_view();
+    host_bulk1[SLNX_SLOT_SEQ] = 0;
+    open_on_clear(SLG_B_ENV);
+    memset(host_ch, 7, sizeof host_ch);                   /* the screen before */
+    snap();
+    pages_draw(&v, 1);
+    draw();
+    draw();
+    CHECK(host_cells == 0 && changed() == 0);
+    CHECK(memcmp(host_tdef[PG_TBOX3], before[0], 32) == 0);   /* no tile defined yet either */
+    env();
+    post();
+    draw();
+    CHECK(host_cells > 0 && at(2, 2, "ENV"));
+    CHECK(memcmp(host_tdef, before, sizeof before) == 0);     /* nothing below TL_COUNT */
+}
+
+/* The title of each card at its place, for every layout: x0 + 2 on the top border y0 */
+typedef struct { uint8_t btn, n, xy[7][2]; } lay_t;
+static const lay_t LAYS[] = {
+    { SLG_B_ENV, 2, { { 0, 2 }, { 46, 2 } } },
+    { SLG_B_LFO, 3, { { 0, 2 }, { 0, 16 }, { 54, 2 } } },
+    { SLG_B_FX, 7, { { 0, 2 }, { 28, 2 }, { 42, 2 }, { 0, 15 }, { 25, 15 }, { 37, 15 }, { 57, 15 } } },
+    { SLG_B_FX, 6, { { 0, 2 }, { 16, 2 }, { 0, 15 }, { 25, 15 }, { 37, 15 }, { 57, 15 } } },
+    { SLG_B_SEL, 2, { { 0, 2 }, { 40, 2 } } },
+    { SLG_B_EDIT, 5, { { 0, 2 }, { 40, 2 }, { 0, 19 }, { 27, 19 }, { 54, 19 } } },
+    { SLG_B_EDIT, 4, { { 0, 2 }, { 40, 2 }, { 0, 19 }, { 40, 19 } } },
+    { SLG_B_ARP, 2, { { 0, 2 }, { 40, 2 } } },
+    { SLG_B_GLO, 5, { { 0, 2 }, { 40, 2 }, { 0, 19 }, { 27, 19 }, { 54, 19 } } },
+};
+#define NLAYS (sizeof LAYS / sizeof LAYS[0])
+
+static const char *const BTN[] = { "ENV", "LFO", "FX", "SEL", "EDIT", "ARP", "GLO" };
+
+static void test_layout_per_button(void)
+{
+    char t[3] = "T0", pg[16] = "0 PAGES  T0";
+    uint8_t k, c, x, y;
+    uint16_t left;
+    pg_rect_t r;
+
+    fresh_view();
+    for (k = 0; k < NLAYS; k++) {
+        open_on_clear(LAYS[k].btn);
+        memset(host_ch, 95, sizeof host_ch);              /* every cell a square in PAL_MSG: what is not drawn */
+        memset(host_pal, PAL_MSG, sizeof host_pal);
+        fill(LAYS[k].btn, LAYS[k].n);
+        post();
+        draw();
+        for (c = 0; c < LAYS[k].n; c++) {
+            x = LAYS[k].xy[c][0];
+            y = LAYS[k].xy[c][1];
+            t[1] = (char)(48 + c);
+            CHECK(at((uint8_t)(x + 2), y, t));
+            CHECK(host_ch[y][x] == (c ? PG_TBOX2 : PG_TBOX3));          /* the top left corner: G3 on the */
+            CHECK(host_pal[y][x + 2] == (c ? PAL_G4 : PAL_WHITE));      /* card with the frame, else G2 */
+            CHECK(pages_rect((uint8_t)(4 * c + 3), &r));                 /* inside the box */
+            CHECK(r.x > x && r.y > y && r.w && r.h);
+        }
+        CHECK(!pages_rect((uint8_t)(4 * LAYS[k].n), &r));
+        /* the footer: the button, its pages and the title of the card with the frame */
+        pg[0] = (char)(48 + LAYS[k].n);
+        CHECK(at(LC_FPAGE_X, LC_FTEXT_Y, BTN[LAYS[k].btn]) && strstr(host_row(LC_FTEXT_Y), pg) != 0);
+        CHECK(at(LC_BUTTON_X, LC_BAR_Y, BTN[LAYS[k].btn]));
+        /* every cell drawn: the cards cover rows 2..28, the bar and the footer the rest */
+        for (left = 0, y = 0; y < SCR_H; y++)
+            for (x = 0; x < SCR_W; x++)
+                left += host_ch[y][x] == 95 && host_pal[y][x] == PAL_MSG;
+        CHECK(left == 0);
+    }
+}
+
+static void test_value_change_rewrites_only_its_cells(void)
+{
+    pg_rect_t r;
+    uint8_t i;
+    static const char *const TXT[] = { "100", "7", "1/16D", "-12.0" };
+    static const char *const LBL[] = { "FLT", "PIT", "SHP", "ESYNC" };
+
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    env();
+    post();
+    draw();
+    for (i = 0; i < 4; i++) {
+        snap();
+        host_cells = 0;
+        val(1, i, LBL[i], TXT[i], i == 3 ? "" : "%");
+        post();
+        draw();
+        CHECK(pages_rect((uint8_t)(4 + i), &r));
+        CHECK(host_cells > 0 && host_cells == changed());
+        CHECK(changed_inside(&r));
+    }
+    /* the same image again: nothing written */
+    snap();
+    host_cells = 0;
+    post();
+    draw();
+    CHECK(host_cells == 0);
+}
+
+static void test_graph_column_only(void)
+{
+    uint8_t col = 0;
+    pg_rect_t r;
+
+    fresh_view();
+    open_on_clear(SLG_B_FX);
+    fx();
+    post();
+    draw();
+    snap();
+    host_cells = 0;
+    cd(0)[SLG_C_GDATA + 3] = 40;                          /* the third send */
+    post();
+    draw();
+    CHECK(host_cells > 0 && changed_cols(&col) == 1);
+    CHECK(pages_rect(1, &r) && col >= r.x + r.w);          /* in the graph, right of the values */
+    snap();
+    host_cells = 0;
+    cd(2)[SLG_C_GDATA] |= 0x02;                           /* SLICER step 1 on */
+    post();
+    draw();
+    CHECK(host_cells > 0 && changed_cols(&col) == 1);
+    /* the curve: one point to the top, the columns showing it change and no other */
+    open_on_clear(SLG_B_ENV);
+    env();
+    post();
+    draw();
+    snap();
+    host_cells = 0;
+    cd(0)[SLG_C_GDATA + 20] = 63;
+    post();
+    draw();
+    CHECK(host_cells > 0 && changed_cols(&col) <= 2);
+}
+
+static void test_layout_change_full_redraw(void)
+{
+    static uint8_t a_ch[SCR_H][SCR_W], a_pal[SCR_H][SCR_W];
+
+    fresh_view();
+    open_on_clear(SLG_B_EDIT);
+    fill(SLG_B_EDIT, 5);
+    post();
+    draw();
+    CHECK(at(56, 19, "T4"));
+    fill(SLG_B_EDIT, 4);                                  /* S+2: FM6, no FILTER card */
+    title(2, "VOICE", SLG_GR_NONE, 0);
+    title(3, "VOICE 2", SLG_GR_NONE, 0);
+    post();
+    draw();
+    memcpy(a_ch, host_ch, sizeof a_ch);
+    memcpy(a_pal, host_pal, sizeof a_pal);
+    CHECK(!at(56, 19, "T4") && at(42, 19, "VOICE 2"));
+    /* the same as the 4 cards drawn on a clear screen */
+    open_on_clear(SLG_B_EDIT);
+    post();
+    draw();
+    CHECK(memcmp(a_ch, host_ch, sizeof a_ch) == 0 && memcmp(a_pal, host_pal, sizeof a_pal) == 0);
+}
+
+/* The pixels of the medium value in quarter r, from its quadrant tiles: 2 x 2 a cell, from the first cell holding
+ * one; each must be a quadrant tile or the space */
+static int medium_reads(const pg_rect_t *r, const char *s)
+{
+    uint8_t x, y, x0 = 0xFF, y0 = 0xFF, t, q, px, py, n = (uint8_t)strlen(s), want, got;
+
+    for (y = r->y; y < r->y + r->h; y++)
+        for (x = r->x; x < r->x + r->w; x++) {
+            t = host_ch[y][x];
+            if (t >= PG_TQUAD && t < PG_TQUAD + 16) {
+                if (y < y0)
+                    y0 = y;
+                if (x < x0)
+                    x0 = x;
+            }
+        }
+    if (x0 == 0xFF)
+        return 0;
+    for (py = 0; py < 6; py++)
+        for (px = 0; px < 4 * n; px++) {
+            want = (uint8_t)((sl_font46[s[px / 4] - 32][py] >> (7 - px % 4)) & 1);
+            x = (uint8_t)(x0 + px / 2);
+            y = (uint8_t)(y0 + py / 2);
+            t = host_ch[y][x];
+            if (t != 0 && (t < PG_TQUAD || t >= PG_TQUAD + 16))
+                return 0;
+            q = t ? (uint8_t)(t - PG_TQUAD) : 0;
+            got = (uint8_t)((q >> (3 - 2 * (py & 1) - (px & 1))) & 1);
+            if (want != got)
+                return 0;
+        }
+    return 1;
+}
+
+static void test_medium_font_quads(void)
+{
+    pg_rect_t r;
+
+    fresh_view();
+    open_on_clear(SLG_B_FX);
+    fx();
+    val(3, 1, "DRIVE", "A80", "");                        /* INSERT: a medium value */
+    post();
+    draw();
+    CHECK(pages_rect(13, &r));
+    CHECK(medium_reads(&r, "A80"));
+    /* the quadrant tiles: q = 9 is the top left and bottom right quarters in ink */
+    CHECK(host_tdef[PG_TQUAD + 9][0] == (ART_INK << 4 | ART_INK) && host_tdef[PG_TQUAD + 9][2] == 0);
+    CHECK(host_tdef[PG_TQUAD + 9][31] == (ART_INK << 4 | ART_INK) && host_tdef[PG_TQUAD + 9][29] == 0);
+}
+
+static void test_global_tag(void)
+{
+    uint8_t x;
+
+    fresh_view();
+    open_on_clear(SLG_B_FX);
+    fx();
+    post();
+    draw();
+    CHECK(at(56 - 7, 15, "GLOBAL") && host_pal[15][56 - 7] == PAL_HELP);   /* DLY 37..56 */
+    CHECK(at(79 - 7, 15, "GLOBAL"));                                        /* REV/CHO 57..79 */
+    CHECK(strstr(host_row(15), "GLOBAL") - host_row(15) == 56 - 7);         /* not on INSERT, INSERT 2 */
+    for (x = 0; x < 37; x++)
+        CHECK(host_pal[15][x] != PAL_HELP);
+    /* every GLO card is of the song: no tag there */
+    open_on_clear(SLG_B_GLO);
+    fill(SLG_B_GLO, 5);
+    for (x = 0; x < 5; x++)
+        cd(x)[SLG_C_FLAGS] = SLG_CF_GLOBAL;
+    post();
+    draw();
+    CHECK(!strstr(host_row(2), "GLOBAL") && !strstr(host_row(19), "GLOBAL"));
+}
+
+static void test_tiles_within_budget(void)
+{
+    static uint8_t mark[TL_COUNT][32];
+    uint8_t k, x, y, t, *g;
+
+    memset(host_tdef, 0, sizeof host_tdef);
+    memset(host_tdef, 0x5A, TL_COUNT * 32);
+    memcpy(mark, host_tdef, sizeof mark);
+    CHECK(PG_TLAST <= 255 && PG_TBOX3 >= TL_COUNT);
+    fresh_view();
+    v.flags = SLS_F_PLAYING;
+    v.trk[0].pos = 3;
+    for (k = 0; k < NLAYS; k++) {
+        open_on_clear(LAYS[k].btn);
+        if (LAYS[k].btn == SLG_B_FX && LAYS[k].n == 7) {
+            fx();
+        } else if (LAYS[k].btn == SLG_B_ENV) {
+            env();
+        } else {
+            fill(LAYS[k].btn, LAYS[k].n);
+            if (LAYS[k].btn == SLG_B_SEL) {               /* the scale graph */
+                title(0, "SEL", SLG_GR_SCALE, 0);
+                g = cd(0) + SLG_C_GDATA;
+                g[0] = 0xAD;
+                g[1] = 0x05;
+                g[2] = 9;
+            }
+        }
+        post();
+        draw();
+        for (y = 0; y < SCR_H; y++)
+            for (x = 0; x < SCR_W; x++) {
+                t = host_ch[y][x];
+                if (t >= TL_COUNT) {
+                    CHECK(t <= PG_TLAST);
+                    CHECK(t != PG_TQUAD);                 /* the empty quadrant is the space */
+                }
+            }
+    }
+    CHECK(memcmp(host_tdef, mark, sizeof mark) == 0);     /* none below TL_COUNT redefined */
+    for (t = PG_TBOX3; t <= PG_TLAST; t++) {              /* each tile of the screen defined, but the empty */
+        for (k = 0, x = 0; x < 32; x++)                   /* quadrant (the space stands for it) */
+            k |= host_tdef[t][x];
+        CHECK(t == PG_TQUAD ? k == 0 : k != 0);
+    }
+}
+
+int main(void)
+{
+    RUN(test_fetch_rejects_odd_and_moved);
+    RUN(test_fetch_ignores_seq0);
+    RUN(test_image_of_other_button_ignored);
+    RUN(test_first_draw_waits_for_image);
+    RUN(test_layout_per_button);
+    RUN(test_value_change_rewrites_only_its_cells);
+    RUN(test_graph_column_only);
+    RUN(test_layout_change_full_redraw);
+    RUN(test_medium_font_quads);
+    RUN(test_global_tag);
+    RUN(test_tiles_within_budget);
+    T_DONE();
+}

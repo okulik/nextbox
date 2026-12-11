@@ -24,6 +24,7 @@ __BANK_29_size                  = $2C00 ; const, public, def, , BANK_29,
 __BANK_30_size                  = $0800 ; const, public, def, , BANK_30,
 __BANK_31_size                  = $1000 ; const, public, def, , BANK_31,
 __BANK_32_size                  = $0400 ; const, public, def, , BANK_32,
+__BANK_33_size                  = $1800 ; const, public, def, , BANK_33,
 __BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,
 __PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
 __PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
@@ -32,14 +33,14 @@ CRT_ORG_PAGE_56                 = $380000 ; const, local, , zxn_crt_asm_m4, , zx
 """
 
 
-def run(text):
+def run(text, *opts):
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "app.map")
         with open(path, "w") as f:
             f.write(text)
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            rc = mapcheck.main(["mapcheck.py", path])
+            rc = mapcheck.main(["mapcheck.py", path, *opts])
     return rc, out.getvalue(), err.getvalue()
 
 
@@ -98,6 +99,42 @@ class MapcheckTest(unittest.TestCase):
         rc, _, err = run(MAP.replace(size + "$0400", size + "$2001"))
         self.assertEqual(rc, 1)
         self.assertIn("BANK_32", err)
+
+    def test_bank33_limit(self):
+        """Bank 33 (SB_PAGES, the card screen of plan 5b) holds at most 8,192 bytes: slot 7 is its window onto the
+        second bulk page, where pg_fetch reads the page image."""
+        rc, out, err = run(MAP)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_33: 6144 bytes, 2048 free", out)
+        size = "__BANK_33_size                  = "
+        rc, out, err = run(MAP.replace(size + "$1800", size + "$2000"))   # 8,192 bytes: at the limit
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_33: 8192 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$1800", size + "$2001"))
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_33: 8193 bytes is over 8192", err)
+        rc, _, err = run(MAP.replace("__BANK_33_size", "__BANK_99_size"))
+        self.assertEqual(rc, 1)
+        self.assertIn("__BANK_33_size is not in the map", err)
+
+    def test_whole_bank(self):
+        """--whole 33 lets bank 33 fill both slots, up to 16,384 bytes: the canned build of plan 5b task 4
+        (PAGES_CANNED) never maps the bulk page into slot 7. The other 8 KB banks keep their limit."""
+        size = "__BANK_33_size                  = "
+        rc, out, err = run(MAP.replace(size + "$1800", size + "$4000"), "--whole", "33")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_33: 16384 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$1800", size + "$4001"), "--whole", "33")
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_33: 16385 bytes is over 16384", err)
+        size = "__BANK_31_size                  = "
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$2001"), "--whole", "33")
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_31: 8193 bytes is over 8192", err)
+        rc, _, err = run(MAP, "--whole", "34")                         # not a bank of 8 KB
+        self.assertEqual(rc, 2)
+        rc, _, err = run(MAP, "--whole")
+        self.assertEqual(rc, 2)
 
     def test_bank30_16k_ok(self):
         size = "__BANK_30_size                  = "
