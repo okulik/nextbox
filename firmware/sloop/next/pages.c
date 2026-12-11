@@ -40,9 +40,6 @@
 #endif
 
 #define OCT0  48                  /* kbd_base at octave 0 (cards.c) */
-#define SC_S  0                   /* small: the app font, 1 x 1 cells a character */
-#define SC_M  1                   /* medium: the app font twice as tall, 1 x 2 (the tall glyph cache) */
-#define SC_B  2                   /* big: unscii at 4 x on the quadrant tiles, 4 x 4 */
 #define MSG_FRAMES 75             /* 1.5 s: a message over the status bar (cards.c, TRACKS_HELP_FRAMES) */
 #define G_STEP 0x80               /* a graph column (pages_gcol): a slicer step, */
 #define G_PLAY 0x40               /* the step playing, */
@@ -121,110 +118,13 @@ static const uint8_t SHAPES[14][8] = {
     { 0, 0x38, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x38 }, { 0, 0, 0, 0xE0, 0xFC, 0xE0, 0, 0 },
 };
 
-/* ---- the line ---- */
-
-static void pen(uint8_t x, uint8_t pal)
-{
-    S.x = x;
-    S.pal = pal;
-}
-
-/* A cell at the pen, which moves on */
-static void emit(uint8_t tile)
-{
-    uint8_t *d;
-
-    if (S.x < SCR_W) {
-        d = L + 2 * S.x;
-        d[0] = tile;
-        d[1] = S.pal;
-    }
-    S.x++;
-}
-
-/* Cells x .. x + w - 1 of the line: spaces in PAL_WHITE */
-static void blank(uint8_t x, uint8_t w)
-{
-    uint8_t *d = L + 2 * x;
-
-    for (; w; w--) {
-        *d++ = 0;
-        *d++ = PAL_WHITE;
-    }
-}
-
-/* n cells from (x, y) across, cell i tile c[2i] in text style c[2i + 1], each written only if it differs from what
- * it shows: scr_col_diff (scr.c) across, here as pages.c is its only caller (no resident bytes). The cell of (x, y)
- * is the tilemap at 0x4000 in bank 5 + (80 y + x) 2, its tile then its attribute (style 16). */
-#ifdef __SDCC
-static void row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n) __naked
-{
-    (void)x;
-    (void)y;
-    (void)c;
-    (void)n;
-    __asm
-    ld hl, 6
-    add hl, sp
-    ld b, (hl)                ; n
-    dec hl
-    ld d, (hl)
-    dec hl
-    ld e, (hl)                ; de = c
-    dec hl
-    ld a, (hl)                ; y
-    dec hl
-    ld c, (hl)                ; x
-    push de
-    ld l, a
-    ld h, 0
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    ld e, l
-    ld d, h
-    add hl, hl
-    add hl, hl
-    add hl, de
-    ld e, c
-    ld d, 0
-    add hl, de
-    add hl, hl
-    ld a, h
-    add a, 0x40
-    ld h, a                   ; hl = the cell of (x, y)
-    pop de
-    ld a, b
-    or a
-    ret z
-pgrd_loop:
-    ld a, (de)
-    cp (hl)
-    jr z, pgrd_t
-    ld (hl), a
-pgrd_t:
-    inc hl
-    inc de
-    ld a, (de)
-    add a, a
-    add a, a
-    add a, a
-    add a, a
-    cp (hl)
-    jr z, pgrd_a
-    ld (hl), a
-pgrd_a:
-    inc hl
-    inc de
-    djnz pgrd_loop
-    ret
-    __endasm;
-}
-#else
-#define row_diff scr_row_diff     /* the host screen (tests/scr_host.h) */
-void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
-#endif
+/* The line, the text and the tile definitions (tiletext.h, the same source as home.c): the medium glyphs from the
+ * cache (pages_tall: per character its pair + 1, the pair taken by tall as the character first comes) */
+static uint8_t tall(uint8_t c);
+#define TT_QUAD PG_TQUAD
+#define TT_TALL(c) \
+    ((pages_tall[c] & 0x7F) ? (uint8_t)(PG_TTALL - 2 + 2 * (pages_tall[c] & 0x7F)) : tall((uint8_t)((c) + 32)))
+#include "tiletext.h"
 
 /* Cells x .. x + w - 1 of the line onto row y */
 static void put(uint8_t y, uint8_t x, uint8_t w)
@@ -233,95 +133,6 @@ static void put(uint8_t y, uint8_t x, uint8_t w)
 }
 
 /* ---- the tiles ---- */
-
-/* Tile t from 8 bit rows r (MSB left), colour index c on 0, two pixels a byte; twice: from 4 rows, each twice (half
- * a tall glyph). In assembly on the Next (zsdcc made about 4,600 T-states a tile of it, and a full draw defines up to
- * 93): the arguments as zsdcc pushes them, the bytes as one byte each. */
-#ifdef __SDCC
-static void def_rows(uint8_t t, const uint8_t *r, uint8_t c, uint8_t twice) __naked
-{
-    (void)t;
-    (void)r;
-    (void)c;
-    (void)twice;
-    __asm
-    ld hl, 6
-    add hl, sp
-    ld a, (hl)
-    or a
-    ld a, 0xFF                ; a bit a row, rotated: 1, the next source row after it
-    jr z, pgdr_once
-    ld a, 0x55
-pgdr_once:
-    push af
-    ld hl, 4
-    add hl, sp
-    ld a, (hl)
-    push af
-    inc sp
-    call _scr_tiledef         ; hl = the definition of t
-    inc sp
-    push hl
-    ld hl, 7
-    add hl, sp
-    ld e, (hl)
-    inc hl
-    ld d, (hl)                ; de = r
-    inc hl
-    ld c, (hl)                ; c = the colour, right pixel
-    ld a, c
-    add a, a
-    add a, a
-    add a, a
-    add a, a
-    ld b, a                   ; b = the colour, left pixel
-    pop hl
-    ld a, 8
-pgdr_row:
-    push af
-    ld a, (de)
-    push de
-    ld d, a
-    ld e, 4
-pgdr_pair:
-    xor a
-    sla d
-    jr nc, pgdr_l
-    or b
-pgdr_l:
-    sla d
-    jr nc, pgdr_r
-    or c
-pgdr_r:
-    ld (hl), a
-    inc hl
-    dec e
-    jr nz, pgdr_pair
-    pop de
-    pop af                    ; a = the rows left
-    ex (sp), hl               ; h = the row pattern
-    rlc h
-    ex (sp), hl
-    jr nc, pgdr_same
-    inc de
-pgdr_same:
-    dec a
-    jr nz, pgdr_row
-    pop af
-    ret
-    __endasm;
-}
-#else
-static void def_rows(uint8_t t, const uint8_t *r, uint8_t c, uint8_t twice)
-{
-    uint8_t *d = scr_tiledef(t), i, k, b;
-
-    for (i = 0; i < 8; i++)
-        for (b = r[twice ? i >> 1 : i], k = 0; k < 4; k++, b = (uint8_t)(b << 2))
-            *d++ = (uint8_t)(((b & 0x80) ? c << 4 : 0) | ((b & 0x40) ? c : 0));
-}
-#endif
-#define def_bits(t, r, c) def_rows(t, r, c, 0)
 
 /* Pair k of the tall glyph cache defined as its character: the rows of the unscii glyph each twice */
 static void def_pair(uint8_t k)
@@ -361,16 +172,6 @@ static uint8_t tall(uint8_t c)
 
 /* ---- text ---- */
 
-/* The length of the text in a field of n bytes (NUL padded, no NUL when full) */
-static uint8_t flen(const uint8_t *s, uint8_t n)
-{
-    uint8_t i = 0;
-
-    while (i < n && s[i])
-        i++;
-    return i;
-}
-
 /* The cells across and down a character takes at scale sc */
 static uint8_t cw(uint8_t sc)
 {
@@ -380,57 +181,6 @@ static uint8_t cw(uint8_t sc)
 static uint8_t ch(uint8_t sc)
 {
     return sc == SC_B ? 4 : (uint8_t)(sc + 1);
-}
-
-/* Row r of the n characters of s at scale sc, at the pen (cut at the edge of the screen). Medium: the tall pair (a
- * character past the cache: the app font on the lower row). Big: each cell is 2 x 2 pixels of the glyph, one of the
- * quadrant tiles (cards.c big4), the empty one the space. Through pointers: a call a cell was most of a full draw. */
-static void text(const uint8_t *s, uint8_t n, uint8_t sc, uint8_t r)
-{
-    uint8_t *d = L + 2 * S.x;
-    const uint8_t *g;
-    uint8_t c, a, b, k, pal = S.pal;
-
-    if (S.x >= SCR_W)
-        return;
-    k = (uint8_t)(SCR_W - S.x);
-    if (sc == SC_B)
-        k = (uint8_t)(k >> 2);
-    if (n > k)
-        n = k;
-    S.x = (uint8_t)(S.x + (sc == SC_B ? (uint8_t)(n << 2) : n));
-    for (; n; n--) {
-        c = *s++;
-        if (c < 32 || c > 127)
-            c = 32;
-        if (sc == SC_B) {
-            g = scr_font8(c) + 2 * r;
-            a = g[0];
-            b = g[1];
-            for (k = 4; k; k--) {
-                c = (uint8_t)(((a >> 4) & 0x0C) | (b >> 6));
-                *d++ = c ? (uint8_t)(PG_TQUAD + c) : 0;
-                *d++ = pal;
-                a = (uint8_t)(a << 2);
-                b = (uint8_t)(b << 2);
-            }
-            continue;
-        }
-        c = (uint8_t)(c - 32);
-        if (sc == SC_M) {
-            k = (uint8_t)(pages_tall[c] & 0x7F);
-            k = k ? (uint8_t)(PG_TTALL - 2 + 2 * k) : c ? tall((uint8_t)(c + 32)) : 0;
-            c = k ? (uint8_t)(k + r) : r ? c : 0;
-        }
-        *d++ = c;
-        *d++ = pal;
-    }
-}
-
-/* s, a NUL ended string, at most n characters */
-static void str(const char *s, uint8_t n)
-{
-    text((const uint8_t *)s, flen((const uint8_t *)s, n), SC_S, 0);
 }
 
 /* ---- the layout of the image ---- */

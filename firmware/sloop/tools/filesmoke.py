@@ -164,12 +164,12 @@ def args_from_map(lines):
     return args
 
 
-def type_keys(dbg, ring, size, codes, sleep, buf=None):
-    """Appends codes to the app's key ring at ring (kbd_ui_head; its entries at buf, kbd_ui_buf, by default ring + 3),
+def type_keys(dbg, ring, size, codes, sleep, buf):
+    """Appends codes to the app's key ring at ring (kbd_ui_head; its entries at buf, kbd_ui_buf),
     all in one pause of the Z80: the codes first, then the head, as kbd.asm's ui_push does. Waits while the ring has
     no room for all of them."""
     page, off = where(ring)
-    at = 3 if buf is None else buf - ring
+    at = buf - ring
     n = len(codes)
     for _ in range(FULL_TRIES):
         dbg.cpu_pause()
@@ -336,7 +336,7 @@ class Session:
 
     # ---- the keys ----
     def keys(self, codes, settle=0.15):
-        type_keys(self.dbg, self.args.ui_ring, self.args.ui_size, codes, self.sleep, getattr(self.args, "ui_buf", None))
+        type_keys(self.dbg, self.args.ui_ring, self.args.ui_size, codes, self.sleep, self.args.ui_buf)
         self.idle(settle)
 
     def to_screen(self, codes, screen, what):
@@ -565,7 +565,7 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep, clock=time.monotonic):
     ap.add_argument("--args-from-map", metavar="MAP", help="print the address arguments from the map (on the Mac)")
     ap.add_argument("--ui-ring", type=lambda v: int(v, 0), help="kbd_ui_head (the map)")
     ap.add_argument("--ui-size", type=int, default=32, help="the key ring's entries, UI_N (32)")
-    ap.add_argument("--ui-buf", type=lambda v: int(v, 0), help="kbd_ui_buf, its entries (the map; --ui-ring + 3)")
+    ap.add_argument("--ui-buf", type=lambda v: int(v, 0), help="kbd_ui_buf, its entries (the map)")
     ap.add_argument("--sym", action="append", default=[], metavar="NAME=ADDR", help="an app variable (the map)")
     ap.add_argument("--dump-dir", default=DUMP_DIR, help="nextboxd's --dump-dir (default %s)" % DUMP_DIR)
     ap.add_argument("--out", default=OUT, help="where the card file goes (default %s)" % OUT)
@@ -576,8 +576,8 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep, clock=time.monotonic):
             with open(args.args_from_map) as f:
                 print(" ".join(args_from_map(f)), file=out)
             return 0
-        if args.ui_ring is None:
-            ap.error("--ui-ring is needed (from --args-from-map)")
+        if args.ui_ring is None or args.ui_buf is None:
+            ap.error("--ui-ring and --ui-buf are needed (from --args-from-map)")
         if dbg is None:
             dbg = pidbg.PiDbg(pidbg.SpidevXfer())
         return filesmoke(dbg, args, out, sleep, clock)

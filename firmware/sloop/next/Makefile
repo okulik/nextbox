@@ -59,7 +59,7 @@ SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c s
   pages.c pages_ram.asm home.c home_ram.asm $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
 SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h notes.h drums.h \
   erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h lpunch.h lroll.h \
-  lkey.h lmix.h keybed.h pages.h home.h theme.h $(GEN)/nextbox_logo.h $(PNC)/bulk.h \
+  lkey.h lmix.h keybed.h pages.h home.h theme.h tiletext.h $(GEN)/nextbox_logo.h $(PNC)/bulk.h \
   $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h ../proto/sloop_page.h $(GEN)/sloop_bank.h \
   $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py $(OUT)/nextbox-sloop.canned
@@ -90,9 +90,8 @@ $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
 
 # tests/: the portable C (model.c, keys.c, lmap.c, dials.c, names.c, shared.c, screens.c, screentab.c, tracks.c, rec.c,
 # cards.c, notes.c, drums.c, erase.c, savel.c, song.c, open.c, saveas.c, lpunch.c, lroll.c, lkey.c, lmix.c, keybed.c,
-# mouse.c, vals.c, applink.c, hold.c, files.c, fname.h, pages.c, home.c, theme.h) and what
-# the app draws, through the host
-# screen (tests/scr_host.c), built with the host cc. screen_bank and shared_map do nothing there.
+# mouse.c, vals.c, applink.c, hold.c, files.c, fname.h, pages.c, home.c, theme.h, tiletext.h) and what the app draws,
+# through the host screen (tests/scr_host.c), built with the host cc. screen_bank and shared_map do nothing there.
 HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
@@ -196,8 +195,8 @@ $(HOST)/test_lkey: tests/test_lkey.c lkey.c lkey.h keybed.c keybed.h lpunch.c lp
 $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c rec.h cards.c cards.h steps.c steps.h \
   notes.c notes.h drums.c drums.h erase.c erase.h savel.c savel.h song.c song.h open.c open.h saveas.c saveas.h \
   lpunch.c lpunch.h lroll.c lroll.h lkey.c lkey.h lmix.c lmix.h keybed.c keybed.h pages.c pages.h home.c home.h \
-  theme.h mouse.h ../proto/sloop_page.h vals.c vals.h keys.h fname.h $(PNC)/kbd.h $(PNC)/esx.h tests/esx_fake.c \
-  tests/esx_fake.h $(GEN)/nextbox_logo.h $(SCREEN_DEP) $(LINK_DEP)
+  theme.h tiletext.h mouse.h ../proto/sloop_page.h vals.c vals.h keys.h fname.h $(PNC)/kbd.h $(PNC)/esx.h \
+  tests/esx_fake.c tests/esx_fake.h $(GEN)/nextbox_logo.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_screens.c screentab.c screens.c tracks.c rec.c cards.c steps.c notes.c drums.c \
 	  erase.c savel.c song.c open.c saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c pages.c home.c vals.c names.c \
@@ -205,7 +204,7 @@ $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c
 
 # pages.c with pg_fetch (applink.c) on the host second bulk page (tests/scr_host.c host_bulk1), bk_copy with its
 # test hook (BK_TEST: a copy the Pi tears). test_sloop_pages: the platform has a test_pages of its own in $(HOST).
-$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h theme.h cards.h keys.h mouse.h $(PNC)/kbd.h \
+$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h theme.h tiletext.h cards.h keys.h mouse.h $(PNC)/kbd.h \
   ../proto/sloop_page.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DBK_TEST -o $@ tests/test_pages.c pages.c names.c shared.c applink.c hold.c tests/scr_host.c \
@@ -219,7 +218,7 @@ $(HOST)/test_theme: tests/test_theme.c theme.h cards.h scr.h tests/scr_host.c te
 
 # home.c with pg_fetch (applink.c) on the host second bulk page, keys.c for its key mode (HOME_KL), the logo of
 # $(GEN)/nextbox_logo.h
-$(HOST)/test_home: tests/test_home.c home.c home.h theme.h keys.c keys.h cards.h layout.h $(PNC)/kbd.h \
+$(HOST)/test_home: tests/test_home.c home.c home.h theme.h tiletext.h keys.c keys.h cards.h layout.h $(PNC)/kbd.h \
   ../proto/sloop_page.h $(GEN)/nextbox_logo.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_home.c home.c keys.c shared.c applink.c hold.c tests/scr_host.c $(PNC)/bulk.c

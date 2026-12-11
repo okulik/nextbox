@@ -548,7 +548,7 @@ needs moved to a shared page.
   - Speed (O1): the first version made every row of the screen from scratch, a call a cell, and took 160 to 230 ms a
     full draw on the KS3 at O1 (FX 3.9 M T-states in z88dk-ticks with the tall font). Each part (a quarter, a graph,
     the borders) now works out its layout once and writes a row in one call (`row_diff`: `scr_col_diff` across, in
-    bank 33 since `pages.c` is its only caller); `def_rows` (the tile definitions, also each half of a tall glyph) is
+    bank 33 since only the page screens call it; since the T6 fix round in `tiletext.h`, below); `def_rows` (the tile definitions, also each half of a tall glyph) is
     in assembly. An image that differs only in some values or graph data draws only those quarters and graphs
     (`pages_old`). Full draws on the KS3 (canned images): ENV 61, FX 74, EDIT 61, GLO 60 ms (z88dk-ticks: 1.68,
     2.21, 1.79, 1.75 M); a frame with a change of one value 10 to 11 ms (0.20-0.23 M), of which the status bar and
@@ -640,6 +640,13 @@ needs moved to a shared page.
   - A zsdcc bug found there: in `home_row`, `r = y - HM_ROW_Y(i) + 1` over the loop on `i` came out as `y - 7 + 8 i`
     (the sign of the induction term and the constant wrong), so HOME's rows drew two rows low and the second row on
     the wrong rows. The loop now moves a `top` byte on by `HM_FRAME_H` (checked in the listing and on the KS3).
+  - Fix round 1: the line, the text and the tile definitions of `pages.c` and `home.c` (`pen`, `emit`, `blank`,
+    `row_diff`, `def_rows`, `flen`, `text`, `str`) are one source, the static header `tiletext.h`, included by each
+    after its pragmas with `S`, `L`, `TT_QUAD` and `TT_TALL(c)` (the medium glyph: the cache of `pages.c`, the title
+    glyphs of `home.c`) defined first, so each bank still has its own copy (the assembly labels are local to each
+    module). `BANK_33` 9,450 -> 9,461 bytes, `BANK_34` 5,500 -> 5,481, resident and `PAGE_56` unchanged. Draw times
+    on the KS3, a timing build of the committed code against one of the fix: HOME first draw 49 / 48-50 ms, a new
+    tab or row 27 / 25-28 ms (a value 34), ABOUT 44 ms, FX full draw 87 / 88 ms, the SAVE pages 46 / 47 ms.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through

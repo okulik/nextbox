@@ -4,9 +4,9 @@
  * Each row of the screen is made whole in the line buffer (home_line: tiles and styles, spaces in PAL_WHITE unless
  * drawn) and written through row_diff, so only the cells whose tile or style changed are written. When anything
  * shown changes (a new image, the tab, the row, a message, the theme) every row is made again: the screens are small,
- * and the diff keeps the writes to what changed. The text and the tiles are those of the page screens (pages.c, in
- * another bank): the app font, its medium glyphs (the rows of a glyph each twice, two tiles a character) for the tab
- * line, and the big text on the 15 quadrant tiles; row_diff and def_rows are the assembly of pages.c.
+ * and the diff keeps the writes to what changed. The line, the text and the tiles are those of the page screens
+ * (tiletext.h, also in pages.c, in another bank): the app font, its medium glyphs (the rows of a glyph each twice, two
+ * tiles a character) for the tab line, and the big text on the 15 quadrant tiles.
  *
  * zsdcc: the tables of this bank are reached through pointers and the strings go straight to the calls (a banked
  * address split into bytes is refused by z80asm, docs/next-memory.md); byte arithmetic is cast to uint8_t. */
@@ -27,9 +27,6 @@
 #include "../proto/sloop_page.h"
 #include "nextbox_logo.h"
 
-#define SC_S 0                    /* small: the app font, 1 x 1 cells a character */
-#define SC_M 1                    /* medium: the app font twice as tall, 1 x 2 */
-#define SC_B 2                    /* big: unscii at 4 x on the quadrant tiles, 4 x 4 */
 #define MSG_FRAMES 75             /* 1.5 s: a message over row 0 (pages.c) */
 #define HM_IMG_MAX 600            /* home_img: the image of HOME is SLG_CARD(4), 584 bytes */
 #define HM_TABS 4                 /* tabs on the tab line at most */
@@ -41,8 +38,7 @@
 /* The variables of the screens: home_ram, in bank 34 (home_ram.asm), zero when the app starts. Only the code of
  * home.c reads them, with the bank mapped (main maps it before every call here). */
 typedef struct {
-    uint8_t ok;                   /* home_img holds a whole image of HOME */
-    uint8_t shown;                /* HOME is drawn from it: the keys act */
+    uint8_t ok;                   /* home_img holds a whole image of HOME: the keys act on it */
     uint8_t redo;                 /* the next draw is full: the styles, the tiles, every row */
     uint8_t dirty;                /* something shown changed: every row is made again */
     uint8_t tab, row;             /* the tab shown (its card), the row in use (its place) */
@@ -102,204 +98,18 @@ static const uint16_t *logo_rgb(void)
     return NB_LOGO_RGB;
 }
 
-/* ---- the line ---- */
-
-static void pen(uint8_t x, uint8_t pal)
-{
-    S.x = x;
-    S.pal = pal;
-}
-
-/* A cell at the pen, which moves on */
-static void emit(uint8_t tile)
-{
-    uint8_t *d;
-
-    if (S.x < SCR_W) {
-        d = L + 2 * S.x;
-        d[0] = tile;
-        d[1] = S.pal;
-    }
-    S.x++;
-}
-
-/* Cells x .. x + w - 1 of the line: spaces in PAL_WHITE */
-static void blank(uint8_t x, uint8_t w)
-{
-    uint8_t *d = L + 2 * x;
-
-    for (; w; w--) {
-        *d++ = 0;
-        *d++ = PAL_WHITE;
-    }
-}
-
-/* n cells from (x, y) across, cell i tile c[2i] in text style c[2i + 1], each written only if it differs from what
- * it shows: pages.c row_diff (the labels renamed: each bank has its own copy) */
-#ifdef __SDCC
-static void row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n) __naked
-{
-    (void)x;
-    (void)y;
-    (void)c;
-    (void)n;
-    __asm
-    ld hl, 6
-    add hl, sp
-    ld b, (hl)                ; n
-    dec hl
-    ld d, (hl)
-    dec hl
-    ld e, (hl)                ; de = c
-    dec hl
-    ld a, (hl)                ; y
-    dec hl
-    ld c, (hl)                ; x
-    push de
-    ld l, a
-    ld h, 0
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    ld e, l
-    ld d, h
-    add hl, hl
-    add hl, hl
-    add hl, de
-    ld e, c
-    ld d, 0
-    add hl, de
-    add hl, hl
-    ld a, h
-    add a, 0x40
-    ld h, a                   ; hl = the cell of (x, y)
-    pop de
-    ld a, b
-    or a
-    ret z
-hmrd_loop:
-    ld a, (de)
-    cp (hl)
-    jr z, hmrd_t
-    ld (hl), a
-hmrd_t:
-    inc hl
-    inc de
-    ld a, (de)
-    add a, a
-    add a, a
-    add a, a
-    add a, a
-    cp (hl)
-    jr z, hmrd_a
-    ld (hl), a
-hmrd_a:
-    inc hl
-    inc de
-    djnz hmrd_loop
-    ret
-    __endasm;
-}
-#else
-#define row_diff scr_row_diff     /* the host screen (tests/scr_host.h) */
-void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n);
-#endif
+/* The line, the text and the tile definitions (tiletext.h, the same source as pages.c): the medium glyphs those of
+ * the title, tall_of */
+static uint8_t tall_of(uint8_t c);
+#define TT_QUAD HM_TQUAD
+#define TT_TALL(c) tall_of((uint8_t)((c) + 32))
+#include "tiletext.h"
 
 /* The line onto row y */
 static void put(uint8_t y)
 {
     row_diff(0, y, L, SCR_W);
 }
-
-/* ---- the tiles ---- */
-
-/* Tile t from 8 bit rows r (MSB left), colour index c on 0; twice: from 4 rows, each twice (half a medium glyph).
- * pages.c def_rows (the labels renamed). */
-#ifdef __SDCC
-static void def_rows(uint8_t t, const uint8_t *r, uint8_t c, uint8_t twice) __naked
-{
-    (void)t;
-    (void)r;
-    (void)c;
-    (void)twice;
-    __asm
-    ld hl, 6
-    add hl, sp
-    ld a, (hl)
-    or a
-    ld a, 0xFF                ; a bit a row, rotated: 1, the next source row after it
-    jr z, hmdr_once
-    ld a, 0x55
-hmdr_once:
-    push af
-    ld hl, 4
-    add hl, sp
-    ld a, (hl)
-    push af
-    inc sp
-    call _scr_tiledef         ; hl = the definition of t
-    inc sp
-    push hl
-    ld hl, 7
-    add hl, sp
-    ld e, (hl)
-    inc hl
-    ld d, (hl)                ; de = r
-    inc hl
-    ld c, (hl)                ; c = the colour, right pixel
-    ld a, c
-    add a, a
-    add a, a
-    add a, a
-    add a, a
-    ld b, a                   ; b = the colour, left pixel
-    pop hl
-    ld a, 8
-hmdr_row:
-    push af
-    ld a, (de)
-    push de
-    ld d, a
-    ld e, 4
-hmdr_pair:
-    xor a
-    sla d
-    jr nc, hmdr_l
-    or b
-hmdr_l:
-    sla d
-    jr nc, hmdr_r
-    or c
-hmdr_r:
-    ld (hl), a
-    inc hl
-    dec e
-    jr nz, hmdr_pair
-    pop de
-    pop af                    ; a = the rows left
-    ex (sp), hl               ; h = the row pattern
-    rlc h
-    ex (sp), hl
-    jr nc, hmdr_same
-    inc de
-hmdr_same:
-    dec a
-    jr nz, hmdr_row
-    pop af
-    ret
-    __endasm;
-}
-#else
-static void def_rows(uint8_t t, const uint8_t *r, uint8_t c, uint8_t twice)
-{
-    uint8_t *d = scr_tiledef(t), i, k, b;
-
-    for (i = 0; i < 8; i++)
-        for (b = r[twice ? i >> 1 : i], k = 0; k < 4; k++, b = (uint8_t)(b << 2))
-            *d++ = (uint8_t)(((b & 0x80) ? c << 4 : 0) | ((b & 0x40) ? c : 0));
-}
-#endif
 
 /* ---- the image ---- */
 
@@ -312,16 +122,6 @@ static const uint8_t *card(uint8_t c)
 static const uint8_t *val(uint8_t i)
 {
     return card(S.tab) + SLG_C_VAL(i);
-}
-
-/* The length of the text in a field of n bytes (NUL padded, no NUL when full) */
-static uint8_t flen(const uint8_t *s, uint8_t n)
-{
-    uint8_t i = 0;
-
-    while (i < n && s[i])
-        i++;
-    return i;
 }
 
 /* 1 when home_img holds an image of HOME with a tab line */
@@ -357,68 +157,15 @@ static void pick(int8_t d)
     S.row = 0;
 }
 
-/* The medium glyph of character c: its pair + 1, 0 none */
+/* The top tile of the medium glyph of character c (its pair), 0 none */
 static uint8_t tall_of(uint8_t c)
 {
     uint8_t k;
 
     for (k = 0; k < S.ntall; k++)
         if (S.tch[k] == c)
-            return (uint8_t)(k + 1);
+            return (uint8_t)(HM_TTALL + 2 * k);
     return 0;
-}
-
-/* ---- text ---- */
-
-/* Row r of the n characters of s at scale sc, at the pen (cut at the edge of the screen). Medium: the pair of the
- * character (one without: the app font on the lower row). Big: each cell is 2 x 2 pixels of the glyph, one of the
- * quadrant tiles, the empty one the space (pages.c text). */
-static void text(const uint8_t *s, uint8_t n, uint8_t sc, uint8_t r)
-{
-    uint8_t *d = L + 2 * S.x;
-    const uint8_t *g;
-    uint8_t c, a, b, k, pal = S.pal;
-
-    if (S.x >= SCR_W)
-        return;
-    k = (uint8_t)(SCR_W - S.x);
-    if (sc == SC_B)
-        k = (uint8_t)(k >> 2);
-    if (n > k)
-        n = k;
-    S.x = (uint8_t)(S.x + (sc == SC_B ? (uint8_t)(n << 2) : n));
-    for (; n; n--) {
-        c = *s++;
-        if (c < 32 || c > 127)
-            c = 32;
-        if (sc == SC_B) {
-            g = scr_font8(c) + 2 * r;
-            a = g[0];
-            b = g[1];
-            for (k = 4; k; k--) {
-                c = (uint8_t)(((a >> 4) & 0x0C) | (b >> 6));
-                *d++ = c ? (uint8_t)(HM_TQUAD + c) : 0;
-                *d++ = pal;
-                a = (uint8_t)(a << 2);
-                b = (uint8_t)(b << 2);
-            }
-            continue;
-        }
-        if (sc == SC_M) {
-            k = tall_of(c);
-            c = k ? (uint8_t)(HM_TTALL - 2 + 2 * k + r) : r ? (uint8_t)(c - 32) : 0;
-        } else {
-            c = (uint8_t)(c - 32);
-        }
-        *d++ = c;
-        *d++ = pal;
-    }
-}
-
-/* s, a NUL ended string, at most n characters */
-static void str(const char *s, uint8_t n)
-{
-    text((const uint8_t *)s, flen((const uint8_t *)s, n), SC_S, 0);
 }
 
 /* ---- the rows ---- */
@@ -629,7 +376,7 @@ static void logo_pal(void)
 /* The next draw waits for a new image of HOME, read from scratch */
 static void hm_wait(void)
 {
-    S.ok = S.shown = 0;
+    S.ok = 0;
     home_seq = 0;
 }
 
@@ -701,7 +448,6 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
             home_row(y);
         put(y);
     }
-    S.shown = !about;
 }
 
 /* LEFT, RIGHT, 0: one step of the row in use (SLC_PAGE, the sign), not on an action */
@@ -709,7 +455,7 @@ static void step(int8_t n)
 {
     uint8_t a[5];
 
-    if (!S.shown || !n || !is_row(S.row) || (val(S.row)[SLG_V_FLAGS] & SLG_VF_ACTION))
+    if (!S.ok || !n || !is_row(S.row) || (val(S.row)[SLG_V_FLAGS] & SLG_VF_ACTION))
         return;
     a[0] = SLG_B_HOME;
     a[1] = (uint8_t)(4 * S.tab + S.row);
@@ -724,11 +470,21 @@ uint8_t home_tab_key(act_t a, uint8_t rep)
 
     (void)rep;                    /* a held arrow or tempo key acts as a press */
     if (app_screen == SCREEN_ABOUT) {
-        if (a.k != ACT_OCT_DN && a.k != ACT_HOME)
+        switch (a.k) {
+        case ACT_OCT_DN:
+        case ACT_HOME:
+            hm_wait();            /* back to the tab of ABOUT, SYSTEM */
+            app_screen = SCREEN_HOME;
+            return 1;
+        case ACT_TEMPO:           /* the keys of HOME do nothing here: for main they would change the tempo, the */
+        case ACT_DIAL_PREV:       /* dials of TRACKS or the octave, unseen */
+        case ACT_DIAL_NEXT:
+        case ACT_DIAL_CHANGE:
+        case ACT_OCT_UP:
+            return 1;
+        default:
             return 0;
-        hm_wait();                /* back to the tab of ABOUT, SYSTEM */
-        app_screen = SCREEN_HOME;
-        return 1;
+        }
     }
     switch (a.k) {
     case ACT_OCT_DN:
@@ -736,7 +492,7 @@ uint8_t home_tab_key(act_t a, uint8_t rep)
         app_screen = SCREEN_TRACKS;
         return 1;
     case ACT_TEMPO:
-        if (S.shown) {
+        if (S.ok) {
             S.tab = (uint8_t)((uint8_t)(S.tab + (a.arg < 0 ? n - 1 : 1)) % n);
             S.row = 0;
             pick(0);
@@ -745,7 +501,7 @@ uint8_t home_tab_key(act_t a, uint8_t rep)
         return 1;
     case ACT_DIAL_PREV:
     case ACT_DIAL_NEXT:
-        if (S.shown) {
+        if (S.ok) {
             pick(a.k == ACT_DIAL_NEXT ? 1 : -1);
             S.dirty = 1;
         }
@@ -754,7 +510,7 @@ uint8_t home_tab_key(act_t a, uint8_t rep)
         step(a.arg);
         return 1;
     case ACT_OCT_UP:
-        if (S.shown && is_row(S.row) && (val(S.row)[SLG_V_FLAGS] & SLG_VF_ACTION))
+        if (S.ok && is_row(S.row) && (val(S.row)[SLG_V_FLAGS] & SLG_VF_ACTION))
             app_screen = SCREEN_ABOUT;
         else
             step(1);

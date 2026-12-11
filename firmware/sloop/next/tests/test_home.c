@@ -430,7 +430,11 @@ static void test_about_opens_and_returns(void)
     home_leave();
     draw(1);
     CHECK(at(HM_TITLE_X, LC_BAR_Y, "ABOUT") && big_is(AB_NAME_X, AB_LOGO_Y, "NEXTBOX", PAL_WHITE));
-    CHECK(key(ACT_TEMPO, 1) == 0 && key(ACT_DIAL_CHANGE, 1) == 0 && sent_n == 0);
+    /* the keys of HOME are taken and do nothing (for main they would change the tempo, a TRACKS dial, the octave) */
+    CHECK(key(ACT_TEMPO, 1) == 1 && key(ACT_TEMPO, -10) == 1 && key(ACT_DIAL_CHANGE, 1) == 1);
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && key(ACT_DIAL_PREV, 0) == 1 && key(ACT_DIAL_NEXT, 0) == 1);
+    CHECK(key(ACT_OCT_UP, 0) == 1 && app_screen == SCREEN_ABOUT && sent_n == 0);
+    CHECK(key(ACT_PLAY, 0) == 0 && key(ACT_REC, 0) == 0 && key(ACT_TRACK, 1) == 0 && key(ACT_MENU, 0) == 0);
     CHECK(key(ACT_OCT_DN, 0) == 1 && app_screen == SCREEN_HOME);
     home_leave();
     snap();
