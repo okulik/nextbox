@@ -6,7 +6,8 @@
  *
  * The look (the global constraints of plan 5b, shown to the owner at O1):
  *   - a card is a box with its title in the top border (and a GLOBAL tag on the right of it for a song card of a
- *     button other than GLO), the box in G3 and the title white on the card with the frame, G2 and G4 on the others;
+ *     button other than GLO), the box in G3 and the title white on the card with the white frame, G2 and G4 on the
+ *     others;
  *   - its values laid out 2 x 2 as the knobs sit (a card of one value: that value over the whole area), each label in
  *     its knob colour, the value in G4 (white in the frame), its unit in G3, centred in its quarter;
  *   - three scales (PG_SC_*): big values are unscii at 4 x (4 x 4 cells a character) on 15 quadrant tiles; medium
@@ -30,12 +31,22 @@
  * drawn only in some values or graphs draws only their quarters and graphs (a held arrow sends one about every 80
  * ms); a new header (button, track, engine, card count) or card title draws the screen or the card again.
  *
+ * The keys (plan 5b task 5, spec 10.3, 10.4 and 10.20): UP and DOWN walk the white frame over the values in reading
+ * order across the cards (card x 4 + place, round), past the empty places; LEFT and RIGHT (C+ by 10) add to the steps
+ * of the frame, which go to the Pi as one SLC_PAGE at the end of the frame (a held arrow too, as vals.h does), and the
+ * value changes when the next image comes; the same page key again puts the frame on the first value of the next
+ * card; BREAK goes back to TRACKS. The frame is kept by its card and place: when the image of a new card set has no
+ * value there, it goes to the value before it. The note keys play (the keys of KL_NONE). Main opens the screen from
+ * the page keys (pages_go) and makes it follow the selected track (pages_follow): on the drum track ENV, LFO, SEL and
+ * ARP do not open (DRUM TRACK), EDIT is DRUMS, FX shows its six cards (row 175, row 182).
+ *
  * Portable C: built by z88dk for the app and by cc for the host test (tests/test_pages.c, with tests/scr_host.c).
  * No apostrophes in this file (z88dk pragma pre-pass).
  *
- * The code and rodata are in the screen bank SB_PAGES (screens.h, bank 33, its first 8 KB page in slot 6); the
- * image, the image drawn, the variables and the buffers are in its second page, in slot 7 (pages_ram.asm), where
- * pg_fetch copies with the second bulk page in slot 6; pages_btn is resident. */
+ * The code and rodata are in the screen bank SB_PAGES (screens.h, bank 33, from 0xC000 up to its buffers at 0xF500);
+ * the variables are in the section too and the buffers (the image, the image drawn) at fixed addresses in its second
+ * page, slot 7 (pages_ram.asm), where pg_fetch copies with the second bulk page in slot 6; pages_btn and pages_from
+ * are resident. */
 #ifndef SLOOP_PAGES_H
 #define SLOOP_PAGES_H
 #include <stdint.h>
@@ -57,32 +68,62 @@
 #define PG_NTALL  26              /* pairs: up to tile 255 */
 #define PG_TLAST  ((uint8_t)255)  /* the last tile defined */
 
-/* The button of the screen open or last open (SLG_B_*): an image of another button is never drawn. Resident. */
-extern uint8_t pages_btn;
+/* The button of the screen open or last open (SLG_B_*): an image of another button is never drawn. The screen it was
+ * opened from (app_screen, cards.h): where the drum track sends ENV, LFO, SEL and ARP back to. Resident. */
+extern uint8_t pages_btn, pages_from;
 
 /* Opens the screen of button btn (SLG_B_ENV .. SLG_B_GLO): pages_btn, the frame on the first value, and the next
- * pages_draw waits for the first image of btn the Pi writes (the slot is read again from scratch). */
+ * pages_draw waits for the first image of btn the Pi writes (the slot is read again from scratch). The steps of the
+ * button before go first (dropped if the ring is full). */
 void pages_open(uint8_t btn);
 
-/* Once per frame while the screen shows: takes a new image (pg_fetch, applink.h; PAGES_CANNED: the canned one) and
- * draws what differs from the screen; full (main sets it on the switch) draws the frame of the screen again at the
- * next image. v may be 0 (no state yet): the status bar and the footer then show what needs no state. */
+/* The page key of main (ACT_PAGES with the letter let, N L F K E A G for ENV LFO FX SEL EDIT ARP GLO; C+E on the drum
+ * track, DRUMS, is main before this): on the drum track N, L, K and A open nothing and return 1, for main to say DRUM
+ * TRACK. Otherwise the screen of the button opens (pages_open), app_screen becomes SCREEN_PAGES, pages_from the screen
+ * it was opened from (another button opened over it keeps it), and SLC_VIEW SLV_PAGES with the button goes at once
+ * (al_view); 0. Main sends the same view after each key (main.c switched: pages_btn on SCREEN_PAGES). */
+uint8_t pages_go(uint8_t let);
+
+/* Main, after every key and every state (main.c switched): the screen follows the selected track, kbd_track. On the
+ * drum track ENV, LFO, SEL and ARP go back to pages_from (app_screen) and return PG_F_BACK, for main to say DRUM
+ * TRACK; EDIT returns PG_F_DRUMS, for main to open DRUMS (drums.h, another bank); FX and GLO stay (PG_F_NONE) and the
+ * image of the drum track draws them again (FX: six cards). PG_F_NONE off this screen. */
+#define PG_F_NONE  0
+#define PG_F_BACK  1
+#define PG_F_DRUMS 2
+uint8_t pages_follow(void);
+
+/* The mouse (main.c point): pages_hit is the value whose quarter holds cell (x, y), card x 4 + place, or HIT_NONE
+ * (mouse.h: an empty place, a border, the bar, no image); pages_point frames value idx as UP and DOWN would and adds
+ * n steps (n may be 0) as LEFT and RIGHT do, 1; 0 when idx is no value of the image drawn. */
+uint8_t pages_hit(uint8_t x, uint8_t y);
+uint8_t pages_point(uint8_t idx, int8_t n);
+
+/* Once per frame while the screen shows: sends the steps of the frame (SLC_PAGE; kept while the ring is full), takes
+ * a new image (pg_fetch, applink.h; PAGES_CANNED: the canned one) and draws what differs from the screen, the white
+ * frame where it moved; full (main sets it on the switch) draws the frame of the screen again at the next image. v
+ * may be 0 (no state yet): the status bar and the footer then show what needs no state. */
 void pages_draw(const sl_view_t *v, uint8_t full);
 
 /* The cells of value idx (card x 4 + place) in the layout of the image drawn: its quarter, the place of its label,
- * its value and its unit (the white frame of plan 5b task 5, the mouse). 0 when nothing is drawn or idx has no
- * quarter there. */
+ * its value and its unit (the mouse). 0 when nothing is drawn or idx has no quarter there. */
 typedef struct { uint8_t x, y, w, h; } pg_rect_t;
 uint8_t pages_rect(uint8_t idx, pg_rect_t *r);
 
-/* Its row of screen_tab (screens.h). The keys come with plan 5b task 5: pages_tab_key uses none yet but, in the
- * PAGES_CANNED build, SPACE, which shows the next canned image. pages_help shows a message over the status bar for
- * 1.5 s (0 takes it away), pages_status one that stays until pages_status(0) (NO PI), as cards.c does; pages_leave
- * forgets the image drawn, so the next opening waits for a new one. */
+/* Its row of screen_tab (screens.h). pages_tab_key takes UP, DOWN, LEFT, RIGHT (a repeat as a press), the page key of
+ * its button and BREAK (above), and in the PAGES_CANNED build SPACE, which shows the next canned image; any other
+ * key is for main (0). pages_help shows a message over the status bar for 1.5 s (0 takes it away), pages_status one
+ * that stays until pages_status(0) (NO PI), as cards.c does; pages_leave sends the steps of the frame (dropped if the
+ * ring is full) and forgets the image drawn, so the next opening waits for a new one. */
 void pages_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
 uint8_t pages_tab_key(act_t a, uint8_t rep);
 void pages_help(const char *msg);
 void pages_status(const char *msg);
 void pages_leave(void);
+
+/* The rows of HOME and ABOUT until plan 5b task 6 (home.c): their title on a blank screen at the switch; BREAK goes
+ * back to TRACKS, any other key is for main */
+void pages_stub_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
+uint8_t pages_stub_key(act_t a, uint8_t rep);
 
 #endif

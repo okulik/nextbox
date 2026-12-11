@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host test of pages.c (the generic card screen of plan 5b) and pg_fetch (applink.c) through the host screen
  * (scr_host.c) and the host second bulk page (host_bulk1: bulk slot 4 at its start). The images are made here from
- * the format of proto/sloop_page.h, as the Pi writes them. */
+ * the format of proto/sloop_page.h, as the Pi writes them. Since task 5 the screen is live: opened from the keys
+ * (pages_go), its frame walked and stepped (SLC_PAGE, one a frame), the drum track rules (pages_follow). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -10,12 +11,18 @@
 #include "bulk.h"
 #include "../../../../platform/proto/slnx.h"
 #include "../../proto/sloop_page.h"
+#include "../../proto/sloop_cmd.h"
 #include "../pages.h"
 #include "../applink.h"
 #include "../layout.h"
+#include "../cards.h"
+#include "../mouse.h"
 
-/* What kbd.asm owns on the Next: the octave the status bar shows */
+/* What kbd.asm owns on the Next: the octave the status bar shows, the selected track */
 uint8_t kbd_track, kbd_base = 48;
+/* What cards.c and main.c own on the Next: the screen to show, the link the steps and views go through */
+uint8_t app_screen;
+al_t app_link;
 
 static sl_view_t v;
 
@@ -807,6 +814,392 @@ static void test_tiles_within_budget(void)
     }
 }
 
+
+/* ---- the live screen (task 5) ---- */
+
+static uint8_t sent_n, sent_op, sent_a[5], refuse;
+
+/* The command ring (app_link.send): refuse set, it is full */
+static uint8_t cap(uint8_t op, const uint8_t *a5)
+{
+    if (refuse)
+        return 0;
+    sent_n++;
+    sent_op = op;
+    memcpy(sent_a, a5, 5);
+    return 1;
+}
+
+/* One command went since sent_n was cleared: op with a0, a1, a2, then zeros */
+static int sent(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2)
+{
+    return sent_n == 1 && sent_op == op && sent_a[0] == a0 && sent_a[1] == a1 && sent_a[2] == a2 && !sent_a[3] &&
+           !sent_a[4];
+}
+
+static act_t act(act_kind_t k, int arg)
+{
+    act_t a;
+
+    a.k = k;
+    a.arg = (int8_t)arg;
+    return a;
+}
+
+static uint8_t key(act_kind_t k, int arg)
+{
+    return pages_tab_key(act(k, arg), 0);
+}
+
+/* The link as main has it once nextboxd attached, on TRACKS */
+static void link(void)
+{
+    memset(&app_link, 0, sizeof app_link);
+    app_link.send = cap;
+    app_link.linked = 1;
+    refuse = 0;
+}
+
+/* The page screen of letter let opened from TRACKS on track 0 (pages_go, as main does it), the image im posted and
+ * drawn */
+static void live(uint8_t let)
+{
+    fresh_view();
+    link();
+    kbd_track = 0;
+    app_screen = SCREEN_TRACKS;
+    clear();
+    CHECK(pages_go(let) == 0 && app_screen == SCREEN_PAGES);
+    post();
+    draw();
+    sent_n = 0;
+}
+
+/* 1 when the frame is on value idx: RIGHT, then the frame ends with one SLC_PAGE of +1 for it */
+static int frame_is(uint8_t idx)
+{
+    sent_n = 0;
+    key(ACT_DIAL_CHANGE, 1);
+    draw();
+    return sent(SLC_PAGE, pages_btn, idx, 1);
+}
+
+/* 1 when value idx shows white (the frame): a cell of its quarter drawn in PAL_WHITE */
+static int lit(uint8_t idx)
+{
+    pg_rect_t r;
+    uint8_t x, y;
+
+    if (!pages_rect(idx, &r))
+        return 0;
+    for (y = r.y; y < r.y + r.h; y++)
+        for (x = r.x; x < r.x + r.w; x++)
+            if (host_ch[y][x] && host_pal[y][x] == PAL_WHITE)
+                return 1;
+    return 0;
+}
+
+/* 1 when every cell that differs from the snapshot is in quarter a or b, or on the bar or the footer */
+static int changed_in(uint8_t a, uint8_t b)
+{
+    pg_rect_t ra, rb;
+    uint8_t x, y;
+
+    if (!pages_rect(a, &ra) || !pages_rect(b, &rb))
+        return 0;
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            if ((host_ch[y][x] != snap_ch[y][x] || host_pal[y][x] != snap_pal[y][x]) && y != LC_BAR_Y &&
+                y != LC_FSTEP_Y && y != LC_FTEXT_Y && !(x >= ra.x && x < ra.x + ra.w && y >= ra.y && y < ra.y + ra.h) &&
+                !(x >= rb.x && x < rb.x + rb.w && y >= rb.y && y < rb.y + rb.h))
+                return 0;
+    return 1;
+}
+
+static void empty(uint8_t c, uint8_t i)
+{
+    memset(cd(c) + SLG_C_VAL(i), 0, SLG_VAL_LEN);
+    cd(c)[SLG_C_VAL(i) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+}
+
+/* C+N, S+N, C+L ...: the screen of the button, SLC_VIEW SLV_PAGES with it at once, pages_from the screen it was
+ * opened from (another button opened over it keeps that) */
+static void test_open_sends_view_with_button(void)
+{
+    static const uint8_t let[7] = { LET_N, LET_L, LET_F, LET_K, LET_E, LET_A, LET_G };
+    uint8_t b;
+
+    for (b = 0; b < 7; b++) {
+        link();
+        kbd_track = 1;
+        app_screen = SCREEN_TRACKS;
+        sent_n = 0;
+        CHECK(pages_go(let[b]) == 0);
+        CHECK(app_screen == SCREEN_PAGES && pages_btn == b && pages_from == SCREEN_TRACKS);
+        CHECK(sent(SLC_VIEW, SLV_PAGES, b, 0));
+    }
+    CHECK(SLG_B_ENV == 0 && SLG_B_GLO == 6);
+    sent_n = 0;
+    CHECK(pages_go(LET_L) == 0 && pages_btn == SLG_B_LFO && pages_from == SCREEN_TRACKS);   /* GLO to LFO */
+    CHECK(sent(SLC_VIEW, SLV_PAGES, SLG_B_LFO, 0));
+    app_screen = SCREEN_NOTES;
+    CHECK(pages_go(LET_G) == 0 && app_screen == SCREEN_PAGES && pages_from == SCREEN_NOTES);
+    kbd_track = 0;
+}
+
+/* UP and DOWN walk the values in reading order across the cards, round, skipping the empty places; the frame moves
+ * with only the two quarters drawn again (and the two boxes when the card changes) */
+static void test_walk_skips_empty(void)
+{
+    uint8_t i;
+
+    fx();
+    empty(0, 2);                                          /* FX: its third place empty */
+    live(LET_F);
+    CHECK(frame_is(0) && lit(0) && !lit(1));
+    snap();
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);
+    draw();
+    CHECK(changed_in(0, 1));
+    CHECK(lit(1));
+    CHECK(!lit(0));
+    CHECK(frame_is(1));
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(3));                                   /* past the empty place */
+    key(ACT_DIAL_NEXT, 0);
+    draw();
+    CHECK(frame_is(4) && lit(4) && !lit(3));              /* FILTER, one value */
+    CHECK(host_ch[2][28] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2 && host_pal[2][30] == PAL_WHITE);
+    CHECK(strstr(host_row(LC_FTEXT_Y), "7 PAGES  FILTER") != 0);
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(8));                                   /* past the places FILTER does not have: SLICER */
+    key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(4));
+    for (i = 0; i < 3; i++)
+        key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(0));
+    key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(27));                                  /* round: REV/CHO, its last */
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(0));
+}
+
+/* The steps of a frame go out as one SLC_PAGE at its end (a held arrow too); with the ring full they wait and go
+ * as one; a step on another value first sends what was made on the one before */
+static void test_steps_coalesce_per_frame(void)
+{
+    env();
+    live(LET_N);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && pages_tab_key(act(ACT_DIAL_CHANGE, 1), 1) == 1);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 3));
+    sent_n = 0;
+    draw();
+    CHECK(sent_n == 0);
+    refuse = 1;
+    key(ACT_DIAL_CHANGE, -1);
+    draw();
+    key(ACT_DIAL_CHANGE, -1);
+    draw();
+    refuse = 0;
+    CHECK(sent_n == 0);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 0xFE));
+    sent_n = 0;
+    key(ACT_DIAL_CHANGE, 1);
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(sent_n == 0);
+    key(ACT_DIAL_CHANGE, 1);
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 1));
+    sent_n = 0;
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 1, 1));
+}
+
+/* C+LEFT and C+RIGHT: 10 steps; the sum of a frame stays within an i8 step (-127..127) */
+static void test_c_step_ten(void)
+{
+    uint8_t i;
+
+    env();
+    live(LET_N);
+    key(ACT_DIAL_CHANGE, -10);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 0xF6));
+    sent_n = 0;
+    for (i = 0; i < 13; i++)
+        key(ACT_DIAL_CHANGE, 10);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 127));
+    sent_n = 0;
+    for (i = 0; i < 13; i++)
+        key(ACT_DIAL_CHANGE, -10);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, (uint8_t)-127));
+}
+
+/* The same C+ key again: the frame on the first value of the next card, round (GLO DRUMS: CH4 is empty); another
+ * page key is main's (the other button) */
+static void test_same_key_next_card(void)
+{
+    fill(SLG_B_GLO, 5);
+    empty(2, 0);
+    live(LET_G);
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(4));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(9));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(12));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(16));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(0));
+    CHECK(key(ACT_PAGES, LET_N) == 0 && key(ACT_PAGES, LET_P) == 0);
+    CHECK(app_screen == SCREEN_PAGES && pages_btn == SLG_B_GLO);
+    /* S+N on ENV: the same key */
+    env();
+    live(LET_N);
+    CHECK(pages_tab_key(act(ACT_PAGES, LET_N), 0) == 1 && frame_is(4) && lit(4));
+}
+
+/* The frame stays on a value that exists when the card set changes (EDIT ANALOG to FM6: 5 cards to 4), or when its
+ * place empties: the value before it */
+static void test_frame_clamped_when_cards_shrink(void)
+{
+    uint8_t i;
+
+    fill(SLG_B_EDIT, 5);
+    live(LET_E);
+    for (i = 0; i < 4; i++)
+        key(ACT_PAGES, LET_E);
+    key(ACT_DIAL_NEXT, 0);
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(18) && lit(18));
+    fill(SLG_B_EDIT, 4);
+    post();
+    draw();
+    CHECK(frame_is(15) && lit(15));
+    CHECK(host_ch[19][40] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2);
+    key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(14));
+    empty(3, 2);
+    post();
+    draw();
+    CHECK(frame_is(13) && lit(13) && !lit(14));
+}
+
+/* S+4 under ENV, LFO, SEL or ARP: back to the screen it was opened from, with DRUM TRACK (main says it); the steps
+ * of the frame still go (pages_leave, main draws the switch) */
+static void test_drum_select_closes_env(void)
+{
+    static const uint8_t let[4] = { LET_N, LET_L, LET_K, LET_A };
+    uint8_t i;
+
+    for (i = 0; i < 4; i++) {
+        link();
+        kbd_track = 0;
+        app_screen = SCREEN_NOTES;
+        CHECK(pages_go(let[i]) == 0 && pages_from == SCREEN_NOTES);
+        CHECK(pages_follow() == PG_F_NONE && app_screen == SCREEN_PAGES);   /* a synth track: it stays */
+        kbd_track = SLC_DRUMS;
+        CHECK(pages_follow() == PG_F_BACK && app_screen == SCREEN_NOTES);
+        CHECK(pages_follow() == PG_F_NONE);
+    }
+    env();
+    live(LET_N);
+    key(ACT_DIAL_CHANGE, 1);
+    kbd_track = SLC_DRUMS;
+    CHECK(pages_follow() == PG_F_BACK && app_screen == SCREEN_TRACKS && sent_n == 0);
+    pages_leave();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 1));
+    kbd_track = 0;
+}
+
+/* S+4 under EDIT: DRUMS (main opens it, as C+E on the drum track) */
+static void test_drum_select_edit_opens_drums(void)
+{
+    link();
+    kbd_track = 2;
+    app_screen = SCREEN_TRACKS;
+    CHECK(pages_go(LET_E) == 0 && pages_btn == SLG_B_EDIT);
+    kbd_track = SLC_DRUMS;
+    CHECK(pages_follow() == PG_F_DRUMS && app_screen == SCREEN_PAGES);
+    kbd_track = 0;
+}
+
+/* S+4 under FX: it stays, and the image of the drum track (six cards) draws it again; GLO stays too */
+static void test_drum_select_fx_stays(void)
+{
+    fx();
+    live(LET_F);
+    CHECK(at(30, 2, "FILTER"));
+    kbd_track = SLC_DRUMS;
+    CHECK(pages_follow() == PG_F_NONE && app_screen == SCREEN_PAGES);
+    fill(SLG_B_FX, 6);
+    im[SLG_H_TRACK] = SLC_DRUMS;
+    im[SLG_H_FLAGS] = SLG_HF_DRUM;
+    post();
+    draw();
+    CHECK(at(18, 2, "T1") && at(2, 15, "T2"));
+    CHECK(strstr(host_row(LC_FTEXT_Y), "6 PAGES") != 0);
+    kbd_track = 0;
+    app_screen = SCREEN_TRACKS;
+    CHECK(pages_go(LET_G) == 0);
+    kbd_track = SLC_DRUMS;
+    CHECK(pages_follow() == PG_F_NONE && app_screen == SCREEN_PAGES);
+    kbd_track = 0;
+}
+
+/* On the drum track C+N, C+L, C+K and C+A do not open (main says DRUM TRACK) and send nothing; C+F opens FX and C+G
+ * GLO */
+static void test_drum_track_env_key_says_drum_track(void)
+{
+    static const uint8_t let[4] = { LET_N, LET_L, LET_K, LET_A };
+    uint8_t i;
+
+    link();
+    kbd_track = SLC_DRUMS;
+    app_screen = SCREEN_DRUMS;
+    sent_n = 0;
+    for (i = 0; i < 4; i++)
+        CHECK(pages_go(let[i]) == 1 && app_screen == SCREEN_DRUMS && sent_n == 0);
+    CHECK(pages_go(LET_F) == 0 && app_screen == SCREEN_PAGES && pages_btn == SLG_B_FX && pages_from == SCREEN_DRUMS);
+    CHECK(sent(SLC_VIEW, SLV_PAGES, SLG_B_FX, 0));
+    CHECK(pages_go(LET_N) == 1 && app_screen == SCREEN_PAGES && pages_btn == SLG_B_FX);
+    CHECK(pages_go(LET_G) == 0 && pages_btn == SLG_B_GLO && pages_from == SCREEN_DRUMS);
+    kbd_track = 0;
+}
+
+/* BREAK: TRACKS; the steps of the frame go at the switch (pages_leave) */
+static void test_break_closes(void)
+{
+    env();
+    live(LET_N);
+    key(ACT_DIAL_CHANGE, -1);
+    CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS && sent_n == 0);
+    pages_leave();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 0xFF));
+    CHECK(key(ACT_PLAY, 0) == 0 && key(ACT_TRACK, 3) == 0 && key(ACT_SOUND, 1) == 0 && key(ACT_REC, 0) == 0);
+}
+
+/* The mouse: a cell of a quarter frames its value (an empty place, a border, the bar: none), a drag or the wheel
+ * steps it */
+static void test_mouse_frames_value(void)
+{
+    pg_rect_t r;
+
+    fx();
+    live(LET_F);
+    CHECK(pages_rect(9, &r));
+    CHECK(pages_hit(r.x, r.y) == 9 && pages_hit((uint8_t)(r.x + r.w - 1), (uint8_t)(r.y + r.h - 1)) == 9);
+    CHECK(pages_hit(0, 2) == HIT_NONE && pages_hit(5, LC_BAR_Y) == HIT_NONE);
+    CHECK(pages_rect(4, &r) && pages_hit((uint8_t)(r.x + r.w - 1), (uint8_t)(r.y + r.h - 1)) == 4);   /* FILTER */
+    CHECK(pages_point(5, 0) == 0 && pages_point(HIT_NONE, 0) == 0);
+    CHECK(pages_point(9, 0) == 1 && frame_is(9) && lit(9));
+    sent_n = 0;
+    CHECK(pages_point(10, -2) == 1);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_FX, 10, 0xFE) && lit(10));
+}
+
 int main(void)
 {
     RUN(test_fetch_rejects_odd_and_moved);
@@ -823,5 +1216,17 @@ int main(void)
     RUN(test_tall_sweep);
     RUN(test_global_tag);
     RUN(test_tiles_within_budget);
+    RUN(test_open_sends_view_with_button);
+    RUN(test_walk_skips_empty);
+    RUN(test_steps_coalesce_per_frame);
+    RUN(test_c_step_ten);
+    RUN(test_same_key_next_card);
+    RUN(test_frame_clamped_when_cards_shrink);
+    RUN(test_drum_select_closes_env);
+    RUN(test_drum_select_edit_opens_drums);
+    RUN(test_drum_select_fx_stays);
+    RUN(test_drum_track_env_key_says_drum_track);
+    RUN(test_break_closes);
+    RUN(test_mouse_frames_value);
     T_DONE();
 }

@@ -29,6 +29,7 @@ uint8_t sl_decode(const uint8_t *buf, uint16_t len, uint8_t ver, sl_view_t *v)
     v->bpm = get16(buf + SLS_BPM);
     v->swing = get16(buf + SLS_SWING);
     v->tune = get16(buf + SLS_TUNE);
+    v->theme = buf[SLS_THEME];
     for (k = 0; k < SL_NTRACKS; k++) {
         b = buf + SLS_TRK(k);
         t = &v->trk[k];
@@ -86,7 +87,7 @@ sl_diff_t sl_diff(const sl_view_t *a, const sl_view_t *b)
     uint8_t k;
 
     if (a->flags != b->flags || a->sel != b->sel || a->solo != b->solo || a->click != b->click ||
-        a->bpm != b->bpm || a->swing != b->swing || a->tune != b->tune)
+        a->bpm != b->bpm || a->swing != b->swing || a->tune != b->tune || a->theme != b->theme)
         d |= SLD_HEAD;
     for (k = 0; k < SL_NTRACKS; k++) {
         s = &a->trk[k];

@@ -101,37 +101,37 @@ class MapcheckTest(unittest.TestCase):
         self.assertIn("BANK_32", err)
 
     def test_bank33_limit(self):
-        """Bank 33 (SB_PAGES, the card screen of plan 5b) holds at most 8,192 bytes: slot 7 is its window onto the
-        second bulk page, where pg_fetch reads the page image."""
+        """Bank 33 (SB_PAGES, the page screens of plan 5b) holds at most 13,568 bytes, up to its buffers at 0xF500 in
+        its second page: pg_fetch maps the second bulk page into slot 6, so slot 7 stays the bank (plan 5b task 5)."""
         rc, out, err = run(MAP)
         self.assertEqual(rc, 0, err)
-        self.assertIn("BANK_33: 6144 bytes, 2048 free", out)
+        self.assertIn("BANK_33: 6144 bytes, 7424 free", out)
         size = "__BANK_33_size                  = "
-        rc, out, err = run(MAP.replace(size + "$1800", size + "$2000"))   # 8,192 bytes: at the limit
+        rc, out, err = run(MAP.replace(size + "$1800", size + "$3500"))   # 13,568 bytes: at the limit
         self.assertEqual(rc, 0, err)
-        self.assertIn("BANK_33: 8192 bytes, 0 free", out)
-        rc, _, err = run(MAP.replace(size + "$1800", size + "$2001"))
+        self.assertIn("BANK_33: 13568 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$1800", size + "$3501"))
         self.assertEqual(rc, 1)
-        self.assertIn("BANK_33: 8193 bytes is over 8192", err)
+        self.assertIn("BANK_33: 13569 bytes is over 13568", err)
         rc, _, err = run(MAP.replace("__BANK_33_size", "__BANK_99_size"))
         self.assertEqual(rc, 1)
         self.assertIn("__BANK_33_size is not in the map", err)
 
     def test_limit_option(self):
-        """--limit 33=13568 gives bank 33 the bytes below the buffers of the card screen in its second page: the
-        canned build of plan 5b task 4 (PAGES_CANNED). The other 8 KB banks keep their limit."""
+        """--limit BANK=BYTES sets another limit for one of the banks with their own (31, 32, 33); the others keep
+        theirs."""
         size = "__BANK_33_size                  = "
-        rc, out, err = run(MAP.replace(size + "$1800", size + "$3500"), "--limit", "33=13568")
+        rc, out, err = run(MAP.replace(size + "$1800", size + "$2000"), "--limit", "33=8192")
         self.assertEqual(rc, 0, err)
-        self.assertIn("BANK_33: 13568 bytes, 0 free", out)
-        rc, _, err = run(MAP.replace(size + "$1800", size + "$3501"), "--limit", "33=13568")
+        self.assertIn("BANK_33: 8192 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$1800", size + "$2001"), "--limit", "33=8192")
         self.assertEqual(rc, 1)
-        self.assertIn("BANK_33: 13569 bytes is over 13568", err)
+        self.assertIn("BANK_33: 8193 bytes is over 8192", err)
         size = "__BANK_31_size                  = "
-        rc, _, err = run(MAP.replace(size + "$1000", size + "$2001"), "--limit", "33=13568")
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$2001"), "--limit", "33=8192")
         self.assertEqual(rc, 1)
         self.assertIn("BANK_31: 8193 bytes is over 8192", err)
-        self.assertEqual(run(MAP, "--limit", "34=9000")[0], 2)            # not a bank of 8 KB
+        self.assertEqual(run(MAP, "--limit", "34=9000")[0], 2)            # not a bank of its own limit
         self.assertEqual(run(MAP, "--limit", "33=16385")[0], 2)           # more than a bank
         self.assertEqual(run(MAP, "--limit")[0], 2)
 

@@ -7,7 +7,7 @@
 ;   in the resident data and BSS sections only, so the bytes are reserved here, as open_ram.asm does. PAGES_RAM in
 ;   pages.c is its size, and pages.c checks that pg_t fits in it.
 ; - The buffers are at fixed addresses in the second page of the bank (page 67, slot 7), past the section, which
-;   mapcheck keeps within the first 8 KB (the canned build: under PG_RAM, mapcheck --limit): pages_img (SLG_MAX, where
+;   mapcheck keeps under PG_RAM (13,568 bytes; pg_fetch maps the bulk page into slot 6): pages_img (SLG_MAX, where
 ;   pg_fetch copies bulk slot 4 with the bulk page in slot 6), pages_old (the image drawn), pages_line (80
 ;   cells of tile and style), pages_gcol (80 heights, 80 styles, 80 flags of the graph columns),
 ;   pages_tall (96) and pages_pair (26: the tall glyph cache) and pages_seq (the seq of pg_fetch, which also reads

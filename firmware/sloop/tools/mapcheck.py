@@ -7,10 +7,11 @@
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
 - The screen banks BANK_24..BANK_27 and BANK_29..BANK_33 (MMU slots 6-7; bank 28 is the shared page): each section
-  at most 16,384 bytes, but BANK_31, BANK_32 and BANK_33 at most 8,192 (code, rodata and their variables): MMU slot
-  7 is their data window (the file area, the list page; the buffers of the card screen in the second page of bank
-  33), so only slot 6 holds them. --limit BANK=BYTES sets another limit for one of them, up to 16,384: the canned
-  build of the card screen (PAGES_CANNED=1, plan 5b task 4) gives bank 33 the bytes below its buffers.
+  at most 16,384 bytes, but BANK_31 and BANK_32 at most 8,192 (code, rodata and their variables): MMU slot 7 is their
+  data window (the file area, the list page), so only slot 6 holds them; and BANK_33 at most 13,568, up to the
+  buffers of the page screens at 0xF500 in its second page (pages_ram.asm): pg_fetch maps the second bulk page into
+  slot 6 for its copy, so slot 7 stays the bank while the screen runs (plan 5b task 5). --limit BANK=BYTES sets
+  another limit for one of them, up to 16,384.
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
 
@@ -23,7 +24,7 @@ RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
 BANKS = (24, 25, 26, 27, 29, 30, 31, 32, 33)
 BANK_SIZE = 16384
-LIMITS = {31: 8192, 32: 8192, 33: 8192}   # the others BANK_SIZE
+LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
 # "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"

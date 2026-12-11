@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 4, the
- * layout of version 3), as
+/* Host test of model.c: state blocks encoded here in plain C with the layout of proto/sloop_state.h (version 5, the
+ * layout of version 3 with SLS_THEME), as
  * the engine writes them (pi/src/sloop_engine_cmd.c, sloop_state), then decoded and diffed. */
 #include <stdint.h>
 #include <string.h>
@@ -10,7 +10,7 @@
 
 /* What the engine knows, in its own terms; enc() lays it out as sloop_state does */
 typedef struct {
-    int playing, sel, solo, clock, bpm, swing, tune;
+    int playing, sel, solo, clock, bpm, swing, tune, theme;
     struct { int engine, sound, mute, level, pan, slen, pos; uint8_t occ[8]; } t[4];
     /* version 2 */
     int rec, rec_trk, rec_beat, rec_mode, rec_start, rec_quant, ft_secs, ft_bars, ft_bpm;
@@ -39,6 +39,7 @@ static void enc(const proj_t *p, uint8_t *buf)
     put16(buf + SLS_BPM, p->bpm);
     put16(buf + SLS_SWING, p->swing);
     put16(buf + SLS_TUNE, p->tune);
+    buf[SLS_THEME] = (uint8_t)p->theme;
     for (int k = 0; k < 4; k++) {
         uint8_t *t = buf + SLS_TRK(k), steps = 0;
         t[SLS_T_ENGINE] = k == 3 ? SLS_ENGINE_DRUMS : (uint8_t)p->t[k].engine;
@@ -428,6 +429,27 @@ static void test_v5_only(void)
     CHECK(sl_decode(buf, SLS_LEN, 5, &v) == 1);
 }
 
+/* SLS_THEME (v5): the HOME COLOR, 0..4 (GREEN .. MONO); a change is a header change (the screens recolour) */
+static void test_theme_decoded(void)
+{
+    proj_t p = fresh(), q;
+    sl_view_t a, b;
+
+    for (int t = 0; t < 5; t++) {
+        q = p;
+        q.theme = t;
+        b = view_of(&q);
+        CHECK(b.theme == t);
+    }
+    p.theme = 4;                   /* SLOOP default: MONO */
+    a = view_of(&p);
+    CHECK(a.theme == 4);
+    q = p;
+    q.theme = 1;
+    b = view_of(&q);
+    CHECK(sl_diff(&a, &b) == SLD_HEAD);
+}
+
 static void test_diff_song_and_file(void)
 {
     proj_t p = fresh(), q;
@@ -504,6 +526,7 @@ int main(void)
     RUN(test_decode_v3_song);
     RUN(test_decode_v2_refused);
     RUN(test_v5_only);
+    RUN(test_theme_decoded);
     RUN(test_diff_song_and_file);
     RUN(test_unsaved_macro);
     T_DONE();

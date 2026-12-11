@@ -32,8 +32,9 @@
                            * 8 KB (mapcheck): slot 7 is its window onto a file page */
 #define SB_OPEN   32      /* open.c (OPEN) and saveas.c (SAVE AS). At most 8 KB (mapcheck): slot 7 is its window
                            * onto the list page */
-#define SB_PAGES  33      /* pages.c (the card screen of plan 5b) with its image (pages_ram.asm). At most 8 KB
-                           * (mapcheck): slot 7 is its window onto the second bulk page (pg_fetch, applink.h) */
+#define SB_PAGES  33      /* pages.c (the page screens of plan 5b, the stubs of HOME and ABOUT) with its image
+                           * (pages_ram.asm): code up to its buffers at 0xF500 in the second page (mapcheck), as
+                           * pg_fetch (applink.h) maps the second bulk page into slot 6 for its copy */
 
 /* Maps 16 KB bank into the window: NR 0x56 = 2 bank, NR 0x57 = 2 bank + 1 (nextreg instructions, so the ISR may
  * run at any point). screen_cur is the bank it mapped last: main.c app_file maps the caller bank back from it. */

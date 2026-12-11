@@ -9,7 +9,8 @@
  * A full draw makes every card; an image that differs from the one drawn (pages_old) only in values or graph data
  * makes only those quarters and graphs (update); a new title, count or graph kind makes its card. Each part works
  * out its layout once (a graph its columns once), then makes its rows: the full draw of plan 5b task 4 made every
- * row from scratch and took 160 to 230 ms on the KS3.
+ * row from scratch and took 160 to 230 ms on the KS3. When the white frame moves, the quarters it left and took are
+ * made again, and the borders of their cards when the card changed (reframe).
  *
  * zsdcc: the tables of this bank are reached through pointers and the strings go straight to the calls (a banked
  * address split into bytes is refused by z80asm, docs/next-memory.md); byte arithmetic is cast to uint8_t (an int
@@ -29,6 +30,8 @@
 #include "shared.h"
 #include "applink.h"
 #include "kbd.h"
+#include "screens.h"              /* app_link, app_screen (cards.h) */
+#include "mouse.h"                /* HIT_NONE */
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_page.h"
 #ifdef PAGES_CANNED
@@ -44,8 +47,12 @@
 #define G_PLAY 0x40               /* the step playing, */
 #define G_KEY  0x20               /* a key of the scale (+ 1: its right column) */
 #define NCHARS 96                 /* ASCII 32..127 */
+#define NIDX   (4 * SLG_NCARDS_MAX)   /* the value indexes, card x 4 + place */
+#define NONE   0xFF
+/* The buttons that have nothing for the drum track (row 175): ENV, LFO, SEL and ARP */
+#define NO_DRUM(b) ((uint8_t)((1 << SLG_B_ENV | 1 << SLG_B_LFO | 1 << SLG_B_SEL | 1 << SLG_B_ARP) >> (b)) & 1)
 
-uint8_t pages_btn;
+uint8_t pages_btn, pages_from;
 
 /* The variables of the screen: pages_ram, in bank 33 (pages_ram.asm), zero when the app starts. Only the code of
  * pages.c reads them, with the bank mapped (main maps it before every call here). */
@@ -53,7 +60,10 @@ typedef struct {
     uint8_t ok;                   /* pages_img holds a whole image of pages_btn that has a layout */
     uint8_t shown;                /* an image is drawn (pages_old): the screen is this one */
     uint8_t redo;                 /* the next image draws in full: the tiles, the rules, every card */
-    uint8_t frame;                /* the value in the white frame, card x 4 + place (plan 5b task 5 moves it) */
+    uint8_t frame;                /* the value in the white frame, card x 4 + place */
+    uint8_t fdrawn;               /* the value the frame is drawn on */
+    uint8_t pidx;                 /* the value the steps not sent yet were made on, */
+    int8_t pend;                  /* and their sum (-127..127; on pages_btn) */
     uint8_t play;                 /* the transport tiles defined for SLS_F_PLAYING (1) or not (0) */
     uint8_t help_t;               /* frames the message of pages_help stays */
     const char *help_msg, *status_msg;
@@ -95,6 +105,7 @@ static uint8_t pages_tall[NCHARS], pages_pair[PG_NTALL], pages_seq;
 
 static const uint8_t LAYOUTS[] = { PG_LAYOUTS };
 static const char BTN_NAME[] = "ENV\0LFO\0FX\0SEL\0EDIT\0ARP\0GLO\0HOME";
+static const uint8_t BTN_LET[SLG_B_HOME] = { LET_N, LET_L, LET_F, LET_K, LET_E, LET_A, LET_G };   /* the page keys */
 /* The tiles drawn from bit rows (8 rows, MSB left): the box (corners TL TR BL BR, across, down; lines through the
  * middle of the cell), the keys of the scale (the cap with the stem on the right, on the left; the stems) and the
  * two tiles of the transport, stopped and playing */
@@ -715,14 +726,13 @@ static uint8_t step_col(uint8_t cx, uint8_t iw, uint8_t ih)
  * ones half way down); the root white, the scale in the track colour, the rest dim */
 static uint8_t key_col(uint8_t cx, uint8_t iw, uint8_t ih)
 {
-    uint8_t k, x;
+    uint8_t k = cx ? (uint8_t)(cx - 1) : 0, x;
 
-    for (k = 0; k < 12; k++) {
-        x = (uint8_t)(((uint16_t)k * iw) / 12);
-        if (cx == x || cx == x + 1)
-            break;
-    }
-    if (k == 12)
+    k = (uint8_t)(((uint16_t)12 * k + iw - 1) / iw);    /* the first key whose column is cx - 1 or after */
+    if (k >= 12)
+        return 0;
+    x = (uint8_t)(((uint16_t)k * iw) / 12);
+    if (x > cx)
         return 0;
     S.gf = (uint8_t)(G_KEY | (cx != x));
     if (!gbit(k))
@@ -813,10 +823,10 @@ static void edge(uint8_t x1, uint8_t t0)
     }
 }
 
-/* Card c at l (its PG_CARD bytes) whole: the top border with the title (white on the card with the frame, which has
- * a G3 box; the others G4 and G2) and the GLOBAL tag of a song card (not on GLO, all of whose cards are of the song),
- * the bottom border, the sides, the quarters and the graph */
-static void card(uint8_t c, const uint8_t *l)
+/* The borders of card c at l (its PG_CARD bytes): the top border with the title (white on the card with the frame,
+ * which has a G3 box; the others G4 and G2) and the GLOBAL tag of a song card (not on GLO, all of whose cards are of
+ * the song), the bottom border and the sides */
+static void borders(uint8_t c, const uint8_t *l)
 {
     uint8_t x0 = l[0], x1 = l[2], w = (uint8_t)(x1 - x0 + 1), t0 = (uint8_t)(S.frame >> 2) == c ? PG_TBOX3 : PG_TBOX2;
     uint8_t n, i, tag;
@@ -853,6 +863,14 @@ static void card(uint8_t c, const uint8_t *l)
     }
     scr_col_diff(x0, (uint8_t)(l[1] + 1), L, n);
     scr_col_diff(x1, (uint8_t)(l[1] + 1), L, n);
+}
+
+/* Card c at l whole: its borders, its quarters and its graph */
+static void card(uint8_t c, const uint8_t *l)
+{
+    uint8_t i;
+
+    borders(c, l);
     for (i = 0; i < (S.card[SLG_C_NVALS] == 1 ? 1 : SLG_NVALS_MAX); i++)
         quarter(i);
     if (l[4] >> 4)
@@ -890,6 +908,121 @@ static void update(void)
         if ((l[4] >> 4) && memcmp(n + SLG_C_GDATA, o + SLG_C_GDATA, SLG_GDATA_LEN))
             graph();
     }
+}
+
+/* ---- the white frame ---- */
+
+/* 1 when value idx (card x 4 + place) of image im is there: its card, a place its card has, not empty */
+static uint8_t is_val(const uint8_t *im, uint8_t idx)
+{
+    const uint8_t *c = im + SLG_CARD(idx >> 2);
+    uint8_t i = (uint8_t)(idx & 3);
+
+    return (uint8_t)(idx >> 2) < im[SLG_H_NCARDS] && i < c[SLG_C_NVALS] &&
+           !(c[SLG_C_VAL(i) + SLG_V_FLAGS] & SLG_VF_EMPTY);
+}
+
+/* The first value of image im from idx on, idx itself if it is one, going by d (1 or -1), round; NONE: none */
+static uint8_t seek(const uint8_t *im, uint8_t idx, int8_t d)
+{
+    uint8_t k;
+
+    for (k = 0; k < NIDX; k++, idx = (uint8_t)(idx + d)) {
+        if (idx >= NIDX)
+            idx = d > 0 ? 0 : NIDX - 1;
+        if (is_val(im, idx))
+            return idx;
+    }
+    return NONE;
+}
+
+/* The frame onto the value seek finds from idx, in the image drawn; nothing before the first image */
+static void go(uint8_t idx, int8_t d)
+{
+    if (S.shown && (idx = seek(pages_old, idx, d)) != NONE)
+        S.frame = idx;
+}
+
+/* A new image im: a frame on a value it does not have goes to the value before it (the first value when there is
+ * none before) */
+static void clamp(const uint8_t *im)
+{
+    uint8_t i = S.frame;
+
+    while (i < NIDX && !is_val(im, i))
+        i--;                                  /* below 0 it wraps past NIDX */
+    if (i >= NIDX)
+        i = seek(im, 0, 1);
+    if (i != NONE)
+        S.frame = i;
+}
+
+/* Quarter idx & 3 of card idx >> 2 at l, the cards of the layout (none past the one value of a card of one) */
+static void qpart(const uint8_t *l, uint8_t idx)
+{
+    uint8_t c = (uint8_t)(idx >> 2);
+
+    card_at(c, l + PG_CARD_LEN * c);
+    if (S.card[SLG_C_NVALS] != 1 || !(idx & 3))
+        quarter((uint8_t)(idx & 3));
+}
+
+/* The frame drawn where S.frame is: the quarters it left and took, the borders of their cards if the card changed */
+static void reframe(void)
+{
+    const uint8_t *l = img_layout();
+    uint8_t o = (uint8_t)(S.fdrawn >> 2), n = (uint8_t)(S.frame >> 2);
+
+    if (o != n) {
+        borders(o, l + PG_CARD_LEN * o);
+        borders(n, l + PG_CARD_LEN * n);
+    }
+    qpart(l, S.fdrawn);
+    S.fdrawn = S.frame;
+    qpart(l, S.frame);
+}
+
+/* The steps not sent yet as one SLC_PAGE: 1 when sent (or none), 0 while the ring is full (they stay) */
+static uint8_t flush(void)
+{
+    uint8_t a[5];
+
+    if (!S.pend)
+        return 1;
+    a[0] = pages_btn;
+    a[1] = S.pidx;
+    a[2] = (uint8_t)S.pend;
+    a[3] = a[4] = 0;
+    if (!app_link.send(SLC_PAGE, a))
+        return 0;
+    S.pend = 0;
+    return 1;
+}
+
+/* LEFT, RIGHT, the mouse: n steps of the framed value, added to the steps of the frame; steps made on another value
+ * go first (if the ring refuses them, these n are dropped) */
+static void step(int8_t n)
+{
+    int16_t p;
+
+    if (!S.shown || !is_val(pages_old, S.frame))
+        return;
+    if (S.pend && S.pidx != S.frame && !flush())
+        return;
+    S.pidx = S.frame;
+    p = (int16_t)(S.pend + n);
+    S.pend = p > 127 ? 127 : p < -127 ? -127 : (int8_t)p;
+}
+
+/* The page button of letter let, SLG_B_HOME for none */
+static uint8_t btn_of(uint8_t let)
+{
+    const uint8_t *p = BTN_LET;
+    uint8_t b;
+
+    for (b = 0; b < SLG_B_HOME && *p != let; b++, p++)
+        ;
+    return b;
 }
 
 /* ---- the status bar and the footer (cards.c) ---- */
@@ -1116,9 +1249,57 @@ static uint8_t tick(void)
 
 void pages_open(uint8_t btn)
 {
+    flush();
     pages_btn = btn;
-    pages_seq = S.ok = S.shown = S.frame = S.help_t = 0;
+    pages_seq = S.ok = S.shown = S.frame = S.help_t = S.pend = 0;
     S.redo = 1;
+}
+
+uint8_t pages_go(uint8_t let)
+{
+    uint8_t b = btn_of(let);
+
+    if (kbd_track == SLC_DRUMS && NO_DRUM(b))
+        return 1;
+    if (app_screen != SCREEN_PAGES)
+        pages_from = app_screen;
+    pages_open(b);
+    app_screen = SCREEN_PAGES;
+    al_view(&app_link, SLV_PAGES, b);
+    return 0;
+}
+
+uint8_t pages_follow(void)
+{
+    if (app_screen != SCREEN_PAGES || kbd_track != SLC_DRUMS)
+        return PG_F_NONE;
+    if (pages_btn == SLG_B_EDIT)
+        return PG_F_DRUMS;
+    if (!NO_DRUM(pages_btn))
+        return PG_F_NONE;
+    app_screen = pages_from;
+    return PG_F_BACK;
+}
+
+uint8_t pages_hit(uint8_t x, uint8_t y)
+{
+    pg_rect_t r;
+    uint8_t i;
+
+    for (i = 0; i < NIDX; i++)
+        if (is_val(pages_img, i) && pages_rect(i, &r) && (uint8_t)(x - r.x) < r.w && (uint8_t)(y - r.y) < r.h)
+            return i;
+    return HIT_NONE;
+}
+
+uint8_t pages_point(uint8_t idx, int8_t n)
+{
+    if (idx >= NIDX || !S.shown || !is_val(pages_old, idx))
+        return 0;
+    S.frame = idx;
+    if (n)
+        step(n);
+    return 1;
 }
 
 void pages_draw(const sl_view_t *v, uint8_t full)
@@ -1126,6 +1307,10 @@ void pages_draw(const sl_view_t *v, uint8_t full)
     uint8_t y, got;
 #ifdef PAGES_CANNED
     uint8_t t0 = (uint8_t)kbd_ticks;
+#endif
+
+    flush();
+#ifdef PAGES_CANNED
 
     got = S.can_up != S.can + 1;
     if (got) {
@@ -1147,8 +1332,8 @@ void pages_draw(const sl_view_t *v, uint8_t full)
     else if (!got)
         S.ok = 0;                 /* torn: pages_img is not whole */
 #endif
-    if (got)
-        S.ok = valid();
+    if (got && (S.ok = valid()) != 0)
+        clamp(pages_img);
     if (full)
         S.redo = 1;
     if (S.help_t && !--S.help_t)
@@ -1161,16 +1346,20 @@ void pages_draw(const sl_view_t *v, uint8_t full)
             row(LC_FRULE_Y, v);
         }
         S.swept = 0;
-        if (y || memcmp(pages_img, pages_old, SLG_HDR))
+        if (y || memcmp(pages_img, pages_old, SLG_HDR)) {
             cards();
-        else
+            S.fdrawn = S.frame;
+        } else {
             update();
+        }
         memcpy(pages_old, pages_img, SLG_CARD(pages_img[SLG_H_NCARDS]));
         S.shown = 1;
         S.redo = 0;
     }
     if (!S.shown)
         return;                   /* the screen before stays until the first image */
+    if (S.ok && S.frame != S.fdrawn)
+        reframe();
     y = v && (v->flags & SLS_F_PLAYING);
     if (y != S.play)
         transport(y);
@@ -1200,16 +1389,34 @@ void pages_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 
 uint8_t pages_tab_key(act_t a, uint8_t rep)
 {
-    (void)rep;
+    (void)rep;                    /* a held arrow steps as a press */
 #ifdef PAGES_CANNED
     if (a.k == ACT_PLAY) {        /* SPACE: the next canned image */
         S.can = (uint8_t)((S.can + 1) % PG_CANNED_N);
         return 1;
     }
-#else
-    (void)a;
 #endif
-    return 0;
+    switch (a.k) {
+    case ACT_DIAL_PREV:
+        go((uint8_t)(S.frame - 1), -1);
+        return 1;
+    case ACT_DIAL_NEXT:
+        go((uint8_t)(S.frame + 1), 1);
+        return 1;
+    case ACT_DIAL_CHANGE:
+        step(a.arg);
+        return 1;
+    case ACT_PAGES:               /* the same page key: the first value of the next card */
+        if (btn_of((uint8_t)a.arg) != pages_btn)
+            return 0;
+        go((uint8_t)((S.frame | 3) + 1), 1);
+        return 1;
+    case ACT_HOME:
+        app_screen = SCREEN_TRACKS;
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 void pages_help(const char *msg)
@@ -1225,5 +1432,28 @@ void pages_status(const char *msg)
 
 void pages_leave(void)
 {
-    S.shown = S.ok = 0;
+    flush();
+    S.shown = S.ok = S.pend = 0;
+}
+
+void pages_stub_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
+{
+    (void)v;
+    (void)diff;
+    if (!full)
+        return;
+    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
+    if (app_screen == SCREEN_HOME)
+        scr_text(1, LC_BAR_Y, "HOME", PAL_WHITE);
+    else
+        scr_text(1, LC_BAR_Y, "ABOUT", PAL_WHITE);
+}
+
+uint8_t pages_stub_key(act_t a, uint8_t rep)
+{
+    (void)rep;
+    if (a.k != ACT_HOME)
+        return 0;
+    app_screen = SCREEN_TRACKS;
+    return 1;
 }

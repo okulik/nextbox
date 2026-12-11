@@ -41,15 +41,15 @@ tilespike: $(OUT)/tilespike.nex
 # open.c and saveas.c call it from two banks) stay resident. The IM2 table
 # moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00),
 # since slot 7 is now the screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each
-# bank 16 KB but banks 31, 32 and 33 8 KB, the shared page code under 0x1000) and fails the build past it.
+# bank 16 KB but banks 31 and 32 8 KB and bank 33 up to its buffers at 0xF500 in its second page, 13,568 bytes:
+# pg_fetch maps the second bulk page into slot 6; the shared page code under 0x1000) and fails the build past it.
 # PAGES_CANNED=1 builds the dev hook of plan 5b task 4 (owner checkpoint O1): pages.c draws canned page images
 # ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV, FX, EDIT ANALOG and GLO of the mockup m5b-sound.html) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
 # builds the app again (nextbox-sloop.canned holds the value it was built with): `make run-next APP=nextbox-sloop
 # PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. CANNED=FX,ENV,EDIT,GLO puts another first (the
-# screens and their order, gen_canned.py --screens), to time each full draw on the KS3. The canned images take bank
-# 33 past 8 KB, up to its buffers at 0xF500 in its second page (mapcheck --limit 33=13568): that build never copies
-# from the Pi.
+# screens and their order, gen_canned.py --screens), to time each full draw on the KS3. That build never copies from
+# the Pi.
 SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm rec.c \
   steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c song.c \
   song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c lmap.c \
@@ -63,11 +63,9 @@ SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h re
 SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
 PAGES_CANNED ?= 0
 CANNED ?= ENV,FX,EDIT,GLO
-MAPCHECK_FLAGS :=
 ifeq ($(PAGES_CANNED),1)
 SLOOP_FLAGS += -DPAGES_CANNED
 SLOOP_DEP += $(GEN)/sloop_canned.h
-MAPCHECK_FLAGS += --limit 33=13568
 endif
 $(OUT)/nextbox-sloop.canned: FORCE
 	@mkdir -p $(OUT)
@@ -80,7 +78,7 @@ FORCE:
 $(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
 	$(call build,$(SLOOP_SRC) $(SLOOP_FLAGS),nextbox-sloop,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
-	@python3 ../tools/mapcheck.py $(OUT)/nextbox-sloop.map $(MAPCHECK_FLAGS) || { rm -f $@; exit 1; }
+	@python3 ../tools/mapcheck.py $(OUT)/nextbox-sloop.map || { rm -f $@; exit 1; }
 
 TILESPIKE_SRC := tilespike.c scr.c $(COMMON_SRC)
 $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
@@ -194,16 +192,17 @@ $(HOST)/test_lkey: tests/test_lkey.c lkey.c lkey.h keybed.c keybed.h lpunch.c lp
 
 $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c rec.h cards.c cards.h steps.c steps.h \
   notes.c notes.h drums.c drums.h erase.c erase.h savel.c savel.h song.c song.h open.c open.h saveas.c saveas.h \
-  lpunch.c lpunch.h lroll.c lroll.h lkey.c lkey.h lmix.c lmix.h keybed.c keybed.h \
-  vals.c vals.h keys.h fname.h $(PNC)/kbd.h $(PNC)/esx.h tests/esx_fake.c tests/esx_fake.h $(SCREEN_DEP) $(LINK_DEP)
+  lpunch.c lpunch.h lroll.c lroll.h lkey.c lkey.h lmix.c lmix.h keybed.c keybed.h pages.c pages.h mouse.h \
+  ../proto/sloop_page.h vals.c vals.h keys.h fname.h $(PNC)/kbd.h $(PNC)/esx.h tests/esx_fake.c tests/esx_fake.h \
+  $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_screens.c screentab.c screens.c tracks.c rec.c cards.c steps.c notes.c drums.c \
-	  erase.c savel.c song.c open.c saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c vals.c names.c shared.c applink.c \
-	  hold.c tests/scr_host.c $(PNC)/bulk.c tests/esx_fake.c
+	  erase.c savel.c song.c open.c saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c pages.c vals.c names.c shared.c \
+	  applink.c hold.c tests/scr_host.c $(PNC)/bulk.c tests/esx_fake.c
 
 # pages.c with pg_fetch (applink.c) on the host second bulk page (tests/scr_host.c host_bulk1), bk_copy with its
 # test hook (BK_TEST: a copy the Pi tears). test_sloop_pages: the platform has a test_pages of its own in $(HOST).
-$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h cards.h keys.h $(PNC)/kbd.h \
+$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h cards.h keys.h mouse.h $(PNC)/kbd.h \
   ../proto/sloop_page.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DBK_TEST -o $@ tests/test_pages.c pages.c names.c shared.c applink.c hold.c tests/scr_host.c \

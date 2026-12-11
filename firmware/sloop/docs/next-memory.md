@@ -541,8 +541,8 @@ needs moved to a shared page.
   line (80 cells of tile and style), the graph columns, the tall glyph cache (`pages_tall`, `pages_pair`) and the seq
   of `pg_fetch` (`pages_seq`). `pg_fetch` (`applink.c`, the shared page, in assembly, 55 bytes: zsdcc made 141 of it)
   maps the second bulk page into slot 6 while it copies into slot 7, and the first page of the screen bank back after
-  it. The section stays within 8,192 bytes (mapcheck) in the app build; the canned build (`PAGES_CANNED=1`) takes it
-  to 9,219, which mapcheck allows there up to the buffers (`--limit 33=13568`). mapcheck after the fix round of the
+  it. The section stayed within 8,192 bytes (mapcheck) in the app build; the canned build (`PAGES_CANNED=1`) took it
+  to 9,219, which mapcheck allowed there up to the buffers (`--limit 33=13568`). mapcheck after the fix round of the
   O1 changes: resident 209 free (210 at milestone 5a: `pages_btn`), `PAGE_56` 0x0000-0x0FE7, 25 free (80 before),
   `BANK_33` 7,684 bytes, 508 free.
   - Speed (O1): the first version made every row of the screen from scratch, a call a cell, and took 160 to 230 ms a
@@ -597,15 +597,37 @@ needs moved to a shared page.
   dev launcher, the pages 2b, 2b + 1 of every bank b set in the bank table of the NEX header (`pg_dev_banks` reads
   the launcher copy). And `nxdev push` (`platform/tools/nxdev/push.py` `check_banks`) refuses a NEX with a bank
   over the dev page. Both take the bank list from the NEX itself, so a new bank (29) is covered with no change.
+- **Plan 5b task 5 (the page screens live)**: bank 33's code may grow past 8,192 bytes, up to its buffers at 0xF500
+  in its second page (controller ruling): `pg_fetch` maps the second bulk page into slot 6, so slot 7 stays bank 33's
+  second page while the screen runs, and nothing else maps slot 7 under it. mapcheck's limit for `BANK_33` is now
+  13,568 bytes (0xF500 - 0xC000) in every build, so the app build needs no `--limit`. The section is 9,082 bytes, so
+  `pages_draw` (which calls `pg_fetch`), `pages_tab_key`, `pages_leave`, the stubs of HOME and ABOUT and `pages_ram`
+  (the variables) sit above 0xE000, in slot 7; checked on the KS3 with a temporary build that opened each page
+  screen without keys: `pg_fetch` copied the real images (ENV, LFO, FX with 7 and 6 cards, SEL, EDIT with 5 and 4,
+  ARP, GLO), the frame and the steps worked, and the app ran on. GLO left `cards.c` (its GLOBAL card, `big2`, the
+  `BIG2` tiles, `big4`, `gval`, `cards_frame`, `cards_btn`): `BANK_25` 7,465 -> 5,405 bytes.
+  - Resident: 209 -> 107 bytes free (102 used, of the 120 allowed): the three `screen_tab` rows (36), `pages_from`
+    (1), `sl_view_t.theme` (1; `model_next` in bank 27 already had room: 267 of 272 bytes), `SCREEN_KL` three
+    entries longer (3) and the key routing in `main.c` (the page keys, `pages_follow` after each key, the view with
+    `pages_btn`, S+BREAK HOME, the mouse on a page screen, the `DRUM TRACK` text); `keys_ready` and the mouse path
+    of the cards got smaller.
+  - mapcheck: resident 107 free, `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,979, `BANK_26` 375 and `BANK_30` 154 (18
+    and 9 fewer: `SCREEN_IS_LAYER` now stops at MIX), `BANK_27` 4,149 (57 fewer: the theme, the layer table of
+    `lmap.c`), `BANK_29` 4,974, `BANK_31` 57,
+    `BANK_32` 564, `BANK_33` 9,082 bytes (4,486 free of 13,568).
+  - Draw times on the KS3 (the real images, `app_draw_ms`: the first image of a page screen draws the frame after
+    the switch, so it shows as a draw, not in `app_full_ms`): ENV 63, LFO 73, FX 85 (82 on the drum track, 6 cards),
+    SEL 78, EDIT 76 (62 with 4 cards), ARP 57, GLO 75 ms; a step of a value 6 to 27 ms (with its curve). SEL took 98
+    ms before `key_col` (the scale graph) found its key with two divisions in place of up to twelve.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
   `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-59 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
-  section is over 16,384 bytes, `BANK_31`, `BANK_32` or `BANK_33` over 8,192 (plan 4 task 9, plan 5b task 4;
-  `--limit BANK=BYTES` sets another, the canned build of task 4), or `PAGE_56` is not at org
-  0x0000 or ends past 0x0FFF.
+  section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), `BANK_33` over 13,568 (its
+  buffers at 0xF500, plan 5b task 5; `--limit BANK=BYTES` sets another for one of the three), or `PAGE_56` is not
+  at org 0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
