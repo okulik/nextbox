@@ -1,0 +1,303 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milestone 5b: the sound pages on the Next</title>
+<style>body{background:#0b0b0e;color:#ddd;font-family:system-ui,sans-serif;margin:24px;max-width:1500px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:18px}.card{border:1px solid #333;border-radius:8px;overflow:hidden}
+.card-body{padding:8px 14px}.subtitle{color:#aaa}.section{margin:14px 0}
+.small canvas{max-width:440px;margin:auto}
+code{color:#ffc618}
+#warn{color:#ff621a;white-space:pre-wrap}
+</style></head><body>
+<p class="subtitle">Mockup from the milestone 5b design round, 2026-12-11 (spec 10.20), revised after the owner's first look. Approved by the owner on 2026-12-11.</p>
+<h2>The sound pages: every button's pages as cards (spec 10.4)</h2>
+<p class="subtitle">Each screen is one button's pages, all at once, one card per page, as GLO's GLOBAL card does today. Track 1 is selected and holds ANALOG's MONO BASS, values as the preset sets them (a few turned up so the graphs show something). The white frame is on one value per screen.</p>
+
+<div class="cards">
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c1" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>1. ENV (C+N)</h3>
+    <p>Two pages, so two tall cards side by side, values at the GLOBAL card's size (4×). ENV draws SLOOP's envelope under its values, in the track colour. With ESYNC ON, ATK DEC REL show note values (1/16, 1/8D …) in place of times.</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c2" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>2. LFO (C+L)</h3>
+    <p>LFO and LFO 2 stacked on the left, each with SLOOP's wave beside its values (LFO 2 draws the same wave as SLOOP does: from WAVE and PHS). LFO DEST on the right. LFO 2 has three values; SLOOP leaves the fourth place empty.</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c3" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>3. FX (C+F)</h3>
+    <p>Seven pages in three rows. FX draws the four send faders, SLICER its 16-step pattern (closed steps dim, as high as DEPTH leaves open; the step playing underlined). FILTER and INSERT 2 have one value, centred as SLOOP does. INSERT's labels follow its type (SOFT: DRIVE TONE LEVEL; CRUSH: BITS RATE LPF; PHASR, FLANG, CHOR: RATE DEPTH FDBK). DLY and REV/CHO belong to the song, not the track: a <code>GLOBAL</code> tag marks them (SLOOP has no tag; its page table calls them global).</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c4" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>4. SEL (C+K)</h3>
+    <p>Two cards as ENV. Both draw SLOOP's scale graph: an octave of keys, the root white, the scale's notes in the track colour, the rest dim. Shown: A minor, transposed down two octaves (the preset's TRN −24).</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c5" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>5. EDIT (C+E), ANALOG</h3>
+    <p>Five cards: the engine's two pages on top at 4×, then FILTER, VOICE and VOICE 2. The first two cards take the engine's titles and labels (ANALOG: OSC and FLT). FILTER shows only on ANALOG; it shares CUT, RES and KTR with FLT and adds TYPE (LP, BP, HP). On the drum track C+E opens DRUMS, as today.</p></div></div>
+
+  <div class="card small"><div class="card-image" style="background:#000;padding:8px"><canvas id="c5b" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>5b. EDIT on FM6 (track 2)</h3>
+    <p>The titles and labels follow the engine: FM6's pages are OPS (ALG FB MLVL MRAT) and PATCH (MEG VMOD DTUN PTCH). No FILTER card, so four cards. Shown: TINE EP.</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c6" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>6. ARP (C+A)</h3>
+    <p>Two pages, no graphs (SLOOP draws ARP's values large too), so two tall cards at 4×.</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c7" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>7. GLO (C+G)</h3>
+    <p>GLOBAL stays as the app draws it today (BPM, SWING %, CLICK, TUNE CT, 4×), now half width beside MASTER; DRUMS, TEXTURE and TEXTURE 2 below. Every GLO page is global, so no tags here. DRUMS keeps LVL, REV and DLY (the drum track's level and sends); its first place, CH4 (the drum part's MIDI channel), stays empty, as TOOLS has an empty place, until MIDI comes. SYSTEM and MIDI 1-3 are left out (FM-1 hardware; MIDI comes last).</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c8" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>8. HOME menu (S+BREAK)</h3>
+    <p>SLOOP's tab layout with the four tabs that mean something on the Next: SCREEN (COLOR), AUDIO (FILTER RESO), SEQ (STEP ADVANCE, DRUM PREVIEW), SYSTEM (ABOUT). Shown: SEQ. Each row keeps SLOOP's bar and K1-K4 in the knob colour; the row in use is white. Keys follow the map: <b>; "</b> change tab (SELECT), ↑↓ pick a row, ←→ set it, <b>0</b> steps it or opens ABOUT (OCT+), <b>1</b> or BREAK closes (OCT−). SLOOP's other rows (ZOOM, KNOB ACCEL, LIGHTS, LOWCUT, USB, 2ND CORE, CALIBRATION, LEARN CLEAR) are FM-1 hardware or not needed.</p></div></div>
+
+  <div class="card small"><div class="card-image" style="background:#000;padding:8px"><canvas id="c8b" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>8b. ABOUT (SYSTEM, 0)</h3>
+    <p>Nextbox first: NEXTBOX large, FOR THE SPECTRUM NEXT, BY OREST KULIK, its GitHub address and the licence. Under a rule, where it comes from: SLOOP for the M-VAVE FM-1 by isod89 with its address, and one dim line for Felucca, which SLOOP is based on. HUGELTON is spelled without the umlaut, so the font needs no new glyph. SLOOP's font and sample credits and its sail are dropped. The logo (m5b-logo.html) will go beside NEXTBOX.</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c9" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>9. FX on the drum track</h3>
+    <p>Only the pages that work on the drum track are there: FILTER, SLICER, INSERT, INSERT 2, and the two global ones, DLY and REV/CHO (SLOOP shows global pages on every track). The FX sends page is left out (the drums' sends are GLO &gt; DRUMS REV and DLY), so six cards tile the screen in a layout of their own and the footer reads <code>FX 6 PAGES</code>. Shown: SLICER on STUT (hatched), INSERT on CRUSH.</p></div></div>
+
+  <div class="card"><div class="card-image" style="background:#000;padding:8px"><canvas id="c9b" width="640" height="512" style="width:100%;display:block"></canvas></div>
+    <div class="card-body"><h3>9b. C+N on the drum track: TRACKS stays</h3>
+    <p>On the drum track ENV, LFO, SEL and ARP don't open: C+N, C+L, C+K or C+A leave TRACKS as it is and show the message <code>DRUM TRACK</code>. It goes where TRACKS shows its messages, on the bottom line, for 1.5 s. C+E opens DRUMS, as it does today. If you select the drum track while one of those screens is open, it closes back to the screen it was opened from, with the same message.</p></div></div>
+</div>
+
+<div class="section" style="margin-top:14px">
+<h3>The same in all</h3>
+<ul>
+<li><b>Status bar</b> on row 0 as the app has it: transport, BPM, TRACK and the selected track's number on its colour, the button's name. <b>Footer</b> on rows 30-31: the selected track's steps, engine and sound, then the button, how many pages and the title of the card with the frame (EDIT: the engine's title).</li>
+<li><b>A card:</b> the title top left; the four values 2 × 2 as the knobs sit, each label in its knob colour (blue, green, yellow, orange), the value in light grey, its unit in grey. The card with the frame has a lighter box and a white title. Fewer pages give bigger cards: 4× values where they fit, 2× elsewhere.</li>
+<li><b>White = what you touch:</b> the white frame and the white value. ↑↓ walk the values in reading order across the cards, ←→ change the framed one (C+ in big steps), the same C+ key again moves the frame to the next card, the mouse clicks any value.</li>
+<li><b>Graphs</b> are SLOOP's (ADSR, LFO wave, send faders, slicer pattern, scale), drawn in the selected track's colour, beside or under their card's values.</li>
+<li><b>Wording</b> is SLOOP's: its labels and value formats, units in capitals (MS, HZ, KHZ, DB, ST). An empty knob place stays empty. Pages the drum track has no use for are not there: their cards are left out, and a screen with none left does not open (message <code>DRUM TRACK</code>).</li>
+</ul>
+</div>
+<pre id="warn"></pre>
+
+<script>
+(function(){
+const COL=[["#287cff","#1a52aa","#0e2856"],["#1ecc70","#14884c","#0a4226"],["#ffc618","#aa8410","#564208"],["#ff621a","#aa4212","#562008"]];
+const G1="#1a1a1e",G2="#36363c",G3="#76767e",G4="#c4c4cc",W="#fff",LINE="#303038";
+const P_LINE="#282828",P_DIM="#505050",P_GRAY="#828282",P_AMB="#bababa",P_HI="#e2e2e2";   /* SLOOP's MONO screen palette */
+const warn=[];
+function mk(id){const c=document.getElementById(id),x=c.getContext("2d");const cw=c.width/80,ch=c.height/32;
+ x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);x.textBaseline="top";
+ return {id,x,cw,ch,
+  r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  box(cx,cy,w,h,col){x.strokeStyle=col;x.lineWidth=2;x.strokeRect(cx*cw+1,cy*ch+1,w*cw-2,h*ch-2)},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "DejaVu Sans Mono",Menlo,monospace`;
+    if(cx<-0.01||cx+s.length*sc>80.01)warn.push(id+": text past the right edge: "+s);
+    for(let i=0;i<s.length;i++){x.save();x.translate((cx+i*sc)*cw,cy*ch);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}}};}
+
+/* ---- status bar (row 0) and footer (rows 30-31), as cards.c ---- */
+function status(s,btn,trk,playing){
+ const x=s.x;
+ if(playing){x.fillStyle=W;x.beginPath();x.moveTo(0.25*s.cw,0.1*s.ch);x.lineTo(1.7*s.cw,0.5*s.ch);x.lineTo(0.25*s.cw,0.9*s.ch);x.fill();}
+ else s.r(0.3,0.2,1.2,0.6,G4);
+ s.t(5,0,"BPM",G4);s.t(9,0,"101",G4);
+ s.t(60,0,"TRACK",G3);s.r(66,0,3,1,COL[trk][0]);s.t(67,0,String(trk+1),"#000");s.t(71,0,btn,W);
+ s.r(0,1.45,80,0.1,LINE);}
+function footer(s,trk,eng,snd,len,hits,pos,page){
+ s.r(0,29.45,80,0.1,LINE);
+ for(let j=0;j<len;j++){const x=1+j+Math.floor(j/16);
+  if(j==pos)s.r(x+0.1,30.15,0.8,0.7,W);else if(hits.includes(j))s.r(x+0.1,30.15,0.8,0.7,COL[trk][0]);else s.r(x+0.35,30.4,0.3,0.2,COL[trk][1]);}
+ s.t(1,31,eng,W);s.t(2+eng.length,31,snd,G4);s.t(52,31,page,G3);}
+
+/* ---- a card ---- */
+const ST={L:{ls:2,vs:4,us:2,g:1,m:0.5,fp:4},M2:{ls:2,vs:2,us:2,g:0.5,m:0.4,fp:3},M:{ls:1,vs:2,us:1,g:0.3,m:0.35,fp:2.4}};
+function vwidth(st,v,u){return st.vs*v.length+(u?(st.vs==4?1:0.5)+st.us*u.length:0);}
+function value(s,st,qx,qy,qw,qh,k,q,framed){
+ const [lab,val,unit]=q,lw=st.ls*lab.length,vw=vwidth(st,val,unit),bh=st.ls+st.g+st.vs,by=qy+(qh-bh)/2;
+ if(vw>qw-0.6||lw>qw-0.6)warn.push(s.id+": "+lab+" "+val+" "+unit+" does not fit ("+Math.max(vw,lw)+" in "+(qw-0.6)+")");
+ if(bh+2*st.m>qh+0.3)warn.push(s.id+": "+lab+" too tall ("+(bh+2*st.m)+" in "+qh+")");
+ s.t(qx+(qw-lw)/2,by,lab,COL[k][0],st.ls);
+ const vx=qx+(qw-vw)/2,vy=by+st.ls+st.g;
+ s.t(vx,vy,val,framed?W:G4,st.vs);
+ if(unit)s.t(vx+st.vs*val.length+(st.vs==4?1:0.5),vy+st.vs-st.us,unit,G3,st.us);
+ if(framed){const fw=Math.min(qw-0.4,Math.max(lw,vw)+st.fp);s.box(qx+(qw-fw)/2,by-st.m,fw,bh+2*st.m,W);}}
+function card(s,c){
+ s.box(c.x+0.15,c.y+0.1,c.w-0.3,c.h-0.2,c.sel?G3:G2);
+ s.t(c.x+1.5,c.y+0.6,c.title,c.sel?W:G4);
+ if(c.tag){const n=c.tag.length;s.r(c.x+c.w-n-2.5,c.y+0.55,n+1,1.1,G1);s.t(c.x+c.w-n-2,c.y+0.6,c.tag,G3);}
+ if(c.drum){const sc=c.dsc||1,a={x:c.x+1,y:c.y+2,w:c.w-2,h:c.h-2.5};
+  s.t(a.x+(a.w-10*sc)/2,a.y+a.h/2-sc-0.6,"DRUM TRACK",G4,sc);
+  const h="SEQ  TRACKS  GLO DRUMS";s.t(a.x+(a.w-h.length)/2,a.y+a.h/2+0.6+(sc-1)*0.5,h,G3);return;}
+ const st=ST[c.st],a=c.va,n=c.vals.filter(v=>v).length;
+ if(c.single){value(s,st,a.x,a.y,a.w,a.h,0,c.vals[0],c.frame==0);}
+ else{
+  s.r(a.x+a.w/2-0.04,a.y+0.3,0.08,a.h-0.6,LINE);s.r(a.x+0.5,a.y+a.h/2-0.04,a.w-1,0.08,LINE);
+  c.vals.forEach((q,k)=>{if(!q)return;value(s,st,a.x+(k%2)*a.w/2,a.y+Math.floor(k/2)*a.h/2,a.w/2,a.h/2,k,q,c.frame==k);});}
+ if(c.graph)c.graph(s,c.g);}
+
+/* ---- SLOOP's graphs (ui_draw.c), in its 240 x 100 space mapped onto the cells g ---- */
+function gmap(s,g){const X=v=>g.x*s.cw+v/240*g.w*s.cw,Y=v=>g.y*s.ch+v/100*g.h*s.ch;return {X,Y};}
+function line(s,pts,col,lw){const x=s.x;x.strokeStyle=col;x.lineWidth=lw||2;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke();}
+function adsr(A,D,S,R,col){return (s,g)=>{const {X,Y}=gmap(s,g);
+ const a=4+A*50/127,d=6+D*50/127,r=6+R*60/127,top=8,bot=90,sus=S*1000/127,x0=6,x1=x0+a,x3=232-r;
+ const EGY=l=>bot-l*(bot-top)/1000,p=[[X(x0),Y(bot)],[X(x1),Y(top)]];let e=1;
+ for(let i=1;i<=d;i++){e*=1-4.6/d;p.push([X(x1+i),Y(EGY(sus+(1000-sus)*e))]);}
+ p.push([X(x3),Y(EGY(sus))]);e=1;for(let i=1;i<=r;i++){e*=1-4.6/r;p.push([X(x3+i),Y(EGY(sus*e))]);}
+ line(s,[[X(0),Y(bot+1)],[X(239),Y(bot+1)]],LINE,2);line(s,p,col,2);};}
+function lfo(wave,col){return (s,g)=>{const {X,Y}=gmap(s,g),p=[];
+ for(let x=0;x<240;x++){const ph=(x%120)/120;let w;
+  if(wave=="TRI")w=ph<0.25?ph*4:ph<0.75?2-ph*4:ph*4-4;else if(wave=="SIN")w=Math.sin(ph*2*Math.PI);else if(wave=="SAW")w=1-2*ph;else w=ph<0.5?1:-1;
+  p.push([X(x),Y(50-w*38)]);}
+ line(s,[[X(0),Y(50)],[X(239),Y(50)]],LINE,2);line(s,p,col,2);};}
+function faders(v,col){return (s,g)=>{const {X,Y}=gmap(s,g);
+ v.forEach((p,i)=>{const h=p*80/127,x=i*60+28;s.x.fillStyle=LINE;s.x.fillRect(X(x)-1,Y(10),2,Y(90)-Y(10));
+  s.x.fillStyle=col;s.x.fillRect(X(x)-1.5,Y(90-h),3,Y(90)-Y(90-h));s.x.fillRect(X(x)-7,Y(90-h)-1,14,3);});};}
+function slicer(pat,mode,depth,cur,col){return (s,g)=>{const {X,Y}=gmap(s,g),x=s.x,open=70-depth*70/127,c=mode=="OFF"?G2:col;
+ const R=(a,b,w,h,cl)=>{x.fillStyle=cl;x.fillRect(X(a),Y(b),X(a+w)-X(a),Math.max(2,Y(b+h)-Y(b)));};
+ for(let i=0;i<16;i++){const bx=4+i*14+Math.floor(i/4)*2;
+  if((pat>>i)&1)R(bx,10,11,70,c);
+  else if(mode=="STUT"){for(let y=10;y<80;y+=6)R(bx,y,11,1.2,c);}
+  else{R(bx,79,11,1,LINE);if(open)R(bx,80-open,11,open,G2);}
+  if(mode!="OFF"&&i==cur)R(bx,85,11,4,W);}};}
+function scale(root,mask,col){return (s,g)=>{const {X,Y}=gmap(s,g),B=[0,1,0,1,0,0,1,0,1,0,1,0],x=s.x;
+ for(let i=0;i<12;i++){const deg=(i+12-root)%12,bx=6+i*19,c=(mask>>deg)&1?(deg==0?W:col):G2,y=B[i]?10:40;
+  x.fillStyle=c;x.fillRect(X(bx),Y(y),X(bx+16)-X(bx),2);x.fillRect(X(bx+7),Y(y),2,Y(y+40)-Y(y));}};}
+
+const BASS={trk:0,eng:"ANALOG",snd:"MONO BASS",len:16,hits:[0,3,6,8,10,11,14],pos:5};
+function screen(id,btn,t,page,cards,playing){const s=mk(id);status(s,btn,t.trk,playing!==false);
+ cards.forEach(c=>card(s,c));footer(s,t.trk,t.eng,t.snd,t.len,t.hits,t.pos,page);return s;}
+const BLUE=COL[0][0];
+
+/* layouts: two tall cards (ENV, SEL, ARP) */
+function tall2(x,w,sel){return {x,y:2,w,h:27,sel,va:{x:x+1,y:3.6,w:w-2,h:17},g:{x:x+2,y:21,w:w-4,h:7.3}};}
+function tallv(x,w,sel){return {x,y:2,w,h:27,sel,va:{x:x+1,y:3.6,w:w-2,h:25}};}
+
+// 1. ENV
+screen("c1","ENV",BASS,"ENV  2 PAGES  ENV",[
+ Object.assign(tall2(0,46,true),{title:"ENV",st:"L",frame:1,vals:[["ATK","1.0","MS"],["DEC","78","MS"],["SUS","55","%"],["REL","4.3","MS"]],graph:adsr(0,60,70,20,BLUE)}),
+ Object.assign(tallv(46,34,false),{title:"ENV DEST",st:"L",vals:[["FLT","+68","%"],["PIT","0","%"],["SHP","0","%"],["ESYNC","OFF",""]]})]);
+
+// 2. LFO
+screen("c2","LFO",BASS,"LFO  3 PAGES  LFO",[
+ {title:"LFO",x:0,y:2,w:54,h:13.5,sel:true,st:"M",frame:0,va:{x:1,y:3.4,w:28,h:10},g:{x:30,y:3.8,w:22.5,h:9},graph:lfo("TRI",BLUE),
+  vals:[["RATE","2.21","HZ"],["WAVE","TRI",""],["PHS","0",""],["FADE","1.0","MS"]]},
+ {title:"LFO 2",x:0,y:15.5,w:54,h:13.5,st:"M",va:{x:1,y:16.9,w:28,h:10},g:{x:30,y:17.3,w:22.5,h:9},graph:lfo("TRI",BLUE),
+  vals:[["SYNC","OFF",""],["TRIG","NOTE",""],["POL","BI",""],null]},
+ {title:"LFO DEST",x:54,y:2,w:26,h:27,st:"M2",va:{x:55,y:3.6,w:24,h:25},
+  vals:[["PIT","0","%"],["FLT","+25","%"],["SHP","0","%"],["AMP","0","%"]]}]);
+
+// 3. FX (and 9: on the drum track)
+function fxcards(drum){const col=drum?COL[3][0]:BLUE;return [
+ {title:"FX",x:0,y:2,w:30,h:9,st:"M",drum,va:{x:1,y:3.4,w:15,h:7.4},g:{x:16.5,y:3.3,w:12.5,h:7.3},graph:faders([10,0,25,20],col),
+  vals:[["DST","8","%"],["CHO","0","%"],["DLY","20","%"],["REV","16","%"]]},
+ {title:"FILTER",x:30,y:2,w:14,h:9,st:"M2",single:true,va:{x:31,y:3.4,w:12,h:7.4},vals:[["FILT",drum?"HP21":"LP25","%"]]},
+ {title:"SLICER",x:44,y:2,w:36,h:9,sel:true,st:"M",frame:1,va:{x:45,y:3.4,w:18,h:7.4},g:{x:63.5,y:3.3,w:15.5,h:7.3},
+  graph:drum?slicer(0x0F0F,"STUT",127,2,col):slicer(0x5249,"GATE",95,5,col),
+  vals:drum?[["SLCR","STUT",""],["PAT","6",""],["RATE","1/16",""],["DEPTH","100","%"]]:[["SLCR","GATE",""],["PAT","3",""],["RATE","1/16",""],["DEPTH","75","%"]]},
+ {title:"INSERT",x:0,y:11,w:56,h:9,st:"M",va:{x:1,y:12.4,w:54,h:7.4},
+  vals:drum?[["INSRT","CRUSH",""],["BITS","9",""],["RATE","11K","HZ"],["LPF","3.4","KHZ"]]:[["INSRT","SOFT",""],["DRIVE","50","%"],["TONE","3.4","KHZ"],["LEVEL","-8.0","DB"]]},
+ {title:"INSERT 2",x:56,y:11,w:24,h:9,st:"M2",single:true,va:{x:57,y:12.4,w:22,h:7.4},vals:[["MIX",drum?"50":"100","%"]]},
+ {title:"DLY",tag:"GLOBAL",x:0,y:20,w:40,h:9,st:"M",va:{x:1,y:21.4,w:38,h:7.4},vals:[["TIME","1/8",""],["FDBK","50","%"],["COLR","55","%"],["MIX","71","%"]]},
+ {title:"REV/CHO",tag:"GLOBAL",x:40,y:20,w:40,h:9,st:"M",va:{x:41,y:21.4,w:38,h:7.4},vals:[["SIZE","71","%"],["DAMP","47","%"],["CRT","0.41","HZ"],["CDP","47","%"]]}];}
+screen("c3","FX",BASS,"FX  7 PAGES  SLICER",fxcards(false));
+
+// 4. SEL
+const AMIN=(1<<0)|(1<<2)|(1<<3)|(1<<5)|(1<<7)|(1<<8)|(1<<10);
+screen("c4","SEL",BASS,"SEL  2 PAGES  SEL",[
+ Object.assign(tall2(0,40,true),{title:"SEL",st:"L",frame:1,vals:[["ROOT","A",""],["SCL","MIN",""],["QNT","SNAP",""],["CHORD","OFF",""]],graph:scale(9,AMIN,BLUE)}),
+ Object.assign(tall2(40,40,false),{title:"SEL 2",st:"L",vals:[["TRN","-24","ST"],["STRUM","0",""],["VLEAD","OFF",""],null],graph:scale(9,AMIN,BLUE)})]);
+
+// 5. EDIT, ANALOG: two cards at 4x on top, three below
+function five(tops,bots){return [
+ Object.assign({x:0,y:2,w:40,h:17.5,st:"L",va:{x:1,y:3.6,w:38,h:15.6}},tops[0]),
+ Object.assign({x:40,y:2,w:40,h:17.5,st:"L",va:{x:41,y:3.6,w:38,h:15.6}},tops[1]),
+ ...bots.map((b,i)=>{const x=[0,27,54][i],w=[27,27,26][i];return Object.assign({x,y:19.5,w,h:9.5,st:"M",va:{x:x+1,y:20.9,w:w-2,h:7.8}},b);})];}
+screen("c5","EDIT",BASS,"EDIT  5 PAGES  FLT",five(
+ [{title:"OSC",vals:[["WAVE","SAW",""],["DTN","4","CT"],["MIX","50","%"],["NOIS","0","%"]]},
+  {title:"FLT",sel:true,frame:0,vals:[["CUT","322","HZ"],["RES","28","%"],["DRV","24","%"],["KTR","50","%"]]}],
+ [{title:"FILTER",vals:[["TYPE","LP",""],["CUT","322","HZ"],["RES","28","%"],["KTR","50","%"]]},
+  {title:"VOICE",vals:[["VCE","MONO",""],["GLD","1.0","MS"],["GLMOD","RATE",""],["PRIO","LAST",""]]},
+  {title:"VOICE 2",vals:[["ALLOC","ROT",""],["DTUNE","40",""],["PAN","0","%"],["MUTE","OFF",""]]}]));
+
+// 5b. EDIT, FM6 on track 2
+screen("c5b","EDIT",{trk:1,eng:"FM6",snd:"TINE EP",len:32,hits:[0,6,8,14,16,22,24,30],pos:9},"EDIT  4 PAGES  OPS",[
+ {title:"OPS",x:0,y:2,w:40,h:17.5,st:"L",sel:true,frame:0,va:{x:1,y:3.6,w:38,h:15.6},vals:[["ALG","PAT",""],["FB","0",""],["MLVL","0","%"],["MRAT","0",""]]},
+ {title:"PATCH",x:40,y:2,w:40,h:17.5,st:"L",va:{x:41,y:3.6,w:38,h:15.6},vals:[["MEG","0","%"],["VMOD","0",""],["DTUN","0","%"],["PTCH","F1",""]]},
+ {title:"VOICE",x:0,y:19.5,w:40,h:9.5,st:"M",va:{x:1,y:20.9,w:38,h:7.8},vals:[["VCE","POLY",""],["GLD","1.0","MS"],["GLMOD","RATE",""],["PRIO","LAST",""]]},
+ {title:"VOICE 2",x:40,y:19.5,w:40,h:9.5,st:"M",va:{x:41,y:20.9,w:38,h:7.8},vals:[["ALLOC","ROT",""],["DTUNE","40",""],["PAN","0","%"],["MUTE","OFF",""]]}]);
+
+// 6. ARP
+screen("c6","ARP",BASS,"ARP  2 PAGES  ARP",[
+ Object.assign(tallv(0,40,true),{title:"ARP",st:"L",frame:0,vals:[["MODE","UP",""],["RATE","1/16",""],["OCT","1",""],["GATE","50","%"]]}),
+ Object.assign(tallv(40,40,false),{title:"ARP 2",st:"L",vals:[["SWG","0",""],["PROB","100","%"],["HOLD","OFF",""],["ORD","NOTE",""]]})]);
+
+// 7. GLO
+screen("c7","GLO",BASS,"GLO  5 PAGES  GLOBAL",five(
+ [{title:"GLOBAL",sel:true,frame:0,vals:[["BPM","101",""],["SWING","12","%"],["CLICK","ON",""],["TUNE","0","CT"]]},
+  {title:"MASTER",vals:[["DUST","9","%"],["DUCK","16","%"],["FILT","OFF",""],["ROLL","1/16",""]]}],
+ [{title:"DRUMS",vals:[null,["LVL","100",""],["REV","16",""],["DLY","0",""]]},
+  {title:"TEXTURE",vals:[["SRC","VINYL",""],["LEVEL","50","%"],["TONE","OFF",""],["MOVE","31","%"]]},
+  {title:"TEXTURE 2",vals:[["RATE","4BAR",""],["WHEN","PLAY",""],["DUCK","OFF",""],null]}]));
+
+// 8. HOME menu, SEQ tab
+(function(){const s=mk("c8");
+ s.t(1,0,"MENU",P_HI);s.t(79-7,0,"SEQ 3/4",P_GRAY);s.r(0,1.45,80,0.1,P_LINE);
+ const tabs=["SCREEN","AUDIO","SEQ","SYSTEM"],sel=2;let x=1.5;
+ tabs.forEach((n,i)=>{const w=n.length*2;if(i==sel)s.r(x-1,2.6,w+2,2.8,P_LINE);s.t(x,3,n,i==sel?W:P_DIM,2);x+=w+4;});
+ const rows=[["STEP ADVANCE","ON"],["DRUM PREVIEW","OFF"]],cur=0;
+ rows.forEach((r,i)=>{const y=7+i*7.5,c=i==cur;
+  s.r(1,y+0.2,0.6,5.8,c?W:COL[i][0]);s.t(3,y,"K"+(i+1),COL[i][0]);s.t(6,y,r[0],c?W:P_GRAY);
+  s.t(3,y+1.6,r[1],c?W:P_HI,4);if(c)s.box(0.4,y-0.6,46,7.2,W);});
+ s.t(1,24,"; \" TAB   ↑↓ PICK   ←→ SET",P_DIM);s.t(1,25.6,"0 OK   1 OR BREAK CLOSE",P_DIM);
+})();
+
+// 8b. ABOUT
+(function(){const s=mk("c8b");
+ s.t(1,0,"ABOUT",P_HI);s.r(0,1.45,80,0.1,P_LINE);
+ s.t(1,3,"NEXTBOX",W,4);
+ s.t(1,8.6,"FOR THE SPECTRUM NEXT",P_AMB);
+ s.t(1,10.4,"BY OREST KULIK",P_HI);
+ s.t(1,12.2,"GITHUB.COM/OKULIK/NEXTBOX",P_AMB);
+ s.t(1,14,"GPL-3.0, NO WARRANTY",P_HI);
+ s.r(1,16.3,78,0.08,P_LINE);
+ s.t(1,17.6,"BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89",P_HI);
+ s.t(1,19.4,"GITHUB.COM/ISOD89/SLOOP-FM1",P_AMB);
+ s.t(1,21.6,"SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS",P_DIM);
+ s.t(1,30.6,"1 OR BREAK BACK",P_DIM);
+})();
+
+// 9. the drum track
+const DRUM={trk:3,eng:"DRUM",snd:"ACOUSTIC",len:16,hits:[0,2,4,6,8,10,12,14],pos:2};
+screen("c9","FX",DRUM,"FX  6 PAGES  SLICER",[
+ {title:"FILTER",x:0,y:2,w:16,h:9,st:"M2",single:true,va:{x:1,y:3.4,w:14,h:7.4},vals:[["FILT","HP21","%"]]},
+ {title:"SLICER",x:16,y:2,w:64,h:9,sel:true,st:"M",frame:1,va:{x:17,y:3.4,w:30,h:7.4},g:{x:48,y:3.3,w:30.5,h:7.3},
+  graph:slicer(0x0F0F,"STUT",127,2,COL[3][0]),vals:[["SLCR","STUT",""],["PAT","6",""],["RATE","1/16",""],["DEPTH","100","%"]]},
+ {title:"INSERT",x:0,y:11,w:56,h:9,st:"M",va:{x:1,y:12.4,w:54,h:7.4},vals:[["INSRT","CRUSH",""],["BITS","9",""],["RATE","11K","HZ"],["LPF","3.4","KHZ"]]},
+ {title:"INSERT 2",x:56,y:11,w:24,h:9,st:"M2",single:true,va:{x:57,y:12.4,w:22,h:7.4},vals:[["MIX","50","%"]]},
+ {title:"DLY",tag:"GLOBAL",x:0,y:20,w:40,h:9,st:"M",va:{x:1,y:21.4,w:38,h:7.4},vals:[["TIME","1/8",""],["FDBK","50","%"],["COLR","55","%"],["MIX","71","%"]]},
+ {title:"REV/CHO",tag:"GLOBAL",x:40,y:20,w:40,h:9,st:"M",va:{x:41,y:21.4,w:38,h:7.4},vals:[["SIZE","71","%"],["DAMP","47","%"],["CRT","0.41","HZ"],["CDP","47","%"]]}]);
+(function(){const s=mk("c9b");   /* TRACKS (tracks.html B), the drum track selected, the message on the bottom line */
+ const RED="#ff2c34";
+ s.t(0,0,"101",G4,2);s.t(7,1,"BPM",G3);
+ s.x.fillStyle=W;s.x.beginPath();s.x.moveTo(12*s.cw,0.3*s.ch);s.x.lineTo(14.5*s.cw,1*s.ch);s.x.lineTo(12*s.cw,1.7*s.ch);s.x.fill();
+ s.t(16,0.4,"1.3",W);for(let k=0;k<4;k++)s.r(12+k*1.5,2.2,1.1,0.8,k==2?W:G2);
+ s.t(24,0.4,"SONG",G3);["A","B","C","D"].forEach((L,i)=>{s.r(29+i*3,0.2,2,1.4,i==0?COL[i][0]:COL[i][2]);s.t(29.5+i*3,0.4,L,"#000");});
+ s.t(62,0.4,"TRACKS",G3);
+ s.r(0,3.4,80,0.12,G1);
+ const T=[["MONO BASS","ANALOG",16,[0,3,6,8,10,11,14],80,"0"],["TINE EP","FM6",32,[0,6,8,14,16,22,24,30],72,"-12"],["SINE PAD","ANALOG",64,[0,16,32,48],64,"8"],["ACOUSTIC","DRUM",16,[0,2,4,6,8,10,12,14],90,"0"]];
+ const sel=3,play=2;
+ T.forEach((t,i)=>{const yy=4+i*5,k=i,on=i==sel;
+  s.r(0,yy,4,4,on?COL[k][0]:COL[k][2]);s.t(1.5,yy+1.5,String(i+1),on?"#000":COL[k][0]);
+  s.t(5,yy,t[0],on?W:G4);s.t(6+t[0].length,yy,t[1],on?COL[k][0]:G3);
+  s.t(40,yy,"LVL "+t[4],G3);s.t(49,yy,"PAN "+t[5],G3);s.t(58,yy,"LEN "+t[2],G3);
+  for(let j=0;j<64;j++){const x0=5+j+Math.floor(j/16)*0.8,hit=t[3].includes(j%t[2]);
+   s.r(x0,yy+1.6,0.8,1.3,j>=t[2]?"#000":hit?(on?COL[k][0]:COL[k][1]):G1);}
+  s.r(5+play,yy+3.2,0.8,0.25,W);
+  s.r(74,yy+1.9,5,0.5,G1);s.r(74,yy+1.9,5*t[4]/127,0.5,on?COL[k][0]:G3);});
+ s.r(0,24.2,80,0.08,G1);
+ const d=[["SWING","12%",.12],["LEVEL","90",90/127],["STEPS","16",.25],["PAN","0",.5]];
+ d.forEach((q,k)=>{const cx=10+k*20,X=cx*s.cw,Y=26.3*s.ch,R=s.ch*1.1,x=s.x,a0=0.75*Math.PI,a1=a0+1.5*Math.PI*q[2];x.lineWidth=R*0.28;
+  x.strokeStyle=COL[k][2];x.beginPath();x.arc(X,Y,R,a0,2.25*Math.PI);x.stroke();x.strokeStyle=COL[k][0];x.beginPath();x.arc(X,Y,R,a0,a1);x.stroke();
+  x.strokeStyle=W;x.lineWidth=2;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a1)*R,Y+Math.sin(a1)*R);x.stroke();
+  s.t(cx-q[0].length/2,28.2,q[0],G3);s.t(cx-q[1].length/2,29.3,q[1],G4);});
+ s.r(0,30.7,80,1.3,G1);s.t(1,30.85,"DRUM TRACK",W);
+})();
+
+document.getElementById("warn").textContent=warn.join("\n");
+})();
+</script>
+</body></html>

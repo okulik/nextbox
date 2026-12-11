@@ -1,0 +1,142 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nextbox: logo options</title>
+<style>body{background:#0b0b0e;color:#ddd;font-family:system-ui,sans-serif;margin:24px;max-width:1500px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(640px,1fr));gap:18px}.card{border:1px solid #333;border-radius:8px;overflow:hidden;cursor:pointer}
+.card.picked{border-color:#fff}
+.card-body{padding:8px 14px}.subtitle{color:#aaa}.section{margin:14px 0}
+.sizes{display:flex;align-items:flex-end;gap:22px;padding:14px;background:#000}
+.sizes svg{display:block}
+.lock{display:flex;align-items:center;gap:18px;padding:12px 14px;background:#000;border-top:1px solid #222}
+.lock span{font:800 54px/1 system-ui,"Helvetica Neue",Arial,sans-serif;color:#fff;letter-spacing:2px}
+.screens{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;background:#000;border-top:1px solid #222}
+.screens canvas{display:block}
+.note{color:#888;font-size:13px}
+code{color:#ffc618}
+#warn{color:#ff621a;white-space:pre-wrap}
+</style></head><body>
+<p class="subtitle">Logo options for Nextbox, 2026-12-11 (spec 10.20, row 177). The owner chose D.</p>
+<h2>Nextbox: a mix of the Spectrum Next and a synth</h2>
+<p class="subtitle">Four ideas. Each card shows the icon at 256, 64 and 16 px; the icon with the name; and the ABOUT screen with the icon as the app would draw it in tiles (with a close-up of its 8 × 8 tiles). Click a card to mark your pick.</p>
+
+<div class="cards" id="cards"></div>
+
+<div class="section" style="margin-top:14px">
+<h3>The same in all</h3>
+<ul>
+<li><b>Colours</b> are already the Next's: every colour is snapped to 3 bits per channel (RGB333, the Next's 9-bit palette), in the SVG icons too, so the screen version matches.</li>
+<li><b>The stripe</b> is an homage to the Spectrum's diagonal rainbow band (red, yellow, green, cyan), drawn fresh; no Sinclair or Spectrum Next logo or lettering is used.</li>
+<li><b>On the Next</b> the icon is 8 tiles wide and 4 tall (64 × 32 pixels of 8 × 8 tiles, 4 bits per pixel, at most 16 colours). Tilemap pixels are twice as tall as wide, so 64 × 32 shows square. NEXTBOX sits beside it at 4×, as now. The close-up shows the tile grid; the line under it counts the colours and the tiles that are not empty.</li>
+<li><b>ABOUT</b> is the owner's order: NEXTBOX, FOR THE SPECTRUM NEXT, BY OREST KULIK, its address, the licence; under a rule, SLOOP by isod89, its address, and Felucca in one dim line.</li>
+</ul>
+</div>
+<pre id="warn"></pre>
+
+<script>
+(function(){
+const warn=[];
+/* ---- colours: RGB333, the Next's 9-bit palette ---- */
+const L8=[0,36,73,109,146,182,219,255];
+function c(r,g,b){return "#"+[r,g,b].map(v=>L8[v].toString(16).padStart(2,"0")).join("");}
+const BLACK=c(0,0,0),WHITE=c(7,7,7),KEY=c(6,6,6),MID=c(3,3,3),DARK=c(1,1,1),DARK2=c(2,2,2);
+const RAIN=[c(7,1,0),c(7,6,0),c(0,6,1),c(0,6,7)];          /* red, yellow, green, cyan */
+const TRK=[c(1,3,7),c(1,6,3),c(7,5,1),c(7,3,1)];           /* SLOOP's blue, green, yellow, orange */
+
+/* ---- shapes in a 64 x 64 box: each a path and its fill ---- */
+const CUT="M0 7H64V57H0Z";   /* the N wave's ends, cut flat at the top and bottom */
+const CLIP="M8 0H56Q64 0 64 8V56Q64 64 56 64H8Q0 64 0 56V8Q0 0 8 0Z";
+const poly=p=>"M"+p.map(q=>q[0].toFixed(2)+" "+q[1].toFixed(2)).join("L")+"Z";
+const circ=(x,y,r)=>`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+/* the band between offsets o1 and o2 of polyline P (miter joins) */
+function offset(P,o){return P.map((p,i)=>{
+ const n=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);return [-dy/l,dx/l];};
+ if(i==0){const m=n(P[0],P[1]);return [p[0]+m[0]*o,p[1]+m[1]*o];}
+ if(i==P.length-1){const m=n(P[i-1],P[i]);return [p[0]+m[0]*o,p[1]+m[1]*o];}
+ const a=n(P[i-1],p),b=n(p,P[i+1]);let mx=a[0]+b[0],my=a[1]+b[1];const l=Math.hypot(mx,my);mx/=l;my/=l;
+ const k=o/(mx*a[0]+my*a[1]);return [p[0]+mx*k,p[1]+my*k];});}
+function band(P,o1,o2){return poly(offset(P,o1).concat(offset(P,o2).reverse()));}
+
+/* A. stripe keys: six white keys of an octave (C to A), its four black keys (C# D# F# G#) as 45° stripes */
+function iconA(){const S=[],kw=52/6;
+ for(let i=0;i<6;i++){const x=6+i*kw+0.7;S.push({d:poly([[x,16],[x+kw-1.4,16],[x+kw-1.4,56],[x,56]]),f:KEY});}
+ [1,2,4,5].forEach((b,k)=>{const cx=6+b*kw,w=5.2,h=20,y1=38,y0=y1-h;
+  S.push({d:poly([[cx-h/2-w/2,y1],[cx-h/2+w/2,y1],[cx+h/2+w/2,y0],[cx+h/2-w/2,y0]]),f:RAIN[k],clip:"M6.7 16H57.3V56H6.7Z"});});
+ return S;}
+/* B and D. stripe wave: a falling saw, one cycle and its edges, drawn as four parallel bands: it reads as an N */
+function iconN(cols){const P=[[17,80],[17,13],[47,43],[47,-20]],w=5,S=[];
+ for(let k=0;k<4;k++)S.push({d:band(P,-10+k*w,-10+(k+1)*w),f:cols[k],clip:CUT});
+ return S;}
+/* C. knob in the corner */
+function iconC(){const S=[],cx=26,cy=26,a=-Math.PI/4;
+ S.push({d:circ(cx,cy,19),f:DARK2});S.push({d:circ(cx,cy,15),f:MID});
+ const u=[Math.cos(a),Math.sin(a)],v=[-u[1],u[0]],hw=2.2,r0=2,r1=14;
+ S.push({d:poly([[cx+u[0]*r0+v[0]*hw,cy+u[1]*r0+v[1]*hw],[cx+u[0]*r1+v[0]*hw,cy+u[1]*r1+v[1]*hw],[cx+u[0]*r1-v[0]*hw,cy+u[1]*r1-v[1]*hw],[cx+u[0]*r0-v[0]*hw,cy+u[1]*r0-v[1]*hw]]),f:WHITE});
+ for(let k=0;k<4;k++){const s0=84+k*6,s1=s0+6;   /* the band: s0 <= x + y <= s1 */
+  S.push({d:poly([[s0-64,64],[s1-64,64],[64,s1-64],[64,s0-64]]),f:RAIN[k]});}
+ return S;}
+
+const ICONS={a:iconA(),b:iconN(RAIN),c:iconC(),d:iconN(TRK)};
+
+function svg(key,px){const S=ICONS[key],id="k"+key+px;
+ let g=`<svg width="${px}" height="${px}" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="${id}"><path d="${CLIP}"/></clipPath></defs><g clip-path="url(#${id})"><rect width="64" height="64" fill="${BLACK}"/>`;
+ S.forEach((s,i)=>{g+=s.clip?`<clipPath id="${id}c${i}"><path d="${s.clip}"/></clipPath><g clip-path="url(#${id}c${i})"><path d="${s.d}" fill="${s.f}"/></g>`:`<path d="${s.d}" fill="${s.f}"/>`;});
+ return g+`</g></svg>`;}
+
+/* ---- the tile version: 64 x 32 pixels (8 x 4 tiles), each pixel 1 wide and 2 tall, colours from the icon only ---- */
+function pixels(key){const S=ICONS[key],cv=document.createElement("canvas");cv.width=64;cv.height=32;const x=cv.getContext("2d");
+ x.scale(1,0.5);x.fillStyle=BLACK;x.fillRect(0,0,64,64);x.save();x.clip(new Path2D(CLIP));
+ S.forEach(s=>{x.save();if(s.clip)x.clip(new Path2D(s.clip));x.fillStyle=s.f;x.fill(new Path2D(s.d));x.restore();});x.restore();
+ const pal=[BLACK,...new Set(S.map(s=>s.f))].map(h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)));
+ const d=x.getImageData(0,0,64,32).data,out=[];
+ for(let i=0;i<64*32;i++){let best=0,bd=1e9;pal.forEach((p,j)=>{const e=(d[i*4]-p[0])**2+(d[i*4+1]-p[1])**2+(d[i*4+2]-p[2])**2;if(e<bd){bd=e;best=j;}});out.push(best);}
+ const used=new Set(out);let tiles=0;
+ for(let ty=0;ty<4;ty++)for(let tx=0;tx<8;tx++){let any=0;for(let y=0;y<8;y++)for(let q=0;q<8;q++)if(out[(ty*8+y)*64+tx*8+q])any=1;tiles+=any;}
+ if(used.size>16)warn.push(key+": "+used.size+" colours");
+ return {out,pal,colours:used.size,tiles};}
+
+/* ---- the ABOUT screen, 80 x 32 cells at 640 x 512, as m5b-sound.html ---- */
+const P_LINE="#282828",P_DIM="#505050",P_AMB="#bababa",P_HI="#e2e2e2",W="#fff";
+function mk(cv){const x=cv.getContext("2d"),cw=cv.width/80,ch=cv.height/32;x.fillStyle="#000";x.fillRect(0,0,cv.width,cv.height);x.textBaseline="top";
+ return {x,cw,ch,r(cx,cy,w,h,col){x.fillStyle=col;x.fillRect(cx*cw,cy*ch,w*cw,h*ch)},
+  t(cx,cy,s,col,sc){sc=sc||1;x.fillStyle=col;x.font=`bold ${ch*sc*0.95}px "DejaVu Sans Mono",Menlo,monospace`;
+   if(cx<0||cx+s.length*sc>80.01)warn.push("text past the edge: "+s);
+   for(let i=0;i<s.length;i++){x.save();x.translate((cx+i*sc)*cw,cy*ch);const m=x.measureText("M").width;x.scale(cw*sc/m*0.92,1);x.fillText(s[i],0,0);x.restore();}}};}
+function about(cv,px){const s=mk(cv);
+ s.t(1,0,"ABOUT",P_HI);s.r(0,1.45,80,0.1,P_LINE);
+ const ox=1*s.cw,oy=2.5*s.ch;      /* the icon: 8 x 4 tiles from cell (1, 2.5); a pixel is 1 x 2 here */
+ for(let y=0;y<32;y++)for(let q=0;q<64;q++){const p=px.pal[px.out[y*64+q]];if(!px.out[y*64+q])continue;s.x.fillStyle=`rgb(${p})`;s.x.fillRect(ox+q*s.cw/8,oy+y*s.ch/8,s.cw/8,s.ch/8);}
+ s.t(11,2.5,"NEXTBOX",W,4);
+ s.t(1,8.6,"FOR THE SPECTRUM NEXT",P_AMB);
+ s.t(1,10.4,"BY OREST KULIK",P_HI);
+ s.t(1,12.2,"GITHUB.COM/OKULIK/NEXTBOX",P_AMB);
+ s.t(1,14,"GPL-3.0, NO WARRANTY",P_HI);
+ s.r(1,16.3,78,0.08,P_LINE);
+ s.t(1,17.6,"BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89",P_HI);
+ s.t(1,19.4,"GITHUB.COM/ISOD89/SLOOP-FM1",P_AMB);
+ s.t(1,21.6,"SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS",P_DIM);
+ s.t(1,30.6,"1 OR BREAK BACK",P_DIM);}
+/* the close-up: each pixel 4 x 8, the tile grid in grey */
+function zoom(cv,px){const x=cv.getContext("2d");x.fillStyle="#000";x.fillRect(0,0,cv.width,cv.height);
+ for(let y=0;y<32;y++)for(let q=0;q<64;q++){x.fillStyle=`rgb(${px.pal[px.out[y*64+q]]})`;x.fillRect(q*4,y*8,4,8);}
+ x.strokeStyle="#444";x.lineWidth=1;for(let t=0;t<=8;t++){x.beginPath();x.moveTo(t*32+0.5,0);x.lineTo(t*32+0.5,256);x.stroke();}
+ for(let t=0;t<=4;t++){x.beginPath();x.moveTo(0,t*64+0.5);x.lineTo(256,t*64+0.5);x.stroke();}}
+
+const CARDS=[
+ ["a","A. Stripe keys","Six keys of an octave (C to A); its four black keys are the Spectrum's stripes, leaning at 45°. Reads as \"synth\" first; at 16 px the keys blur into a striped block."],
+ ["b","B. Stripe wave","A falling sawtooth drawn as the four rainbow bands: one cycle with its edges, so it also spells N. Holds up best at 16 px."],
+ ["c","C. Knob in the corner","A synth knob on black, the rainbow band across the bottom-right corner, where the Spectrum wore it. The calmest of the four; the knob stays readable small."],
+ ["d","D. Track stripes","B's wave in SLOOP's four track colours (blue, green, yellow, orange), the colours of the app's knobs and tracks, so the logo matches the screens."]];
+const root=document.getElementById("cards");
+CARDS.forEach(([k,title,cap])=>{const el=document.createElement("div");el.className="card";el.dataset.choice=k;
+ el.innerHTML=`<div class="sizes">${svg(k,256)}${svg(k,64)}${svg(k,16)}</div>
+ <div class="lock">${svg(k,72)}<span>NEXTBOX</span></div>
+ <div class="screens"><canvas class="ab" width="640" height="512" style="width:380px"></canvas><div><canvas class="zm" width="256" height="256" style="width:200px"></canvas><p class="note px"></p></div></div>
+ <div class="card-body"><h3>${title}</h3><p>${cap}</p></div>`;
+ root.appendChild(el);
+ const px=pixels(k);about(el.querySelector(".ab"),px);zoom(el.querySelector(".zm"),px);
+ el.querySelector(".px").textContent=`Tiles: 8 × 4 (${px.tiles} not empty), ${px.colours} colours with black, from the Next's RGB333 palette.`;
+ el.addEventListener("click",()=>{document.querySelectorAll(".card").forEach(c=>c.classList.remove("picked"));el.classList.add("picked");});});
+document.getElementById("warn").textContent=warn.join("\n");
+})();
+</script>
+</body></html>
