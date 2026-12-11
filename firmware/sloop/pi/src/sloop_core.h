@@ -78,6 +78,12 @@ uint32_t core_state_digest(void);
 uint16_t core_pattern_image(uint32_t k, uint8_t *buf, uint16_t max);
 uint32_t core_track_digest(uint32_t k);
 
+/* The page image of proto/sloop_page.h (sloop_page.c) for button btn (SLG_B_*) and the selected track into buf: the
+ * length, or 0 if btn >= SLG_B_N or max is too small. core_page_text: src in capitals into dst, NUL padded to n (a
+ * text of n characters or more has no NUL). */
+uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max);
+void     core_page_text(char *dst, const char *src, uint8_t n);
+
 /* Song mode (SLOOP's FELUCCA_ARRANGER): sections A..D are 0..3 (s is taken modulo 4). Called on the audio thread,
  * between blocks (the command hook), as SLOOP's UI calls them with the IRQ off. */
 void     core_section_store(uint32_t s);       /* project.c section_store: the loop into section s, live_sec s */
@@ -109,5 +115,18 @@ void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
 uint32_t core_panic_req(void);
 uint32_t core_midi_drum_lane(uint32_t note);
+/* SLOOP's page table (params.c PAGES) as it is, for the tests of the page image: page i's title ("" out of range),
+ * family (FAM_*, 0xFF out of range), param id of slot 0..3 (0xFF: an empty slot, or out of range), page_shown and
+ * page_for_drum on the selected track (0 out of range). core_pg_value: page_desc of the slot on the selected track
+ * through param_format, 1 and its label, text and unit as SLOOP writes them; 0 (and "") when page_desc gives none.
+ * core_engine_page_title: ENGINES[e]->page_title[n], 0 when the engine has none. */
+uint32_t    core_pages(void);
+const char *core_pg_title(uint32_t i);
+uint32_t    core_pg_fam(uint32_t i);
+uint32_t    core_pg_id(uint32_t i, uint32_t slot);
+int         core_pg_shown(uint32_t i);
+int         core_pg_for_drum(uint32_t i);
+int         core_pg_value(uint32_t i, uint32_t slot, char label[16], char text[16], char unit[8]);
+const char *core_engine_page_title(uint32_t e, uint32_t n);
 
 #endif

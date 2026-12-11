@@ -1,0 +1,420 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The page image (sloop_page.c, proto/sloop_page.h, spec 10.20): its cards against SLOOP's own page table (params.c
+ * PAGES, page_shown, page_for_drum), its values against page_desc and param_format, and its graphs. Each test runs
+ * in a fresh process: SLOOP keeps global state. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "t.h"
+#include "fresh.h"
+#include "sloop_page.h"
+#include "sloop_state.h"
+#include "sloop_ids.h"
+#include "../src/sloop_core.h"
+
+#define FRESH_OK 0x600dULL
+static int fresh_base;
+static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1 : FRESH_OK; }
+#define CHECK_FRESH(body) do { fresh_base = t_fail; CHECK(in_fresh_process(body) == FRESH_OK); } while (0)
+
+static uint8_t img[SLG_MAX];
+static uint16_t image(uint8_t btn)
+{
+    memset(img, 0xAA, sizeof img);
+    return core_page_image(btn, img, sizeof img);
+}
+static const uint8_t *card(uint32_t c) { return img + SLG_CARD(c); }
+static const uint8_t *val(uint32_t c, uint32_t i) { return card(c) + SLG_C_VAL(i); }
+static const uint8_t *gdata(uint32_t c) { return card(c) + SLG_C_GDATA; }
+
+/* field f (n bytes) holds s in capitals, NUL padded (no NUL when s fills it) */
+static int field_eq(const uint8_t *f, const char *s, size_t n)
+{
+    char w[16] = {0};
+    for (size_t i = 0; i < n && s[i]; i++) w[i] = (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 'a' + 'A' : s[i]);
+    return memcmp(f, w, n) == 0;
+}
+static int zero(const uint8_t *p, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        if (p[i]) return 0;
+    return 1;
+}
+
+static int page_index(const char *title)       /* the first page of SLOOP's table with this title */
+{
+    for (uint32_t i = 0; i < core_pages(); i++)
+        if (strcmp(core_pg_title(i), title) == 0) return (int)i;
+    return -1;
+}
+/* each button's family, by the page that opens it (spec 10.20) */
+static const char *const OPENS[SLG_B_HOME] = {"ENV", "LFO", "FX", "SEL", "EDIT 1", "ARP", "GLOBAL"};
+static int hardware(uint32_t i)                 /* the pages GLO leaves out (rows 171, 172) */
+{
+    const char *t = core_pg_title(i);
+    return !strcmp(t, "SYSTEM") || !strcmp(t, "MIDI") || !strcmp(t, "MIDI 2") || !strcmp(t, "MIDI 3");
+}
+/* the pages of button btn on the selected track, in SLOOP's order: their indices, their count */
+static uint32_t expected(uint8_t btn, uint32_t pg[16])
+{
+    uint32_t n = 0;
+    if (btn >= SLG_B_HOME) return 0;
+    uint32_t fam = core_pg_fam((uint32_t)page_index(OPENS[btn]));
+    for (uint32_t i = 0; i < core_pages(); i++) {
+        if (core_pg_fam(i) != fam || !core_pg_shown(i)) continue;
+        if (core_selected() == 3 && !core_pg_for_drum(i)) continue;
+        if (btn == SLG_B_GLO && hardware(i)) continue;
+        pg[n++] = i;
+    }
+    return n;
+}
+static uint32_t nvals_of(uint32_t i)            /* the places up to the last slot that is not 0xFF */
+{
+    uint32_t n = 0;
+    for (uint32_t s = 0; s < 4; s++)
+        if (core_pg_id(i, s) != 0xFF) n = s + 1;
+    return n;
+}
+static int drum_ch(uint32_t i, uint32_t s)      /* GLO DRUMS CH4: an empty place (row 179) */
+{
+    char l[16], t[16], u[8];
+    return !strcmp(core_pg_title(i), "DRUMS") && core_pg_value(i, s, l, t, u) && !strcmp(l, "CH4");
+}
+static int card_of(uint8_t btn, const char *title)   /* the card with this title in the image of btn, -1 none */
+{
+    image(btn);
+    for (uint32_t c = 0; c < img[SLG_H_NCARDS]; c++)
+        if (field_eq(card(c), title, SLG_TITLE_LEN)) return (int)c;
+    return -1;
+}
+static int32_t enum_value(uint32_t id, const char *name)   /* the value of a track enum named name, -1 none */
+{
+    for (int32_t v = 0; v < 64; v++)
+        if (!strcmp(core_param_name(id, v), name)) return v;
+    return -1;
+}
+static void setup(void)
+{
+    core_init();
+    core_select(0, 0);
+}
+
+/* every card, value place and header byte of button btn on the selected track, against SLOOP's tables */
+static void check_cards(uint8_t btn)
+{
+    uint32_t pg[16], n = expected(btn, pg), k = core_selected();
+    uint16_t len = image(btn);
+    CHECK(len == SLG_HDR + SLG_CARD_LEN * n);
+    CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == btn && img[SLG_H_TRACK] == k);
+    CHECK(img[SLG_H_ENGINE] == (k == 3 ? SLS_ENGINE_DRUMS : core_track_engine(k)));
+    CHECK(img[SLG_H_NCARDS] == n && img[SLG_H_FLAGS] == (k == 3 ? SLG_HF_DRUM : 0) && zero(img + 6, 2));
+    if (img[SLG_H_NCARDS] != n) return;
+    for (uint32_t c = 0; c < n; c++) {
+        uint32_t i = pg[c];
+        const char *title = core_pg_title(i);
+        if (!strcmp(title, "EDIT 1") || !strcmp(title, "EDIT 2")) {   /* draw_foot: the engine's page title */
+            const char *pt = core_engine_page_title(core_track_engine(k), !strcmp(title, "EDIT 2"));
+            if (pt) title = pt;
+        }
+        CHECK(field_eq(card(c) + SLG_C_TITLE, title, SLG_TITLE_LEN));
+        CHECK(card(c)[SLG_C_NVALS] == nvals_of(i));
+        CHECK(zero(card(c) + 13, 3));
+        for (uint32_t s = 0; s < SLG_NVALS_MAX; s++) {
+            char l[16], t[16], u[8];
+            const uint8_t *v = val(c, s);
+            if (s >= nvals_of(i) || !core_pg_value(i, s, l, t, u) || drum_ch(i, s)) {
+                CHECK(v[SLG_V_FLAGS] == SLG_VF_EMPTY && zero(v, SLG_VAL_LEN - 1));
+                continue;
+            }
+            CHECK(field_eq(v + SLG_V_LABEL, l, SLG_LABEL_LEN));
+            CHECK(v[SLG_V_FLAGS] == 0);
+        }
+    }
+}
+
+static uint64_t cards_follow_pages_table_body(void)
+{
+    setup();
+    CHECK(core_engines() == 12);
+    for (uint32_t e = 0; e < core_engines(); e++) {
+        core_track(0, e, 0);
+        for (uint8_t b = 0; b < SLG_B_N; b++)
+            check_cards(b);
+        image(SLG_B_EDIT);
+        CHECK(img[SLG_H_NCARDS] == (e == 0 ? 5 : 4));   /* EDIT > FILTER on ANALOG (engine 0) only */
+    }
+    return fresh_ok();
+}
+static void test_cards_follow_pages_table(void) { CHECK_FRESH(cards_follow_pages_table_body); }
+
+static uint64_t values_are_param_format_body(void)
+{
+    int ms = 0, khz = 0;
+    setup();
+    for (uint32_t k = 0; k < 4; k++) {
+        core_select(k, 0);
+        for (uint32_t e = 0; e < (k == 3 ? 1 : core_engines()); e++) {
+            if (k < 3) core_track(k, e, e);
+            for (uint8_t b = 0; b < SLG_B_N; b++) {
+                uint32_t pg[16], n = expected(b, pg);
+                image(b);
+                for (uint32_t c = 0; c < n; c++)
+                    for (uint32_t s = 0; s < 4; s++) {
+                        char l[16], t[16], u[8];
+                        if (!core_pg_value(pg[c], s, l, t, u) || drum_ch(pg[c], s)) continue;
+                        CHECK(field_eq(val(c, s) + SLG_V_TEXT, t, SLG_TEXT_LEN));
+                        CHECK(field_eq(val(c, s) + SLG_V_UNIT, u, SLG_UNIT_LEN));
+                        ms += !strcmp(u, "ms") && !memcmp(val(c, s) + SLG_V_UNIT, "MS\0\0", 4);
+                        khz += !strcmp(u, "kHz") && !memcmp(val(c, s) + SLG_V_UNIT, "KHZ\0", 4);
+                    }
+            }
+        }
+    }
+    CHECK(ms > 0 && khz > 0);                         /* SLOOP's lower case units came out in capitals */
+    return fresh_ok();
+}
+static void test_values_are_param_format(void) { CHECK_FRESH(values_are_param_format_body); }
+
+static uint64_t insert_labels_follow_type_body(void)
+{
+    static const struct { const char *type, *abc[3]; } T[] = {
+        {"SOFT", {"DRIVE", "TONE", "LEVEL"}}, {"CRUSH", {"BITS", "RATE", "LPF"}}, {"CHOR", {"RATE", "DEPTH", "FDBK"}},
+    };
+    setup();
+    uint32_t ins = (uint32_t)page_index("INSERT"), itype = core_pg_id(ins, 0);
+    for (size_t j = 0; j < sizeof T / sizeof T[0]; j++) {
+        int32_t v = enum_value(itype, T[j].type);
+        CHECK(v > 0);
+        core_set_param(0, itype, v);
+        int c = card_of(SLG_B_FX, "INSERT");
+        CHECK(c >= 0);
+        if (c < 0) continue;
+        CHECK(field_eq(val((uint32_t)c, 0) + SLG_V_TEXT, T[j].type, SLG_TEXT_LEN));
+        for (uint32_t s = 1; s < 4; s++) {
+            char l[16], t[16], u[8];
+            CHECK(core_pg_value(ins, s, l, t, u) && !strcmp(l, T[j].abc[s - 1]));   /* ins_desc */
+            CHECK(field_eq(val((uint32_t)c, s) + SLG_V_LABEL, T[j].abc[s - 1], SLG_LABEL_LEN));
+        }
+    }
+    return fresh_ok();
+}
+static void test_insert_labels_follow_type(void) { CHECK_FRESH(insert_labels_follow_type_body); }
+
+static uint64_t drum_track_cards_body(void)
+{
+    static const char *const FX[] = {"FILTER", "SLICER", "INSERT", "INSERT 2", "DLY", "REV/CHO"};
+    static const uint8_t NONE[] = {SLG_B_ENV, SLG_B_LFO, SLG_B_SEL, SLG_B_EDIT, SLG_B_ARP};
+    setup();
+    core_select(3, 0);
+    CHECK(image(SLG_B_FX) == SLG_HDR + SLG_CARD_LEN * 6);
+    CHECK(img[SLG_H_NCARDS] == 6 && img[SLG_H_TRACK] == 3);
+    CHECK(img[SLG_H_FLAGS] == SLG_HF_DRUM && img[SLG_H_ENGINE] == SLS_ENGINE_DRUMS);
+    for (uint32_t c = 0; c < 6; c++)
+        CHECK(field_eq(card(c), FX[c], SLG_TITLE_LEN));
+    for (size_t j = 0; j < sizeof NONE; j++) {
+        CHECK(image(NONE[j]) == SLG_HDR);
+        CHECK(img[SLG_H_NCARDS] == 0 && img[SLG_H_FLAGS] == SLG_HF_DRUM);
+    }
+    image(SLG_B_GLO);
+    CHECK(img[SLG_H_NCARDS] == 5);
+    for (uint8_t b = 0; b < SLG_B_N; b++)
+        check_cards(b);
+    return fresh_ok();
+}
+static void test_drum_track_cards(void) { CHECK_FRESH(drum_track_cards_body); }
+
+static uint64_t glo_drops_hardware_pages_body(void)
+{
+    static const char *const GLO[] = {"GLOBAL", "MASTER", "DRUMS", "TEXTURE", "TEXTURE 2"};
+    setup();
+    for (uint32_t k = 0; k < 4; k += 3) {
+        core_select(k, 0);
+        image(SLG_B_GLO);
+        CHECK(img[SLG_H_NCARDS] == 5);
+        for (uint32_t c = 0; c < 5; c++)
+            CHECK(field_eq(card(c), GLO[c], SLG_TITLE_LEN));
+        CHECK(val(2, 0)[SLG_V_FLAGS] == SLG_VF_EMPTY && zero(val(2, 0), SLG_VAL_LEN - 1));   /* CH4 */
+        CHECK(card(2)[SLG_C_NVALS] == 4);
+        for (uint32_t s = 1; s < 4; s++)
+            CHECK(val(2, s)[SLG_V_FLAGS] == 0 && val(2, s)[SLG_V_LABEL] != 0);
+    }
+    return fresh_ok();
+}
+static void test_glo_drops_hardware_pages(void) { CHECK_FRESH(glo_drops_hardware_pages_body); }
+
+static uint64_t global_flags_body(void)
+{
+    static const char *const GLOBAL[] = {"DLY", "REV/CHO", "GLOBAL", "MASTER", "DRUMS", "TEXTURE", "TEXTURE 2"};
+    int seen = 0;
+    setup();
+    for (uint32_t k = 0; k < 4; k += 3) {
+        core_select(k, 0);
+        for (uint8_t b = 0; b < SLG_B_N; b++) {
+            image(b);
+            for (uint32_t c = 0; c < img[SLG_H_NCARDS]; c++) {
+                int g = 0;
+                for (size_t j = 0; j < sizeof GLOBAL / sizeof GLOBAL[0]; j++)
+                    g |= field_eq(card(c), GLOBAL[j], SLG_TITLE_LEN);
+                CHECK(card(c)[SLG_C_FLAGS] == (g ? SLG_CF_GLOBAL : 0));
+                seen += g;
+            }
+        }
+    }
+    CHECK(seen == 2 * 7);                             /* every one of them, on a synth track and on the drum track */
+    return fresh_ok();
+}
+static void test_global_flags(void) { CHECK_FRESH(global_flags_body); }
+
+static uint64_t empty_slot_body(void)
+{
+    setup();
+    int c = card_of(SLG_B_LFO, "LFO 2");
+    CHECK(c == 1);
+    if (c < 0) return fresh_ok();
+    CHECK(card((uint32_t)c)[SLG_C_NVALS] == 3);
+    CHECK(val((uint32_t)c, 3)[SLG_V_FLAGS] == SLG_VF_EMPTY && zero(val((uint32_t)c, 3), SLG_VAL_LEN - 1));
+    for (uint32_t s = 0; s < 3; s++)
+        CHECK(val((uint32_t)c, s)[SLG_V_FLAGS] == 0);
+    return fresh_ok();
+}
+static void test_empty_slot(void) { CHECK_FRESH(empty_slot_body); }
+
+static uint64_t graph_adsr_shape_body(void)
+{
+    setup();
+    uint32_t env = (uint32_t)page_index("ENV");
+    uint32_t atk = core_pg_id(env, 0), dec = core_pg_id(env, 1), sus = core_pg_id(env, 2), rel = core_pg_id(env, 3);
+    core_set_param(0, atk, 0); core_set_param(0, dec, 0); core_set_param(0, sus, 127); core_set_param(0, rel, 127);
+    image(SLG_B_ENV);
+    CHECK(card(0)[SLG_C_GRAPH] == SLG_GR_CURVE && card(1)[SLG_C_GRAPH] == SLG_GR_NONE);
+    const uint8_t *g = gdata(0);
+    CHECK(g[0] == 0);
+    CHECK(g[1] == 63 || g[2] == 63);                  /* ATK 0: the peak within 2 points */
+    for (uint32_t j = 0; j < 32; j++) CHECK(g[j] <= 63);
+    for (uint32_t j = 2; j <= 20; j++) CHECK(g[j] == 63);   /* SUS 127 holds the top */
+    CHECK(g[25] > 0 && g[25] < 63);                   /* REL 127: still falling late */
+    CHECK(g[31] == 0);                                /* .. and down at the last point */
+    CHECK(zero(gdata(1), SLG_GDATA_LEN));
+    core_set_param(0, atk, 127);
+    image(SLG_B_ENV);
+    CHECK(gdata(0)[1] < 16);                          /* ATK 127: a slow climb */
+    return fresh_ok();
+}
+static void test_graph_adsr_shape(void) { CHECK_FRESH(graph_adsr_shape_body); }
+
+static uint64_t graph_lfo_and_bars_body(void)
+{
+    setup();
+    uint32_t lfo = (uint32_t)page_index("LFO"), fx = (uint32_t)page_index("FX");
+    core_set_param(0, core_pg_id(lfo, 1), 3);         /* WAVE square, PHASE 0: two cycles over the 32 points */
+    core_set_param(0, core_pg_id(lfo, 2), 0);
+    image(SLG_B_LFO);
+    CHECK(card(0)[SLG_C_GRAPH] == SLG_GR_CURVE && card(1)[SLG_C_GRAPH] == SLG_GR_CURVE);
+    CHECK(card(2)[SLG_C_GRAPH] == SLG_GR_NONE);
+    for (uint32_t j = 0; j < 32; j++) CHECK(gdata(0)[j] == (j % 16 < 8 ? 63 : 0));
+    CHECK(!memcmp(gdata(0), gdata(1), SLG_GDATA_LEN));
+    for (uint32_t s = 0; s < 4; s++) core_set_param(0, core_pg_id(fx, s), (int32_t)(s * 40 + 7));
+    image(SLG_B_FX);
+    CHECK(card(0)[SLG_C_GRAPH] == SLG_GR_BARS && gdata(0)[0] == 4);
+    for (uint32_t s = 0; s < 4; s++) CHECK(gdata(0)[1 + s] == (s * 40 + 7) * 63 / 127);
+    CHECK(zero(gdata(0) + 5, SLG_GDATA_LEN - 5));
+    int ins = card_of(SLG_B_FX, "INSERT");
+    CHECK(ins >= 0 && card((uint32_t)ins)[SLG_C_GRAPH] == SLG_GR_NONE);   /* INSERT: big values, no graph */
+    return fresh_ok();
+}
+static void test_graph_lfo_and_bars(void) { CHECK_FRESH(graph_lfo_and_bars_body); }
+
+static uint64_t graph_scale_rotated_body(void)
+{
+    setup();
+    int32_t maj = enum_value(SL_P_SCALE, "MAJ");
+    CHECK(maj > 0);
+    core_set_param(0, SL_P_SCALE, maj);
+    core_set_param(0, SL_P_ROOT, 0);
+    image(SLG_B_SEL);
+    CHECK(card(0)[SLG_C_GRAPH] == SLG_GR_SCALE && card(1)[SLG_C_GRAPH] == SLG_GR_SCALE);
+    CHECK((gdata(0)[0] | gdata(0)[1] << 8) == 0xAB5 && gdata(0)[2] == 0);   /* C major: C D E F G A B */
+    core_set_param(0, SL_P_ROOT, 2);
+    image(SLG_B_SEL);
+    CHECK((gdata(0)[0] | gdata(0)[1] << 8) == 0xAD6 && gdata(0)[2] == 2);   /* D major: D E F# G A B C# */
+    CHECK(!memcmp(gdata(0), gdata(1), SLG_GDATA_LEN));
+    return fresh_ok();
+}
+static void test_graph_scale_rotated(void) { CHECK_FRESH(graph_scale_rotated_body); }
+
+static uint64_t graph_pattern_playing_body(void)
+{
+    setup();
+    uint32_t slp = (uint32_t)page_index("SLICER");
+    core_set_param(0, core_pg_id(slp, 0), 1);         /* GATE */
+    core_set_param(0, core_pg_id(slp, 3), 100);       /* DEPTH */
+    int c = card_of(SLG_B_FX, "SLICER");
+    CHECK(c >= 0);
+    if (c < 0) return fresh_ok();
+    const uint8_t *g = gdata((uint32_t)c);
+    CHECK(card((uint32_t)c)[SLG_C_GRAPH] == SLG_GR_PATTERN);
+    CHECK(g[2] == 0xFF && g[3] == 1 && g[4] == 100);  /* stopped */
+    CHECK((g[0] | g[1]) != 0 && zero(g + 5, SLG_GDATA_LEN - 5));
+    core_set_param(0, core_pg_id(slp, 1), 1);         /* PAT 1, then 2: another mask */
+    image(SLG_B_FX);
+    uint16_t mask = (uint16_t)(g[0] | g[1] << 8);
+    core_set_param(0, core_pg_id(slp, 1), 2);
+    image(SLG_B_FX);
+    CHECK((uint16_t)(g[0] | g[1] << 8) != mask);
+    core_play(1);
+    for (int i = 0; i < 400; i++) { int16_t b[CORE_FRAMES * 2]; core_render(b); }
+    image(SLG_B_FX);
+    CHECK(g[2] < 16);                                 /* playing: the step */
+    return fresh_ok();
+}
+static void test_graph_pattern_playing(void) { CHECK_FRESH(graph_pattern_playing_body); }
+
+static uint64_t image_length_and_max_body(void)
+{
+    uint8_t b[SLG_MAX];
+    setup();
+    uint16_t len = image(SLG_B_FX);
+    CHECK(len == SLG_HDR + SLG_CARD_LEN * 7 && len <= SLG_MAX && img[SLG_H_NCARDS] == SLG_NCARDS_MAX);
+    CHECK(img[len] == 0xAA);                          /* nothing past the image */
+    memset(b, 0xAA, sizeof b);
+    CHECK(core_page_image(SLG_B_FX, b, (uint16_t)(len - 1)) == 0);
+    CHECK(core_page_image(SLG_B_FX, b, len) == len && !memcmp(b, img, len));
+    CHECK(core_page_image(SLG_B_N, b, sizeof b) == 0);
+    CHECK(image(SLG_B_HOME) == SLG_HDR);              /* HOME: a header, no cards (T3 fills it) */
+    CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == SLG_B_HOME && img[SLG_H_NCARDS] == 0);
+    CHECK(core_page_image(SLG_B_HOME, b, SLG_HDR - 1) == 0);
+    return fresh_ok();
+}
+static void test_image_length_and_max(void) { CHECK_FRESH(image_length_and_max_body); }
+
+static void test_page_text(void)
+{
+    char d[8];
+    memset(d, 'x', sizeof d);
+    core_page_text(d, "kHz", 4);
+    CHECK(!memcmp(d, "KHZ\0xxxx", 8));
+    core_page_text(d, "STEP", 4);
+    CHECK(!memcmp(d, "STEPxxxx", 8));                 /* a text that fills its field: no NUL */
+    core_page_text(d, "rev/cho", 5);
+    CHECK(!memcmp(d, "REV/Cxxx", 8));
+    core_page_text(d, "", 3);
+    CHECK(!memcmp(d, "\0\0\0/Cxxx", 8));
+}
+
+int main(void)
+{
+    RUN(test_cards_follow_pages_table);
+    RUN(test_values_are_param_format);
+    RUN(test_insert_labels_follow_type);
+    RUN(test_drum_track_cards);
+    RUN(test_glo_drops_hardware_pages);
+    RUN(test_global_flags);
+    RUN(test_empty_slot);
+    RUN(test_graph_adsr_shape);
+    RUN(test_graph_lfo_and_bars);
+    RUN(test_graph_scale_rotated);
+    RUN(test_graph_pattern_playing);
+    RUN(test_image_length_and_max);
+    RUN(test_page_text);
+    T_DONE();
+}

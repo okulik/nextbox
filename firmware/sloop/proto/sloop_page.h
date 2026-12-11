@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The SLOOP page image: the cards of one sound page button (ENV, LFO, FX, SEL, EDIT, ARP, GLO, HOME) for the
+ * selected track, as the Pi engine writes it into bulk slot SLG_SLOT and the Next app draws it (spec 10.20).
+ * Shared by the Z80 app (z88dk) and the Pi engine: plain C, no includes, and no apostrophes anywhere in this file.
+ *
+ * Layout version SLG_VER, SLG_HDR + SLG_CARD_LEN x ncards bytes (at most 1,016). An 8-byte header, then the cards
+ * in SLOOP page table order (params.c PAGES). Every text is in capitals and NUL padded; a text that fills its
+ * field has no NUL. Bytes marked zero are written as zero. */
+#ifndef SLOOP_PAGE_H
+#define SLOOP_PAGE_H
+
+#define SLG_VER       1
+#define SLG_SLOT      4         /* bulk slot 4, the first of the second bulk page */
+#define SLG_MAX       1024
+
+/* the buttons */
+#define SLG_B_ENV     0
+#define SLG_B_LFO     1
+#define SLG_B_FX      2
+#define SLG_B_SEL     3
+#define SLG_B_EDIT    4
+#define SLG_B_ARP     5
+#define SLG_B_GLO     6
+#define SLG_B_HOME    7
+#define SLG_B_N       8
+
+/* header */
+#define SLG_H_VER     0         /* u8: SLG_VER */
+#define SLG_H_BTN     1         /* u8: SLG_B_* */
+#define SLG_H_TRACK   2         /* u8: the selected track 0..3 */
+#define SLG_H_ENGINE  3         /* u8: as SLS_T_ENGINE (sloop_state.h), SLS_ENGINE_DRUMS on the drum track */
+#define SLG_H_NCARDS  4         /* u8: 0..SLG_NCARDS_MAX */
+#define SLG_H_FLAGS   5         /* u8: SLG_HF_* */
+#define SLG_HF_DRUM   0x01      /* the drum track is selected */
+#define SLG_HDR       8         /* 6..7 zero */
+#define SLG_NCARDS_MAX 7
+
+/* card c */
+#define SLG_CARD_LEN  144
+#define SLG_CARD(c)   (SLG_HDR + SLG_CARD_LEN * (c))
+#define SLG_C_TITLE   0         /* char[10]: EDIT 1 and EDIT 2 carry the engine page title */
+#define SLG_TITLE_LEN 10
+#define SLG_C_NVALS   10        /* u8: 1..4, the places up to the last value */
+#define SLG_C_FLAGS   11        /* u8: SLG_CF_* */
+#define SLG_CF_GLOBAL 0x01      /* a value of the song, not of the track */
+#define SLG_C_GRAPH   12        /* u8: SLG_GR_*; 13..15 zero */
+#define SLG_NVALS_MAX 4
+#define SLG_VAL_LEN   24
+#define SLG_C_VAL(i)  (16 + SLG_VAL_LEN * (i))
+#define SLG_C_GDATA   112       /* u8[32]: the graph numbers (below) */
+#define SLG_GDATA_LEN 32
+
+/* value i, offsets from SLG_C_VAL(i) */
+#define SLG_V_LABEL   0         /* char[12] */
+#define SLG_LABEL_LEN 12
+#define SLG_V_TEXT    12        /* char[7]: the value as SLOOP param_format writes it */
+#define SLG_TEXT_LEN  7
+#define SLG_V_UNIT    19        /* char[4]: its unit, MS S HZ KHZ DB ST BPM STEP % */
+#define SLG_UNIT_LEN  4
+#define SLG_V_FLAGS   23        /* u8: SLG_VF_* */
+#define SLG_VF_EMPTY  0x01      /* an empty place (SLOOP 0xFF slot, a place past nvals, GLO DRUMS CH4): no texts */
+#define SLG_VF_ACTION 0x02      /* an action row (HOME ABOUT) */
+
+/* the graphs and their gdata */
+#define SLG_GR_NONE    0        /* zero */
+#define SLG_GR_CURVE   1        /* 32 heights 0..63, left to right: the ADSR (ENV), the wave (LFO, LFO 2) */
+#define SLG_GR_BARS    2        /* [0] n (4), [1..n] heights 0..63: the four sends (FX) */
+#define SLG_GR_PATTERN 3        /* [0..1] the 16-step mask, LE (bit i: step i on); [2] the step playing or 0xFF; */
+                                /* [3] the mode (0 OFF, 1 GATE, 2 STUT); [4] DEPTH 0..127 (SLICER) */
+#define SLG_GR_SCALE   4        /* [0..1] the 12-note mask, LE (bit n: n semitones above C); [2] ROOT 0..11 (SEL) */
+#define SLG_CURVE_TOP  63
+
+#endif
