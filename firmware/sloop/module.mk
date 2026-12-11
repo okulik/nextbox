@@ -399,6 +399,13 @@ $(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
 
 sloop-font-force:
 
+# The logo of Nextbox on ABOUT (home.c): its 64 x 32 pixel version (docs/logo/nextbox-64x32.txt) as 32 tiles and
+# its colours (tools/gen_logo.py)
+GEN_LOGO := $(SLOOP_MOD)/tools/gen_logo.py
+$(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-64x32.txt
+	@mkdir -p $(GEN)
+	python3 $(GEN_LOGO) docs/logo/nextbox-64x32.txt $@
+
 # The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
 # target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
 # sloop-next-test: the host tests of the app's portable C (no Docker).
@@ -406,12 +413,12 @@ SLOOP_NEXT_APPS := nextbox-sloop tilespike
 SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
 .PHONY: $(SLOOP_NEXT_APPS) sloop-next-test
 sloop-next: $(SLOOP_NEXT_APPS)
-$(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h
+$(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
 	$(SLOOP_NEXT_MAKE) $@
 NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
-sloop-next-test: $(GEN)/sloop_font8.h
+sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h
 	$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += sloop-next-test
 
@@ -420,5 +427,6 @@ LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/ne
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
   $(SLOOP_MOD)/next/screentab.c $(SLOOP_MOD)/next/notes.c \
   $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c $(SLOOP_MOD)/next/pages.c \
+  $(SLOOP_MOD)/next/home.c \
   $(wildcard $(SLOOP_MOD)/next/tests/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common

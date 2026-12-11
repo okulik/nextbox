@@ -14,6 +14,7 @@
 #include "../files.h"
 #include "../layout.h"
 #include "../screens.h"
+#include "../theme.h"
 
 /* What kbd.asm owns on the Next: the octave the status bar shows */
 uint8_t kbd_track, kbd_base = 48;
@@ -43,6 +44,7 @@ static sl_view_t fresh(void)
 
     memset(&v, 0, sizeof v);
     v.bpm = SL_G_BPM_DEF;
+    v.theme = TH_MONO;                /* the default of SLOOP */
     v.swing = SL_G_SWING_DEF;
     v.click = SL_G_CLOCK_DEF;
     v.tune = SL_G_TUNE_DEF;
@@ -403,6 +405,35 @@ static void test_glo_not_in_cards(void)
 }
 
 /* A GO value: RIGHT asks AGAIN on the status bar, RIGHT again sends */
+/* COLOR (theme.h): each full draw loads the styles of the theme of the state, the titles of the cards without the
+ * frame and the labels in the style of step 2; a new theme draws in full again; leaving for a screen without a theme
+ * loads scr_styles_m2, for another with one it keeps them */
+static void test_theme_on_full_draw(void)
+{
+    sl_view_t v = fresh();
+
+    v.theme = TH_GREEN;
+    show(&v);
+    CHECK(host_styles != scr_styles_m2 && host_styles[PAL_G4].ink == SCR_RGB(3, 7, 4));
+    CHECK(has(LC_SCARD_Y0(1) + 1, LC_SCARD_X0(1) + 2, "USER") && host_pal[LC_SCARD_Y0(1) + 1][LC_SCARD_X0(1) + 2] == TH_S2);
+    CHECK(host_pal[LC_CARD_Y0 + 1][2] == PAL_WHITE);                         /* PRESETS, with the frame */
+    CHECK(has(LC_SV_Y(0) + 1, LC_SV_X(0), "SLOT") && host_pal[LC_SV_Y(0) + 1][LC_SV_X(0)] == TH_S2);
+    CHECK(has(LC_BAR_Y, LC_TRACK_X, "TRACK") && host_pal[LC_BAR_Y][LC_TRACK_X] == TH_S2);
+    CHECK(host_pal[LC_BAR_Y][LC_BPM_X] == TH_S2 && host_pal[LC_BAR_Y][LC_TTILE_X] == PAL_INV_T1);
+    v.theme = TH_MONO;
+    cards_draw(&v, 0);
+    CHECK(host_styles == scr_styles_m2 && card_is(1, "USER", 0) && label_is(0, "SLOT"));
+    CHECK(host_pal[LC_BAR_Y][LC_TRACK_X] == PAL_G3 && host_pal[LC_BAR_Y][LC_BPM_X] == PAL_G4);
+    v.theme = TH_RED;
+    cards_draw(&v, 0);
+    app_screen = SCREEN_PAGES;
+    cards_leave();
+    CHECK(host_styles != scr_styles_m2);
+    app_screen = SCREEN_TRACKS;
+    cards_leave();
+    CHECK(host_styles == scr_styles_m2);
+}
+
 static void test_go_needs_two_presses(void)
 {
     sl_view_t v = fresh();
@@ -643,6 +674,7 @@ int main(void)
     RUN(test_open_o_is_save_pages);
     RUN(test_five_cards);
     RUN(test_glo_not_in_cards);
+    RUN(test_theme_on_full_draw);
     RUN(test_go_needs_two_presses);
     RUN(test_go_cancel_left);
     RUN(test_go_timeout_1500ms);

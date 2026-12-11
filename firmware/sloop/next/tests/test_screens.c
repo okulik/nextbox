@@ -3,8 +3,8 @@
  * the entries main calls; the status goes to every screen through screens_status; and the adapters of the rows keep
  * what main did before the table (the PRESETS keys do not repeat). Built with all the screens (tracks.c, rec.c,
  * cards.c, steps.c, notes.c, drums.c, erase.c; the rows of milestone 4, savel.c, song.c, open.c, saveas.c; the
- * four layers of plan 5a, lpunch.c, lroll.c, lkey.c, lmix.c; the page screens of plan 5b, pages.c, with the stubs of
- * HOME and ABOUT) and what they use, through the host screen (scr_host.c). */
+ * four layers of plan 5a, lpunch.c, lroll.c, lkey.c, lmix.c; the page screens of plan 5b, pages.c, and HOME and
+ * ABOUT, home.c) and what they use, through the host screen (scr_host.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -27,6 +27,7 @@
 #include "../lkey.h"
 #include "../lmix.h"
 #include "../pages.h"
+#include "../home.h"
 #include "../files.h"
 #include "../layout.h"
 #include "../../proto/sloop_cmd.h"
@@ -77,6 +78,7 @@ static sl_view_t state(void)
 
     memset(&v, 0, sizeof v);
     v.bpm = 90;
+    v.theme = 4;                      /* MONO, the default of SLOOP (theme.h) */
     for (k = 0; k < SL_NTRACKS; k++) {
         v.trk[k].engine = k;
         v.trk[k].level = 104;
@@ -129,8 +131,10 @@ static void show(uint8_t s, const sl_view_t *v)
         lmix_open();
     else if (s == SCREEN_PAGES)
         pages_go(LET_N);
-    else if (s == SCREEN_HOME || s == SCREEN_ABOUT)
-        app_screen = s;               /* S+BREAK; ABOUT from HOME (plan 5b T6) */
+    else if (s == SCREEN_HOME)
+        home_open();                  /* S+BREAK */
+    else if (s == SCREEN_ABOUT)
+        app_screen = s;               /* 0 on the ABOUT row of HOME */
     CHECK(app_screen == s);
     scr_init();
     screen_map(s)->draw(v, SLD_ALL, 1);
@@ -145,7 +149,7 @@ static void test_rows(void)
     for (s = 0; s < SCREEN_N; s++) {
         b = screen_tab[s].bank;
         CHECK(b == SB_TRACKS || b == SB_CARDS || b == SB_LAYERS || b == SB_DRUMS || b == SB_NOTES || b == SB_SONG ||
-              b == SB_OPEN || b == SB_PAGES);
+              b == SB_OPEN || b == SB_PAGES || b == SB_HOME);
         CHECK(screen_tab[s].draw != 0 && screen_tab[s].key != 0 && screen_tab[s].help != 0);
         CHECK(screen_map(s) == &screen_tab[s]);
     }
@@ -179,13 +183,19 @@ static void test_rows(void)
         CHECK(screen_tab[s].bank == SB_SONG && screen_tab[s].leave != 0);
     CHECK(screen_tab[SCREEN_PUNCH].draw == lpunch_tab_draw && screen_tab[SCREEN_ROLL].key == lroll_tab_key);
     CHECK(screen_tab[SCREEN_KEY].leave == lkey_leave && screen_tab[SCREEN_MIX].draw == lmix_tab_draw);
-    /* the page screen of plan 5b in bank 33, which forgets its image when it goes (pages.h); HOME and ABOUT there
-     * too, as stubs until plan 5b T6 */
+    /* the page screen of plan 5b in bank 33, which forgets its image when it goes (pages.h) */
     CHECK(SB_PAGES == 33 && screen_tab[SCREEN_PAGES].bank == SB_PAGES);
     CHECK(screen_tab[SCREEN_PAGES].draw == pages_tab_draw && screen_tab[SCREEN_PAGES].key == pages_tab_key);
     CHECK(screen_tab[SCREEN_PAGES].help == pages_help && screen_tab[SCREEN_PAGES].status == pages_status);
     CHECK(screen_tab[SCREEN_PAGES].leave == pages_leave);
-    CHECK(screen_tab[SCREEN_HOME].bank == SB_PAGES && screen_tab[SCREEN_ABOUT].bank == SB_PAGES);
+    /* HOME and ABOUT in bank 34 (home.h), one draw, key, help and leave for both; the status on the HOME row */
+    CHECK(SB_HOME == 34 && screen_tab[SCREEN_HOME].bank == SB_HOME && screen_tab[SCREEN_ABOUT].bank == SB_HOME);
+    for (s = SCREEN_HOME; s <= SCREEN_ABOUT; s++)
+        CHECK(screen_tab[s].draw == home_tab_draw && screen_tab[s].key == home_tab_key &&
+              screen_tab[s].help == home_help && screen_tab[s].leave == home_leave);
+    CHECK(screen_tab[SCREEN_HOME].status == home_status && screen_tab[SCREEN_ABOUT].status == 0);
+    /* SAVE pages load scr_styles_m2 again when they go to a screen without a theme (theme.h) */
+    CHECK(screen_tab[SCREEN_CARDS].leave == cards_leave);
     /* each screen is the SLV_* of its view (al_view sends it as it is) */
     CHECK(SCREEN_TRACKS == SLV_TRACKS && SCREEN_CARDS == SLV_CARDS && SCREEN_REC == SLV_REC);
     CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
@@ -507,18 +517,21 @@ static void test_switched_steps_down(void)
     CHECK(steps_down == 0);
 }
 
-/* HOME (S+BREAK) and ABOUT: stubs that draw their title until plan 5b T6; BREAK goes back to TRACKS */
-static void test_home_about_stubs(void)
+/* HOME (S+BREAK) and ABOUT through their rows: ABOUT draws at once, BREAK there goes back to HOME, which waits for
+ * its image (home.h); BREAK on HOME goes back to TRACKS; a message shows on both */
+static void test_home_about_rows(void)
 {
     sl_view_t v = state();
 
-    show(SCREEN_HOME, &v);
-    CHECK(has(0, 1, "HOME"));
-    CHECK(screen_map(SCREEN_HOME)->key(act(ACT_DIAL_CHANGE, 1), 0) == 0);
-    CHECK(screen_map(SCREEN_HOME)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
     show(SCREEN_ABOUT, &v);
-    CHECK(has(0, 1, "ABOUT"));
-    CHECK(screen_map(SCREEN_ABOUT)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
+    CHECK(has(0, 1, "ABOUT") && has(10, 1, "BY OREST KULIK"));
+    screen_map(SCREEN_ABOUT)->help("NOT YET");
+    screen_map(SCREEN_ABOUT)->draw(&v, 0, 0);
+    CHECK(has(0, 1, "NOT YET"));
+    CHECK(screen_map(SCREEN_ABOUT)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_HOME);
+    show(SCREEN_HOME, &v);
+    CHECK(screen_map(SCREEN_HOME)->key(act(ACT_PLAY, 0), 0) == 0);
+    CHECK(screen_map(SCREEN_HOME)->key(act(ACT_HOME, 0), 0) == 1 && app_screen == SCREEN_TRACKS);
 }
 
 int main(void)
@@ -534,6 +547,6 @@ int main(void)
     RUN(test_switched_steps_down);
     RUN(test_layer_replaces_layer);
     RUN(test_punch_mix_keys);
-    RUN(test_home_about_stubs);
+    RUN(test_home_about_rows);
     T_DONE();
 }

@@ -28,6 +28,7 @@
 #pragma codeseg BANK_25
 #pragma constseg BANK_25
 #endif
+#include "theme.h"                 /* after the pragmas: its code and ramps go to the bank */
 
 /* The tiles of this screen (TL_COUNT and up), defined by each full draw. uint8_t: zsdcc warns (158) when an int
  * constant above 127 goes to a uint8_t parameter. */
@@ -94,6 +95,7 @@ static uint8_t help_t;
 /* What is on the screen */
 static uint8_t c_frame, c_sel, c_bsel, c_play, c_len, c_fpos, c_eng, c_n, c_cur, c_first;
 static uint8_t c_scard, c_vsel;   /* the card with the G3 box, the value framed (NONE: PRESETS) */
+static uint8_t c_theme;           /* the theme of the styles loaded (theme.h) */
 static uint8_t c_sv[SV_N];        /* what each value shows (sv_key) */
 static int8_t c_oct;
 static int16_t c_bpm;
@@ -148,7 +150,7 @@ static void draw_bar(const sl_view_t *v)
         c_oct = oct;
         scr_fill(LC_OCT_X, LC_BAR_Y, 6, 1, CH_SPACE, PAL_WHITE);
         if (oct) {
-            scr_text(LC_OCT_X, LC_BAR_Y, "OCT", PAL_G3);
+            scr_text(LC_OCT_X, LC_BAR_Y, "OCT", TH_LABEL(c_theme));
             scr_put(LC_OCT_X + 4, LC_BAR_Y, oct < 0 ? 45 : 43, PAL_G4);   /* minus or plus */
             scr_put(LC_OCT_X + 5, LC_BAR_Y, (uint8_t)(48 + (oct < 0 ? -oct : oct)), PAL_G4);
         }
@@ -173,8 +175,8 @@ static void bar(void)
         scr_text(1, LC_BAR_Y, help_t ? help_msg : status_msg, PAL_WHITE);
         return;
     }
-    scr_text(LC_BPM_X, LC_BAR_Y, "BPM", PAL_G4);
-    scr_text(LC_TRACK_X, LC_BAR_Y, "TRACK", PAL_G3);
+    scr_text(LC_BPM_X, LC_BAR_Y, "BPM", TH_TITLE(c_theme));
+    scr_text(LC_TRACK_X, LC_BAR_Y, "TRACK", TH_LABEL(c_theme));
     scr_text(LC_BUTTON_X, LC_BAR_Y, "SAVE", PAL_WHITE);
     if (cv)
         draw_bar(cv);
@@ -357,7 +359,7 @@ static void scard_box(uint8_t k, uint8_t sel)
     uint8_t x0 = k ? LC_SCARD_X0(k) : 0, y0 = k ? LC_SCARD_Y0(k) : LC_CARD_Y0;
 
     box(x0, y0, k ? LC_SCARD_X1(k) : LC_PBOX_X1, k ? LC_SCARD_Y1(k) : LC_CARD_Y1, sel ? TC_BOX : TC_BOX1);
-    scr_text(x0 + 2, y0 + 1, SAVE_CARD[k].title, sel ? PAL_WHITE : PAL_G4);
+    scr_text(x0 + 2, y0 + 1, SAVE_CARD[k].title, sel ? PAL_WHITE : TH_TITLE(c_theme));
 }
 
 static void sv_frame(uint8_t i, uint8_t t0)
@@ -552,6 +554,8 @@ static void draw_static(void)
 {
     uint8_t i, x;
 
+    c_theme = cv ? cv->theme : TH_MONO;
+    theme_styles(c_theme);
     def_tiles();
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
     for (x = 0; x < SCR_W; x++) {
@@ -564,7 +568,7 @@ static void draw_static(void)
     for (i = 0; i < SV_N; i++) {
         scr_tfill(LC_SV_X(i), LC_SV_Y(i), LC_SV_W, 1, TL_BAR_ON, PAL_T(i & 3));
         if (sval(i)->label)
-            scr_text(LC_SV_X(i), LC_SV_Y(i) + 1, sval(i)->label, PAL_G3);
+            scr_text(LC_SV_X(i), LC_SV_Y(i) + 1, sval(i)->label, TH_LABEL(c_theme));
     }
     c_scard = scard;
     c_vsel = NONE;
@@ -592,7 +596,7 @@ void cards_draw(const sl_view_t *v, uint8_t full)
     uint8_t sel, chg, all = 0;
 
     cv = v;
-    if (full || redo) {
+    if (full || redo || (v && v->theme != c_theme)) {
         redo = 0;
         draw_static();
         all = 1;
@@ -647,6 +651,12 @@ uint8_t cards_key(act_t a, cards_send_t send)
 }
 
 /* ---- its row of screen_tab (screens.h) ---- */
+
+void cards_leave(void)
+{
+    if (!TH_SCREEN(app_screen))
+        scr_styles(scr_styles_m2);
+}
 
 void cards_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {

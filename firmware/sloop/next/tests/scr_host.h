@@ -12,6 +12,8 @@
 extern uint8_t host_ch[SCR_H][SCR_W];
 extern uint8_t host_pal[SCR_H][SCR_W];
 extern const scr_style_t *host_styles;   /* the table of the last scr_styles (scr_init: scr_styles_m2) */
+extern uint16_t host_art[4];             /* the greys of the art tiles, ART_G1 .. ART_G4, as loaded last: those of
+                                          * today by scr_styles, a theme its own after it (theme.h) */
 extern uint8_t host_tdef[256][32];       /* the tile definitions a screen writes itself (scr_tiledef) */
 extern uint8_t host_glyph[256];          /* the character of the last scr_glyph_art / scr_glyph_big of a tile */
 /* The drawing calls (scr_put, scr_text, scr_fill, scr_tile, scr_tiles, scr_tfill, scr_tiles_diff, scr_col_diff,

@@ -1,5 +1,7 @@
 # nextbox
 
+<img src="docs/logo/nextbox.svg" alt="The Nextbox logo: a falling sawtooth as four diagonal bands in blue, green, yellow and orange, making an N" width="128" height="128">
+
 A synth platform for the ZX Spectrum Next. A Raspberry Pi Zero inside the Next does all the synthesis; the Next
 supplies the keyboard and the screens, and the two talk over SPI. Its first module is SLOOP, a port of the SLOOP synth
 firmware (from the M-VAVE FM-1).

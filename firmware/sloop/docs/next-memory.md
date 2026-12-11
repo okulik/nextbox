@@ -619,6 +619,27 @@ needs moved to a shared page.
     the switch, so it shows as a draw, not in `app_full_ms`): ENV 63, LFO 73, FX 85 (82 on the drum track, 6 cards),
     SEL 78, EDIT 76 (62 with 4 cards), ARP 57, GLO 75 ms; a step of a value 6 to 27 ms (with its curve). SEL took 98
     ms before `key_col` (the scale graph) found its key with two divisions in place of up to twelve.
+- **Plan 5b task 6 (HOME, ABOUT, the logo, COLOR)**: `home.c` (`SB_HOME`) goes to bank 34, treated as bank 33
+  (controller ruling, in place of the plan's 8,192): its variables (`home_ram`, 40 bytes) in the section, its image
+  (`home_img`, 600 bytes: HOME's is 584) and line (160) and the seq of `pg_fetch` at fixed addresses from 0xFC00 in
+  its second page (`home_ram.asm`, to 0xFEF9), so mapcheck's limit for `BANK_34` is 15,360 bytes (0xFC00 - 0xC000).
+  `pg_fetch` copies into slot 7 with the bulk page in slot 6 as for bank 33. The logo is `$(GEN)/nextbox_logo.h`
+  (`tools/gen_logo.py` from `docs/logo/nextbox-64x32.txt`: 32 tiles, 5 colours). `theme.h` is a static header with
+  no variables, so `cards.c`, `pages.c` and `home.c` each have their own copy of `theme_styles` and the ramps in
+  their bank (`cards.c` includes it after its pragmas).
+  - Resident: 107 -> 103 bytes free (4 used): `c_theme` of `cards.c` (1: its BSS is resident) and the S+BREAK route
+    to `home_open` in `main.c`; the two `screen_tab` rows changed bank and entries, no size, and `SCREEN_KL` has
+    the two entries. The dead GLOBAL branch of `mouse.c` `layout_hit` was not needed and stays.
+  - mapcheck: resident 103 free, `PAGE_56` 25 (no change), `BANK_25` 5,405 -> 5,876 bytes (`theme_styles`, the
+    titles and labels by theme, `cards_leave`), `BANK_33` 9,082 -> 9,450 (`theme_styles`; the stubs of HOME and
+    ABOUT went), `BANK_34` 5,500 bytes (9,860 free of 15,360); the other banks as after task 5.
+  - Draw times on the KS3 (a temporary build timed `home_tab_draw` itself; never committed): HOME's first draw (the
+    styles, the tiles, every row) 47 to 50 ms, a new tab, row or value 26 to 27 ms (every row made again, the diff
+    writing what changed), ABOUT 43 ms. Read back from the tilemap: the tab line in the medium glyphs, the values in
+    the big text, ABOUT in the order of row 176, the 32 logo tiles placed and defined as `nextbox_logo.h`.
+  - A zsdcc bug found there: in `home_row`, `r = y - HM_ROW_Y(i) + 1` over the loop on `i` came out as `y - 7 + 8 i`
+    (the sign of the induction term and the constant wrong), so HOME's rows drew two rows low and the second row on
+    the wrong rows. The loop now moves a `top` byte on by `HM_FRAME_H` (checked in the listing and on the KS3).
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
@@ -626,8 +647,8 @@ needs moved to a shared page.
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
   section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), `BANK_33` over 13,568 (its
-  buffers at 0xF500, plan 5b task 5; `--limit BANK=BYTES` sets another for one of the three), or `PAGE_56` is not
-  at org 0x0000 or ends past 0x0FFF.
+  buffers at 0xF500, plan 5b task 5), `BANK_34` over 15,360 (its buffers at 0xFC00, plan 5b task 6; `--limit
+  BANK=BYTES` sets another for one of the four), or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
@@ -733,6 +754,14 @@ needs moved to a shared page.
   palette, through NR 0x40/0x44, 9 bits each. A later screen that needs other combinations loads its own table,
   for example white or a track colour on that track's DIM box, as the TRACKS track tile has it (inventory around
   lines 323 and 387).
+- **COLOR (plan 5b task 6, `theme.h`)**: on the page screens, SAVE pages, HOME and ABOUT each full draw loads the
+  styles of the HOME theme. MONO is `scr_styles_m2` itself. GREEN, AMBER, CYAN and RED take a copy with `PAL_G3`
+  (units, dim) on step 1 of the theme, `PAL_G4` (values) on step 4, `PAL_REC` as `TH_S2` (titles and labels
+  without a knob colour, step 2), `PAL_HELP` and `PAL_MSG` on step 0; then, as `scr_styles` writes the greys of
+  today at indices 5..8 of every style, `theme_styles` writes the theme's over them (G1, G2 step 0: rules and boxes;
+  G3 step 2: the box with the frame; G4 step 4: the transport). Any later `scr_styles` writes today's greys again,
+  and a themed screen loads `scr_styles_m2` in its leave when the next screen has no theme. ABOUT also writes the
+  colours of the logo into indices 0..4 of `PAL_RED` (`HM_LOGO_PAL`), which nothing on ABOUT uses.
 - Colours are the inventory 1.3 values as RGB333, round(c x 7 / 255) per channel. The palette read back from the
   KS3 matches the table.
   - The rounding is coarse at the dark end: G1 (26,26,30) becomes (1,1,1), that is 36,36,36, and G2 becomes

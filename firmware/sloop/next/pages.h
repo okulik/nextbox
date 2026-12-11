@@ -22,7 +22,9 @@
  *     sends), the 16 slicer steps (dim where closed, the step playing underlined) and the 12 keys of the scale (the
  *     root white, the scale in the track colour, the rest dim);
  *   - the status bar on row 0 and the footer on rows 29..31 as cards.c draws them; the footer names the button, its
- *     number of pages and the title of the card with the frame.
+ *     number of pages and the title of the card with the frame;
+ *   - COLOR (theme.h): each full draw loads the styles of the theme of the state (sl_view_t.theme), the titles of the
+ *     cards without the frame and the labels of the bar in TH_TITLE and TH_LABEL; a new theme draws in full again.
  *
  * No flicker (row 174): every cell is written through scr_tiles_diff (scr_col_diff for the sides of a box), only
  * when its tile or style changed, and the cards of a layout cover rows 2..28 entirely, so a new image, or a new
@@ -114,16 +116,12 @@ uint8_t pages_rect(uint8_t idx, pg_rect_t *r);
  * its button and BREAK (above), and in the PAGES_CANNED build SPACE, which shows the next canned image; any other
  * key is for main (0). pages_help shows a message over the status bar for 1.5 s (0 takes it away), pages_status one
  * that stays until pages_status(0) (NO PI), as cards.c does; pages_leave sends the steps of the frame (dropped if the
- * ring is full) and forgets the image drawn, so the next opening waits for a new one. */
+ * ring is full) and forgets the image drawn, so the next opening waits for a new one, read from scratch, and loads
+ * scr_styles_m2 again when the screen shown next has no theme (theme.h TH_SCREEN). */
 void pages_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
 uint8_t pages_tab_key(act_t a, uint8_t rep);
 void pages_help(const char *msg);
 void pages_status(const char *msg);
 void pages_leave(void);
-
-/* The rows of HOME and ABOUT until plan 5b task 6 (home.c): their title on a blank screen at the switch; BREAK goes
- * back to TRACKS, any other key is for main */
-void pages_stub_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
-uint8_t pages_stub_key(act_t a, uint8_t rep);
 
 #endif

@@ -17,6 +17,7 @@
 #include "../layout.h"
 #include "../cards.h"
 #include "../mouse.h"
+#include "../theme.h"
 
 /* What kbd.asm owns on the Next: the octave the status bar shows, the selected track */
 uint8_t kbd_track, kbd_base = 48;
@@ -250,6 +251,7 @@ static void fresh_view(void)
 
     memset(&v, 0, sizeof v);
     v.bpm = 101;
+    v.theme = TH_MONO;                /* the default of SLOOP */
     for (k = 0; k < 4; k++) {
         v.trk[k].engine = k;
         v.trk[k].slen = 16;
@@ -769,6 +771,44 @@ static void test_global_tag(void)
     CHECK(!strstr(host_row(2), "GLOBAL") && !strstr(host_row(19), "GLOBAL"));
 }
 
+/* COLOR (theme.h): a full draw loads the styles of the theme of the state, the titles of the cards without the frame
+ * and the labels of the bar in the style of step 2; a new theme draws in full again; leaving for a screen without a
+ * theme loads scr_styles_m2, for HOME it keeps them */
+static void test_theme_on_full_draw(void)
+{
+    const char *r, *p;
+    uint8_t x = 0;
+
+    fresh_view();
+    v.theme = TH_GREEN;
+    open_on_clear(SLG_B_ENV);
+    env();
+    post();
+    draw();
+    CHECK(host_styles != scr_styles_m2 && host_styles[PAL_G4].ink == SCR_RGB(3, 7, 4));
+    r = host_row(2);
+    p = strstr(r, "ENV DEST");
+    CHECK(p != 0);
+    if (p)
+        x = (uint8_t)(p - r);
+    CHECK(host_pal[2][x] == TH_S2 && at(2, 2, "ENV") && host_pal[2][2] == PAL_WHITE);
+    CHECK(at(LC_TRACK_X, LC_BAR_Y, "TRACK") && host_pal[LC_BAR_Y][LC_TRACK_X] == TH_S2);
+    CHECK(host_pal[LC_BAR_Y][LC_BPM_X] == TH_S2);
+    v.theme = TH_MONO;
+    draw();
+    CHECK(host_styles == scr_styles_m2 && host_pal[2][x] == PAL_G4 && host_pal[LC_BAR_Y][LC_TRACK_X] == PAL_G3);
+    CHECK(host_pal[LC_BAR_Y][LC_BPM_X] == PAL_G4);
+    v.theme = TH_CYAN;
+    draw();
+    CHECK(host_styles != scr_styles_m2);
+    app_screen = SCREEN_HOME;
+    pages_leave();
+    CHECK(host_styles != scr_styles_m2);
+    app_screen = SCREEN_TRACKS;
+    pages_leave();
+    CHECK(host_styles == scr_styles_m2);
+}
+
 static void test_tiles_within_budget(void)
 {
     static uint8_t mark[TL_COUNT][32];
@@ -1215,6 +1255,7 @@ int main(void)
     RUN(test_tall_tiles_kept);
     RUN(test_tall_sweep);
     RUN(test_global_tag);
+    RUN(test_theme_on_full_draw);
     RUN(test_tiles_within_budget);
     RUN(test_open_sends_view_with_button);
     RUN(test_walk_skips_empty);

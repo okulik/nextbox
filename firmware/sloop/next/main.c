@@ -19,7 +19,7 @@
  * pending (dials.h, vals.h), and the screen shown draws again what changed: TRACKS (tracks.h), SAVE page screen
  * (cards.h), which C+P opens and BREAK closes, the page screens of the sound buttons (pages.h: ENV, LFO, FX, SEL,
  * EDIT, ARP, GLO, which the page keys open, pages_go, and the selected track may close, pages_follow), HOME
- * (S+BREAK, a stub until plan 5b task 6), or the REC screens (rec.h), which follow the state: REC armed, the
+ * (S+BREAK, home_open) and ABOUT (home.h), or the REC screens (rec.h), which follow the state: REC armed, the
  * count-in or a free take show them (rec_follow, with each new state), and the screen they came from shows again
  * after. Each switch sends SLC_VIEW at once, where the screen changes (al_view:
  * the keys after it in the same frame reach the engine on the new view), and draws the new screen in full. The
@@ -87,6 +87,7 @@
 #include "applink.h"
 #include "vals.h"
 #include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
+#include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -264,7 +265,10 @@ static void act(act_t a, uint8_t rep)
                 help(DRUMTRK);
         }
         break;
-    case ACT_MENU:        app_screen = SCREEN_HOME; break;   /* S+BREAK */
+    case ACT_MENU:                                      /* S+BREAK */
+        screen_bank(SB_HOME);
+        home_open();
+        break;
     case ACT_LAYER:                                     /* S, E: bank 26; O, F, A, K, G: bank 30 */
         if (a.arg == LET_S || a.arg == LET_E) {
             screen_bank(SB_LAYERS);
@@ -302,11 +306,12 @@ static void del(uint8_t down, uint16_t now)
 }
 
 /* The key mode of each screen (keys.h), set at the switch to it: the tiles on STEPS and the SAVE layer, a list on
- * OPEN, the text on SAVE AS, the notes on (the ISR sends the keys) in the four layers of plan 5a; DRUMS and ERASE set
- * theirs below */
+ * OPEN, the text on SAVE AS, the notes on (the ISR sends the keys) in the four layers of plan 5a, the notes off on
+ * HOME and ABOUT (HOME_KL); DRUMS and ERASE set theirs below */
 static const uint8_t SCREEN_KL[SCREEN_N] = {
     [SCREEN_STEPS] = KL_TILES, [SCREEN_SAVE] = KL_TILES, [SCREEN_OPEN] = KL_LIST, [SCREEN_SAVEAS] = KL_TEXT,
     [SCREEN_PUNCH] = KL_NOTES, [SCREEN_ROLL] = KL_NOTES, [SCREEN_KEY] = KL_NOTES, [SCREEN_MIX] = KL_NOTES,
+    [SCREEN_HOME] = HOME_KL, [SCREEN_ABOUT] = HOME_KL,
 };
 
 /* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on

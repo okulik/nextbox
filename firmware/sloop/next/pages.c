@@ -32,6 +32,7 @@
 #include "kbd.h"
 #include "screens.h"              /* app_link, app_screen (cards.h) */
 #include "mouse.h"                /* HIT_NONE */
+#include "theme.h"
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_page.h"
 #ifdef PAGES_CANNED
@@ -75,6 +76,7 @@ typedef struct {
     uint8_t tall_ok;              /* pages_tall and pages_pair hold the cache (they start as whatever page 67 held) */
     uint8_t swept;                /* sweep ran for the image being drawn */
     uint8_t ln, tn, un, vs, us, w;   /* the layout of a quarter (qlayout) */
+    uint8_t theme;                /* the theme of the styles loaded (theme.h) */
 #ifdef PAGES_CANNED
     uint8_t can, can_up;          /* the canned image to show, the one in pages_img + 1 */
     uint8_t tick, tick_f;         /* the held arrow it plays after each: changes left, frames to the next */
@@ -840,7 +842,7 @@ static void borders(uint8_t c, const uint8_t *l)
     i = (uint8_t)(x1 - x0 - 3);
     if (tag)
         i = (uint8_t)(i - 9);
-    S.pal = t0 == PG_TBOX3 ? PAL_WHITE : PAL_G4;
+    S.pal = t0 == PG_TBOX3 ? PAL_WHITE : TH_TITLE(S.theme);
     text(S.card + SLG_C_TITLE, n > i ? i : n, SC_S, 0);
     S.pal = PAL_WHITE;
     emit(0);
@@ -1051,20 +1053,20 @@ static void bar(const sl_view_t *v)
     pen(LC_PLAY_X, PAL_WHITE);
     emit(PG_TPLAY);
     emit((uint8_t)(PG_TPLAY + 1));
-    pen(LC_BPM_X, PAL_G4);
+    pen(LC_BPM_X, TH_TITLE(S.theme));
     str("BPM", 3);
     if (v) {
         pen(LC_BPM_X + 4, PAL_G4);
         str(sh_int(n, v->bpm), 4);
     }
     if (oct) {
-        pen(LC_OCT_X, PAL_G3);
+        pen(LC_OCT_X, TH_LABEL(S.theme));
         str("OCT", 3);
         pen(LC_OCT_X + 4, PAL_G4);
         emit(oct < 0 ? 45 - 32 : 43 - 32);               /* minus or plus */
         emit((uint8_t)(16 + (oct < 0 ? -oct : oct)));
     }
-    pen(LC_TRACK_X, PAL_G3);
+    pen(LC_TRACK_X, TH_LABEL(S.theme));
     str("TRACK", 5);
     if (v) {
         pen(LC_TTILE_X, PAL_INV_T(sel));
@@ -1334,13 +1336,15 @@ void pages_draw(const sl_view_t *v, uint8_t full)
 #endif
     if (got && (S.ok = valid()) != 0)
         clamp(pages_img);
-    if (full)
+    if (full || (v && v->theme != S.theme))
         S.redo = 1;
     if (S.help_t && !--S.help_t)
         S.help_msg = 0;
     if (S.ok && (got || S.redo)) {
         y = S.redo || !S.shown;
         if (y) {
+            S.theme = v ? v->theme : TH_MONO;
+            theme_styles(S.theme);
             def_tiles();
             row(LC_RULE_Y, v);
             row(LC_FRULE_Y, v);
@@ -1433,27 +1437,7 @@ void pages_status(const char *msg)
 void pages_leave(void)
 {
     flush();
-    S.shown = S.ok = S.pend = 0;
-}
-
-void pages_stub_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
-{
-    (void)v;
-    (void)diff;
-    if (!full)
-        return;
-    scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
-    if (app_screen == SCREEN_HOME)
-        scr_text(1, LC_BAR_Y, "HOME", PAL_WHITE);
-    else
-        scr_text(1, LC_BAR_Y, "ABOUT", PAL_WHITE);
-}
-
-uint8_t pages_stub_key(act_t a, uint8_t rep)
-{
-    (void)rep;
-    if (a.k != ACT_HOME)
-        return 0;
-    app_screen = SCREEN_TRACKS;
-    return 1;
+    pages_seq = S.shown = S.ok = S.pend = 0;
+    if (!TH_SCREEN(app_screen))
+        scr_styles(scr_styles_m2);
 }

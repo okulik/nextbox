@@ -27,10 +27,16 @@ void scr_init(void)
 
 uint32_t host_styles_cells;
 
+uint16_t host_art[4];
+
 void scr_styles(const scr_style_t *t)
 {
     host_styles = t;
     host_styles_cells = host_cells;
+    host_art[0] = C_G1;           /* scr.c writes the greys of today with every table */
+    host_art[1] = C_G2;
+    host_art[2] = C_G3;
+    host_art[3] = C_G4;
 }
 
 void scr_font(void)

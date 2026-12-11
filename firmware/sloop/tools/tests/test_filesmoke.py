@@ -61,6 +61,17 @@ class RingTest(unittest.TestCase):
         self.assertEqual(writes[-1], self.base, "head is not the last write")
         self.assertFalse(self.fake.paused)
 
+    def test_types_keys_at_the_ring_buffer(self):
+        """The entries at --ui-buf (kbd_ui_buf), not at head + 3: since plan 5a the hold keys and kbd_ticks sit between
+        the drop count and the ring (kbd.asm), and they stay."""
+        self.fake.sram[self.base] = 5
+        self.fake.sram[self.base + 1] = 5
+        before = bytes(self.fake.sram[self.base + 2:self.base + 6])
+        filesmoke.type_keys(self.dbg, RING, SIZE, [0x39, 0xB9], sleep=lambda s: None, buf=RING + 6)
+        self.assertEqual([self.fake.sram[self.base + 6 + 5], self.fake.sram[self.base + 6 + 6]], [0x39, 0xB9])
+        self.assertEqual(bytes(self.fake.sram[self.base + 2:self.base + 6]), before)
+        self.assertEqual(self.head_tail(), (7, 5))
+
     def test_ring_full_waits_then_fails(self):
         """No room for the whole chord: it never writes part of one, retries, then fails."""
         self.fake.sram[self.base] = 40
@@ -149,15 +160,19 @@ class TimingTest(unittest.TestCase):
 class MapTest(unittest.TestCase):
     def test_args_from_map(self):
         args = filesmoke.args_from_map(MAP.splitlines())
-        self.assertEqual(args[:4], ["--ui-ring", "0xBDDA", "--ui-size", "32"])
+        self.assertEqual(args[:6], ["--ui-ring", "0xBDDA", "--ui-size", "32", "--ui-buf", "0xBDDD"])
         self.assertIn("app_screen=0xBBC7", args)
         self.assertIn("files_ram=0x3EDB55", args)
         self.assertIn("open_ram=0x40D647", args)
         self.assertIn("files_tm=0x3EDDD5", args)
 
     def test_args_from_map_refuses_another_ring_layout(self):
+        args = filesmoke.args_from_map(MAP.replace("$BDDD", "$BDE0").splitlines())   # the ring after kbd_ticks (5a)
+        self.assertEqual(args[4:6], ["--ui-buf", "0xBDE0"])
         with self.assertRaises(filesmoke.FileSmokeError):
             filesmoke.args_from_map(MAP.replace("$BDDD", "$BDDC").splitlines())
+        with self.assertRaises(filesmoke.FileSmokeError):
+            filesmoke.args_from_map(MAP.replace("$BDDB", "$BDDC").splitlines())
         with self.assertRaises(filesmoke.FileSmokeError):
             filesmoke.args_from_map([ln for ln in MAP.splitlines() if "_open_ram" not in ln])
 

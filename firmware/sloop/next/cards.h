@@ -81,4 +81,9 @@ uint8_t cards_tab_key(act_t a, uint8_t rep);
 void cards_help(const char *msg);
 void cards_status(const char *msg);
 
+/* The switch away (its row of screen_tab): scr_styles_m2 again when the screen shown next has no theme (theme.h
+ * TH_SCREEN). COLOR: each full draw loads the styles of the theme of the state, the titles of the cards without the
+ * frame and the labels in TH_TITLE and TH_LABEL; a new theme draws in full again. */
+void cards_leave(void);
+
 #endif
