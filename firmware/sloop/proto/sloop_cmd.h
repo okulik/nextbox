@@ -21,13 +21,15 @@
  *                  0..SLB_N-1); track 3: a drum kit (0..SL_NKITS-1). SET takes a row or kit in range, ADD wraps.
  *   SLC_NEW        no arguments: a new project (SLOOP TOOLS > NEW).
  *   SLC_SOLO       a0: the soloed tracks, bit k = track k (bits 4..7 zero).
- *   SLC_VIEW       a0: the screen the app shows (SLV_*); a1: the DRUMS group (SLV_D_*, 0 on the other screens).
+ *   SLC_VIEW       a0: the screen the app shows (SLV_*); a1: the DRUMS group (SLV_D_*) on SLV_DRUMS, the button
+ *                  (SLG_B_ENV..SLG_B_GLO, sloop_page.h) on SLV_PAGES, 0 on the other screens.
  *                  Another screen lets go of the held steps and erase keys and opens a new undo session for the
- *                  layer edits (one opening of a layer is one undo); another DRUMS group alone does neither (the
- *                  GRID keys hold nothing). The state block echoes it (SLS_VIEW). SLV_PUNCH and SLV_ROLL hold their
- *                  layer open, as a SLOOP layer locked open; leaving one lets go of every key held in it, so the punch,
- *                  the throws and the rolls end, as letting go of FX or ARP does. While SLV_PUNCH is the view the
- *                  throws follow the hold keys (SLK_H0 REV THROW, SLK_H1 ECHO THROW), one down as it opens too.
+ *                  layer edits (one opening of a layer is one undo); another DRUMS group or page button alone does
+ *                  neither (the GRID keys hold nothing). The state block echoes both (SLS_VIEW, SLS_VGROUP).
+ *                  SLV_PUNCH and SLV_ROLL hold their layer open, as a SLOOP layer locked open; leaving one lets go of
+ *                  every key held in it, so the punch, the throws and the rolls end, as letting go of FX or ARP does.
+ *                  While SLV_PUNCH is the view the throws follow the hold keys (SLK_H0 REV THROW, SLK_H1 ECHO THROW),
+ *                  one down as it opens too.
  *                  Leaving SLV_MIX ends a fill held there (its key up may never come); a fill armed for the next bar
  *                  stays.
  *   SLC_REC        a0: SLR_TOGGLE (the REC key: arm when stopped, record at once when playing, off again),
@@ -61,6 +63,14 @@
  *                  FAV ADDED, FAV: ALREADY, FAVS FULL (16), FAV REMOVED; the drum track, a sound in no bank row
  *                  and not a user sound, or a remove of one not there do nothing.
  *   SLC_FILE       a0: SLF_* (below). The song and settings images (spec 10.5) through the platform file area.
+ *   SLC_PAGE       a0: the button (SLG_B_*, sloop_page.h); a1: the value, card x 4 + place, as the page image of
+ *                  the button lays them out; a2: the steps, an i8 (-127..-1, 1..127); a3..a4 zero. A knob turn on a
+ *                  page card (SLOOP ui_input.c edit_param, without MIDI LEARN and accel): the value moves by the
+ *                  steps, clamped to its range; a name list (ENV SYNC note values, INSERT BITS and RATE) moves one
+ *                  name a step. A card of the track acts on the selected track, a global card (SLG_CF_GLOBAL) on
+ *                  the song. SLNX_RS_BADARG for a bad button or value, an empty place (SLG_VF_EMPTY), an action row
+ *                  (SLG_VF_ACTION), a page not shown for the selected track (ENV on the drum track), or steps 0
+ *                  or -128. The page image (bulk slot SLG_SLOT) follows at once.
  * The change counters (sloop_state.h SLS_CHG, SLS_CFG_CHG): every op that changes the song moves SLS_CHG, every op
  * that changes the user sounds or favourites moves SLS_CFG_CHG (sloop_state.h says which).
  * Messages (SLOOP words, in the state block) say what an op did: UNDO, NOTHING TO UNDO, REC OFF, TRACK 2 CLEARED. */
@@ -88,6 +98,7 @@
 #define SLC_USER      0x22
 #define SLC_FAV       0x23
 #define SLC_FILE      0x24
+#define SLC_PAGE      0x25
 
 #define SLC_TR_STOP   0
 #define SLC_TR_PLAY   1
@@ -98,7 +109,7 @@
 
 /* SLC_VIEW screens */
 #define SLV_TRACKS    0   /* TRACKS (and the visualiser) */
-#define SLV_CARDS     1   /* a page screen of cards (GLO, PRESETS) */
+#define SLV_CARDS     1   /* a page screen of cards: the pages of SAVE (PRESETS, USER, SECTION, TOOLS) */
 #define SLV_REC       2   /* REC READY, COUNT-IN, FREE TAKE */
 #define SLV_STEPS     3   /* the SEQ layer */
 #define SLV_NOTES     4   /* SEQ NOTES */
@@ -112,7 +123,10 @@
 #define SLV_ROLL      12  /* the ROLL layer (SLOOP ARP): its keys come with SLK_L_ROLL */
 #define SLV_KEY       13  /* the KEY layer (SLOOP SEL, the scale layer): its keys come with SLK_L_SCALE */
 #define SLV_MIX       14  /* the MIX layer (SLOOP GLO): its keys come with SLK_L_MIX */
-#define SLV_N         15
+#define SLV_PAGES     15  /* a sound page button (a1: SLG_B_ENV..SLG_B_GLO): bulk slot SLG_SLOT holds its image */
+#define SLV_HOME      16  /* HOME: bulk slot SLG_SLOT holds the image of SLG_B_HOME */
+#define SLV_ABOUT     17  /* ABOUT */
+#define SLV_N         18
 /* SLC_VIEW DRUMS groups */
 #define SLV_D_GRID    0
 #define SLV_D_KIT     1

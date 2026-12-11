@@ -13,9 +13,12 @@ uint8_t  sloop_command(const uint8_t cmd[8]);
 /* The state block into buf, its version into *ver: SLS_LEN, or 0 if max < SLS_LEN. */
 uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver);
 /* The bulk hooks (engine.h). sloop_bulk_dirty: bit k = track k when its pattern digest differs from the last call
- * (the first call: all four). sloop_bulk: slots 0..3 give the pattern image (proto/sloop_pattern.h, SLP_VER), 0 if max
- * is too small; slots 4..7 give 0. sloop_detached: stops the transport (the song is not left playing unheard) and
- * lets go of the held steps and erase keys (edit_detached), and ends the file job. */
+ * (the first call: all four); bit 4 when the page image differs from the last one built (built at most every 8th
+ * call, and at the next call after SLC_PAGE, SLC_SELECT, SLC_SOUND or SLC_VIEW). sloop_bulk: slots 0..3 give the
+ * pattern image (proto/sloop_pattern.h, SLP_VER), 0 if max is too small; slot 4 (SLG_SLOT) the page image of the view
+ * (proto/sloop_page.h, SLG_VER): on SLV_PAGES of its button, on SLV_HOME of SLG_B_HOME, else 0; slots 5..7 give 0.
+ * sloop_detached: stops the transport (the song is not left playing unheard) and lets go of the held steps and erase
+ * keys (edit_detached), and ends the file job. */
 uint8_t  sloop_bulk_dirty(void);
 uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver);
 void     sloop_detached(void);

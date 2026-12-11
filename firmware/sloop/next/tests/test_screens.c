@@ -179,7 +179,8 @@ static void test_rows(void)
     CHECK(SCREEN_STEPS == SLV_STEPS && SCREEN_NOTES == SLV_NOTES && SCREEN_DRUMS == SLV_DRUMS);
     CHECK(SCREEN_ERASE == SLV_ERASE && SCREEN_SAVE == SLV_SAVE && SCREEN_SONG == SLV_SONG);
     CHECK(SCREEN_OPEN == SLV_OPEN && SCREEN_SAVEAS == SLV_SAVEAS && SCREEN_PUNCH == SLV_PUNCH);
-    CHECK(SCREEN_ROLL == SLV_ROLL && SCREEN_KEY == SLV_KEY && SCREEN_MIX == SLV_MIX && SCREEN_N == SLV_N);
+    CHECK(SCREEN_ROLL == SLV_ROLL && SCREEN_KEY == SLV_KEY && SCREEN_MIX == SLV_MIX);
+    CHECK(SCREEN_N == SLV_PAGES);   /* (the page, HOME and ABOUT screens are not here yet) */
 }
 
 /* DELETE as a tap at the press, no hold ring (main.c keys): OPEN (delete the file) and SAVE AS (rub out) only */

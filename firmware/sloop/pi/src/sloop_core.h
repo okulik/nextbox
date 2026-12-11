@@ -83,6 +83,12 @@ uint32_t core_track_digest(uint32_t k);
  * text of n characters or more has no NUL). */
 uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max);
 void     core_page_text(char *dst, const char *src, uint8_t n);
+/* FNV-1a over that image (as core_track_digest), 0 when it is empty (btn >= SLG_B_N) */
+uint32_t core_page_digest(uint8_t btn);
+/* SLC_PAGE (sloop_cmd.h): value idx (card x 4 + place) of the image of btn moved by steps, as a knob turn of SLOOP
+ * moves it (ui_input.c edit_param; a name list one name a step), then edit_changed. 0, or -1 (nothing changed) for a
+ * bad button or index, an empty place, an action row, a page not shown for the selected track, steps 0 or -128. */
+int      core_page_step(uint8_t btn, uint8_t idx, int8_t steps);
 
 /* Song mode (SLOOP's FELUCCA_ARRANGER): sections A..D are 0..3 (s is taken modulo 4). Called on the audio thread,
  * between blocks (the command hook), as SLOOP's UI calls them with the IRQ off. */

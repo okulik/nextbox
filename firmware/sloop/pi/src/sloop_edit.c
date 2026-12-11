@@ -27,12 +27,13 @@
 #include "sloop_edit.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
+#include "sloop_page.h"
 #include "sloop_files.h"
 
 /* ui.c's ui struct: the part the port keeps */
 enum { ED_EN_VEL, ED_EN_LOCK, ED_EN_N };    /* the knobs accel times: VEL (EN_K2), the lock value (EN_PRESET) */
 static struct {
-    uint8_t view, group;        /* SLC_VIEW: the screen shown (SLV_*), its DRUMS group (SLV_D_*) */
+    uint8_t view, group;        /* SLC_VIEW: the screen shown (SLV_*), its DRUMS group (SLV_D_*) or page button */
     uint32_t step_sess;         /* ui.step_sess: the undo session of the layer edits, 0 = a new one at the next */
     uint8_t msg_seq;            /* moves with each message */
     char msg[SLS_MSG_LEN];      /* ui.msg, NUL padded (no NUL at full length) */
@@ -261,7 +262,7 @@ static void chain_release(void);                /* (song, below) */
 
 int edit_view(uint32_t view, uint32_t group)
 {
-    if (view >= SLV_N || group > SLV_D_SOUND)
+    if (view >= SLV_N || group > (view == SLV_PAGES ? SLG_B_GLO : SLV_D_SOUND))
         return -1;
     if (view != ed.view) {
         if (ed.view == SLV_SAVE)
@@ -271,8 +272,14 @@ int edit_view(uint32_t view, uint32_t group)
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
     }
-    ed.group = (uint8_t)(view == SLV_DRUMS ? group : 0u);   /* (DRUMS with GRID: the keys are the grid's, SLC_GRID) */
+    /* (DRUMS with GRID: the keys are the grid's, SLC_GRID; the pages: the button) */
+    ed.group = (uint8_t)(view == SLV_DRUMS || view == SLV_PAGES ? group : 0u);
     return 0;
+}
+
+int edit_page(void)
+{
+    return ed.view == SLV_PAGES ? ed.group : ed.view == SLV_HOME ? SLG_B_HOME : -1;
 }
 
 /* ported from ui.c:1035 track_select: recording follows (seq.c rec_follow), the NOTES cursor back to step 0 (and its

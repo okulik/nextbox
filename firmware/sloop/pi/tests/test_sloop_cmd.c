@@ -225,7 +225,8 @@ static uint64_t state_layout_body(void)
     CHECK(s[SLS_FLAGS] == 0 && s[SLS_SEL] == 0 && s[SLS_SOLO] == 0);
     CHECK(s[SLS_CLICK] == SL_G_CLOCK_DEF);
     CHECK(i16(s, SLS_BPM) == 90 && i16(s, SLS_SWING) == SL_G_SWING_DEF && i16(s, SLS_TUNE) == SL_G_TUNE_DEF);
-    for (int i = 10; i < SLS_HDR_LEN; i++) CHECK(s[i] == 0);
+    CHECK(s[SLS_THEME] == 4);
+    for (int i = SLS_THEME + 1; i < SLS_HDR_LEN; i++) CHECK(s[i] == 0);
     for (int k = 0; k < 4; k++) {
         const uint8_t *t = s + SLS_TRK(k);
         CHECK(t[SLS_T_ENGINE] == engine[k]);
@@ -374,7 +375,7 @@ static void test_new_whitelist(void) { CHECK_FRESH(new_whitelist_body); }
 static uint64_t state_v3_len_body(void)
 {
     uint8_t s[SLS_LEN];
-    CHECK(SLS_VER == 4);   /* (version 4: the layout of 3, the key events new) */
+    CHECK(SLS_VER == 5);   /* (version 5: the layout of 4 with SLS_THEME, the page views new) */
     CHECK(SLS_LEN <= SLNX_STATE_MAX);
     /* version 1, where it was */
     CHECK(SLS_FLAGS == 0 && SLS_SEL == 1 && SLS_SOLO == 2 && SLS_CLICK == 3 && SLS_BPM == 4 && SLS_SWING == 6 &&

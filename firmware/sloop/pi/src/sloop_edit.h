@@ -9,7 +9,8 @@
 
 int  edit_select(uint32_t k);                          /* SLC_SELECT: track 0..3, the solos stay */
 int  edit_solo(uint32_t mask);                         /* SLC_SOLO: bit k solos track k */
-int  edit_view(uint32_t view, uint32_t group);         /* SLC_VIEW: SLV_*, SLV_D_* */
+int  edit_view(uint32_t view, uint32_t group);         /* SLC_VIEW: SLV_*, SLV_D_* or the page button */
+int  edit_page(void);   /* the page image the view shows: SLV_PAGES its button, SLV_HOME SLG_B_HOME, else -1 */
 int  edit_rec(uint32_t op);                            /* SLC_REC: SLR_* */
 int  edit_field(uint32_t field, uint32_t mode, int32_t v);   /* SLC_EDIT: SLE_*, SLC_MODE_* */
 int  edit_undo(uint32_t redo);                         /* SLC_UNDO: 0 undo, 1 redo */

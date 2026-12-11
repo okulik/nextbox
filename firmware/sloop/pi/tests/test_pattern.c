@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The pattern image (proto/sloop_pattern.h) and the bulk hooks of the SLOOP engine: sloop_bulk_dirty, sloop_bulk,
- * sloop_detached, and the engine init that starts on a new project. Each test runs in a fresh process: SLOOP keeps
- * global state. */
+ * sloop_detached, and the engine init that starts on a new project (slot 4, the page image: test_edit_page.c). Each
+ * test runs in a fresh process: SLOOP keeps global state. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -95,7 +95,7 @@ static uint64_t dirty_once_body(void)
 {
     uint8_t *x = preview_buffer();
     setup();
-    CHECK(sloop_bulk_dirty() == 0x0F);
+    CHECK(sloop_bulk_dirty() == 0x0F);   /* (no bit 4: TRACKS shows no page image) */
     CHECK(sloop_bulk_dirty() == 0);
     memset(x, 0, 12); x[0] = 64; x[4] = 1;
     preview_step(2, 7);
@@ -111,7 +111,8 @@ static uint64_t bulk_slots_body(void)
 {
     uint8_t buf[SLP_IMAGE_MAX], ver = 0;
     setup();
-    for (uint8_t s = 4; s < 8; s++) CHECK(sloop_bulk(s, buf, sizeof buf, &ver) == 0);
+    CHECK(sloop_bulk(4, buf, sizeof buf, &ver) == 0);   /* the page image: none outside the page views */
+    for (uint8_t s = 5; s < 8; s++) CHECK(sloop_bulk(s, buf, sizeof buf, &ver) == 0);
     CHECK(sloop_bulk(0, buf, 100, &ver) == 0);
     ver = 0;
     CHECK(sloop_bulk(0, buf, sizeof buf, &ver) == SLP_IMAGE_LEN && ver == SLP_VER);

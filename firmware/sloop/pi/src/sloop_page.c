@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The page image (proto/sloop_page.h, spec 10.20): the cards of a sound page button for the selected track, from
  * SLOOP's own page table (params.c PAGES, page_shown, page_for_drum), page_desc and param_format, with the graphs
- * of ui_draw.c as numbers. Included by sloop_core.c after sloop_keys.c, so it reaches the statics of params.c,
- * voice.c, slicer.c and seq.c; module.mk never compiles it alone. */
+ * of ui_draw.c as numbers; and SLC_PAGE, a value of those cards stepped (core_page_step). Included by sloop_core.c
+ * after sloop_edit.c and sloop_keys.c, so it reaches the statics of params.c, voice.c, slicer.c and seq.c and
+ * edit_changed; module.mk never compiles it alone. */
 #include "sloop_page.h"
 #include "sloop_state.h"
 
@@ -31,6 +32,33 @@ static int pg_card(uint8_t btn, const page_t *pg)
 {
     return btn < SLG_B_HOME && pg->fam == PG_FAM[btn] && page_shown(pg) && (!is_drum(TSEL) || page_for_drum(pg)) &&
            !pg_hardware(pg);
+}
+/* card c of button btn on the selected track (SLOOP page table order), 0 if it has none */
+static const page_t *pg_nth(uint8_t btn, uint32_t c)
+{
+    uint32_t i;
+    if (c >= SLG_NCARDS_MAX)
+        return 0;
+    for (i = 0; i < NPAGES; i++)
+        if (pg_card(btn, &PAGES[i]) && c-- == 0u)
+            return &PAGES[i];
+    return 0;
+}
+/* the places of page pg up to its last slot that is not 0xFF */
+static uint32_t pg_nvals(const page_t *pg)
+{
+    uint32_t s, n = 0;
+    for (s = 0; s < 4u; s++)
+        if (pg->id[s] != 0xFFu)
+            n = s + 1u;
+    return n;
+}
+/* place s of page pg is empty: past nvals, a 0xFF slot, GLO DRUMS CH4 (spec row 179); else its descriptor and
+ * value (page_desc) */
+static const param_desc_t *pg_place(const page_t *pg, uint32_t s, int16_t **vp)
+{
+    const param_desc_t *d = s < pg_nvals(pg) ? page_desc(pg, s, vp) : 0;
+    return d && *vp && !(pg->scope == SC_GLOBAL && pg->id[s] == G_DRCH) ? d : 0;
 }
 
 /* ported from ui_draw.c:182 graph_adsr: the same polyline (attack linear, decay and release exponential, the x axis
@@ -142,8 +170,8 @@ static void pg_value(const page_t *pg, uint32_t s, uint8_t *v)
     int16_t *vp;
     char text[16];
     const char *unit;
-    const param_desc_t *d = page_desc(pg, s, &vp);
-    if (!d || (pg->scope == SC_GLOBAL && pg->id[s] == G_DRCH)) {
+    const param_desc_t *d = pg_place(pg, s, &vp);
+    if (!d) {
         v[SLG_V_FLAGS] = SLG_VF_EMPTY;
         return;
     }
@@ -157,32 +185,23 @@ static void pg_card_image(const page_t *pg, uint8_t *c)
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     const char *pt = pg->scope == SC_ENGINE ? e->page_title[pg->id[0] != P_E0] : 0;   /* ui_draw.c:858 draw_foot */
-    uint32_t s, n = 0;
-    for (s = 0; s < 4u; s++)
-        if (pg->id[s] != 0xFFu)
-            n = s + 1u;
+    uint32_t s, n = pg_nvals(pg);
     core_page_text((char *)c + SLG_C_TITLE, pt ? pt : pg->title, SLG_TITLE_LEN);
     c[SLG_C_NVALS] = (uint8_t)n;
     c[SLG_C_FLAGS] = pg->scope == SC_GLOBAL ? SLG_CF_GLOBAL : 0;
     c[SLG_C_GRAPH] = pg_graph(pg, TSEL, c + SLG_C_GDATA);
-    for (s = 0; s < SLG_NVALS_MAX; s++) {
-        if (s < n)
-            pg_value(pg, s, c + SLG_C_VAL(s));
-        else
-            c[SLG_C_VAL(s) + SLG_V_FLAGS] = SLG_VF_EMPTY;
-    }
+    for (s = 0; s < SLG_NVALS_MAX; s++)
+        pg_value(pg, s, c + SLG_C_VAL(s));
 }
 
 uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)
 {
-    uint32_t i, n = 0;
+    uint32_t c, n = 0;
     uint16_t len;
     if (btn >= SLG_B_N)
         return 0;
-    for (i = 0; i < NPAGES; i++)
-        n += (uint32_t)pg_card(btn, &PAGES[i]);
-    if (n > SLG_NCARDS_MAX)
-        n = SLG_NCARDS_MAX;
+    while (pg_nth(btn, n))
+        n++;
     len = (uint16_t)(SLG_HDR + SLG_CARD_LEN * n);
     if (max < len)
         return 0;
@@ -193,10 +212,37 @@ uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)
     buf[SLG_H_ENGINE] = is_drum(TSEL) ? SLS_ENGINE_DRUMS : (uint8_t)TSEL->eng_req;
     buf[SLG_H_NCARDS] = (uint8_t)n;
     buf[SLG_H_FLAGS] = is_drum(TSEL) ? SLG_HF_DRUM : 0;
-    for (i = 0, n = 0; i < NPAGES && n < buf[SLG_H_NCARDS]; i++)
-        if (pg_card(btn, &PAGES[i]))
-            pg_card_image(&PAGES[i], buf + SLG_CARD(n++));
+    for (c = 0; c < n; c++)
+        pg_card_image(pg_nth(btn, c), buf + SLG_CARD(c));
     return len;
+}
+
+static uint32_t fnv1a(uint32_t h, const void *p, size_t n);   /* (sloop_core.c, below the includes) */
+uint32_t core_page_digest(uint8_t btn)
+{
+    static uint8_t img[SLG_MAX];
+    uint16_t n = core_page_image(btn, img, sizeof img);
+    return n ? fnv1a(2166136261u, img, n) : 0;
+}
+
+/* ported from ui_input.c:495 edit_param, for the cards of the page image: without MIDI LEARN (ml_knob), the lock
+ * parameter of the SEQ layer (ui.lock_par) and accel (one step is one unit); the pages it reaches have no GO value,
+ * browser or step editor. A value that cannot move (min = max) is left, as SLOOP leaves it. */
+int core_page_step(uint8_t btn, uint8_t idx, int8_t steps)
+{
+    const page_t *pg = pg_nth(btn, idx / 4u);
+    const param_desc_t *d;
+    int16_t *vp;
+    int32_t v;
+    if (!pg || !steps || steps == -128 || !(d = pg_place(pg, idx % 4u, &vp)))
+        return -1;
+    if (d->max == d->min)
+        return 0;
+    v = d->names == ESYNC_NAMES || d->names == N_IBITS || d->names == N_IRATE ? names_turn(d, *vp, steps)
+                                                                               : clamp(*vp + steps, d->min, d->max);
+    *vp = (int16_t)v;
+    edit_changed();
+    return 0;
 }
 
 /* SLOOP's page table as it is (sloop_core.h, the tests of the page image) */

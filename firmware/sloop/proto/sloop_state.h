@@ -8,11 +8,12 @@
  * recording, undo, the screen, the message and the values the open screen shows, then the song of version 3 at
  * SLS_V3: song mode, the sections, the quick chain, SONG REC and the song order. Bytes marked zero are written as
  * zero. Version 4 has the layout of version 3: the key events mean something new (sloop_cmd.h SLK_*), so a Next
- * and a Pi of different versions do not pair. */
+ * and a Pi of different versions do not pair. Version 5 has the layout of version 4 and SLS_THEME in the header;
+ * the views SLV_PAGES, SLV_HOME and SLV_ABOUT, SLC_PAGE and the page image (sloop_page.h) are new. */
 #ifndef SLOOP_STATE_H
 #define SLOOP_STATE_H
 
-#define SLS_VER     4
+#define SLS_VER     5
 #define SLS_LEN     292
 
 /* header */
@@ -24,7 +25,8 @@
 #define SLS_BPM     4      /* i16 */
 #define SLS_SWING   6      /* i16 */
 #define SLS_TUNE    8      /* i16 */
-#define SLS_HDR_LEN 16     /* 10..15 zero */
+#define SLS_THEME   10     /* u8: the HOME COLOR, 0 GREEN, 1 AMBER, 2 CYAN, 3 RED, 4 MONO (SLOOP default) */
+#define SLS_HDR_LEN 16     /* 11..15 zero */
 
 /* track k, offsets from SLS_TRK(k) */
 #define SLS_TRK_LEN 24
