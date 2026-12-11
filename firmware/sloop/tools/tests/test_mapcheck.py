@@ -117,24 +117,23 @@ class MapcheckTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("__BANK_33_size is not in the map", err)
 
-    def test_whole_bank(self):
-        """--whole 33 lets bank 33 fill both slots, up to 16,384 bytes: the canned build of plan 5b task 4
-        (PAGES_CANNED) never maps the bulk page into slot 7. The other 8 KB banks keep their limit."""
+    def test_limit_option(self):
+        """--limit 33=13568 gives bank 33 the bytes below the buffers of the card screen in its second page: the
+        canned build of plan 5b task 4 (PAGES_CANNED). The other 8 KB banks keep their limit."""
         size = "__BANK_33_size                  = "
-        rc, out, err = run(MAP.replace(size + "$1800", size + "$4000"), "--whole", "33")
+        rc, out, err = run(MAP.replace(size + "$1800", size + "$3500"), "--limit", "33=13568")
         self.assertEqual(rc, 0, err)
-        self.assertIn("BANK_33: 16384 bytes, 0 free", out)
-        rc, _, err = run(MAP.replace(size + "$1800", size + "$4001"), "--whole", "33")
+        self.assertIn("BANK_33: 13568 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$1800", size + "$3501"), "--limit", "33=13568")
         self.assertEqual(rc, 1)
-        self.assertIn("BANK_33: 16385 bytes is over 16384", err)
+        self.assertIn("BANK_33: 13569 bytes is over 13568", err)
         size = "__BANK_31_size                  = "
-        rc, _, err = run(MAP.replace(size + "$1000", size + "$2001"), "--whole", "33")
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$2001"), "--limit", "33=13568")
         self.assertEqual(rc, 1)
         self.assertIn("BANK_31: 8193 bytes is over 8192", err)
-        rc, _, err = run(MAP, "--whole", "34")                         # not a bank of 8 KB
-        self.assertEqual(rc, 2)
-        rc, _, err = run(MAP, "--whole")
-        self.assertEqual(rc, 2)
+        self.assertEqual(run(MAP, "--limit", "34=9000")[0], 2)            # not a bank of 8 KB
+        self.assertEqual(run(MAP, "--limit", "33=16385")[0], 2)           # more than a bank
+        self.assertEqual(run(MAP, "--limit")[0], 2)
 
     def test_bank30_16k_ok(self):
         size = "__BANK_30_size                  = "

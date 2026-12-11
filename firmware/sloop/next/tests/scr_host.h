@@ -14,8 +14,9 @@ extern uint8_t host_pal[SCR_H][SCR_W];
 extern const scr_style_t *host_styles;   /* the table of the last scr_styles (scr_init: scr_styles_m2) */
 extern uint8_t host_tdef[256][32];       /* the tile definitions a screen writes itself (scr_tiledef) */
 extern uint8_t host_glyph[256];          /* the character of the last scr_glyph_art / scr_glyph_big of a tile */
-/* The drawing calls (scr_put, scr_text, scr_fill, scr_tile, scr_tiles, scr_tfill, scr_tiles_diff) and the cells
- * they wrote, since a test cleared them (scr_tiles_diff counts only the cells that differed) */
+/* The drawing calls (scr_put, scr_text, scr_fill, scr_tile, scr_tiles, scr_tfill, scr_tiles_diff, scr_col_diff,
+ * scr_row_diff) and the cells they wrote, since a test cleared them (the three diff calls count only the cells that
+ * differed) */
 extern uint32_t host_calls, host_cells;
 /* host_cells when scr_styles was called last: a test sees which cells were drawn before the styles came */
 extern uint32_t host_styles_cells;

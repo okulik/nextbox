@@ -9,44 +9,51 @@
  *     button other than GLO), the box in G3 and the title white on the card with the frame, G2 and G4 on the others;
  *   - its values laid out 2 x 2 as the knobs sit (a card of one value: that value over the whole area), each label in
  *     its knob colour, the value in G4 (white in the frame), its unit in G3, centred in its quarter;
- *   - three scales (PG_SC_*): big values are unscii at 4 x (4 x 4 cells a character), medium text the X11 4 x 6 font
- *     at 4 x (2 x 3 cells), both from the same 16 quadrant tiles; small text is the app font. A value too wide for
- *     its quarter at its scale steps down (big to medium, then the unit to small, then the value to small, then it is
- *     cut), at the same place, so a value never runs into the next quarter;
+ *   - three scales (PG_SC_*): big values are unscii at 4 x (4 x 4 cells a character) on 15 quadrant tiles; medium
+ *     text is the app font (unscii) twice as tall, 8 x 16 pixels: two tiles a character, its top and bottom half,
+ *     from a cache of PG_NTALL pairs defined as the characters first come and emptied on each full draw (a character
+ *     past it is drawn in the app font, on the lower of its two rows); small text, every label too, is the app font.
+ *     A value too wide for its quarter steps down (big to medium, then without its unit, then cut), at the same
+ *     place, so a value never runs into the next quarter;
  *   - the graphs as filled columns, one a cell, in the colour of the selected track: a curve (ENV, LFO), bars (FX
  *     sends), the 16 slicer steps (dim where closed, the step playing underlined) and the 12 keys of the scale (the
  *     root white, the scale in the track colour, the rest dim);
  *   - the status bar on row 0 and the footer on rows 29..31 as cards.c draws them; the footer names the button, its
  *     number of pages and the title of the card with the frame.
  *
- * No flicker (row 174): every cell is written through scr_tiles_diff, only when its tile or style changed, and the
- * cards of a layout cover rows 2..28 entirely, so a new image, or a new layout (EDIT 5 to 4 cards, FX on the drum
- * track), draws over the old one with no clear. The first draw waits for the first image of the
- * button opened: the screen before stays until it comes.
+ * No flicker (row 174): every cell is written through scr_tiles_diff (scr_col_diff for the sides of a box), only
+ * when its tile or style changed, and the cards of a layout cover rows 2..28 entirely, so a new image, or a new
+ * layout (EDIT 5 to 4 cards, FX on the drum track), draws over the old one with no clear. The first draw waits for
+ * the first image of the button opened: the screen before stays until it comes. An image that differs from the one
+ * drawn only in some values or graphs draws only their quarters and graphs (a held arrow sends one about every 80
+ * ms); a new header (button, track, engine, card count) or card title draws the screen or the card again.
  *
  * Portable C: built by z88dk for the app and by cc for the host test (tests/test_pages.c, with tests/scr_host.c).
  * No apostrophes in this file (z88dk pragma pre-pass).
  *
- * The code and rodata are in the screen bank SB_PAGES (screens.h, bank 33, at most 8 KB: slot 7 is the window onto
- * the second bulk page while pg_fetch copies), the image and the variables in pages_ram.asm (bank 33 too); pages_btn is
- * resident. */
+ * The code and rodata are in the screen bank SB_PAGES (screens.h, bank 33, its first 8 KB page in slot 6); the
+ * image, the image drawn, the variables and the buffers are in its second page, in slot 7 (pages_ram.asm), where
+ * pg_fetch copies with the second bulk page in slot 6; pages_btn is resident. */
 #ifndef SLOOP_PAGES_H
 #define SLOOP_PAGES_H
 #include <stdint.h>
 #include "model.h"
 #include "keys.h"
 
-/* The tiles of this screen (TL_COUNT and up), defined by each full draw. uint8_t: zsdcc warns (158) when an int
- * constant above 127 goes to a uint8_t parameter. */
+/* The tiles of this screen (TL_COUNT and up), defined by each full draw, the tall ones as their characters come.
+ * uint8_t: zsdcc warns (158) when an int constant above 127 goes to a uint8_t parameter. */
 #define PG_TBOX3  ((uint8_t)163)  /* + 0..5: the box of the card with the frame, ART_G3: corners TL TR BL BR, */
 #define PG_TBOX2  ((uint8_t)169)  /* the edge across, the edge down (lines through the middle of the cell); ART_G2 */
 #define PG_TPLAY  ((uint8_t)175)  /* 2: the transport (cards.c) */
-#define PG_TQUAD  ((uint8_t)177)  /* + q, q = 1..15: a cell of 2 x 2 glyph pixels, top left 8, top right 4, bottom */
-                                  /* left 2, bottom right 1, ink on paper; q = 0 is the space (tile 0) */
-#define PG_TLEVEL ((uint8_t)193)  /* + k, k = 0..7: a graph column cell filled k + 1 rows from the bottom, ink */
-#define PG_TKEY   ((uint8_t)201)  /* + 0..3: a key of the scale, its cap with the stem on the left cell and on the */
-                                  /* right cell, then the stem alone on each, ink */
-#define PG_TLAST  ((uint8_t)204)  /* the last tile defined */
+#define PG_TQUAD  ((uint8_t)176)  /* + q, q = 1..15: a cell of 2 x 2 glyph pixels, top left 8, top right 4, bottom */
+                                  /* left 2, bottom right 1, ink on paper; q = 0 is the space (tile 0), so + 0 is */
+                                  /* the second tile of the transport */
+#define PG_TLEVEL ((uint8_t)192)  /* + k, k = 0..7: a graph column cell filled k + 1 rows from the bottom, ink */
+#define PG_TKEY   ((uint8_t)200)  /* + 0..3: a key of the scale, its cap with the stem on the right cell and on the */
+                                  /* left cell, then the stem alone on each, ink */
+#define PG_TTALL  ((uint8_t)204)  /* + 2 k, + 2 k + 1: pair k of the tall glyph cache, top half and bottom half, ink */
+#define PG_NTALL  26              /* pairs: up to tile 255 */
+#define PG_TLAST  ((uint8_t)255)  /* the last tile defined */
 
 /* The button of the screen open or last open (SLG_B_*): an image of another button is never drawn. Resident. */
 extern uint8_t pages_btn;

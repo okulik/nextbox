@@ -558,14 +558,14 @@
  * columns gp..x1 - 1 beside the values, PG_G_BELOW the rows gp..y1 - 1 under them, PG_G_NONE none (gp 0). The values
  * take the rest of the inside of the box, 2 x 2 (a card of one value: all of it). The cards of a layout cover rows
  * 2..28 and columns 0..79 (pages.h: a new layout draws over the old one). The table ends with PG_END.
- * Where the mockup could not be kept (the owner sees these at O1): the titles sit in the top border, which gives
- * EDIT and GLO the row their big and medium cards need (the 4 x 6 text is 3 rows tall); FX keeps its card order and
- * widths per row but in two rows of cards, not three (three rows of 2 x 2 medium values need 30 rows, there are
- * 27); no rules between the quarters (a rule needs a column and a row the dense cards do not have). */
-#define PG_SC_BIG   0           /* label medium, value big (unscii 4 x), unit medium: the cards of 2-card screens and */
-                                /* the top cards of EDIT and GLO */
-#define PG_SC_MED   1           /* label small, value medium (4 x 6 font), unit small */
-#define PG_SC_MED2  2           /* label, value and unit medium: LFO DEST, FILTER, INSERT 2 (mockup style M2) */
+ * Where the mockup could not be kept (the owner saw these at O1): the titles sit in the top border, which gives
+ * EDIT and GLO the row their big and medium cards need; FX keeps its card order and widths per row but in two rows
+ * of cards, not three (three rows of 2 x 2 medium values did not fit the 27 rows); no rules between the quarters (a
+ * rule needs a column and a row the dense cards do not have). Labels are small on every card (O1). */
+#define PG_SC_BIG   0           /* value big (unscii 4 x), unit medium: the cards of 2-card screens and the top cards */
+                                /* of EDIT and GLO */
+#define PG_SC_MED   1           /* value medium (the app font twice as tall), unit small */
+#define PG_SC_MED2  2           /* value and unit medium: LFO DEST, FILTER, INSERT 2 (mockup style M2) */
 #define PG_G_NONE   0
 #define PG_G_RIGHT  1
 #define PG_G_BELOW  2

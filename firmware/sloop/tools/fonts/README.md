@@ -1,11 +1,8 @@
-# Fonts of the Next app
+# Native 8 x 8 fonts for the font comparison (plan 3 task 13F)
 
-`gen_nextfont.py` reads these files as data (it parses them; nothing here is compiled, included or run).
-
-The two native 8 x 8 fonts are the candidates C and D of the tilespike font screen of the font comparison (plan 3
-task 13F), next to SLOOP's Terminus reduced to 8 x 8 (A and B). The owner chose C at that comparison (2026-12-07):
-`unscii-8-ascii.hex` is the app font since task 13G (`sloop_font8.h`). `4x6.bdf` is the medium text of the card
-screen of plan 5b (`sloop_font46.h`, `next/pages.c`).
+`gen_nextfont.py` reads these files as data (it parses them; nothing here is compiled, included or run). They are
+the candidates C and D of the tilespike font screen, next to SLOOP's Terminus reduced to 8 x 8 (A and B). The owner
+chose C at that comparison (2026-12-07): `unscii-8-ascii.hex` is the app font since task 13G (`sloop_font8.h`).
 
 ## unscii-8-ascii.hex
 
@@ -31,19 +28,3 @@ screen of plan 5b (`sloop_font46.h`, `next/pages.c`).
 - **Format:** 128 entries (U+0000..U+007F) of 8 row bytes. The **LSB is the leftmost pixel**; the generator mirrors
   each byte to the MSB-left order of the app. Code 127 is blank there, so the generator draws the solid square of
   the Terminus OR font (5 x 4 pixels, rows 2..5) in its place.
-
-## 4x6.bdf
-
-- **Font:** X11 misc-fixed `4x6` (`-Misc-Fixed-Medium-R-Normal--6-60-75-75-C-40-ISO10646-1`), contributed by Janne
-  V. Kujala, from Markus Kuhn's ucs-fonts (`4x6.bdf,v 1.5 2002-08-26`), as xorg `font-misc-misc` ships it.
-- **Source:** xorg `font-misc-misc`, `4x6.bdf`. The xorg GitLab (gitlab.freedesktop.org/xorg/font/misc-misc) did
-  not answer from here, so it was downloaded on 2026-12-11 from the GitHub mirror of that repository,
-  https://github.com/freedesktop-unofficial-mirror/xorg__font__misc-misc (branch master, commit
-  `8fabb91a796ff95d4c45f286c646c81109b70581`), file `4x6.bdf`.
-- **Licence:** public domain. The font's `COPYRIGHT` property and the repository's `COPYING` both read "Public
-  domain font. Share and enjoy."
-- **What is kept:** the whole file, byte for byte (919 glyphs). SHA-256
-  `dab0fc40105137bae55cd60c8f061c942787a4da21e44df28deca1525851a9c0`. The generator takes ASCII 32..126 and
-  U+25A0 (as code 127) from it.
-- **Format:** BDF 2.1; every glyph `BBX 4 6 0 -1` (ascent 5, descent 1), 6 rows of one hex byte each, MSB the
-  leftmost pixel, the four low bits zero. `gen_nextfont.py --source 4x6` writes `sl_font46[96][6]` from it.

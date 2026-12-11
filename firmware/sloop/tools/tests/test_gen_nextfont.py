@@ -16,7 +16,6 @@ REAL_BDF = os.path.join(HERE, "..", "..", "third_party", "sloop-fm1", "assets", 
 FONTS = os.path.join(HERE, "..", "fonts")
 UNSCII = os.path.join(FONTS, "unscii-8-ascii.hex")
 FONT8X8 = os.path.join(FONTS, "font8x8_basic.h.txt")
-FONT46 = os.path.join(FONTS, "4x6.bdf")
 MODULE_MK = os.path.join(HERE, "..", "..", "module.mk")
 # sha256 of the app font (sloop_font8.h): unscii-8, the owner choice at the font comparison (plan 3 task 13G)
 SHA_APP = "47f0ee53278a5c2e43e9772e51afec6afc5f80d427353f183559ba6cbe4dca1d"
@@ -258,31 +257,6 @@ class GenNextFontTest(unittest.TestCase):
             with self.assertRaises(SystemExit), redirect_stderr(err):
                 gen_nextfont.main(argv)
             self.assertTrue(err.getvalue(), argv)
-
-    def test_4x6_glyph_A(self):
-        """--source 4x6: the X11 misc-fixed 4 x 6 font (fonts/4x6.bdf) as sl_font46[96][6], 6 rows of 4 pixels, MSB
-        left: A as the BDF draws it, the space blank, the header without apostrophes."""
-        with open(FONT46) as f:
-            glyphs = gen_nextfont.parse_bdf(f.read(), width=4, height=6)
-        tab = gen_nextfont.table46(glyphs)
-        self.assertEqual(len(tab), 96)
-        self.assertTrue(all(len(g) == 6 and all(b & 0x0F == 0 for b in g) for g in tab))
-        self.assertEqual(tab[ord("A") - 32], [0x40, 0xA0, 0xE0, 0xA0, 0xA0, 0x00])
-        self.assertEqual(tab[0], [0] * 6)
-        for c in APP_CHARS:
-            self.assertNotEqual(tab[ord(c) - 32], [0] * 6, c)
-        with self.assertRaises(gen_nextfont.FontError):             # an 8 x 16 glyph is not a 4 x 6 one
-            gen_nextfont.parse_bdf(FIXTURE, width=4, height=6)
-        with tempfile.TemporaryDirectory() as d:
-            out = os.path.join(d, "sloop_font46.h")
-            self.assertEqual(gen_nextfont.main([FONT46, out, "--source", "4x6"]), 0)
-            with open(out) as f:
-                text = f.read()
-        self.assertIn("static const uint8_t sl_font46[96][6]", text)
-        self.assertIn("#ifndef SL_FONT46_H", text)
-        self.assertIn("0x40, 0xA0, 0xE0, 0xA0, 0xA0, 0x00", text)
-        self.assertIn("public domain", text)
-        self.assertNotIn("'", text)
 
     def _candidates(self):
         with open(REAL_BDF) as f:

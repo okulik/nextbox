@@ -394,6 +394,7 @@ void scr_col_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n) __naked
     dec hl
     ld c, (hl)
     call scr_cell
+    ld c, 159                 ; to the tile of the next row
     ld a, b
     or a
     ret z
@@ -416,12 +417,59 @@ scr_cd_t:
 scr_cd_a:
     inc de
     ld a, l
-    add a, 159
+    add a, c
     ld l, a
     adc a, h
     sub l
     ld h, a
     djnz scr_cd_loop
+    ret
+    __endasm;
+}
+
+/* scr_col_diff across: its arguments the same, the next cell the next two bytes of the tilemap */
+void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n) __naked
+{
+    (void)x;
+    (void)y;
+    (void)c;
+    (void)n;
+    __asm
+    ld hl, 6
+    add hl, sp
+    ld b, (hl)
+    dec hl
+    ld d, (hl)
+    dec hl
+    ld e, (hl)
+    dec hl
+    ld a, (hl)
+    dec hl
+    ld c, (hl)
+    call scr_cell
+    ld a, b
+    or a
+    ret z
+scr_rd_loop:
+    ld a, (de)
+    cp (hl)
+    jr z, scr_rd_t
+    ld (hl), a
+scr_rd_t:
+    inc hl
+    inc de
+    ld a, (de)
+    add a, a
+    add a, a
+    add a, a
+    add a, a
+    cp (hl)
+    jr z, scr_rd_a
+    ld (hl), a
+scr_rd_a:
+    inc hl
+    inc de
+    djnz scr_rd_loop
     ret
     __endasm;
 }

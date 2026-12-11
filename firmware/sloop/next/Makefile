@@ -46,8 +46,10 @@ tilespike: $(OUT)/tilespike.nex
 # ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV, FX, EDIT ANALOG and GLO of the mockup m5b-sound.html) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
 # builds the app again (nextbox-sloop.canned holds the value it was built with): `make run-next APP=nextbox-sloop
-# PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. The canned images take bank 33 past 8 KB into its
-# second page (mapcheck --whole 33): that build never maps the bulk page into slot 7.
+# PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. CANNED=FX,ENV,EDIT,GLO puts another first (the
+# screens and their order, gen_canned.py --screens), to time each full draw on the KS3. The canned images take bank
+# 33 past 8 KB, up to its buffers at 0xF500 in its second page (mapcheck --limit 33=13568): that build never copies
+# from the Pi.
 SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm rec.c \
   steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c song.c \
   song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c lmap.c \
@@ -57,21 +59,22 @@ SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h re
   lkey.h lmix.h keybed.h pages.h $(PNC)/bulk.h \
   $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h ../proto/sloop_page.h $(GEN)/sloop_bank.h \
-  $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h $(GEN)/sloop_font46.h ../tools/mapcheck.py $(OUT)/nextbox-sloop.canned
+  $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py $(OUT)/nextbox-sloop.canned
 SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
 PAGES_CANNED ?= 0
+CANNED ?= ENV,FX,EDIT,GLO
 MAPCHECK_FLAGS :=
 ifeq ($(PAGES_CANNED),1)
 SLOOP_FLAGS += -DPAGES_CANNED
 SLOOP_DEP += $(GEN)/sloop_canned.h
-MAPCHECK_FLAGS += --whole 33
+MAPCHECK_FLAGS += --limit 33=13568
 endif
 $(OUT)/nextbox-sloop.canned: FORCE
 	@mkdir -p $(OUT)
-	@echo $(PAGES_CANNED) | cmp -s - $@ || echo $(PAGES_CANNED) > $@
-$(GEN)/sloop_canned.h: ../tools/gen_canned.py
+	@echo $(PAGES_CANNED) $(CANNED) | cmp -s - $@ || echo $(PAGES_CANNED) $(CANNED) > $@
+$(GEN)/sloop_canned.h: ../tools/gen_canned.py $(OUT)/nextbox-sloop.canned
 	@mkdir -p $(GEN)
-	python3 ../tools/gen_canned.py $@
+	python3 ../tools/gen_canned.py $@ --screens $(CANNED)
 .PHONY: FORCE
 FORCE:
 $(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
@@ -200,7 +203,7 @@ $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c
 
 # pages.c with pg_fetch (applink.c) on the host second bulk page (tests/scr_host.c host_bulk1), bk_copy with its
 # test hook (BK_TEST: a copy the Pi tears). test_sloop_pages: the platform has a test_pages of its own in $(HOST).
-$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h $(GEN)/sloop_font46.h cards.h keys.h $(PNC)/kbd.h \
+$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h cards.h keys.h $(PNC)/kbd.h \
   ../proto/sloop_page.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DBK_TEST -o $@ tests/test_pages.c pages.c names.c shared.c applink.c hold.c tests/scr_host.c \

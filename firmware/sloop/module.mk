@@ -20,7 +20,7 @@ SMOKE_ARGS ?= --d2 0x60
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
-gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h $(GEN)/sloop_font46.h
+gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
 
 $(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
 $(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
@@ -373,8 +373,7 @@ FONT_SRC_unscii  := $(FONT_DIR)/unscii-8-ascii.hex
 FONT_SRC_font8x8 := $(FONT_DIR)/font8x8_basic.h.txt
 FONT_NATIVE := $(filter $(FONT_METHOD),unscii font8x8)
 FONT_ARGS   := $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)) --source $(FONT_METHOD),$(SLOOP_BDF) --method $(FONT_METHOD))
-SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or orfixed unscii font8x8,$(GEN)/sloop_font8_$(m).h) \
-  $(GEN)/sloop_font46.h
+SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or orfixed unscii font8x8,$(GEN)/sloop_font8_$(m).h)
 FONT_HAVE   := $(shell sed -n 's/^.define SL_FONT8_METHOD "\(.*\)"/\1/p' $(GEN)/sloop_font8.h 2>/dev/null)
 
 $(GEN)/sloop_font8.h: $(GEN_FONT) $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)),$(SLOOP_BDF)) \
@@ -398,11 +397,6 @@ $(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
 	@mkdir -p $(GEN)
 	python3 $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt $@ --source font8x8 --name sl_font8_font8x8
 
-# The medium text of the card screen of plan 5b (pages.c): the X11 misc-fixed 4 x 6 font (tools/fonts/README.md)
-$(GEN)/sloop_font46.h: $(GEN_FONT) $(FONT_DIR)/4x6.bdf
-	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(FONT_DIR)/4x6.bdf $@ --source 4x6
-
 sloop-font-force:
 
 # The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
@@ -417,7 +411,7 @@ $(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h
 NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
-sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/sloop_font46.h
+sloop-next-test: $(GEN)/sloop_font8.h
 	$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += sloop-next-test
 

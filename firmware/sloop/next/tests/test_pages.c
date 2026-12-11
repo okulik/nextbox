@@ -10,7 +10,6 @@
 #include "bulk.h"
 #include "../../../../platform/proto/slnx.h"
 #include "../../proto/sloop_page.h"
-#include "sloop_font46.h"
 #include "../pages.h"
 #include "../applink.h"
 #include "../layout.h"
@@ -438,13 +437,14 @@ static void test_value_change_rewrites_only_its_cells(void)
     draw();
     for (i = 0; i < 4; i++) {
         snap();
-        host_cells = 0;
+        host_cells = host_calls = 0;
         val(1, i, LBL[i], TXT[i], i == 3 ? "" : "%");
         post();
         draw();
         CHECK(pages_rect((uint8_t)(4 + i), &r));
         CHECK(host_cells > 0 && host_cells == changed());
         CHECK(changed_inside(&r));
+        CHECK(host_calls <= 5u * r.h);                    /* only the rows of its quarter, a call a run */
     }
     /* the same image again: nothing written */
     snap();
@@ -515,55 +515,82 @@ static void test_layout_change_full_redraw(void)
     CHECK(memcmp(a_ch, host_ch, sizeof a_ch) == 0 && memcmp(a_pal, host_pal, sizeof a_pal) == 0);
 }
 
-/* The pixels of the medium value in quarter r, from its quadrant tiles: 2 x 2 a cell, from the first cell holding
- * one; each must be a quadrant tile or the space */
-static int medium_reads(const pg_rect_t *r, const char *s)
+/* 1 when tile t is half h (0 the top, 1 the bottom) of the tall glyph of c: rows 4 h .. 4 h + 3 of its unscii
+ * glyph (scr_font8), each twice, ink on paper */
+static int tall_def(uint8_t t, uint8_t c, uint8_t h)
 {
-    uint8_t x, y, x0 = 0xFF, y0 = 0xFF, t, q, px, py, n = (uint8_t)strlen(s), want, got;
+    const uint8_t *g = scr_font8(c) + 4 * h;
+    uint8_t row, px, bit, nib;
 
-    for (y = r->y; y < r->y + r->h; y++)
-        for (x = r->x; x < r->x + r->w; x++) {
-            t = host_ch[y][x];
-            if (t >= PG_TQUAD && t < PG_TQUAD + 16) {
-                if (y < y0)
-                    y0 = y;
-                if (x < x0)
-                    x0 = x;
-            }
-        }
-    if (x0 == 0xFF)
-        return 0;
-    for (py = 0; py < 6; py++)
-        for (px = 0; px < 4 * n; px++) {
-            want = (uint8_t)((sl_font46[s[px / 4] - 32][py] >> (7 - px % 4)) & 1);
-            x = (uint8_t)(x0 + px / 2);
-            y = (uint8_t)(y0 + py / 2);
-            t = host_ch[y][x];
-            if (t != 0 && (t < PG_TQUAD || t >= PG_TQUAD + 16))
-                return 0;
-            q = t ? (uint8_t)(t - PG_TQUAD) : 0;
-            got = (uint8_t)((q >> (3 - 2 * (py & 1) - (px & 1))) & 1);
-            if (want != got)
+    for (row = 0; row < 8; row++)
+        for (px = 0; px < 8; px++) {
+            bit = (uint8_t)((g[row / 2] >> (7 - px)) & 1);
+            nib = (uint8_t)((host_tdef[t][row * 4 + px / 2] >> ((px & 1) ? 0 : 4)) & 15);
+            if (nib != (bit ? ART_INK : 0))
                 return 0;
         }
     return 1;
 }
 
-static void test_medium_font_quads(void)
+static int is_tall(uint8_t t)
 {
+    return t >= PG_TTALL;                                 /* to 255 */
+}
+
+/* Medium text: the app font twice as tall, two tiles a character (top, bottom) from the cache of the screen; the
+ * same character the same two tiles */
+static void test_medium_tall_text(void)
+{
+    uint8_t x, y, n = 0, top[4] = { 0 };
     pg_rect_t r;
 
     fresh_view();
     open_on_clear(SLG_B_FX);
     fx();
-    val(3, 1, "DRIVE", "A80", "");                        /* INSERT: a medium value */
+    val(3, 1, "DRIVE", "A88", "");                        /* INSERT: a medium value */
     post();
     draw();
     CHECK(pages_rect(13, &r));
-    CHECK(medium_reads(&r, "A80"));
-    /* the quadrant tiles: q = 9 is the top left and bottom right quarters in ink */
-    CHECK(host_tdef[PG_TQUAD + 9][0] == (ART_INK << 4 | ART_INK) && host_tdef[PG_TQUAD + 9][2] == 0);
-    CHECK(host_tdef[PG_TQUAD + 9][31] == (ART_INK << 4 | ART_INK) && host_tdef[PG_TQUAD + 9][29] == 0);
+    for (y = r.y; y < r.y + r.h; y++)
+        for (x = r.x; x < r.x + r.w; x++)
+            if (is_tall(host_ch[y][x]) && !((host_ch[y][x] - PG_TTALL) & 1) && n < 4) {
+                CHECK(host_ch[y + 1][x] == host_ch[y][x] + 1);          /* the bottom half under it */
+                CHECK(host_pal[y][x] == PAL_G4 && host_pal[y + 1][x] == PAL_G4);
+                top[n++] = host_ch[y][x];
+            }
+    CHECK(n == 3 && top[0] != top[1] && top[1] == top[2]);
+    CHECK(tall_def(top[0], 'A', 0) && tall_def((uint8_t)(top[0] + 1), 'A', 1));
+    CHECK(tall_def(top[1], '8', 0) && tall_def((uint8_t)(top[1] + 1), '8', 1));
+    /* the label stays in the app font, one row */
+    CHECK(strstr(host_row(r.y), "DRIVE") || strstr(host_row((uint8_t)(r.y + 1)), "DRIVE"));
+}
+
+/* More characters than the cache holds: the ones past it are drawn in the app font, on the bottom row of the two */
+static void test_tall_cache_fallback(void)
+{
+    static const char *const V[12] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX", "YZ0", "123", "456",
+                                       "789" };
+    uint8_t c, i, x, y, used[2 * PG_NTALL] = { 0 }, n = 0, small = 0;
+
+    fresh_view();
+    open_on_clear(SLG_B_EDIT);
+    fill(SLG_B_EDIT, 5);
+    for (c = 2; c < 5; c++)                               /* the medium cards */
+        for (i = 0; i < 4; i++)
+            val(c, i, "L", V[4 * (c - 2) + i], "");
+    post();
+    draw();
+    for (y = 19; y < 29; y++)
+        for (x = 0; x < SCR_W; x++) {
+            if (is_tall(host_ch[y][x]) && !used[host_ch[y][x] - PG_TTALL]) {
+                used[host_ch[y][x] - PG_TTALL] = 1;
+                n++;
+            }
+            if (host_ch[y][x] == '9' - 32 && host_ch[y - 1][x] == 0)
+                small = 1;
+        }
+    CHECK(n == 2 * PG_NTALL);                             /* every tile of the cache in use */
+    CHECK(small);                                         /* the last characters in the app font */
 }
 
 static void test_global_tag(void)
@@ -623,17 +650,15 @@ static void test_tiles_within_budget(void)
         for (y = 0; y < SCR_H; y++)
             for (x = 0; x < SCR_W; x++) {
                 t = host_ch[y][x];
-                if (t >= TL_COUNT) {
+                if (t >= TL_COUNT)
                     CHECK(t <= PG_TLAST);
-                    CHECK(t != PG_TQUAD);                 /* the empty quadrant is the space */
-                }
             }
     }
     CHECK(memcmp(host_tdef, mark, sizeof mark) == 0);     /* none below TL_COUNT redefined */
-    for (t = PG_TBOX3; t <= PG_TLAST; t++) {              /* each tile of the screen defined, but the empty */
-        for (k = 0, x = 0; x < 32; x++)                   /* quadrant (the space stands for it) */
+    for (t = PG_TBOX3; t < PG_TTALL; t++) {               /* each fixed tile of the screen defined (the tall */
+        for (k = 0, x = 0; x < 32; x++)                   /* ones as the characters come) */
             k |= host_tdef[t][x];
-        CHECK(t == PG_TQUAD ? k == 0 : k != 0);
+        CHECK(k != 0);
     }
 }
 
@@ -647,7 +672,8 @@ int main(void)
     RUN(test_value_change_rewrites_only_its_cells);
     RUN(test_graph_column_only);
     RUN(test_layout_change_full_redraw);
-    RUN(test_medium_font_quads);
+    RUN(test_medium_tall_text);
+    RUN(test_tall_cache_fallback);
     RUN(test_global_tag);
     RUN(test_tiles_within_budget);
     T_DONE();

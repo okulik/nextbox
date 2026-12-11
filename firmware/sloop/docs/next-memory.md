@@ -535,19 +535,28 @@ needs moved to a shared page.
   ROLL 42 ms, KEY 39–47 ms, MIX 35–36 ms; TRACKS 79–91 ms and REC 58–60 ms as before. The largest partial draw on the
   layer screens was 17 ms; on TRACKS just after REC closed a take, 55–56 ms.
 
-- **Plan 5b task 4 (the generic card screen)**: `pages.c` (`SB_PAGES`) goes to bank 33, with its page image
-  (`pages_img`, 1,024 bytes) and variables (`pages_ram`, 32) in `pages_ram.asm`; `pg_fetch` (`applink.c`, in
-  assembly: zsdcc made 141 bytes of it) joins the shared page. Like banks 31 and 32, bank 33 holds at most 8,192
-  bytes: `pg_fetch` maps the second bulk page into slot 7 while it copies. mapcheck: resident 209 free (210 before:
-  `pages_btn`), `PAGE_56` 0x0000-0x0FE8, 24 free (80 before), `BANK_33` 7,973 bytes, 219 free (of 8,192); the others
-  as at milestone 5a. The canned build (`PAGES_CANNED=1`) adds 1,387 bytes of images and decoder, past 8 KB:
-  mapcheck takes `--whole 33` there, since that build never calls `pg_fetch`. Three zsdcc lessons from fitting it:
-  arithmetic that promotes to int (a product or a sum compared with a byte) costs a shift loop and a signed
-  compare, so `pages.c` casts each to `uint8_t`; a chain of `if`/`else` on one value hits warning 110 as a switch
-  does, so the graph kinds go through a table of functions; and a banked address stored in a local is split into
-  bytes (the trap below), so such addresses come from small functions (`font46`, `canned_at`). The platform also
-  has a `pages.c`, so `build/next/pages.c.lis` after an app build is the platform one; compile the app file apart
-  for its listing.
+- **Plan 5b task 4 (the generic card screen)**: `pages.c` (`SB_PAGES`) goes to bank 33 with its variables
+  (`pages_ram`, 48 bytes, in the section: zero at start); its buffers are at fixed addresses in the second page of the
+  bank, slot 7, 0xF500-0xFEEF (`pages_ram.asm`): the image `pages_img` and the image drawn `pages_old` (1,024 each), the
+  line (80 cells of tile and style), the graph columns and the tall glyph cache. `pg_fetch` (`applink.c`, the shared
+  page, in assembly: zsdcc made 141 bytes of it) maps the second bulk page into slot 6 while it copies into slot 7, and
+  the first page of the screen bank back after it. The section stays within 8,192 bytes (mapcheck) in the app build;
+  the canned build (`PAGES_CANNED=1`) takes it to 8,728, which mapcheck allows there up to the buffers (`--limit
+  33=13568`). mapcheck at the O1 fix round: resident 168 free (210 at milestone 5a: `pages_btn` and `scr_row_diff`,
+  41 bytes), `PAGE_56` 0x0000-0x0FF9, 7 free (80 before), `BANK_33` 7,190 bytes, 1,002 free.
+  - Speed (O1): the first version made every row of the screen from scratch, a call a cell, and took 160 to 230 ms a
+    full draw on the KS3 at O1 (FX 3.9 M T-states in z88dk-ticks with the tall font). Each part (a quarter, a graph,
+    the borders) now works out its layout once and writes a row in one call (`scr_row_diff`, resident: `scr_col_diff`
+    across); `def_rows` (the tile definitions, also each half of a tall glyph) is in assembly. An image that differs
+    only in some values or graph data draws only those quarters and graphs (`pages_old`). Full draws on the KS3
+    (canned images): ENV 59, FX 73, EDIT 59, GLO 58 ms (z88dk-ticks: 1.65, 2.17, 1.73, 1.70 M); a frame with a change
+    of one value 10 to 11 ms, with the status bar and the footer (0.10 M, 3.6 ms, drawn every frame).
+  - zsdcc lessons: byte arithmetic that promotes to int (a product or a sum compared with a byte) costs a shift loop
+    and a signed compare, so it is cast to `uint8_t`; a chain of `if`/`else` on one value hits warning 110 as a switch
+    does, so the graph kinds go through a table of functions; a banked address stored in a local or added to in line
+    is split into bytes (the trap below), so such addresses come from small functions (`cols`, `canned_at`), and the
+    buffers at fixed addresses have none. The platform also has a `pages.c`, so `build/next/pages.c.lis` after an app
+    build is the platform one; compile the app file apart for its listing.
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
   every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`
@@ -589,7 +598,7 @@ needs moved to a shared page.
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
   section is over 16,384 bytes, `BANK_31`, `BANK_32` or `BANK_33` over 8,192 (plan 4 task 9, plan 5b task 4;
-  `--whole 33` lifts it for the canned build), or `PAGE_56` is not at org
+  `--limit BANK=BYTES` sets another, the canned build of task 4), or `PAGE_56` is not at org
   0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the

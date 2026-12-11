@@ -151,6 +151,23 @@ void scr_col_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n)
         }
 }
 
+void scr_row_diff(uint8_t x, uint8_t y, const uint8_t *c, uint8_t n)
+{
+    uint8_t i;
+
+    if (y >= SCR_H || x + n > SCR_W) {
+        fprintf(stderr, "scr_row_diff off the screen: %u %u %u\n", x, y, n);
+        abort();
+    }
+    host_calls++;
+    for (i = 0; i < n; i++, c += 2)
+        if (host_ch[y][x + i] != c[0] || host_pal[y][x + i] != c[1]) {
+            host_ch[y][x + i] = c[0];
+            host_pal[y][x + i] = c[1];
+            host_cells++;
+        }
+}
+
 void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile, uint8_t pal)
 {
     uint8_t i, j;
