@@ -813,8 +813,44 @@ static void test_widest_sets_medium(void)
     CHECK(b.big == 0 && b.tall == 5 && b.ty == a.ty);
     CHECK(b.tx1 == b.tx0 + 4 && a.tx0 == b.tx0 + 1 && a.tx1 == b.tx0 + 2);   /* UP in the middle of PINKY */
     /* GATE of the same card, its widest 100 %: big */
+    val(0, 3, "GATE", "50", "%");
+    wide(0, 3, 3, 1);
+    post();
+    draw();
     a = qcells(3);
     CHECK(a.big > 0);
+}
+
+/* A narrow medium quarter (SLICER, beside its pattern: 9 columns): a widest of 5 and a unit of 4 do not fit with the
+ * unit, so the unit goes for good, even while the text shown (1 ST) would fit with it; an older image shows it */
+static void test_widest_drops_unit(void)
+{
+    qcells_t a;
+    pg_rect_t r;
+    uint8_t x, y, unit;
+
+    fresh_view();
+    open_on_clear(SLG_B_FX);
+    fx();
+    val(2, 1, "L", "1", "ST");
+    wide(2, 1, 5, 4);
+    post();
+    draw();
+    CHECK(pages_rect(9, &r) && r.w == 9);
+    a = qcells(9);
+    CHECK(a.big == 0 && a.tall == 1);
+    for (unit = 0, y = r.y; y < r.y + r.h; y++)
+        for (x = r.x; x < r.x + r.w; x++)
+            unit |= host_ch[y][x] == 'S' - 32 || host_ch[y][x] == 'T' - 32;
+    CHECK(!unit);
+    CHECK(a.tx0 == r.x + 4);                          /* 1 in the middle of the field of five, centred */
+    wide(2, 1, 0, 0);
+    post();
+    draw();
+    for (unit = 0, y = r.y; y < r.y + r.h; y++)
+        for (x = r.x; x < r.x + r.w; x++)
+            unit |= host_ch[y][x] == 'S' - 32;
+    CHECK(unit);
 }
 
 /* A value whose widest fits stays big, its digits to the right of a field as wide as the widest and its unit after
@@ -1401,6 +1437,7 @@ int main(void)
     RUN(test_tall_sweep);
     RUN(test_widest_sets_medium);
     RUN(test_widest_fits_stays_big);
+    RUN(test_widest_drops_unit);
     RUN(test_old_image_sizes_by_text);
     RUN(test_sweep_keeps_widest_medium);
     RUN(test_global_tag);

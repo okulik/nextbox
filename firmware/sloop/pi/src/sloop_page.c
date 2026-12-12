@@ -191,7 +191,9 @@ static uint8_t pg_widths_fresh(const param_desc_t *d)
  * that thread starts, and the tests read it (core_pg_widths), never two threads at once. SLOOP's descriptors
  * are static const, so a pointer names one range and format for good: EDIT's change with the engine (and its desc
  * hook with the mode), INSERT's with TYPE (ins_desc), ATK DEC REL with ENV SYNC, each to another pointer. An open
- * table keyed by the pointer, more places than SLOOP has descriptors; were it full, the widths are worked out. */
+ * table keyed by the pointer. It cannot fill: SLOOP has 240 descriptors (core_page_warm takes them all, test_page.c
+ * test_widths_warm counts them) and the table twice as many places, so the probe always ends on the pointer or a free
+ * place; the fresh widths after the loop only keep a pinned SLOOP with many more descriptors correct, if slower. */
 #define PG_WCACHE 512u
 static struct {
     const param_desc_t *d;
@@ -213,12 +215,16 @@ static uint8_t pg_widths(const param_desc_t *d)
 }
 
 /* The cache filled before the audio starts (sloop_init, on the main thread before the audio thread exists): every
- * descriptor of SLOOP that is a static table entry, TP, GP, the INSERT's (ins_desc), ENV SYNC's, the drum kit's
- * and each engine's edit[]. Only those an engine desc hook gives for a mode (eng_lofi.c, eng_noise.c, eng_phys.c:
- * ten) are left to the audio thread, each a range of at most 128 values as it first shows. */
+ * descriptor of SLOOP. The static table entries, TP, GP, the INSERT's (ins_desc), ENV SYNC's, the drum kit's and each
+ * engine's edit[]; then those an engine desc hook gives for a mode (eng_lofi.c, eng_noise.c, eng_phys.c: ten), from
+ * a track of zeros with its first or second engine value over its range, the only values the hooks read. So the
+ * audio thread never formats a range (a mode change could have shown three new ones in one period, PHYS SYMP). */
 void core_page_warm(void)
 {
-    uint32_t i, k;
+    static track_t t;                                   /* (static: a track is too large for the stack) */
+    const engine_t *e;
+    uint32_t i, k, j;
+    int32_t v;
     for (i = 0; i < P_COUNT; i++)
         pg_widths(&TP[i]);
     for (i = 0; i < G_COUNT; i++)
@@ -228,9 +234,19 @@ void core_page_warm(void)
     for (i = 0; i < 3u; i++)
         pg_widths(&ESYNC_DESC[i]);
     pg_widths(&DRUM_KIT_DESC);
-    for (i = 0; i < NENGINES; i++)
+    for (i = 0; i < NENGINES; i++) {
+        e = ENGINES[i];
         for (k = 0; k < 8u; k++)
-            pg_widths(&ENGINES[i]->edit[k]);
+            pg_widths(&e->edit[k]);
+        for (k = 0; e->desc && k < 2u; k++)
+            for (v = e->edit[k].min; v <= e->edit[k].max; v++) {
+                memset(&t, 0, sizeof t);
+                t.p[P_E0 + k] = (int16_t)v;
+                for (j = 0; j < 8u; j++)
+                    if (e->desc(&t, j))
+                        pg_widths(e->desc(&t, j));
+            }
+    }
 }
 uint32_t core_page_wcount(void)
 {

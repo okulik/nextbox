@@ -588,23 +588,34 @@ static uint64_t widths_kept_while_stepped_body(void)
 }
 static void test_widths_kept_while_stepped(void) { CHECK_FRESH(widths_kept_while_stepped_body); }
 
-/* core_page_warm (sloop_init, before the audio starts) works out the widths of every descriptor but those an
- * engine desc hook makes: the images of every button on every engine then add only a few (LOFI 2, NOISE 3, PHYS 5
- * are all SLOOP has), so the audio thread hardly ever formats a range */
+/* core_page_warm (sloop_init, before the audio starts) works out the widths of every descriptor SLOOP has, the ones
+ * an engine desc hook gives for a mode too (LOFI by WAVE and CHIP, NOISE and PHYS by their mode): the images of every
+ * button on every engine, with its first two values (the ones the hooks read) over their whole ranges, add none, so
+ * the audio thread never formats a range */
 static uint64_t widths_warm_body(void)
 {
     setup();
-    uint32_t c0 = core_page_wcount();
+    uint32_t e1 = (uint32_t)page_index("EDIT 1"), c0 = core_page_wcount();
     core_page_warm();
     uint32_t c1 = core_page_wcount();
     core_page_warm();
     CHECK(c1 > c0 + 150 && core_page_wcount() == c1);
+    CHECK(c1 <= 256);                                 /* at most half the cache (512): it cannot fill */
     for (uint32_t e = 0; e < core_engines(); e++) {
         core_track(0, e, 0);
         for (uint8_t b = 0; b < SLG_B_N; b++)
             image(b);
+        for (uint32_t k = 0; k < 2; k++) {
+            uint32_t id = core_pg_id(e1, k);
+            int32_t was = core_param(0, id), lo = put(0, id, -32768), hi = put(0, id, 32767);
+            for (int32_t v = lo; v <= hi; v++) {
+                put(0, id, v);
+                image(SLG_B_EDIT);
+            }
+            put(0, id, was);
+        }
     }
-    CHECK(core_page_wcount() <= c1 + 10);
+    CHECK(core_page_wcount() == c1);
     return fresh_ok();
 }
 static void test_widths_warm(void) { CHECK_FRESH(widths_warm_body); }
