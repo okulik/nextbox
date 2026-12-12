@@ -8,6 +8,10 @@
 #include "../proto/sloop_pattern.h"
 #include "applink.h"
 #include "shared.h"
+#ifdef __SDCC
+#include "mailbox.h"              /* mb_bulk, and screens.h screen_cur: pg_fetch */
+#include "screens.h"
+#endif
 
 /* The shared page (shared.h): not a bank, since al_slots runs with the bulk pages in the screen window */
 #ifdef __SDCC
@@ -121,3 +125,67 @@ uint8_t al_delete(al_t *s, uint8_t down, uint16_t now, uint8_t track)
     OUT(s);
     return e;
 }
+
+/* The page image, bulk slot SLG_SLOT (4): the start of the second bulk page, mapped into slot 6 while it copies, as
+ * dst and seq are in slot 7 (the second page of bank 33, pages_ram.asm) and so the code that called is not run
+ * meanwhile. In assembly on the Next: zsdcc made 141 bytes of it, with 80 free in the shared page. The arguments of
+ * bk_copy are pushed from the last, as zsdcc does (a char as one byte); its len_out is the stack slot of dst, which
+ * the caller drops after the call. */
+#ifdef __SDCC
+uint8_t pg_fetch(uint8_t *dst, uint16_t max, uint8_t *seq) __naked
+{
+    (void)dst;
+    (void)max;
+    (void)seq;
+    __asm
+    ld a, (_mb_bulk + 1)
+    inc a
+    ld l, a
+    ret z                     ; no second bulk page: 0
+    dec a
+    nextreg 0x56, a
+    ld hl, 2
+    add hl, sp
+    push hl                   ; len_out: the slot of dst
+    ld e, (hl)
+    inc hl
+    ld d, (hl)                ; de = dst
+    inc hl
+    ld c, (hl)
+    inc hl
+    ld b, (hl)                ; bc = max
+    inc hl
+    ld a, (hl)
+    inc hl
+    ld h, (hl)
+    ld l, a                   ; hl = seq
+    push hl                   ; seq_out
+    ld a, (hl)
+    push af
+    inc sp                    ; last_seq: *seq
+    push bc
+    push de
+    ld hl, 0xC000
+    push hl                   ; the slot
+    call _bk_copy
+    ld c, l
+    ld hl, 11
+    add hl, sp
+    ld sp, hl
+    ld a, (_screen_cur)       ; the first page of the screen bank again
+    add a, a
+    nextreg 0x56, a
+    ld l, c
+    ret
+    __endasm;
+}
+#else
+extern uint8_t host_bulk1[];
+
+uint8_t pg_fetch(uint8_t *dst, uint16_t max, uint8_t *seq)
+{
+    uint16_t len;
+
+    return bk_copy(host_bulk1, dst, max, *seq, seq, &len);
+}
+#endif

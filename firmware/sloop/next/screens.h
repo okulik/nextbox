@@ -20,7 +20,7 @@
 #include "cards.h"
 
 #define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
-#define SB_CARDS  25      /* cards.c (GLO, PRESETS) */
+#define SB_CARDS  25      /* cards.c (SAVE pages: PRESETS, USER, SECTION, TOOLS, FILE) */
 #define SB_LAYERS 26      /* steps.c (the SEQ layer) and erase.c (the ERASE layer, with its variables) */
 #define SB_DRUMS  27      /* drums.c (DRUMS) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */
@@ -32,6 +32,11 @@
                            * 8 KB (mapcheck): slot 7 is its window onto a file page */
 #define SB_OPEN   32      /* open.c (OPEN) and saveas.c (SAVE AS). At most 8 KB (mapcheck): slot 7 is its window
                            * onto the list page */
+#define SB_PAGES  33      /* pages.c (the page screens of plan 5b) with its image (pages_ram.asm): code up to its
+                           * buffers at 0xF500 in the second page (mapcheck), as pg_fetch (applink.h) maps the second
+                           * bulk page into slot 6 for its copy */
+#define SB_HOME   34      /* home.c (HOME, ABOUT and the logo of plan 5b task 6) with its image (home_ram.asm): code
+                           * up to its buffers at 0xFC00 in the second page (mapcheck), as bank 33 */
 
 /* Maps 16 KB bank into the window: NR 0x56 = 2 bank, NR 0x57 = 2 bank + 1 (nextreg instructions, so the ISR may
  * run at any point). screen_cur is the bank it mapped last: main.c app_file maps the caller bank back from it. */

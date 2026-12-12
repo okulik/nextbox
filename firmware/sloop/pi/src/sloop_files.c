@@ -26,7 +26,7 @@ _Static_assert(sizeof(arr_config_t) == NXB_SONG_LEN, "SONG: arr_config_t is 36 b
 _Static_assert(sizeof(up_bank_t) == NXC_UPB_LEN && UP_SLOTS == 2u * UP_PER_BANK, "UPB0, UPB1: two up_bank_t");
 _Static_assert(sizeof fav == NXC_FAVS_LEN, "FAVS: 16 x u16");
 _Static_assert(NXB_MAX == 8 + NXB_HDR_LEN + 8 + NXB_SONG_LEN + 5 * (8 + NXB_PROJ_LEN) + 8 + 4, "NXB_MAX");
-_Static_assert(NXC_LEN == 8 + NXB_HDR_LEN + 2 * (8 + NXC_UPB_LEN) + 8 + NXC_FAVS_LEN, "NXC_LEN");
+_Static_assert(NXC_LEN == 8 + NXB_HDR_LEN + 2 * (8 + NXC_UPB_LEN) + 8 + NXC_FAVS_LEN + 8 + NXC_HOME_LEN, "NXC_LEN");
 
 static const char SEC_TAG[4][5] = {"SECA", "SECB", "SECC", "SECD"};
 
@@ -170,13 +170,17 @@ uint16_t cfg_make(uint8_t *buf, uint16_t max)
         off += f_chunk(buf + off, b ? "UPB1" : "UPB0", &bk, sizeof bk);
     }
     off += f_chunk(buf + off, "FAVS", fav, sizeof fav);
+    {
+        const uint8_t home[NXC_HOME_LEN] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview};
+        off += f_chunk(buf + off, "HOME", home, sizeof home);
+    }
     return (uint16_t)off;
 }
 
 int cfg_take(const uint8_t *buf, uint16_t len)
 {
-    const uint8_t *bank[2] = {0, 0}, *favs = 0;
-    uint32_t bank_n[2] = {0, 0}, favs_n = 0, off, b;
+    const uint8_t *bank[2] = {0, 0}, *favs = 0, *home = 0;
+    uint32_t bank_n[2] = {0, 0}, favs_n = 0, home_n = 0, off, b;
     int rc = f_check_header(buf, len, "NXC1");
     if (rc != NXB_OK) return rc;
     for (off = 8 + NXB_HDR_LEN; off < len;) {           /* OPTS, NAME, CRC  (the Next's) and any other: skipped */
@@ -194,6 +198,10 @@ int cfg_take(const uint8_t *buf, uint16_t len)
             if (favs) return NXB_BAD;
             favs = buf + at;
             favs_n = n;
+        } else if (!memcmp(tag, "HOME", 4)) {
+            if (home) return NXB_BAD;
+            home = buf + at;
+            home_n = n;
         }
         off = at + n;
     }
@@ -204,6 +212,11 @@ int cfg_take(const uint8_t *buf, uint16_t len)
     }
     if (favs && favs_n == sizeof fav) memcpy(fav, favs, sizeof fav);
     else for (b = 0; b < FAV_N; b++) fav[b] = FAV_NONE;
+    if (home_n != NXC_HOME_LEN) home = 0;               /* HOME's settings, each in its range, else SLOOP's default */
+    ed_theme = home && home[0] <= 4u ? home[0] : 4u;
+    flt_reso = home && home[1] <= 10u ? home[1] : 0u;
+    ed_step_adv_off = home && home[2] <= 1u ? home[2] : 0u;
+    ed_drum_preview = home && home[3] <= 1u ? home[3] : 0u;
     return NXB_OK;
 }
 

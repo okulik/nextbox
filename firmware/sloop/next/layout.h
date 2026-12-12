@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* layout: the cells of the TRACKS screen (80 x 32), from docs/mockups/tracks.html (canvas B) and spec 10.2 (LY_*),
  * and of the page-card screen, from docs/mockups/pages.html (canvas B) and spec 10.4 (LC_*); the REC, STEPS, NOTES
- * and DRUMS screens below (LR_*, LS_*, LN_*, LD_*).
+ * and DRUMS screens below (LR_*, LS_*, LN_*, LD_*), and the card screen of plan 5b (PG_*).
  * x is the column 0..79, y the row 0..31. Used by tracks.c and cards.c to draw and by the mouse (T18) to hit-test.
  * No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_LAYOUT_H
@@ -104,33 +104,11 @@
 #define LC_BUTTON_X     71      /* the button name (GLO, SAVE) */
 #define LC_RULE_Y       1
 
-/* ---- the card, rows 2..28: a box, its title, and four values 2 x 2 as the knobs sit, one per quarter ---- */
+/* ---- the card, rows 2..28: a box and its title ---- */
 #define LC_CARD_Y0      2
 #define LC_CARD_Y1      28
 #define LC_TITLE_X      2
 #define LC_TITLE_Y      3
-#define LC_VRULE_X      40      /* the rules between the four quarters */
-#define LC_VRULE_Y0     4
-#define LC_VRULE_Y1     27
-#define LC_HRULE_Y      15
-#define LC_HRULE_X0     2
-#define LC_HRULE_X1     77
-/* Value i = 0..3 (owner O2): the label at 2 x (2 x 2 cells a character) on rows LC_LABEL_Y..+1, the value at 4 x
- * (4 x 4 cells a character) on rows LC_VALUE_Y..+3 and its unit at 2 x beside it on the lower two, each line
- * centred in the white frame, the frame centred in the quarter (columns 1..39 or 41..78, rows 4..14 or 16..27).
- * The widest, -50 CT, takes 17 of the LC_VAL_W columns inside the frame. */
-#define LC_QCX(i)       (20 + 39 * ((i) & 1))     /* the middle column of the quarter */
-#define LC_LABEL_Y(i)   (6 + 13 * ((i) >> 1))
-#define LC_VALUE_Y(i)   (LC_LABEL_Y(i) + 3)
-#define LC_VAL_W        23      /* the columns inside the frame */
-#define LC_VFRAME_X0(i) (LC_QCX(i) - 12)          /* the white frame of the selected value */
-#define LC_VFRAME_X1(i) (LC_QCX(i) + 12)
-#define LC_VFRAME_Y0(i) (LC_LABEL_Y(i) - 1)
-#define LC_VFRAME_Y1(i) (LC_VALUE_Y(i) + 4)
-#define LC_HIT_VAL_X(i) LC_VFRAME_X0(i)           /* mouse hit box of value i (T18): its white frame */
-#define LC_HIT_VAL_Y(i) LC_VFRAME_Y0(i)
-#define LC_HIT_VAL_W    25
-#define LC_HIT_VAL_H    9
 
 /* ---- SAVE page screen (spec 10.14, docs/mockups/m4-files.html screen 6): five cards in reading order, PRESETS
  * down the left (its list wants the rows), then USER and SECTION over TOOLS and FILE ---- */
@@ -551,5 +529,46 @@
 #define LK_PANEL_W      28
 #define LK_RATE_Y       4
 #define LK_NOTE_Y(i)    (6 + (i))
+
+/* ==== the card screen of plan 5b (spec 10.20; owner, O2: docs/mockups/m5b-pages-o2.html): pages.c ==== */
+/* One layout per screen and count of cards drawn: the button of the screen (SLG_H_BTN: ENV for ENV + LFO, SEL for
+ * SEL + ARP), the count, then each card drawn as PG_CARD, in the order of the image. A card drawn is a page of the
+ * image, or a page and the one that continues it (SLG_CF_JOIN: VOICE and VOICE 2, ENV and ENV DEST ...), which are
+ * one card. Its box is x0..x1, y0..y0 + PG_CARD_H - 1 (its title on the top border); inside it the values in rows of
+ * places (a place: its label on a row, its value tall on the next two, its unit on the second of them), a row of four
+ * places for each page of a card of two pages, two by two for a card of one page (one place: in the middle), each
+ * place as wide as its widest text and unit, then the graph of the card (its first page) to the right of them. The
+ * cards are packed from row LC_CARD_Y0 in card rows of PG_CARD_H; the rows under the last card row stay empty down to
+ * the key hints on row PG_HINT_Y. The table ends with PG_END.
+ * The card rows, their order and the widths are those of the mockup (gen_cardsmock.py: cards packed in page order as
+ * many to a row as fit, the spare columns to the cards with a graph), except GLO: the widths the Pi sends for MASTER
+ * (FILT, LP100 %) and TEXTURE (TONE) need 18 and 32 columns where the mockup gave 17 and 30, so GLO is GLOBAL 18,
+ * MASTER 18, DRUMS 12 and TEXTURE 32 columns. Every card is as wide as its values need with the widths of every
+ * engine and INSERT type. */
+#define PG_CARD_H   11          /* rows: a border, a row of frame, place, frame, place, frame, a border */
+#define PG_PLACE_DY 2           /* the label of the first row of places under y0; the second row PG_ROW_DY under it */
+#define PG_ROW_DY   4
+#define PG_ONE_DY   4           /* the label of the one place of a card of one value */
+#define PG_HINT_Y   29          /* the key hints, LC_FRULE_Y on the screens of the classic footer */
+#define PG_HINT     "UP DOWN PICK   LEFT RIGHT CHANGE   C+ BY 10   SAME KEY NEXT PAGE   BREAK CLOSE"
+#define PG_HINT_X   1
+#define PG_CARD(x0, y0, x1) x0, y0, x1
+#define PG_CARD_LEN 3
+#define PG_END      0xFF
+/* ENV + LFO: ENV (with ENV DEST) alone, its curve to the right; LFO (with LFO 2) and LFO DEST under it */
+#define PG_ENVLFO 0, 3, PG_CARD(0, 2, 79), PG_CARD(0, 13, 61), PG_CARD(62, 13, 79)
+/* SEL + ARP: SEL (with SEL 2) and its keys, ARP (with ARP 2) */
+#define PG_SELARP 3, 2, PG_CARD(0, 2, 49), PG_CARD(50, 2, 79)
+/* FX: FX and its sends, FILTER, SLICER and its steps; INSERT (with INSERT 2), DLY and REV/CHO. The drum track has no
+ * FX card. */
+#define PG_FX_ROW2 PG_CARD(0, 13, 39), PG_CARD(40, 13, 57), PG_CARD(58, 13, 79)
+#define PG_FX_6   2, 6, PG_CARD(0, 2, 28), PG_CARD(29, 2, 39), PG_CARD(40, 2, 79), PG_FX_ROW2
+#define PG_FX_5   2, 5, PG_CARD(0, 2, 10), PG_CARD(11, 2, 79), PG_FX_ROW2
+/* EDIT: the engine pages (and FILTER on ANALOG); VOICE (with VOICE 2) under them */
+#define PG_EDIT_4 4, 4, PG_CARD(0, 2, 28), PG_CARD(29, 2, 57), PG_CARD(58, 2, 79), PG_CARD(0, 13, 79)
+#define PG_EDIT_3 4, 3, PG_CARD(0, 2, 39), PG_CARD(40, 2, 79), PG_CARD(0, 13, 79)
+/* GLO: GLOBAL, MASTER, DRUMS, TEXTURE (with TEXTURE 2) */
+#define PG_GLO_4  6, 4, PG_CARD(0, 2, 17), PG_CARD(18, 2, 35), PG_CARD(36, 2, 47), PG_CARD(48, 2, 79)
+#define PG_LAYOUTS PG_ENVLFO, PG_SELARP, PG_FX_6, PG_FX_5, PG_EDIT_4, PG_EDIT_3, PG_GLO_4, PG_END
 
 #endif

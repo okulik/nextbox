@@ -494,7 +494,7 @@ static void test_cs_cycle(void)
     CHECK(key(ACT_PAGES, LET_S) == 1);
     again(&v, 0);
     CHECK(vl.sel == NV_PLEN && has(0, 1, "NOT YET") && app_screen == SCREEN_NOTES);
-    /* C+G on NOTES: not taken, so main opens GLO (cards_open, in SB_CARDS) */
+    /* C+G on NOTES: not taken, so main opens GLO (pages_go, in SB_PAGES) */
     CHECK(key(ACT_PAGES, LET_G) == 0 && app_screen == SCREEN_NOTES);
 }
 

@@ -3,10 +3,10 @@
 nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry
 Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
 Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). Built: TRACKS, playing notes on
-four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, recording (REC), the steps (STEPS),
+four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps (STEPS),
 NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
-ROLL, KEY and MIX (milestone 5a, done and accepted on the hardware). The sound pages come in
-milestone 5b.
+ROLL, KEY and MIX (milestone 5a), and the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, HOME and ABOUT
+(milestone 5b); milestones 2 to 5b are done and accepted on the hardware.
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
@@ -72,9 +72,18 @@ attaches again.
 | Space | play / stop |
 | Up / Down | select the previous / next dial or value |
 | Left / Right | change it by 1; with C+ by 10 |
-| C+G | GLOBAL (GLO) page card, including the click |
+| C+N or S+N | ENV LFO page screen, the frame on ENV: the ENV card (ATK DEC SUS REL, the envelope curve, and ENV DEST) across the top, LFO (with LFO 2, the waves) and LFO DEST under it |
+| C+L or S+L | the same ENV LFO page screen, the frame on LFO |
+| C+F | FX page screen: FX sends, FILTER, SLICER (the pattern), INSERT, INSERT 2, DLY, REV/CHO. On the drum track, six cards (no FX sends card) |
+| C+K | SEL ARP page screen, the frame on SEL: SEL (with SEL 2, the scale) and ARP side by side |
+| C+E | EDIT page screen: the engine's own pages (ANALOG, FM6, ...), FILTER (ANALOG only), VOICE, VOICE 2. On the drum track it opens DRUMS |
+| C+A | the same SEL ARP page screen, the frame on ARP |
+| C+G | GLO page screen: GLOBAL (with the click), MASTER, DRUMS, TEXTURE, TEXTURE 2 |
+| S+BREAK | HOME (the menu): COLOR, FILTER RESO, STEP ADVANCE, DRUM PREVIEW, ABOUT |
 | C+P or S+P | PRESETS card (SAVE's first card): the sound list; Enter, Left or Right loads the framed sound |
 | BREAK | home (leaves a card screen or a layer) |
+| on a page screen | Up / Down walk the values across the cards in reading order (a card of two rows: its first row, then its second); Left / Right change the framed value by 1 (C+ by 10, held keys repeat); the same page key again moves the frame to the first value of the next card of its own family (on ENV LFO: C+N stays on ENV, C+L steps LFO and LFO DEST; on SEL ARP: C+K SEL, C+A ARP; on FX, EDIT and GLO every card); the other key of a merged screen (C+L on ENV LFO opened with C+N) moves the frame to its family without a redraw; the status bar names the key's family, the footer the screen and its pages (`ENV LFO  5 PAGES`); row 29 shows the key hints; the note keys play; S+1 ... S+4 select a track (on the drum track ENV LFO and SEL ARP do not open and close with `DRUM TRACK`, EDIT opens DRUMS); BREAK closes |
+| on HOME | `;` / `"` the tab (SCREEN, AUDIO, SEQ, SYSTEM); Up / Down the row; Left / Right set the value; 0 steps the row, or opens ABOUT on the ABOUT row; 1 or BREAK closes. HOME plays no notes. On ABOUT, 1 or BREAK goes back to HOME; the other keys of HOME do nothing there |
 | Enter | REC: record, always an overdub. Stopped, it opens REC READY (Space or the first note starts it); playing, it records at once; again it stops. S+1 ... S+4 moves the arm. In a free take Enter closes the loop and Space drops it |
 | S+S | STEPS (the SEQ layer): all 64 steps as four 4 x 4 blocks. Tap a step key (1 2 3 4 / Q W E R / A S D F / Z X C V) to set or clear a step; hold one and use Left / Right for its values (note, velocity, ratchet, nudge, lock, fill); 5 6 7 8 pick the page of 16 steps. S+S again or BREAK closes it |
 | C+S | NOTES (SEQ's piano roll), on a synth track: Up / Down pick NOTE, PITCH, LEN, FORCE and the sheet; Left / Right change the value (on NOTE they move to the next note); the piano keys write the note under edit; `,` `.` zoom the roll. On COPY and DELETE, press Right twice (AGAIN) to do it. C+S again moves to PATTERN |
@@ -96,5 +105,6 @@ cards; the REC and layer screens take keys only.
 
 **The note keys** play like the FM-1 keybed: each is a key press that SLOOP's own key code turns into notes, so the song key, SCALE, KEYS, CHORD and TRANSP change what they play (with KEYS OFF, CHORD OFF and TRANSP 0, Z is C3 and Q is C4 at octave 0). Layers toggle: a layer key opened over another layer replaces it. A held punch and rolls survive STOP.
 
-**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), S+BREAK (menu), SONG (C+S again on PATTERN), and the pages of every button but GLO,
-PRESETS, SEQ (NOTES, PATTERN, and DRUMS on the drum track) (C+F, C+A, C+K, C+O, C+N, C+L; C+E on a synth track).
+**The page screens** (milestone 5b) show what the Pi sends as finished text: each card has a title, its values with their units and, for ENV, LFO, SLICER and SEL, a graph (SEL's scale is a small piano keyboard: the root white, the notes of the scale in the track colour). ENV and LFO share one screen, SEL and ARP another; FX, EDIT and GLO have one each. A page and its second page are one card of up to two rows of values, every card is 11 rows high, and every value has one tall size and a fixed place. A value changes without flicker: only its own cells are rewritten. On the KS3 a page screen draws in full in 93 ms at worst, a value step in 4-5 ms; HOME in 47-50 ms, ABOUT in 43-44 ms. The song's values are the same as on the FM-1 (the pages do what SLOOP's pages do). COLOR in HOME recolours the page screens, SAVE's pages, HOME and ABOUT; MONO is the plain greys. STEP ADVANCE OFF keeps the NOTES cursor on the same step after a note is written (ON moves it on); DRUM PREVIEW ON sounds a drum as the cursor moves in DRUMS and the SEQ layer; FILTER RESO sets the track filter's resonance. The settings are kept in `SETTINGS.CFG` and come back after a power cycle.
+
+**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), and SONG (C+S again on PATTERN). MIDI (MIDI LEARN, GLO's MIDI pages) comes last.

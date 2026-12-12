@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+import contextlib
 import io
 import math
 import os
@@ -43,8 +44,11 @@ class Rig:
         def event(_dbg, _page, st, d1, d2, _sleep):
             self.log.append(("ev", st, d1, d2))
 
-        def view(_dbg, _page, v, _sleep):
-            self.log.append(("view", v))
+        def view(_dbg, _page, v, _sleep, button=0):
+            self.log.append(("view", v, button) if button else ("view", v))
+
+        def page(_dbg, _page, button, value, steps, _sleep):
+            self.log.append(("page", button, value, steps))
 
         def select(_dbg, _page, t, _sleep):
             self.log.append(("select", t))
@@ -54,6 +58,7 @@ class Rig:
                 mock.patch.object(perfcheck, "send_event", event), \
                 mock.patch.object(perfcheck, "send_view", view), \
                 mock.patch.object(perfcheck, "send_select", select), \
+                mock.patch.object(perfcheck, "send_page", page), \
                 mock.patch.object(perfcheck, "read_state", lambda *_: (1, 5)), \
                 mock.patch.object(perfcheck, "PHASE_HOOK", mark):
             rc = perfcheck.main(list(argv), dbg=object(), out=out, sleep=lambda s: None)
@@ -64,7 +69,7 @@ class EventBytes(unittest.TestCase):
     def test_event_bytes(self):
         """The events of each phase, byte for byte (Global Constraints, the key event)."""
         ph = {p.name: p for p in perfcheck.PHASES}
-        self.assertEqual(list(ph), ["demo", "punch", "throws", "roll"])
+        self.assertEqual(list(ph), ["demo", "punch", "throws", "roll", "page"])
         self.assertEqual(ph["demo"].start, [])
         # PUNCH: white key 0 (F3), layer FX 1 | SLK_OCT 3 << 5 = 0x61, on track 0, view PUNCH
         self.assertEqual(ph["punch"].view, 11)
@@ -88,9 +93,113 @@ class EventBytes(unittest.TestCase):
         evs = [e for e in rig.log if e[0] in ("ev", "view", "select")]
         self.assertEqual(evs, [
             ("view", 11), ("ev", 0x90, 0x80, 0x61), ("ev", 0xB0, 0x00, 0x79),
-            ("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("view", 0), ("select", 3),
+            ("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("select", 3), ("view", 0),
             ("ev", 0x93, 0x80, 0x63), ("ev", 0x93, 0x84, 0x63), ("ev", 0x83, 0x80, 0x63), ("ev", 0x83, 0x84, 0x63),
-            ("select", 1), ("view", 5)])
+            ("select", 0), ("view", 15, 2), ("select", 1), ("view", 5)])
+
+    def test_page_phase_commands(self):
+        """The page phase: SLC_VIEW SLV_PAGES FX on the synth track 0, then SLC_PAGE DIST +1, -1 in turn, 100 ms
+        apart; and the command bytes as the Z80 writes them."""
+        ph = {p.name: p for p in perfcheck.PHASES}["page"]
+        self.assertEqual((ph.seconds, ph.view, ph.track, ph.button, ph.steps), (10, 15, 0, 2, (1, -1)))
+        rig = Rig()
+        rc, _ = rig.run()
+        self.assertEqual(rc, 0)
+        pages = [e for e in rig.log if e[0] == "page"]
+        self.assertEqual(len(pages), 100)
+        self.assertEqual(pages[:3], [("page", 2, 0, 1), ("page", 2, 0, -1), ("page", 2, 0, 1)])
+        ring = FakeRing()
+        perfcheck.send_cmd(ring, 7, 0x25, 2, lambda s: None, 0, -1)
+        self.assertEqual(ring.entries[0][1:7], bytes((0x25, 2, 0, 0xFF, 0, 0)))
+        perfcheck.send_view(ring, 7, 15, lambda s: None, 2)
+        self.assertEqual(ring.entries[1][1:7], bytes((0x17, 15, 2, 0, 0, 0)))
+
+    def test_only_runs_the_phases_named(self):
+        rig = Rig()
+        rc, out = rig.run("--only", "page")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e for e in rig.log if e[0] == "phase"], [("phase", "page")])
+        self.assertNotIn("punch", out)
+
+    def test_reply_missing(self):
+        """No reply for our command: decided from the ring. Our entry taken by the Pi and an entry of the app after it
+        is a warning (the reply slot was overwritten); with no entry after ours, a BADARG, or our entry not taken, an
+        error."""
+        def run(status=0, later=True, taken=True):
+            ring = FakeRing(answer=False, drain=False)
+            ring.head = ring.tail = 5
+            ring.reply = (status, 1 if status else 99)     # ours is seq 1 (the slot before it reads 0)
+            real = ring.mem_write
+
+            def write(page, off, data):
+                real(page, off, data)
+                if off == perfcheck.smoke.OFF_CMD_HEAD:    # ours went in at slot 5: the app writes one after it
+                    ring.head = 7 if later else 6
+                    ring.tail = ring.head if taken else 5
+            ring.mem_write = write
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                perfcheck.send_cmd(ring, 7, 0x25, 2, lambda s: None)
+            return out.getvalue()
+        self.assertIn("perfcheck: warning", run())
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            run(later=False)                                # nothing after ours: lost or late
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            run(status=2)                                   # BADARG, with our seq
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            run(taken=False)                                # not taken by the Pi
+
+    def test_page_phase_restores_view(self):
+        """The run breaking in the page phase: the track and the view back as they were, last."""
+        rig = Rig()
+        stats = rig.stats
+        calls = []
+
+        def breaking(sock):
+            calls.append(1)
+            if len(calls) > 330:        # in the page phase
+                raise perfcheck.smoke.SmokeError("socket gone")
+            return stats(sock)
+        rig.stats = breaking
+        rc, _ = rig.run()
+        self.assertEqual(rc, 1)
+        evs = [e for e in rig.log if e[0] in ("view", "select")]
+        self.assertEqual(evs[-2:], [("select", 1), ("view", 5)])
+        self.assertIn(("view", 15, 2), evs)
+
+
+class FakeRing:
+    """A command ring behind mem_read and mem_write: the entries written are kept; with answer, the reply slot gets
+    the seq of the last one at once; the CPU pause calls do nothing."""
+
+    def __init__(self, answer=True, drain=True):
+        self.mem = bytearray(0x1000)
+        self.entries, self.answer, self.drain, self.head, self.tail, self.reply = [], answer, drain, 0, 0, (0, 0)
+
+    def cpu_pause(self):
+        pass
+
+    cpu_resume = wait_paused = cpu_pause
+
+    def mem_read(self, page, off, n):
+        sm = perfcheck.smoke
+        if off == sm.OFF_CMD_HEAD:
+            return bytes((self.head, self.tail))
+        if off == sm.OFF_REPLY_ST:
+            return bytes(self.reply)
+        return bytes(self.mem[off:off + n])
+
+    def mem_write(self, page, off, data):
+        sm = perfcheck.smoke
+        if off == sm.OFF_CMD_HEAD:
+            self.head = data[0]
+            self.tail = self.head if self.drain else self.tail
+            if self.answer:
+                self.reply = (0, self.entries[-1][0])
+        else:
+            self.mem[off:off + len(data)] = data
+            if off >= sm.OFF_CMDRING and len(data) == sm.CMD_LEN:
+                self.entries.append(bytes(data))
 
 
 class FakeMailbox:
@@ -193,7 +302,7 @@ class Verdict(unittest.TestCase):
 
     def test_max_and_average_reported_per_phase(self):
         _, out = Rig(cpu={"punch": 30}).run()
-        for name in ("demo", "punch", "throws", "roll"):
+        for name in ("demo", "punch", "throws", "roll", "page"):
             self.assertIn(name, out)
         self.assertIn("avg 30.0 %", out)
 

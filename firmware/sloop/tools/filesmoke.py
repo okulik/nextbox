@@ -7,9 +7,10 @@ Needs nextbox-sloop running on the Next, attached, stopped and on TRACKS (or a s
 keys, and nextboxd started with --dump-dir DIR (NEXTBOXD_ARGS="--dump-dir /tmp/nbdump"): nextboxd then writes every
 song image it makes as DIR/made-N.nxb and every one it takes as DIR/took-N.nxb (engine_sloop.c). filesmoke types keys
 into the app as a person would: with the Z80 paused (pidbg), it appends UI key codes to the app's key ring at
-kbd_ui_head (platform/next/common/kbd.asm: kbd_ui_head, kbd_ui_tail, kbd_ui_drop, then the ring of --ui-size codes)
-and moves the head, then lets the Z80 run; a chord (S+O: SYMBOL SHIFT down, O down, O up, SYMBOL SHIFT up) goes in
-one pause. It reads the app (the screen, the song name, the file job, OPEN's list) at the addresses of the build's map
+kbd_ui_head (platform/next/common/kbd.asm: kbd_ui_head, kbd_ui_tail, kbd_ui_drop, and the ring of --ui-size codes at
+--ui-buf, after them: since plan 5a the hold keys and kbd_ticks sit between) and moves the head, then lets the Z80
+run; a chord (S+O: SYMBOL SHIFT down, O down, O up, SYMBOL SHIFT up) goes in one pause. It reads the app (the screen,
+the song name, the file job, OPEN's list) at the addresses of the build's map
 (--args-from-map, on the Mac) and the Pi's state block in the mailbox. The steps:
 
   1. a pattern on track 1 and the sections: S+1; a note through the event ring (smoke.py); the SEQ layer (S+S) and
@@ -142,7 +143,7 @@ def tm_jobs_text(tm):
 
 def args_from_map(lines):
     """filesmoke's address arguments from the lines of nextbox-sloop.map. Refuses a map without one of them, or whose
-    key ring is not laid out as kbd.asm has it (head, tail, the drop count, then the ring)."""
+    key ring is not laid out as kbd.asm has it (head, tail, the drop count, then the ring after them)."""
     sym = {}
     for ln in lines:
         m = re.match(r"^(\S+)\s*=\s*\$([0-9A-Fa-f]+)\s*;", ln)
@@ -153,19 +154,22 @@ def args_from_map(lines):
     if missing:
         raise FileSmokeError("the map has no %s" % ", ".join(missing))
     head = sym["kbd_ui_head"]
-    if sym["kbd_ui_tail"] != head + 1 or sym["kbd_ui_buf"] != head + 3:
+    buf = sym["kbd_ui_buf"]
+    if sym["kbd_ui_tail"] != head + 1 or not head + 3 <= buf < head + 256:
         raise FileSmokeError("the key ring is not head, tail, drop, ring (kbd.asm): head 0x%X tail 0x%X ring 0x%X"
-                             % (head, sym["kbd_ui_tail"], sym["kbd_ui_buf"]))
-    args = ["--ui-ring", "0x%04X" % head, "--ui-size", str(sym["UI_N"])]
+                             % (head, sym["kbd_ui_tail"], buf))
+    args = ["--ui-ring", "0x%04X" % head, "--ui-size", str(sym["UI_N"]), "--ui-buf", "0x%04X" % buf]
     for s in SYMS:
         args += ["--sym", "%s=0x%X" % (s, sym["_" + s])]
     return args
 
 
-def type_keys(dbg, ring, size, codes, sleep):
-    """Appends codes to the app's key ring at ring (kbd_ui_head), all in one pause of the Z80: the codes first, then
-    the head, as kbd.asm's ui_push does. Waits while the ring has no room for all of them."""
+def type_keys(dbg, ring, size, codes, sleep, buf):
+    """Appends codes to the app's key ring at ring (kbd_ui_head; its entries at buf, kbd_ui_buf),
+    all in one pause of the Z80: the codes first, then the head, as kbd.asm's ui_push does. Waits while the ring has
+    no room for all of them."""
     page, off = where(ring)
+    at = buf - ring
     n = len(codes)
     for _ in range(FULL_TRIES):
         dbg.cpu_pause()
@@ -174,7 +178,7 @@ def type_keys(dbg, ring, size, codes, sleep):
             head, tail = dbg.mem_read(page, off, 2)
             if size - ((head - tail) & 0xFF) >= n:
                 for i, c in enumerate(codes):
-                    dbg.mem_write(page, off + 3 + ((head + i) & (size - 1)), bytes((c,)))
+                    dbg.mem_write(page, off + at + ((head + i) & (size - 1)), bytes((c,)))
                 dbg.mem_write(page, off, bytes(((head + n) & 0xFF,)))     # last: publishes the codes
                 return
         finally:
@@ -332,7 +336,7 @@ class Session:
 
     # ---- the keys ----
     def keys(self, codes, settle=0.15):
-        type_keys(self.dbg, self.args.ui_ring, self.args.ui_size, codes, self.sleep)
+        type_keys(self.dbg, self.args.ui_ring, self.args.ui_size, codes, self.sleep, self.args.ui_buf)
         self.idle(settle)
 
     def to_screen(self, codes, screen, what):
@@ -561,6 +565,7 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep, clock=time.monotonic):
     ap.add_argument("--args-from-map", metavar="MAP", help="print the address arguments from the map (on the Mac)")
     ap.add_argument("--ui-ring", type=lambda v: int(v, 0), help="kbd_ui_head (the map)")
     ap.add_argument("--ui-size", type=int, default=32, help="the key ring's entries, UI_N (32)")
+    ap.add_argument("--ui-buf", type=lambda v: int(v, 0), help="kbd_ui_buf, its entries (the map)")
     ap.add_argument("--sym", action="append", default=[], metavar="NAME=ADDR", help="an app variable (the map)")
     ap.add_argument("--dump-dir", default=DUMP_DIR, help="nextboxd's --dump-dir (default %s)" % DUMP_DIR)
     ap.add_argument("--out", default=OUT, help="where the card file goes (default %s)" % OUT)
@@ -571,8 +576,8 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep, clock=time.monotonic):
             with open(args.args_from_map) as f:
                 print(" ".join(args_from_map(f)), file=out)
             return 0
-        if args.ui_ring is None:
-            ap.error("--ui-ring is needed (from --args-from-map)")
+        if args.ui_ring is None or args.ui_buf is None:
+            ap.error("--ui-ring and --ui-buf are needed (from --args-from-map)")
         if dbg is None:
             dbg = pidbg.PiDbg(pidbg.SpidevXfer())
         return filesmoke(dbg, args, out, sleep, clock)

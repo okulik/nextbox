@@ -535,6 +535,34 @@ needs moved to a shared page.
   ROLL 42 ms, KEY 39–47 ms, MIX 35–36 ms; TRACKS 79–91 ms and REC 58–60 ms as before. The largest partial draw on the
   layer screens was 17 ms; on TRACKS just after REC closed a take, 55–56 ms.
 
+- **Plan 5b task 4 (the generic card screen)**: `pages.c` (`SB_PAGES`) goes to bank 33 with its variables
+  (`pages_ram`, 48 bytes, in the section: zero at start); its buffers are at fixed addresses in the second page of the
+  bank, slot 7, 0xF500-0xFF0A (`pages_ram.asm`): the image `pages_img` and the image drawn `pages_old` (1,024 each), the
+  line (80 cells of tile and style), the graph columns, the tall glyph cache (`pages_tall`, `pages_pair`) and the seq
+  of `pg_fetch` (`pages_seq`). `pg_fetch` (`applink.c`, the shared page, in assembly, 55 bytes: zsdcc made 141 of it)
+  maps the second bulk page into slot 6 while it copies into slot 7, and the first page of the screen bank back after
+  it. The section stayed within 8,192 bytes (mapcheck) in the app build; the canned build (`PAGES_CANNED=1`) took it
+  to 9,219, which mapcheck allowed there up to the buffers (`--limit 33=13568`). mapcheck after the fix round of the
+  O1 changes: resident 209 free (210 at milestone 5a: `pages_btn`), `PAGE_56` 0x0000-0x0FE7, 25 free (80 before),
+  `BANK_33` 7,684 bytes, 508 free.
+  - Speed (O1): the first version made every row of the screen from scratch, a call a cell, and took 160 to 230 ms a
+    full draw on the KS3 at O1 (FX 3.9 M T-states in z88dk-ticks with the tall font). Each part (a quarter, a graph,
+    the borders) now works out its layout once and writes a row in one call (`row_diff`: `scr_col_diff` across, in
+    bank 33 since only the page screens call it; since the T6 fix round in `tiletext.h`, below); `def_rows` (the tile definitions, also each half of a tall glyph) is
+    in assembly. An image that differs only in some values or graph data draws only those quarters and graphs
+    (`pages_old`). Full draws on the KS3 (canned images): ENV 61, FX 74, EDIT 61, GLO 60 ms (z88dk-ticks: 1.68,
+    2.21, 1.79, 1.75 M); a frame with a change of one value 10 to 11 ms (0.20-0.23 M), of which the status bar and
+    the footer, drawn every frame, 0.10 M.
+  - The tall glyph cache keeps its pairs (row 174: a tile still shown is never defined as another character). A pair
+    is freed only when a new character finds none free: then a mark and sweep over the layouts of the image being
+    drawn frees the pairs of the characters it no longer needs, whose cells change anyway. A full draw after another
+    screen defines the kept pairs again (their tiles may have been used meanwhile).
+  - zsdcc lessons: byte arithmetic that promotes to int (a product or a sum compared with a byte) costs a shift loop
+    and a signed compare, so it is cast to `uint8_t`; a chain of `if`/`else` on one value hits warning 110 as a switch
+    does, so the graph kinds go through a table of functions; a banked address stored in a local or added to in line
+    is split into bytes (the trap below), so such addresses come from small functions (`cols`, `canned_at`), and the
+    buffers at fixed addresses have none. The platform also has a `pages.c`, so `build/next/pages.c.lis` after an app
+    build is the platform one; compile the app file apart for its listing.
 - **`screen_bank(bank)`** (`screens.c`, resident) writes NR 0x56 = 2 bank and NR 0x57 = 2 bank + 1 with `nextreg`
   instructions (`ZXN_WRITE_MMU6/7`), so the ISR may come at any point. `main.c` maps the bank of a screen before
   every call into it: in `draw` (the screen shown, last in each frame, and `tracks_leave` on the switch), `act`
@@ -569,14 +597,192 @@ needs moved to a shared page.
   dev launcher, the pages 2b, 2b + 1 of every bank b set in the bank table of the NEX header (`pg_dev_banks` reads
   the launcher copy). And `nxdev push` (`platform/tools/nxdev/push.py` `check_banks`) refuses a NEX with a bank
   over the dev page. Both take the bank list from the NEX itself, so a new bank (29) is covered with no change.
+- **Plan 5b task 5 (the page screens live)**: bank 33's code may grow past 8,192 bytes, up to its buffers at 0xF500
+  in its second page (controller ruling): `pg_fetch` maps the second bulk page into slot 6, so slot 7 stays bank 33's
+  second page while the screen runs, and nothing else maps slot 7 under it. mapcheck's limit for `BANK_33` is now
+  13,568 bytes (0xF500 - 0xC000) in every build, so the app build needs no `--limit`. The section is 9,082 bytes, so
+  `pages_draw` (which calls `pg_fetch`), `pages_tab_key`, `pages_leave`, the stubs of HOME and ABOUT and `pages_ram`
+  (the variables) sit above 0xE000, in slot 7; checked on the KS3 with a temporary build that opened each page
+  screen without keys: `pg_fetch` copied the real images (ENV, LFO, FX with 7 and 6 cards, SEL, EDIT with 5 and 4,
+  ARP, GLO), the frame and the steps worked, and the app ran on. GLO left `cards.c` (its GLOBAL card, `big2`, the
+  `BIG2` tiles, `big4`, `gval`, `cards_frame`, `cards_btn`): `BANK_25` 7,465 -> 5,405 bytes.
+  - Resident: 209 -> 107 bytes free (102 used, of the 120 allowed): the three `screen_tab` rows (36), `pages_from`
+    (1), `sl_view_t.theme` (1; `model_next` in bank 27 already had room: 267 of 272 bytes), `SCREEN_KL` three
+    entries longer (3) and the key routing in `main.c` (the page keys, `pages_follow` after each key, the view with
+    `pages_btn`, S+BREAK HOME, the mouse on a page screen, the `DRUM TRACK` text); `keys_ready` and the mouse path
+    of the cards got smaller.
+  - mapcheck: resident 107 free, `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,979, `BANK_26` 375 and `BANK_30` 154 (18
+    and 9 fewer: `SCREEN_IS_LAYER` now stops at MIX), `BANK_27` 4,149 (57 fewer: the theme, the layer table of
+    `lmap.c`), `BANK_29` 4,974, `BANK_31` 57,
+    `BANK_32` 564, `BANK_33` 9,082 bytes (4,486 free of 13,568).
+  - Draw times on the KS3 (the real images, `app_draw_ms`: the first image of a page screen draws the frame after
+    the switch, so it shows as a draw, not in `app_full_ms`): ENV 63, LFO 73, FX 85 (82 on the drum track, 6 cards),
+    SEL 78, EDIT 76 (62 with 4 cards), ARP 57, GLO 75 ms; a step of a value 6 to 27 ms (with its curve). SEL took 98
+    ms before `key_col` (the scale graph) found its key with two divisions in place of up to twelve.
+- **Plan 5b task 6 (HOME, ABOUT, the logo, COLOR)**: `home.c` (`SB_HOME`) goes to bank 34, treated as bank 33
+  (controller ruling, in place of the plan's 8,192): its variables (`home_ram`, 40 bytes) in the section, its image
+  (`home_img`, 600 bytes: HOME's is 584) and line (160) and the seq of `pg_fetch` at fixed addresses from 0xFC00 in
+  its second page (`home_ram.asm`, to 0xFEF9), so mapcheck's limit for `BANK_34` is 15,360 bytes (0xFC00 - 0xC000).
+  `pg_fetch` copies into slot 7 with the bulk page in slot 6 as for bank 33. The logo is `$(GEN)/nextbox_logo.h`
+  (`tools/gen_logo.py` from `docs/logo/nextbox-64x32.txt`: 32 tiles, 5 colours). `theme.h` is a static header with
+  no variables, so `cards.c`, `pages.c` and `home.c` each have their own copy of `theme_styles` and the ramps in
+  their bank (`cards.c` includes it after its pragmas).
+  - Resident: 107 -> 103 bytes free (4 used): `c_theme` of `cards.c` (1: its BSS is resident) and the S+BREAK route
+    to `home_open` in `main.c`; the two `screen_tab` rows changed bank and entries, no size, and `SCREEN_KL` has
+    the two entries. The dead GLOBAL branch of `mouse.c` `layout_hit` was not needed then; the final review removed
+    it (`layout_hit` now takes no screen, TRACKS only; the `LC_VFRAME_*`, `LC_HIT_VAL_*` and quarter macros of
+    `layout.h` went with it): resident 103 -> 213 bytes free.
+  - mapcheck: resident 103 free, `PAGE_56` 25 (no change), `BANK_25` 5,405 -> 5,876 bytes (`theme_styles`, the
+    titles and labels by theme, `cards_leave`), `BANK_33` 9,082 -> 9,450 (`theme_styles`; the stubs of HOME and
+    ABOUT went), `BANK_34` 5,500 bytes (9,860 free of 15,360); the other banks as after task 5.
+  - Draw times on the KS3 (a temporary build timed `home_tab_draw` itself; never committed): HOME's first draw (the
+    styles, the tiles, every row) 47 to 50 ms, a new tab, row or value 26 to 27 ms (every row made again, the diff
+    writing what changed), ABOUT 43 ms. Read back from the tilemap: the tab line in the medium glyphs, the values in
+    the big text, ABOUT in the order of row 176, the 32 logo tiles placed and defined as `nextbox_logo.h`.
+  - A zsdcc bug found there: in `home_row`, `r = y - HM_ROW_Y(i) + 1` over the loop on `i` came out as `y - 7 + 8 i`
+    (the sign of the induction term and the constant wrong), so HOME's rows drew two rows low and the second row on
+    the wrong rows. The loop now moves a `top` byte on by `HM_FRAME_H` (checked in the listing and on the KS3).
+  - Fix round 1: the line, the text and the tile definitions of `pages.c` and `home.c` (`pen`, `emit`, `blank`,
+    `row_diff`, `def_rows`, `flen`, `text`, `str`) are one source, the static header `tiletext.h`, included by each
+    after its pragmas with `S`, `L`, `TT_QUAD` and `TT_TALL(c)` (the medium glyph: the cache of `pages.c`, the title
+    glyphs of `home.c`) defined first, so each bank still has its own copy (the assembly labels are local to each
+    module). `BANK_33` 9,450 -> 9,461 bytes, `BANK_34` 5,500 -> 5,481, resident and `PAGE_56` unchanged. Draw times
+    on the KS3, a timing build of the committed code against one of the fix: HOME first draw 49 / 48-50 ms, a new
+    tab or row 27 / 25-28 ms (a value 34), ABOUT 44 ms, FX full draw 87 / 88 ms, the SAVE pages 46 / 47 ms.
+- **Plan 5b task 7 (the CPU, latency and memory with the pages, KS3, 2026-12-12)**: perfcheck has a fifth phase,
+  `page` (10 s, after `roll`): synth track 0 selected, `SLC_VIEW` `SLV_PAGES` with the FX button, then every 100 ms
+  `SLC_PAGE` on DIST (card 0, place 0) +1, -1 in turn, so the Pi builds the page image of the FX page (bulk slot 4)
+  every period it changes; the track and the view are restored afterwards. `make perfcheck`, twice (the second with
+  `make latency` running beside it), render CPU per phase:
+
+  | Phase | Average | Max |
+  | --- | --- | --- |
+  | the demo alone (10 s) | 38.2-38.3 % | 40.7-40.8 % |
+  | a PUNCH key held (5 s) | 39.7 % | 40.5-41.0 % |
+  | the same with both throws held (5 s) | 39.7-39.8 % | 40.8-40.9 % |
+  | a ROLL of two pads (10 s) | 47.5-47.6 % | 48.7 % |
+  | the page phase (10 s) | 40.0-40.2 % | 49.2-49.6 % |
+
+  Every phase under 60 %, no xruns, `key_to_dac_us_max` 7,360 and 7,642 us. The page phase adds about 2 points to
+  the demo's average and its spikes reach the ROLL's maximum (49.6 % against 48.7 %). The Pi builds the image twice
+  in a period where bulk bit 4 is set (`core_page_digest`, then `sloop_bulk`); at 10 steps a second that cost shows
+  only as that maximum, so it does not matter at this rate (the two builds were not timed apart; perfcheck cannot
+  split them). The rows of 5a (demo 37.3 %, ROLL 45.4-45.6 %) are 1 to 2 points under today's.
+
+  `make latency`, key tick to DAC, scan 1 ms and debounce 2 ms added. `latency.py` polls nextboxd's counters once a
+  second: `k2s_us_avg` is an average only key events move and `k2s_us_max` is the maximum since the daemon started,
+  so the "samples" it prints are stats lines, not key presses, and a run is only about the keys played in it after
+  `make run-pi FOLLOW=0` restarted the daemon. perfcheck's own phases play keys (punch, throws, roll) but its page
+  phase sends commands only, so the page phase alone gives no latency figure; the figure under the page load is
+  smoke's notes played while `make perfcheck PERFCHECK_ARGS="--only page"` runs (`--only` runs the phases named).
+  Each row below follows a restart of nextboxd and is with the pause lock below:
+  - smoke playing notes alone (216 events): average 7.1 ms, worst 13.7 ms, 16.7 ms end to end (`key_to_dac_us_max`
+    7,809 us). Row 165: 7.5 / 9.7 ms.
+  - smoke playing notes while `perfcheck --only page` runs: average 8.6 ms, worst 16.8 ms (`key_to_dac_us_max`
+    8,645 us), 19.8 ms end to end. Against 38.8 and 42.8 ms before the lock.
+  - **A single worst is noise, so the gate is read from several runs.** The tool's worst is the Pi-side
+    `key_to_dac` plus the age of the stamp, a whole number of 1 ms Z80 ticks (1 to 4 ms), so it moves by several ms
+    from run to run. An A/B, smoke alone beside `latency.py --seconds 25`, 5 runs per build, nextboxd restarted
+    before each run (the 5a build is main at 30ee800, the 5b build plan5b at 0afbc5b):
+
+    | Build | Worst per run (ms) | Median / max worst | Mean of the averages | `key_to_dac_us_max` |
+    |---|---|---|---|---|
+    | 5a | 10.8, 9.8, 10.3, 11.8, 10.8 | 10.8 / 11.8 | 7.7 ms | 7.8-8.9 ms |
+    | 5b | 10.8, 12.4, 9.8, 10.7, 9.8 | 10.7 / 12.4 | 7.8 ms | 7.9-8.9 ms |
+
+    Both builds range 9.8-12.4 ms worst, mean 10.7: **no 5b regression**. Row 165's 9.7 ms sits at the bottom of 5a's
+    own spread. The figure that does not depend on the stamp's age is `key_to_dac_us_max`, 7.8-8.9 ms in every run
+    of both builds and under the page load (8.6-8.8 ms); with the scan and the debounce (3 ms) that is about
+    11-12 ms end to end, under the 15 ms gate. The page load adds about 1 ms to it. Single worst figures of 13.7
+    and 16.8 ms above are the same noise plus the age of a stale stamp; a real key is stamped by the Next's
+    interrupt, which smoke's stamp (the header tick read with the Z80 paused) only imitates.
+  - **The 38.8 ms (and 42.8) of the earlier run, measured cause:** two pidbg tools could corrupt each other's pause
+    window. `cpu_pause` and `cpu_resume` were not shared between processes, so the page phase's resume could restart
+    the Z80 between smoke's tick read and its head write; the event then carried an old tick and `k2s` (header
+    tick minus the event's tick, plus `key_to_dac`) grew by that age. On the KS3, with the page phase and smoke
+    together: 60 of 216 pushes drifted by 1 to 99 ms before, none with a lock held from pause to resume, k2s max
+    100.8 ms before, 8.8 ms after (`key_to_dac_us_max` 7.8-8.8 ms in all the runs). `pidbg.py` `cpu_pause` now takes
+    an exclusive flock on /tmp/pidbg.lock and `cpu_resume` releases it. Real keys cannot drift like this. A tool
+    that finds the lock held (a DeZog session stopped at a breakpoint holds it) prints `pidbg: waiting for another
+    tool's pause` with the path on stderr, then waits; the file is opened read-only, so one made by another user
+    still locks.
+  - the perfcheck runs of the first measurement (all phases, `latency` beside): average 7.3-7.4 ms, worst 8.4 ms:
+    those are the punches and rolls of that tool (row 165: 7.6 / 9.8 ms), not the page phase.
+  - `make perfcheck` again after the lock: demo 38.9 / 41.4 %, punch 40.4 / 41.5 %, throws 40.4 / 41.1 %, roll 50.5 /
+    51.6 %, page 40.6 / 48.5 % (average / max), no xruns, `key_to_dac_us_max` 8,645 us. The roll is 3 points over the
+    first run (47.6 %); the other phases 1 to 2 points over. All under 60 %.
+  - mapcheck (the build of this commit): resident 103 free (0x8000-0xBE99), `PAGE_56` 25 (0x0000-0x0FE7), `BANK_24`
+    84, `BANK_25` 10,508 (5,876 bytes), `BANK_26` 375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31`
+    57, `BANK_32` 564, `BANK_33` 9,461 bytes (4,107 free of 13,568), `BANK_34` 5,481 bytes (9,879 free of 15,360):
+    as after task 6, this task changes no Z80 code.
+  - Draw times were not measured again here: `app_draw_ms` is the figure of a page screen (task 5), `app_full_ms`
+    reads about 1 ms there since the first real full draw lands in `app_draw_ms`.
+  - perfcheck's `send_cmd`, the replies the page phase did not read: `SLC_PAGE` marks the song changed and nobody is
+    at the keys, so the Next app's autosave (`files.c`, FJ_AUTO: `SLC_FILE` MAKE_SONG and SAVED, with the app's own
+    `cr_seq`) runs about every 1 to 2 s in the page phase and writes the same command ring. nextboxd keeps one reply
+    slot, so the app's reply can replace perfcheck's (the app's seqs trail the tool's by 7 or 8). nextboxd's log
+    shows no detach or attach. The app never reads the replies of SLC_PAGE and its own file job accepts the job
+    state, so the autosave still works. `send_cmd` decides from the ring: when no reply came, it accepts the
+    command if the Pi's tail has passed its entry and an entry that is not its own follows it (a `perfcheck:
+    warning` line says so); otherwise, or when the reply read is its own seq with a status that is not OK, it fails.
+    (`smoke.py`'s PING check has the same one-slot weakness; not changed.)
+- **Plan 5b O2 change 2 (ABOUT, design B, spec row 200)**: the logo is 12 x 6 tiles from
+  `docs/logo/nextbox-96x48.txt` (`tools/raster_logo.py` from `nextbox.svg`; `nextbox-64x32.txt` is gone).
+  `gen_logo.py` keeps each different tile once: 37 tiles (1,184 bytes) and a 72-byte map, in place of 32 tiles
+  (1,024 bytes). NEXTBOX is the app font at 2 x, defined at draw time by `home.c` `def_big` (24 tiles: 6 letters,
+  the second X shares the first). ABOUT's tiles: NEXTBOX 164..187, the logo 219..255 (`HM_TLOGO` = 256 -
+  `NB_LOGO_NT`), 61 of the 93; ABOUT no longer defines the knob bar, the quadrants or the medium glyphs, and HOME no
+  longer defines the logo. They share the range: each full draw defines its own screen's tiles, and a switch between
+  HOME and ABOUT is a full draw. On such a switch (`hm_t.tiles` names the screen whose tiles are defined) every row
+  goes first with the cells of the shared tiles (164..187 for ABOUT, 164..218 for HOME) as spaces, then those
+  tiles are defined and only those rows made again, so no cell of the screen before shows a redefined tile.
+  mapcheck: `BANK_34` 5,481 -> 6,476 bytes (8,884 free of 15,360; 6,122 before the switch order); resident (103
+  free), `PAGE_56` (25) and the other banks unchanged.
+- **Plan 5b O2 change 3 (the page screens of O2, spec rows 201-203)**: `pages.c` lays a screen out from a table per
+  screen and count of cards drawn (`layout.h` `PG_ENVLFO` ... `PG_GLO_4`: each card its box x0, y0, x1, all 11 rows
+  high) and works out each place as the mockup does (`card_geo`: the columns as wide as their widest place, from
+  `SLG_VF_TMAX` and `UMAX`). Its buffers in the second page of bank 33 grow: `pages_geo` (84: x, y, width of each
+  place), `pages_dc` (56: the cards drawn, 8 bytes each), `pages_cmap` (7), `pages_keep` (24), so they end at
+  0xFFBA (0xFFAD with 6-byte cards; 0xFF0A in task 4). Tiles: the G3 box 163, the G2 box 169, the white frame
+  ring 175, the slicer play 181, the levels 183, the keys 191, the tall pairs 196-255 (30); the quadrant tiles are
+  gone from the page screens (`tiletext.h` builds SC_B only with `TT_QUAD`, which `home.c` defines). The curve and
+  bar graphs (ENV + LFO's 630 cells) go through `lvl_row`, in assembly on the Next (about 900 T-states a cell from
+  zsdcc, about 130 now; the host build has the same loop in C, and a z88dk-ticks run gave the same tilemap from
+  both). Full draws under z88dk-ticks (the canned images, T-states): ENV + LFO 1,903,893, SEL + ARP 1,567,483, FX
+  2,226,683, FX on the drum track 2,184,889, EDIT 1,674,418, EDIT on FM6 1,424,955, GLO 1,600,132; O1 on the same
+  harness: ENV 1,678,345, LFO 1,904,089, FX 2,215,576, SEL 1,907,582, EDIT 1,805,834, ARP 1,263,086, GLO 1,767,055
+  (O1's FX was 85-88 ms on the KS3). mapcheck: `BANK_33` 9,634 -> 11,532 bytes (2,036 free of 13,568; 113 with
+  `PAGES_CANNED=1`), `BANK_34` 6,476 -> 6,547 (`tiletext.h`: `blank` a memset, `text` a loop per scale), resident
+  (103 free) and `PAGE_56` (25) unchanged.
+- **Plan 5b O2 change 4 (the scale as a piano keyboard, spec row 204)**: the key tiles are two (191 a solid cell,
+  192 the same with its top row empty; 193-195 spare), used with the level tiles 8 and 7. A column of the keyboard
+  keeps in `pages_gcol` the style of its white key, the style of the black key over it (in the height byte) and
+  `G_KEY` with `G_KR` (the right cell of its white key), `G_KB` (a black key over it) and `G_KX` (a black key over
+  the next cell); `graph_row` picks the tile from these and the row. SEL + ARP's full draw under z88dk-ticks:
+  1,516,087 T-states (1,567,483 with the caps and stems).
+- **Plan 5b O2 and the final review (2026-12-12)**: O2 passed on cb56b30 (spec row 205).
+  - Draw times of the O2 page screens on the KS3 (913f95e, before the piano scale; `app_draw_ms` and
+    `app_draw_max` polled from the Pi every 100 ms during the owner's session): the worst draw 93 ms, then 91 and
+    90 ms; most new images of a screen 61-80 ms; a value step 4-5 ms; a step with the bar and the footer 23-25 ms.
+    All under the 100 ms target. The poller read only the screen number (15 for every page screen), so the figures
+    are not split by screen. The piano scale (cb56b30) is faster on the host (SEL + ARP 1,516,087 against
+    1,567,483 T-states) and was not polled on the KS3.
+  - The final review: `pages.c` drops page steps made on another track (`SLC_PAGE` acts on the track the Pi has
+    selected) and makes none on the image of another track; `mouse.c` `layout_hit` serves TRACKS only (its GLOBAL
+    card branch and the GLOBAL card macros of `layout.h` were dead since GLO left `cards.c`): resident 103 -> 213
+    bytes free; `BANK_33` 2,005 -> 1,959 free (the track check of the steps).
+  - mapcheck (the final build): resident 213 free (0x8000-0xBE2B), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508,
+    `BANK_26` 375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 57, `BANK_32` 564, `BANK_33` 11,609
+    bytes (1,959 free of 13,568), `BANK_34` 6,547 bytes (8,813 free of 15,360).
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
   `.nexload` on the KS3: NR 0x7F = 0xDE (222), outside 48-59 (checked 2026-12-07: `.nexload /dev/sloop.nex` from NextBASIC, app d93d264, nextboxd attached page 222).
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
-  section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), or `PAGE_56` is not at org
-  0x0000 or ends past 0x0FFF.
+  section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), `BANK_33` over 13,568 (its
+  buffers at 0xF500, plan 5b task 5), `BANK_34` over 15,360 (its buffers at 0xFC00, plan 5b task 6; `--limit
+  BANK=BYTES` sets another for one of the four), or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
@@ -632,12 +838,14 @@ needs moved to a shared page.
     screen own (`tracks.c`): the track numbers on their DIM boxes (4), the section letters B..D (3), the transport
     (6), the BPM digits (12) and the four dials (16 each). **Tiles 252..255 are free.** Another screen may define
     163..255 its own way (`scr_tiledef`); TRACKS defines all of its own again on each full draw (T17).
-  - The page-card screen (`cards.c`, T17) defines, on each full draw, 163..170 (the card box: the white frame
-    tiles in G3), 171 (the vertical rule, G1) and 172..173 (the status bar transport). Since the O2 fix it also
-    defines 174..189, the 16 quadrant tiles of the 4 x values: at 4 x each 8 x 8 cell covers 2 x 2 pixels of the
-    8 x 8 glyph, so one tile per 2 x 2 pattern draws any 4 x text, in ink 1 on 0, coloured by the text style. And
-    190..249: the 15 characters of the labels and the units at 2 x (`BIG2`, 4 tiles each, `scr_glyph_big`). The
-    tile cost no longer depends on the values. 250..255 are free while it shows.
+  - The card screen of SAVE's pages (`cards.c`; since plan 5b task 6 GLO is a page screen and `cards.c` keeps
+    SAVE's pages only) defines, on each full draw, 163..170 (the box of the card with the frame, G3), 172..173 (the
+    status bar transport) and 174..181 (the box of a card without the frame, G2). 171 and 182..255 are free while it
+    shows. (Until plan 5b it also defined GLOBAL's quadrant tiles of the 4 x values and the `BIG2` tiles of its
+    labels, from 174 to 249.)
+  - The page screens (`pages.c`, `pages.h` `PG_T*`): the G3 box 163, the G2 box 169, the white frame 175, the
+    transport 181, the levels 183, the keys 191 (193..195 spare), the tall glyph pairs 196..255. HOME and ABOUT
+    (`home.c`, `home.h` `HM_T*`) have their own map, above (plan 5b O2 change 2).
   - The spike put its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`), over the newer art tiles. Since the font
     comparison (plan 3 task 13F) its screen 1 puts four fonts in tiles 1..252 (codes 34..95 and 127 of each), and
     its screen 4 the 2 x characters in 96..207, over all the art; screens 2 and 3 run `scr_init` again. `#error`
@@ -682,6 +890,14 @@ needs moved to a shared page.
   palette, through NR 0x40/0x44, 9 bits each. A later screen that needs other combinations loads its own table,
   for example white or a track colour on that track's DIM box, as the TRACKS track tile has it (inventory around
   lines 323 and 387).
+- **COLOR (plan 5b task 6, `theme.h`)**: on the page screens, SAVE pages, HOME and ABOUT each full draw loads the
+  styles of the HOME theme. MONO is `scr_styles_m2` itself. GREEN, AMBER, CYAN and RED take a copy with `PAL_G3`
+  (units, dim) on step 1 of the theme, `PAL_G4` (values) on step 4, `PAL_REC` as `TH_S2` (titles and labels
+  without a knob colour, step 2), `PAL_HELP` and `PAL_MSG` on step 0; then, as `scr_styles` writes the greys of
+  today at indices 5..8 of every style, `theme_styles` writes the theme's over them (G1, G2 step 0: rules and boxes;
+  G3 step 2: the box with the frame; G4 step 4: the transport). Any later `scr_styles` writes today's greys again,
+  and a themed screen loads `scr_styles_m2` in its leave when the next screen has no theme. ABOUT also writes the
+  colours of the logo into indices 0..4 of `PAL_RED` (`HM_LOGO_PAL`), which nothing on ABOUT uses.
 - Colours are the inventory 1.3 values as RGB333, round(c x 7 / 255) per channel. The palette read back from the
   KS3 matches the table.
   - The rounding is coarse at the dark end: G1 (26,26,30) becomes (1,1,1), that is 36,36,36, and G2 becomes

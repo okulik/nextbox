@@ -225,16 +225,7 @@ act_t keys_repeat(uint16_t now, uint8_t held)
 
 uint8_t keys_ready(act_t a)
 {
-    switch (a.k) {
-    case ACT_VIS:
-    case ACT_MENU:
-        return 0;
-    case ACT_PAGES:                   /* GLO and PRESETS (T17), SEQ NOTES (plan 3 T14), DRUMS on the drum track (T15), */
-        return a.arg == LET_G || a.arg == LET_P || a.arg == LET_S || a.arg == LET_O ||   /* SONG or SAVE (plan 4) */
-               (a.arg == LET_E && kbd_track == SLC_DRUMS);
-    default:
-        return 1;                     /* every layer: S, E, O, and F, A, K, G (plan 5a T6) */
-    }
+    return a.k != ACT_VIS;            /* every page key since plan 5b T5, S+BREAK HOME; GRAPH the visualiser later */
 }
 
 void keys_octave(int8_t dir)

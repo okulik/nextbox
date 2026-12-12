@@ -7,8 +7,12 @@ junk byte before read data. Undefined transmit bytes are 0x00.
 """
 import fcntl
 import os
+import sys
 import time
 from collections import namedtuple
+
+PAUSE_LOCK = "/tmp/pidbg.lock"   # held from cpu_pause to cpu_resume, by every tool using this module
+_lock_fd = None
 
 SYS_SOFT_RESET = 0x01
 SYS_HARD_RESET = 0x02
@@ -145,10 +149,32 @@ class PiDbg:
         self._xfer((CMD_SYSTEM, cmd))
 
     def cpu_pause(self):
-        self._xfer((CMD_CPU_PAUSE,))
+        """Pauses the Z80 holding PAUSE_LOCK until cpu_resume: two tools on the Pi would otherwise end each other's
+        pause window (one's resume restarting the Z80 in the middle of the other's read-modify-write)."""
+        global _lock_fd
+        if _lock_fd is None:
+            # read-only: flock needs no write access, so a lock file first made by another user (0644) still works
+            _lock_fd = os.open(PAUSE_LOCK, os.O_CREAT | os.O_RDONLY, 0o666)
+        try:
+            fcntl.flock(_lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            # another tool holds its pause window, possibly for long (a DeZog session stopped at a breakpoint):
+            # say so, then wait without a timeout (the window ends when that tool resumes or exits)
+            print("pidbg: waiting for another tool's pause (a DeZog session stopped?) %s" % PAUSE_LOCK,
+                  file=sys.stderr, flush=True)
+            fcntl.flock(_lock_fd, fcntl.LOCK_EX)
+        try:
+            self._xfer((CMD_CPU_PAUSE,))
+        except BaseException:
+            fcntl.flock(_lock_fd, fcntl.LOCK_UN)
+            raise
 
     def cpu_resume(self):
-        self._xfer((CMD_CPU_RESUME,))
+        try:
+            self._xfer((CMD_CPU_RESUME,))
+        finally:
+            if _lock_fd is not None:
+                fcntl.flock(_lock_fd, fcntl.LOCK_UN)
 
     def cpu_step(self):
         self._xfer((CMD_CPU_STEP,))

@@ -27,12 +27,13 @@
 #include "sloop_edit.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
+#include "sloop_page.h"
 #include "sloop_files.h"
 
 /* ui.c's ui struct: the part the port keeps */
 enum { ED_EN_VEL, ED_EN_LOCK, ED_EN_N };    /* the knobs accel times: VEL (EN_K2), the lock value (EN_PRESET) */
 static struct {
-    uint8_t view, group;        /* SLC_VIEW: the screen shown (SLV_*), its DRUMS group (SLV_D_*) */
+    uint8_t view, group;        /* SLC_VIEW: the screen shown (SLV_*), its DRUMS group (SLV_D_*) or page button */
     uint32_t step_sess;         /* ui.step_sess: the undo session of the layer edits, 0 = a new one at the next */
     uint8_t msg_seq;            /* moves with each message */
     char msg[SLS_MSG_LEN];      /* ui.msg, NUL padded (no NUL at full length) */
@@ -54,6 +55,10 @@ static struct {
     uint32_t song_store_t;      /* ui_song.c:5 song_store_t: when (ed_ms) */
     uint32_t tap_ms[4], tap_n;  /* ui.tap_ms, ui.tap_n: the last taps of MIX TAP (ed_ms), and their count */
 } ed = {.lock_par = P_ED_FLT};  /* (ui_layers.c:48 layers_init: the lock parameter until a sound knob is turned) */
+
+/* HOME's STEP ADVANCE (1 OFF) and DRUM PREVIEW (1 ON), SLOOP's panel.c:100 step_adv_off and :102 drum_preview: kept
+ * with HOME's other settings in sloop_page.c, which comes after this file (the same statics, tentative here) */
+static uint8_t ed_step_adv_off, ed_drum_preview;
 
 /* ------------------------------------------------------------------------------------------------- counters --- */
 /* spec 9.2: the change counter of the song, the settings counter, the counters the Next last saved (or a take set),
@@ -261,7 +266,7 @@ static void chain_release(void);                /* (song, below) */
 
 int edit_view(uint32_t view, uint32_t group)
 {
-    if (view >= SLV_N || group > SLV_D_SOUND)
+    if (view >= SLV_N || group > (view == SLV_PAGES ? SLG_B_GLO : SLV_D_SOUND))
         return -1;
     if (view != ed.view) {
         if (ed.view == SLV_SAVE)
@@ -271,8 +276,14 @@ int edit_view(uint32_t view, uint32_t group)
         ed.step_sess = 0;                       /* ported from ui_input.c:920: a layer let go, a new undo session */
         ed.view = (uint8_t)view;                /* (NOTES: its step entry is on while it is the view) */
     }
-    ed.group = (uint8_t)(view == SLV_DRUMS ? group : 0u);   /* (DRUMS with GRID: the keys are the grid's, SLC_GRID) */
+    /* (DRUMS with GRID: the keys are the grid's, SLC_GRID; the pages: the button) */
+    ed.group = (uint8_t)(view == SLV_DRUMS || view == SLV_PAGES ? group : 0u);
     return 0;
+}
+
+int edit_page(void)
+{
+    return ed.view == SLV_PAGES ? ed.group : ed.view == SLV_HOME ? SLG_B_HOME : -1;
 }
 
 /* ported from ui.c:1035 track_select: recording follows (seq.c rec_follow), the NOTES cursor back to step 0 (and its
@@ -552,11 +563,21 @@ static void step_up(uint32_t idx)
     fm1_irq_on();
 }
 
-/* ported from ui_layers.c:177 pen_lane_move: the drum sound the SEQ layer sets. drum_hear (heard when it changes)
- * needs the FM-1 menu DRUM PREVIEW, not in the headless build; the Next plays its own pads. SET: the lane. */
+/* ported from ui_studio.c:40 drum_hear: a drum sound picked is heard, with HOME's DRUM PREVIEW ON */
+static void drum_hear(uint32_t lane)
+{
+    if (ed_drum_preview)
+        audition_lane(lane);
+}
+
+/* ported from ui_layers.c:177 pen_lane_move: the drum sound the SEQ layer sets (and DRUMS KNOB 1, ui_studio.c:701
+ * and :726), heard when it changes (drum_hear). SET: the lane. */
 static void pen_lane_move(int set, int32_t s)
 {
-    pen_lane = (uint8_t)clamp(set ? s : pen_lane + s, 0, DRUM_LANES - 1);
+    uint8_t l = (uint8_t)clamp(set ? s : pen_lane + s, 0, DRUM_LANES - 1);
+    if (l != pen_lane)
+        drum_hear(l);
+    pen_lane = l;
 }
 
 /* ported from ui_layers.c:187 steps_held_edit: KNOB 1..4 with step keys held, their note (every note), velocity
@@ -1178,8 +1199,8 @@ static int ed_notes_field(uint32_t field, uint32_t mode, int32_t v)
 }
 
 /* ported from ui_input.c:704 seq_entry, the step entry, acid style: the notes played together on the selected track
- * (POLY up to 4, MONO the last one, chord mode the chord) become the cursor step; letting all go moves on (menu SEQ >
- * STEP ADVANCE: ON; the menu is not in the headless build). Not while recording or armed: the notes record live then.
+ * (POLY up to 4, MONO the last one, chord mode the chord) become the cursor step; letting all go moves on (HOME's
+ * STEP ADVANCE ON; OFF, the cursor stays). Not while recording or armed: the notes record live then.
  * The Next keys come through the key path (sloop_keys.c): ed_entry_key takes each key as it goes down, as seq_entry
  * takes the keys pressed. ed_entry takes the notes of core_note (the demo, the tests) one by one, as midi_entry
  * (ui_input.c:627) takes a MIDI keyboard; ed.ent_held is its mi_held. All let go: no key down (fm1_in.notes) and no
@@ -1219,11 +1240,16 @@ static void ed_entry_put(const track_t *t, step_t *st, uint32_t note, const uint
     last_note = (uint8_t)note;
     edit_changed();
 }
-/* ui_input.c:747: all let go, the cursor moves on */
+/* ui_input.c:747: all let go, the cursor moves on; STEP ADVANCE OFF, it stays and the next notes write the step
+ * again (a chord tried again) */
 static void ed_entry_let_go(void)
 {
-    if (ed.entry_open && !fm1_in.notes && !(ed.ent_held[0] | ed.ent_held[1] | ed.ent_held[2] | ed.ent_held[3]))
-        cursor_set(ed.cursor + 1);
+    if (ed.entry_open && !fm1_in.notes && !(ed.ent_held[0] | ed.ent_held[1] | ed.ent_held[2] | ed.ent_held[3])) {
+        if (ed_step_adv_off)
+            ed.entry_open = 0;
+        else
+            cursor_set(ed.cursor + 1);
+    }
 }
 /* a note of core_note; in chord mode its chord is built here (seq.c chord_notes) */
 static void ed_entry(uint32_t k, uint32_t note, uint32_t on)
@@ -1261,8 +1287,8 @@ static void ed_entry_key(uint32_t k)
  * NUDGE, FILL, MOVE, COPY, DELETE) and SOUND's TUNE and DECAY come as SLC_EDIT fields; the Next shows the sheet always,
  * so the field names the row (no ui.sheet). KIT's knobs are SLC_SOUND, SLC_GLOBAL and SLC_PARAM. On the FM-1 a GRID
  * edit with no layer held is one undo a frame (ui_input.c:920 ui.step_sess = 0 each frame no layer is held): here each
- * op is one undo. sync_reload is the FM-1 editor's; DRUM PREVIEW (drum_hear, audition_step) is an FM-1 menu not in
- * the headless build. */
+ * op is one undo. sync_reload is the FM-1 editor's. HOME's DRUM PREVIEW ON: the sound picked (drum_hear) and the step
+ * the cursor lands on (audition_step) are heard. */
 
 /* ported from ui_studio.c:324 LV_NAME, by LV_* */
 static const char *const LV_NAME[4] = {"norm", "ghost", "soft", "hard"};
@@ -1321,8 +1347,11 @@ static void drum_grid_knob(uint32_t k, int set, int32_t s)
         pen_lane_move(set, s);
         return;
     }
-    if (k == 1u) {
-        ed.dcursor = (uint8_t)clamp(set ? s : ed.dcursor + s, 0, (int32_t)trk_len(TDRUM) - 1);
+    if (k == 1u) {                              /* the step: what it holds, heard (ui_studio.c:706) */
+        uint8_t c = (uint8_t)clamp(set ? s : ed.dcursor + s, 0, (int32_t)trk_len(TDRUM) - 1);
+        if (c != ed.dcursor && ed_drum_preview)
+            audition_step(&TDRUM->dstep[c]);
+        ed.dcursor = c;
         return;
     }
     if (song.playing && arrangement_enabled) {

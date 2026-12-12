@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -54,19 +56,30 @@ class RingTest(unittest.TestCase):
             writes.append(addr)
         self.fake.on_sram_write = hook
         codes = [0x39, 0x29, 0xA9, 0xB9]          # S+O: SYMBOL SHIFT down, O down, O up, SYMBOL SHIFT up
-        filesmoke.type_keys(self.dbg, RING, SIZE, codes, sleep=lambda s: None)
+        filesmoke.type_keys(self.dbg, RING, SIZE, codes, sleep=lambda s: None, buf=RING + 3)
         self.assertEqual([self.buf(30), self.buf(31), self.buf(32), self.buf(33)], codes)
         self.assertEqual(self.head_tail(), (34, 28))
         self.assertEqual(self.fake.sram[self.base + 2], 7)
         self.assertEqual(writes[-1], self.base, "head is not the last write")
         self.assertFalse(self.fake.paused)
 
+    def test_types_keys_at_the_ring_buffer(self):
+        """The entries at --ui-buf (kbd_ui_buf), not at head + 3: since plan 5a the hold keys and kbd_ticks sit between
+        the drop count and the ring (kbd.asm), and they stay."""
+        self.fake.sram[self.base] = 5
+        self.fake.sram[self.base + 1] = 5
+        before = bytes(self.fake.sram[self.base + 2:self.base + 6])
+        filesmoke.type_keys(self.dbg, RING, SIZE, [0x39, 0xB9], sleep=lambda s: None, buf=RING + 6)
+        self.assertEqual([self.fake.sram[self.base + 6 + 5], self.fake.sram[self.base + 6 + 6]], [0x39, 0xB9])
+        self.assertEqual(bytes(self.fake.sram[self.base + 2:self.base + 6]), before)
+        self.assertEqual(self.head_tail(), (7, 5))
+
     def test_ring_full_waits_then_fails(self):
         """No room for the whole chord: it never writes part of one, retries, then fails."""
         self.fake.sram[self.base] = 40
         self.fake.sram[self.base + 1] = 10        # 30 of 32 used
         with self.assertRaises(filesmoke.FileSmokeError):
-            filesmoke.type_keys(self.dbg, RING, SIZE, [1, 0x81, 2], sleep=lambda s: None)
+            filesmoke.type_keys(self.dbg, RING, SIZE, [1, 0x81, 2], sleep=lambda s: None, buf=RING + 3)
         self.assertEqual(self.head_tail(), (40, 10))
         self.assertFalse(self.fake.paused)
 
@@ -149,17 +162,29 @@ class TimingTest(unittest.TestCase):
 class MapTest(unittest.TestCase):
     def test_args_from_map(self):
         args = filesmoke.args_from_map(MAP.splitlines())
-        self.assertEqual(args[:4], ["--ui-ring", "0xBDDA", "--ui-size", "32"])
+        self.assertEqual(args[:6], ["--ui-ring", "0xBDDA", "--ui-size", "32", "--ui-buf", "0xBDDD"])
         self.assertIn("app_screen=0xBBC7", args)
         self.assertIn("files_ram=0x3EDB55", args)
         self.assertIn("open_ram=0x40D647", args)
         self.assertIn("files_tm=0x3EDDD5", args)
 
     def test_args_from_map_refuses_another_ring_layout(self):
+        args = filesmoke.args_from_map(MAP.replace("$BDDD", "$BDE0").splitlines())   # the ring after kbd_ticks (5a)
+        self.assertEqual(args[4:6], ["--ui-buf", "0xBDE0"])
         with self.assertRaises(filesmoke.FileSmokeError):
             filesmoke.args_from_map(MAP.replace("$BDDD", "$BDDC").splitlines())
         with self.assertRaises(filesmoke.FileSmokeError):
+            filesmoke.args_from_map(MAP.replace("$BDDB", "$BDDC").splitlines())
+        with self.assertRaises(filesmoke.FileSmokeError):
             filesmoke.args_from_map([ln for ln in MAP.splitlines() if "_open_ram" not in ln])
+
+    def test_refuses_to_run_without_the_ring_buffer(self):
+        """No --ui-buf: it does not guess where the entries are (head + 3 is wrong since plan 5a) nor touch the Next."""
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(err):
+            filesmoke.main(["--ui-ring", "0xBDDA"], dbg=object())
+        self.assertEqual(e.exception.code, 2)
+        self.assertIn("--ui-buf", err.getvalue())
 
     def test_where(self):
         """A resident address: page 4 or 5 (bank 2 at 0x8000-0xBFFF); a bank symbol: its page in the upper bits,

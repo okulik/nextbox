@@ -167,10 +167,11 @@ extern uint8_t keys_rep;          /* the key repeating (its UI code), or KEYS_RE
 void keys_hold(uint8_t code, uint16_t now);
 act_t keys_repeat(uint16_t now, uint8_t held);
 
-/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_VIS, ACT_MENU, and ACT_PAGES but for the
- * letters G (GLO) and P (PRESETS), which T17 builds, S (SEQ NOTES on a synth track, plan 3 T14; DRUMS on the drum
- * track, T15), E on the drum track (DRUMS, T15) and O (SONG on TRACKS or DRUMS, else the SAVE pages, plan 4 T9).
- * Every ACT_LAYER is built: S (the SEQ layer, plan 3 T13), E (ERASE, T16), O (the SAVE layer, plan 4 T9), and F
+/* 1 if the app builds the action; 0 shows NOT YET (T16). Not yet: ACT_VIS (GRAPH, the visualiser). Every ACT_PAGES
+ * is built: G (GLO), N (ENV), L (LFO), F (FX), K (SEL), E (EDIT, DRUMS on the drum track) and A (ARP), the page
+ * screens of plan 5b T5 (on the drum track main says DRUM TRACK for N, L, K and A), P (SAVE pages), S (SEQ NOTES,
+ * DRUMS on the drum track) and O (SONG on TRACKS or DRUMS, else SAVE pages); ACT_MENU (S+BREAK, HOME) since plan 5b
+ * T5. Every ACT_LAYER is built: S (the SEQ layer, plan 3 T13), E (ERASE, T16), O (the SAVE layer, plan 4 T9), and F
  * (PUNCH), A (ROLL), K (KEY), G (MIX) since plan 5a T6.
  * ACT_UNDO, ACT_REDO and ACT_CLEAR (DELETE, through hold.h) since plan 3 T11; ACT_REC (SLC_REC, the REC screens)
  * since T12.

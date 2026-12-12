@@ -2,13 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Check the memory budget of the SLOOP Next app from its z88dk map (docs/next-memory.md).
 
-    mapcheck.py MAP
+    mapcheck.py MAP [--limit BANK=BYTES]
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
-- The screen banks BANK_24..BANK_27 and BANK_29..BANK_32 (MMU slots 6-7; bank 28 is the shared page): each section
-  at most 16,384 bytes, but BANK_31 and BANK_32 at most 8,192 (code, rodata and their variables): MMU slot 7 is
-  their data window (the file area, the list page), so only slot 6 holds them.
+- The screen banks BANK_24..BANK_27 and BANK_29..BANK_34 (MMU slots 6-7; bank 28 is the shared page): each section
+  at most 16,384 bytes, but BANK_31 and BANK_32 at most 8,192 (code, rodata and their variables): MMU slot 7 is their
+  data window (the file area, the list page), so only slot 6 holds them; BANK_33 at most 13,568, up to the buffers
+  of the page screens at 0xF500 in its second page (pages_ram.asm); and BANK_34 at most 15,360, up to the buffers of
+  HOME at 0xFC00 in its second page (home_ram.asm): pg_fetch maps the second bulk page into slot 6 for its copy, so
+  slot 7 stays the bank while the screen runs (plan 5b tasks 5 and 6). --limit BANK=BYTES sets another limit for
+  one of those four, up to 16,384.
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
 
@@ -19,9 +23,9 @@ import sys
 
 RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
-BANKS = (24, 25, 26, 27, 29, 30, 31, 32)
+BANKS = (24, 25, 26, 27, 29, 30, 31, 32, 33, 34)
 BANK_SIZE = 16384
-LIMITS = {31: 8192, 32: 8192}   # the others BANK_SIZE
+LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
 # "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"
@@ -38,8 +42,8 @@ def parse(text):
     return syms
 
 
-def check(syms):
-    """Return (report lines, error lines)."""
+def check(syms, limits=None):
+    """Return (report lines, error lines). limits: {bank: bytes} over LIMITS."""
     out, err = [], []
 
     def need(name):
@@ -58,7 +62,7 @@ def check(syms):
         size = need(f"__BANK_{b}_size")
         if size is None:
             continue
-        limit = LIMITS.get(b, BANK_SIZE)
+        limit = (limits or {}).get(b, LIMITS.get(b, BANK_SIZE))
         out.append(f"BANK_{b}: {size} bytes, {limit - size} free")
         if size > limit:
             err.append(f"BANK_{b}: {size} bytes is over {limit}")
@@ -76,11 +80,20 @@ def check(syms):
 
 
 def main(argv):
-    if len(argv) != 2:
-        print("usage: mapcheck.py MAP", file=sys.stderr)
+    limits = {}
+    args = argv[2:]
+    while len(args) >= 2 and args[0] == "--limit":
+        m = re.fullmatch(r"(\d+)=(\d+)", args[1])
+        if not m or int(m.group(1)) not in LIMITS or int(m.group(2)) > BANK_SIZE:
+            break
+        limits[int(m.group(1))] = int(m.group(2))
+        args = args[2:]
+    if len(argv) < 2 or args:
+        print("usage: mapcheck.py MAP [--limit BANK=BYTES] (BANK one of " + ", ".join(map(str, LIMITS)) +
+              f", BYTES up to {BANK_SIZE})", file=sys.stderr)
         return 2
     with open(argv[1]) as f:
-        out, err = check(parse(f.read()))
+        out, err = check(parse(f.read()), limits)
     for line in out:
         print(f"mapcheck: {line}")
     for line in err:

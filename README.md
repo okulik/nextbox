@@ -1,5 +1,7 @@
 # nextbox
 
+<img src="docs/logo/nextbox.svg" alt="The Nextbox logo: a falling sawtooth as four diagonal bands in blue, green, yellow and orange, making an N" width="128" height="128">
+
 A synth platform for the ZX Spectrum Next. A Raspberry Pi Zero inside the Next does all the synthesis; the Next
 supplies the keyboard and the screens, and the two talk over SPI. Its first module is SLOOP, a port of the SLOOP synth
 firmware (from the M-VAVE FM-1).
@@ -109,7 +111,7 @@ So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 6
 
 ## What SLOOP on the Next does today
 
-Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2, 3, 4 (song and files), 5a (the performance layers) and 5b (the sound pages) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.
@@ -125,11 +127,19 @@ Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and
 - KEY (S+K): press a piano key to set the song key; pick the scale, chord mode, the KEYS snap and the transpose, with the chord each key plays shown on it.
 - MIX (S+G): mute and solo the four tracks, play a FILL or arm the next BAR as a fill, tap the tempo, set the track levels.
 - On the drum track, hold TRUE VIDEO for a ghost hit and INV VIDEO for a hard one, while playing or recording.
-- The Pi keeps the render CPU under 48 % with a roll and under 40 % with a punch and both throws (the demo playing).
+- The Pi keeps the render CPU under 52 % with a roll and under 42 % with a punch and both throws (the demo playing).
+
+**Sound (milestone 5b)**
+- The ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, and GLO (GLOBAL with the click, MASTER, DRUMS, TEXTURE), as screens of cards: ENV and LFO share one screen (C+N, C+L), SEL and ARP another (C+K, C+A), FX (C+F), EDIT (C+E) and GLO (C+G) have one each. A page and its second page (VOICE and VOICE 2, LFO and LFO 2 ...) are one card, and every value has one size and a fixed place.
+- The envelope, LFO waves, slicer pattern and the scale (a small piano keyboard) are drawn, and the values are SLOOP's, with SLOOP's units.
+- A value changes without flicker, and the note keys still play, so you hear a sound as you shape it. A page screen draws in full in under 100 ms (93 ms at worst on the KS3), a value step in 4-5 ms.
+- The drum track shows only what applies to it: FX has six cards, and ENV, LFO, SEL and ARP say `DRUM TRACK`.
+- HOME (S+BREAK): COLOR (five palettes, recolouring the page screens), FILTER RESO, STEP ADVANCE, DRUM PREVIEW and ABOUT, with the Nextbox logo and the credits. The settings come back after a power cycle (checked on the KS3).
+- With a page open the render CPU is about 41 % on average (49 % at most); key to sound is unchanged, about 11-12 ms end to end.
 
 **Screens**
 - TRACKS, the home screen, laid out like SLOOP's, with dials you change from the arrow keys.
-- The GLOBAL card (including the click) and the PRESETS card.
+- The PRESETS card.
 - A Kempston mouse can click, drag and scroll dials and values (built, not yet checked on hardware).
 
 **Recording and editing**
@@ -143,7 +153,6 @@ Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and
 ## Coming next
 
 - **Milestone 4, song and files (in progress):** sections A–D, the quick chain, song mode and SONG REC; the SONG screen; save, save as, open and new song as `.nxb` files in `C:/NEXTBOX/SLOOP/` on the Next's card, with autosave; and the app coming back to its song after a power cycle. Songs are stored as unchanged SLOOP project data, so SLOOP 2.8.5 can read them.
-- **Milestone 5b, sound:** the ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, the rest of GLO's pages, and the HOME menu.
 - **Milestone 6, packaging:** one `nextbox-sloop.nex` that runs on a stock AlpineNext, with no Mac needed.
 - Later: the visualiser, more firmware modules (SIDOU, ChoralRoot, Hortator), and a MIDI controller as a second source of notes.
 

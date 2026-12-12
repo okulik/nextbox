@@ -16,19 +16,21 @@
  * Each frame (20 kbd_ticks, 20 ms): APP_HB moves (nextboxd attaches to a live app only), the state block is read
  * and diffed with the last copy, the link is kept (al_frame: NO PI, SLC_VIEW), the changed pattern images are
  * copied, the UI keys become actions (keys.h, spec 10.3) and commands, the dials and the values send what is
- * pending (dials.h, vals.h), and the screen shown draws again what changed: TRACKS (tracks.h), the page-card
- * screen of GLO or PRESETS (cards.h), which C+G and C+P open and BREAK closes, or the REC screens (rec.h), which
- * follow the state: REC armed, the count-in or a free take show them (rec_follow, with each new state), and the
- * screen they came from shows again after. Each switch sends SLC_VIEW at once, where the screen changes (al_view:
+ * pending (dials.h, vals.h), and the screen shown draws again what changed: TRACKS (tracks.h), SAVE page screen
+ * (cards.h), which C+P opens and BREAK closes, the page screens of the sound buttons (pages.h: ENV, LFO, FX, SEL,
+ * EDIT, ARP, GLO, which the page keys open, pages_go, and the selected track may close, pages_follow), HOME
+ * (S+BREAK, home_open) and ABOUT (home.h), or the REC screens (rec.h), which follow the state: REC armed, the
+ * count-in or a free take show them (rec_follow, with each new state), and the screen they came from shows again
+ * after. Each switch sends SLC_VIEW at once, where the screen changes (al_view:
  * the keys after it in the same frame reach the engine on the new view), and draws the new screen in full. The
- * card screen and the REC screens take the keys they use first (cards_key, rec_key); on the card screen NOT YET,
- * NO PI, the messages and the clear ring go over its status bar instead of the key-help line (REC shares the
- * key-help line of TRACKS, in the same bank).
+ * card screens and the REC screens take the keys they use first (cards_key, pages_tab_key, rec_key); on the card
+ * screens NOT YET, NO PI, the messages and the clear ring go over the status bar instead of the key-help line (REC
+ * shares the key-help line of TRACKS, in the same bank).
  * The arrows and the tempo keys repeat while held (keys_hold, keys_repeat: 400 ms, then every 80 ms).
  * The Kempston mouse (mouse.h), after the keys: on TRACKS a move onto a dial frames it (only a move: a still pointer
- * never takes back a dial the keys framed), a click on a track row selects that track; a click on a dial or a
- * GLOBAL value frames it, and dragging it up or down with the left button held, or the wheel over it, changes it
- * (dials_step, or the card as LEFT / RIGHT do). The pointer is sprite 0, hidden while no mouse answers.
+ * never takes back a dial the keys framed), a click on a track row selects that track; a click on a dial frames it,
+ * and dragging it up or down with the left button held, or the wheel over it, changes it (dials_step); on a page
+ * screen the same with a value (pages_point). The pointer is sprite 0, hidden while no mouse answers.
  *
  * No SLC_NEW, ever (row 66): the project is the one on the Pi, kept across a stall or a re-attach (applink.h).
  * ENTER is SLC_REC SLR_TOGGLE on every screen (arm, record at once while playing, off again), but on FREE TAKE,
@@ -84,6 +86,8 @@
 #include "shared.h"
 #include "applink.h"
 #include "vals.h"
+#include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
+#include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -99,6 +103,7 @@
 static const char FWID[] = "sloop";
 static const char NOPI[] = "NO PI: NEXTBOXD NOT RUNNING";
 static const char NOTYET[] = "NOT YET";
+static const char DRUMTRK[] = "DRUM TRACK";   /* ENV, LFO, SEL, ARP on the drum track (row 175) */
 
 /* Public: the map names them, for a look through pidbg */
 uint8_t app_page;
@@ -241,7 +246,7 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    case ACT_PAGES:                                     /* G, P, S, O, E on the drum track (keys_ready) */
+    case ACT_PAGES:                                     /* every letter (keys_ready) */
         if (kbd_track == SLC_DRUMS && (a.arg == LET_S || a.arg == LET_E)) {
             screen_bank(SB_DRUMS);
             drums_open();
@@ -251,10 +256,18 @@ static void act(act_t a, uint8_t rep)
         } else if (a.arg == LET_O && (app_screen == SCREEN_TRACKS || app_screen == SCREEN_DRUMS)) {
             screen_bank(SB_SONG);                       /* SAVE on TRACKS or DRUMS opens SONG (spec 10.3) */
             song_open();
-        } else {
+        } else if (a.arg == LET_O || a.arg == LET_P) {
             screen_bank(SB_CARDS);                      /* O elsewhere: SAVE pages */
-            cards_open((uint8_t)a.arg);
+            cards_open();
+        } else {
+            screen_bank(SB_PAGES);                      /* N L F K E A G: the page screens */
+            if (pages_go((uint8_t)a.arg))
+                help(DRUMTRK);
         }
+        break;
+    case ACT_MENU:                                      /* S+BREAK */
+        screen_bank(SB_HOME);
+        home_open();
         break;
     case ACT_LAYER:                                     /* S, E: bank 26; O, F, A, K, G: bank 30 */
         if (a.arg == LET_S || a.arg == LET_E) {
@@ -293,22 +306,30 @@ static void del(uint8_t down, uint16_t now)
 }
 
 /* The key mode of each screen (keys.h), set at the switch to it: the tiles on STEPS and the SAVE layer, a list on
- * OPEN, the text on SAVE AS, the notes on (the ISR sends the keys) in the four layers of plan 5a; DRUMS and ERASE set
- * theirs below */
+ * OPEN, the text on SAVE AS, the notes on (the ISR sends the keys) in the four layers of plan 5a, the notes off on
+ * HOME and ABOUT (HOME_KL); DRUMS and ERASE set theirs below */
 static const uint8_t SCREEN_KL[SCREEN_N] = {
     [SCREEN_STEPS] = KL_TILES, [SCREEN_SAVE] = KL_TILES, [SCREEN_OPEN] = KL_LIST, [SCREEN_SAVEAS] = KL_TEXT,
     [SCREEN_PUNCH] = KL_NOTES, [SCREEN_ROLL] = KL_NOTES, [SCREEN_KEY] = KL_NOTES, [SCREEN_MIX] = KL_NOTES,
+    [SCREEN_HOME] = HOME_KL, [SCREEN_ABOUT] = HOME_KL,
 };
 
 /* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on
- * a synth track TRACKS: drums_follow); on a switch the layer keys of the new screen and its keymap (keys.h lmap), its
- * value table cleared (vals.h: the screen sets its own), and SLC_VIEW at once (al_view), before the next key. DRUMS:
- * the keys of its group; ERASE: the piano or the pads, by the track (ERASE_KL), so they follow a track change. Then
- * the flags byte of the key events (keys_flags: the layer of the screen and the octave; a change goes to the Pi at
- * once). */
+ * a synth track TRACKS: drums_follow; on the drum track EDIT is DRUMS, ENV, LFO, SEL and ARP go back to the screen
+ * they were opened from with DRUM TRACK: pages_follow); on a switch the layer keys of the new screen and its keymap
+ * (keys.h lmap), its value table cleared (vals.h: the screen sets its own), and SLC_VIEW at once (al_view, with the
+ * group of DRUMS or the button of a page screen), before the next key. DRUMS: the keys of its group; ERASE: the piano
+ * or the pads, by the track (ERASE_KL), so they follow a track change. Then the flags byte of the key events
+ * (keys_flags: the layer of the screen and the octave; a change goes to the Pi at once). */
 static void switched(void)
 {
+    uint8_t f;
+
+    screen_bank(SB_PAGES);
+    f = pages_follow();
     screen_bank(SB_DRUMS);        /* and SB_LMAP: keys_apply_track, keys_flags */
+    if (f == PG_F_DRUMS)
+        drums_open();
     drums_follow(kbd_track);
     if (app_screen != app_link.view) {
         app_vals.tab = 0;
@@ -320,8 +341,11 @@ static void switched(void)
     else if (app_screen == SCREEN_ERASE)
         keys_layer(ERASE_KL(kbd_track));
     keys_flags();
-    al_view(&app_link, app_screen, app_screen == SCREEN_DRUMS ? drums_group : 0);
+    al_view(&app_link, app_screen,
+            app_screen == SCREEN_DRUMS ? drums_group : app_screen == SCREEN_PAGES ? pages_btn : 0);
     screens_switched();
+    if (f == PG_F_BACK)
+        help(DRUMTRK);
 }
 
 /* 1 when DELETE is a tap on the screen to show (screens.h SR_DELTAP: ACT_CLEAR at the press, no hold ring) */
@@ -386,28 +410,19 @@ uint8_t app_file(uint8_t job, uint16_t arg)
 
 /* ---- the mouse ---- */
 
-/* Frames dial or value hit on the screen shown and turns it by n steps (n may be 0): dials_step, or the card as
- * LEFT / RIGHT do. 1 if hit is a dial or a value there (PRESETS, a list, has none) */
+/* Frames dial or value hit on the screen shown and turns it by n steps (n may be 0): dials_step, or the page screen
+ * as LEFT / RIGHT do (pages_point). 1 if hit is a dial or a value there */
 static uint8_t point(uint8_t hit, int8_t n)
 {
-    act_t a;
-
+    if (app_screen == SCREEN_PAGES) {
+        screen_bank(SB_PAGES);
+        return pages_point(hit, n);
+    }
     if (hit >= DIAL_N)
         return 0;
-    if (app_screen == SCREEN_CARDS) {
-        screen_bank(SB_CARDS);
-        if (!cards_frame(hit))
-            return 0;
-        if (n) {
-            a.k = ACT_DIAL_CHANGE;
-            a.arg = n;
-            cards_key(a, send);
-        }
-    } else {
-        app_dials.sel = hit;
-        if (n)
-            dials_step(&app_dials, n);
-    }
+    app_dials.sel = hit;
+    if (n)
+        dials_step(&app_dials, n);
     return 1;
 }
 
@@ -418,7 +433,13 @@ static void mouse(void)
     int8_t wheel, drag;
 
     mouse_poll(m);
-    hit = app_screen >= SCREEN_REC ? HIT_NONE : layout_hit(app_screen, m->cx, m->cy);   /* REC, STEPS: keys */
+    hit = HIT_NONE;                    /* REC, STEPS ...: keys */
+    if (app_screen == SCREEN_TRACKS) {
+        hit = layout_hit(m->cx, m->cy);
+    } else if (app_screen == SCREEN_PAGES) {
+        screen_bank(SB_PAGES);
+        hit = pages_hit(m->cx, m->cy);
+    }
     wheel = mouse_wheel(m);
     drag = mouse_drag(m);
     if (!m->live || !(m->btn & MB_LEFT) || app_screen != app_shown)

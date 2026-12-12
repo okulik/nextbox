@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of cards.c through the host screen (scr_host.c): the GLOBAL card of GLO and SAVE page screen (PRESETS,
- * USER, SECTION, TOOLS, FILE), where they put what (layout.h, LC_*), the commands their keys send, the GO values,
- * the file job they ask for (app_file), and the switch back to TRACKS. */
+/* Host test of cards.c through the host screen (scr_host.c): SAVE page screen (PRESETS, USER, SECTION, TOOLS, FILE),
+ * where it puts what (layout.h, LC_*), the commands its keys send, the GO values, the file job it asks for
+ * (app_file), and the switch back to TRACKS. GLO is on the page path since plan 5b T5 (pages.c, test_pages.c). */
 #include <stdint.h>
 #include <string.h>
 #include "t.h"
@@ -10,11 +10,11 @@
 #include "../../proto/sloop_cmd.h"
 #define SL_IDS_NO_LANES
 #include "sloop_ids.h"
-#include "sloop_font8.h"
 #include "../cards.h"
 #include "../files.h"
 #include "../layout.h"
 #include "../screens.h"
+#include "../theme.h"
 
 /* What kbd.asm owns on the Next: the octave the status bar shows */
 uint8_t kbd_track, kbd_base = 48;
@@ -44,6 +44,7 @@ static sl_view_t fresh(void)
 
     memset(&v, 0, sizeof v);
     v.bpm = SL_G_BPM_DEF;
+    v.theme = TH_MONO;                /* the default of SLOOP */
     v.swing = SL_G_SWING_DEF;
     v.click = SL_G_CLOCK_DEF;
     v.tune = SL_G_TUNE_DEF;
@@ -93,12 +94,12 @@ static uint8_t key(act_kind_t k, int arg)
     return cards_key(act(k, arg), cap);
 }
 
-/* The page screen of button, drawn in full from TRACKS */
-static void show(uint8_t button, const sl_view_t *v)
+/* SAVE page screen, drawn in full from TRACKS */
+static void show(const sl_view_t *v)
 {
     scr_init();
     app_screen = SCREEN_TRACKS;
-    cards_open(button);
+    cards_open();
     cards_draw(v, 1);
 }
 
@@ -107,236 +108,22 @@ static int has(uint8_t y, uint8_t x, const char *s)
     return strncmp(host_row(y) + x, s, strlen(s)) == 0;
 }
 
-/* The 2 x characters at (x, y): 2 x 2 tiles each, recorded by scr_glyph_big; then a blank cell */
-static int big2(uint8_t x, uint8_t y, const char *s, uint8_t pal)
-{
-    uint8_t i, t;
-
-    for (i = 0; s[i]; i++, x += 2) {
-        t = host_ch[y][x];
-        if (t < TL_COUNT || host_glyph[t] != (uint8_t)s[i] || host_pal[y][x] != pal)
-            return 0;
-        if (host_ch[y][x + 1] != t + 1 || host_ch[y + 1][x] != t + 2 || host_ch[y + 1][x + 1] != t + 3)
-            return 0;
-    }
-    return host_ch[y][x] == 0;
-}
-
-/* Pixel (px, py) of the tile definition a screen wrote for tile t */
-static uint8_t tpix(uint8_t t, uint8_t px, uint8_t py)
-{
-    uint8_t b = host_tdef[t][py * 4 + px / 2];
-
-    return (px & 1) ? b & 15 : b >> 4;
-}
-
-/* The 4 x characters at (x, y): 4 x 4 cells each in style pal, every pixel of their tiles the glyph pixel it
- * scales (2 x 2 glyph pixels a cell, ink 1 on 0); then a blank cell */
-static int big4(uint8_t x, uint8_t y, const char *s, uint8_t pal)
-{
-    const uint8_t *g;
-    uint8_t i, cx, cy, px, py, t, gx, gy;
-
-    for (i = 0; s[i]; i++, x += 4) {
-        g = sl_font8[(uint8_t)s[i] - 32];
-        for (cy = 0; cy < 4; cy++)
-            for (cx = 0; cx < 4; cx++) {
-                t = host_ch[y + cy][x + cx];
-                if (t < TL_COUNT || host_pal[y + cy][x + cx] != pal)
-                    return 0;
-                for (py = 0; py < 8; py++)
-                    for (px = 0; px < 8; px++) {
-                        gx = (uint8_t)(2 * cx + px / 4);
-                        gy = (uint8_t)(2 * cy + py / 4);
-                        if (tpix(t, px, py) != (((g[gy] >> (7 - gx)) & 1) ? ART_INK : ART_BG))
-                            return 0;
-                    }
-            }
-    }
-    return host_ch[y][x] == 0;
-}
-
-/* Column of the first cell of a line w cells wide, centred inside the frame of value i */
-static uint8_t cx(uint8_t i, uint8_t w)
-{
-    return (uint8_t)(LC_VFRAME_X0(i) + 1 + (LC_VAL_W - w) / 2);
-}
-
-/* The value rows of value i: the cells drawn (not blank) are inside the frame, and as many blank columns are left
- * of them as right, give or take one */
-static int centred(uint8_t i)
-{
-    int x, y, lo = SCR_W, hi = -1;
-
-    for (y = LC_VALUE_Y(i); y < LC_VALUE_Y(i) + 4; y++)
-        for (x = LC_VFRAME_X0(i) - 1; x <= LC_VFRAME_X1(i) + 1; x++)
-            if (x <= LC_VFRAME_X0(i) || x >= LC_VFRAME_X1(i)) {
-                if (host_ch[y][x] != 0 && host_ch[y][x] != TL_FRAME_L && host_ch[y][x] != TL_FRAME_R &&
-                    host_ch[y][x] != (uint8_t)(163 + 6) && host_ch[y][x] != (uint8_t)(163 + 7) &&
-                    x != LC_VRULE_X)
-                    return 0;           /* only the frame (or the card box, or the rule) out there */
-            } else if (host_ch[y][x] != 0) {
-                lo = x < lo ? x : lo;
-                hi = x > hi ? x : hi;
-            }
-    x = (lo - (LC_VFRAME_X0(i) + 1)) - ((LC_VFRAME_X1(i) - 1) - hi);
-    return hi >= 0 && x >= -1 && x <= 1;
-}
-
-/* The white frame round value i (corners) */
-static int framed(uint8_t i)
-{
-    return host_ch[LC_VFRAME_Y0(i)][LC_VFRAME_X0(i)] == TL_FRAME_TL &&
-           host_ch[LC_VFRAME_Y0(i)][LC_VFRAME_X1(i)] == TL_FRAME_TR &&
-           host_ch[LC_VFRAME_Y1(i)][LC_VFRAME_X0(i)] == TL_FRAME_BL &&
-           host_ch[LC_VFRAME_Y1(i)][LC_VFRAME_X1(i)] == TL_FRAME_BR;
-}
-
-static void test_global_values(void)
-{
-    sl_view_t v = fresh();
-
-    v.swing = 50;                  /* as the mock-up shows it (a new project has SL_G_SWING_DEF) */
-    show(LET_G, &v);
-    CHECK(app_screen == SCREEN_CARDS);
-    CHECK(has(LC_TITLE_Y, LC_TITLE_X, "GLOBAL"));
-    CHECK(host_pal[LC_TITLE_Y][LC_TITLE_X] == PAL_WHITE);
-    /* the labels at 2 x in the knob colours, the values at 4 x: G4, white when framed (BPM, the first), the units
-     * at 2 x in G3 on the lower half, each line centred in the frame of its quarter (owner O2) */
-    CHECK(LC_LABEL_Y(0) == 6 && LC_VALUE_Y(0) == 9 && LC_LABEL_Y(2) == 19 && LC_VALUE_Y(2) == 22);
-    CHECK(big2(17, LC_LABEL_Y(0), "BPM", PAL_T1) && cx(0, 6) == 17);
-    CHECK(big4(16, LC_VALUE_Y(0), "90", PAL_WHITE) && cx(0, 8) == 16);
-    CHECK(big2(54, LC_LABEL_Y(1), "SWING", PAL_T2) && cx(1, 10) == 54);
-    CHECK(big4(54, LC_VALUE_Y(1), "50", PAL_G4) && cx(1, 11) == 54);
-    CHECK(host_ch[LC_VALUE_Y(1) + 2][62] == 0 && big2(63, LC_VALUE_Y(1) + 2, "%", PAL_G3));
-    CHECK(host_ch[LC_VALUE_Y(1)][63] == 0 && host_ch[LC_VALUE_Y(1) + 1][64] == 0);   /* nothing over the unit */
-    CHECK(big2(15, LC_LABEL_Y(2), "CLICK", PAL_T3));
-    CHECK(SL_G_CLOCK_DEF == 0 && big4(14, LC_VALUE_Y(2), "OFF", PAL_G4));             /* G_CLOCK 0: OFF */
-    CHECK(big2(55, LC_LABEL_Y(3), "TUNE", PAL_T4));
-    CHECK(big4(55, LC_VALUE_Y(3), "0", PAL_G4) && big2(60, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
-    CHECK(centred(0) && centred(1) && centred(2) && centred(3));
-    /* the frame round the label and the value, centred in the quarter (columns 1..39, rows 4..14) */
-    CHECK(LC_VFRAME_X0(0) - 1 == 39 - LC_VFRAME_X1(0) && LC_VFRAME_Y0(0) - 4 == 14 - LC_VFRAME_Y1(0));
-    CHECK(LC_VFRAME_X0(1) - 41 + 1 >= 78 - LC_VFRAME_X1(1) && LC_VFRAME_X0(1) - 41 <= 78 - LC_VFRAME_X1(1));
-    CHECK(framed(0) && !framed(1) && !framed(2) && !framed(3));
-    /* the status bar and the footer */
-    CHECK(has(LC_BAR_Y, LC_BPM_X, "BPM 90"));
-    CHECK(has(LC_BAR_Y, LC_TRACK_X, "TRACK"));
-    CHECK(has(LC_BAR_Y, LC_TTILE_X, " 1 ") && host_pal[LC_BAR_Y][LC_TTILE_X] == PAL_INV_T1);
-    CHECK(has(LC_BAR_Y, LC_BUTTON_X, "GLO") && host_pal[LC_BAR_Y][LC_BUTTON_X] == PAL_WHITE);
-    CHECK(!has(LC_BAR_Y, LC_OCT_X, "OCT"));          /* octave 0: no OCT */
-    CHECK(host_ch[LC_RULE_Y][10] == TL_RULE && host_ch[LC_FRULE_Y][10] == TL_RULE);
-    CHECK(has(LC_FTEXT_Y, LC_FENGINE_X, "ANALOG 808 BOOM"));
-    CHECK(host_pal[LC_FTEXT_Y][LC_FENGINE_X] == PAL_WHITE && host_pal[LC_FTEXT_Y][LC_FENGINE_X + 7] == PAL_G4);
-    CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "GLO  1 PAGE  GLOBAL"));
-    /* the footer steps: 16, all empty, then blank */
-    CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == TL_STEP_OFF && host_ch[LC_FSTEP_Y][LC_FSTEP_X(15)] == TL_STEP_OFF);
-    CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(16)] == 0);
-    /* swing 0, a new project: 0 % */
-    v.swing = 0;
-    cards_draw(&v, 0);
-    CHECK(big4(56, LC_VALUE_Y(1), "0", PAL_G4) && big2(61, LC_VALUE_Y(1) + 2, "%", PAL_G3) && centred(1));
-    CHECK(host_ch[LC_VALUE_Y(1)][54] == 0 && host_ch[LC_VALUE_Y(1) + 3][55] == 0);   /* 50 % is gone */
-    CHECK(host_ch[LC_VALUE_Y(1) + 2][63] == 0 && host_ch[LC_VALUE_Y(1) + 3][64] == 0);
-    CHECK(big2(54, LC_LABEL_Y(1), "SWING", PAL_T2));
-}
-
-/* The widest values of milestone 2 fit inside their frames, centred: BPM 40..240, SWING 0..100 %, CLICK OFF, REC,
- * ON, TUNE -50..50 CT */
-static void test_global_widest(void)
-{
-    sl_view_t v = fresh();
-
-    v.bpm = 240;
-    v.swing = 100;
-    v.click = 1;
-    v.tune = -50;
-    show(LET_G, &v);
-    CHECK(big4(cx(0, 12), LC_VALUE_Y(0), "240", PAL_WHITE));
-    CHECK(big4(cx(1, 15), LC_VALUE_Y(1), "100", PAL_G4) && big2(cx(1, 15) + 13, LC_VALUE_Y(1) + 2, "%", PAL_G3));
-    CHECK(big4(cx(2, 12), LC_VALUE_Y(2), "REC", PAL_G4));
-    CHECK(big4(cx(3, 17), LC_VALUE_Y(3), "-50", PAL_G4) && big2(cx(3, 17) + 13, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
-    CHECK(cx(3, 17) + 17 <= LC_VFRAME_X1(3));
-    CHECK(centred(0) && centred(1) && centred(2) && centred(3));
-    CHECK(framed(0) && host_ch[LC_VALUE_Y(0)][LC_VFRAME_X0(0)] == TL_FRAME_L);
-    CHECK(host_ch[LC_VALUE_Y(0)][LC_VFRAME_X1(0)] == TL_FRAME_R);
-    /* the frame on TUNE: the value turns white, BPM grey, nothing outside the frames */
-    CHECK(cards_frame(3) == 1);
-    cards_draw(&v, 0);
-    CHECK(framed(3) && !framed(0));
-    CHECK(big4(cx(3, 17), LC_VALUE_Y(3), "-50", PAL_WHITE) && big2(cx(3, 17) + 13, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
-    CHECK(big4(cx(0, 12), LC_VALUE_Y(0), "240", PAL_G4));
-    CHECK(centred(0) && centred(3));
-    v.bpm = 40;
-    v.swing = 0;
-    v.click = 2;
-    v.tune = 50;
-    cards_draw(&v, 0);
-    CHECK(big4(cx(0, 8), LC_VALUE_Y(0), "40", PAL_G4) && big4(cx(2, 8), LC_VALUE_Y(2), "ON", PAL_G4));
-    CHECK(big4(cx(3, 13), LC_VALUE_Y(3), "50", PAL_WHITE));
-    CHECK(centred(0) && centred(1) && centred(2) && centred(3));
-}
-
-static void test_walk_and_change(void)
-{
-    sl_view_t v = fresh();
-
-    show(LET_G, &v);
-    CHECK(key(ACT_DIAL_NEXT, 0) == 1 && sent_n == 0);
-    CHECK(key(ACT_DIAL_NEXT, 0) == 1);
-    cards_draw(&v, 0);
-    CHECK(framed(2) && !framed(0) && !framed(1));
-    CHECK(host_ch[LC_VFRAME_Y0(0)][LC_VFRAME_X0(0)] == 0);
-    CHECK(big4(14, LC_VALUE_Y(2), "OFF", PAL_WHITE));
-    CHECK(big4(16, LC_VALUE_Y(0), "90", PAL_G4));
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_GLOBAL, SL_G_CLOCK, SLC_MODE_ADD, 1, 0, 0));
-    CHECK(key(ACT_DIAL_CHANGE, -10) == 1 && sent(SLC_GLOBAL, SL_G_CLOCK, SLC_MODE_ADD, 0xF6, 0xFF, 0));
-    /* the state answers: CLICK 2 shows ON */
-    v.click = 2;
-    cards_draw(&v, 0);
-    CHECK(big4(16, LC_VALUE_Y(2), "ON", PAL_WHITE) && centred(2));
-    /* up from BPM wraps to TUNE; the BPM goes as SLC_GLOBAL add */
-    CHECK(key(ACT_DIAL_PREV, 0) == 1 && key(ACT_DIAL_PREV, 0) == 1 && key(ACT_DIAL_PREV, 0) == 1);
-    CHECK(key(ACT_DIAL_CHANGE, 10) == 1 && sent(SLC_GLOBAL, SL_G_TUNE, SLC_MODE_ADD, 10, 0, 0));
-    CHECK(key(ACT_DIAL_NEXT, 0) == 1 && key(ACT_DIAL_CHANGE, -1) == 1);
-    CHECK(sent(SLC_GLOBAL, SL_G_BPM, SLC_MODE_ADD, 0xFF, 0xFF, 0));
-}
-
-/* The mouse (T18): a click frames value i on GLOBAL; on PRESETS (a list) it frames nothing */
-static void test_mouse_frame(void)
-{
-    sl_view_t v = fresh();
-
-    show(LET_G, &v);
-    CHECK(cards_frame(3) == 1);
-    cards_draw(&v, 0);
-    CHECK(framed(3) && !framed(0));
-    CHECK(big4(55, LC_VALUE_Y(3), "0", PAL_WHITE) && big2(60, LC_VALUE_Y(3) + 2, "CT", PAL_G3));
-    CHECK(cards_frame(4) == 0);
-    CHECK(key(ACT_DIAL_CHANGE, 2) == 1 && sent(SLC_GLOBAL, SL_G_TUNE, SLC_MODE_ADD, 2, 0, 0));
-    show(LET_P, &v);
-    CHECK(cards_frame(1) == 0);
-    cards_draw(&v, 0);
-    CHECK(host_pal[LC_LIST_Y][LC_LIST_X] == PAL_INV_WHITE);   /* the frame stays on the sound of track 1 */
-}
-
-/* A partial redraw: what did not change is left alone */
+/* A partial redraw: what did not change is left alone (the bar and the footer) */
 static void test_partial_redraw(void)
 {
     sl_view_t v = fresh();
 
-    show(LET_G, &v);
-    host_ch[LC_TITLE_Y][LC_TITLE_X] = 0x55;
-    host_ch[LC_VALUE_Y(1)][LC_QCX(1)] = 0x55;
+    show(&v);
+    host_ch[LC_BAR_Y][LC_TRACK_X] = 0x55;
     host_ch[LC_FTEXT_Y][LC_FENGINE_X] = 0x55;
     host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] = 0x55;
     cards_draw(&v, 0);                               /* nothing changed */
-    CHECK(host_ch[LC_TITLE_Y][LC_TITLE_X] == 0x55 && host_ch[LC_VALUE_Y(1)][LC_QCX(1)] == 0x55);
+    CHECK(host_ch[LC_BAR_Y][LC_TRACK_X] == 0x55);
     CHECK(host_ch[LC_FTEXT_Y][LC_FENGINE_X] == 0x55 && host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == 0x55);
     v.bpm = 120;
     cards_draw(&v, 0);
-    CHECK(big4(14, LC_VALUE_Y(0), "120", PAL_WHITE) && has(LC_BAR_Y, LC_BPM_X, "BPM 120") && centred(0));
-    CHECK(host_ch[LC_VALUE_Y(1)][LC_QCX(1)] == 0x55 && host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == 0x55);
+    CHECK(has(LC_BAR_Y, LC_BPM_X, "BPM 120") && host_ch[LC_BAR_Y][LC_TRACK_X] == 0x55);
+    CHECK(host_ch[LC_FTEXT_Y][LC_FENGINE_X] == 0x55 && host_ch[LC_FSTEP_Y][LC_FSTEP_X(0)] == 0x55);
     /* a step and the playhead: the footer steps only */
     v.trk[0].occ[0] = 0x02;
     v.trk[0].pos = 3;
@@ -344,7 +131,7 @@ static void test_partial_redraw(void)
     cards_draw(&v, 0);
     CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(1)] == TL_STEP_ON && host_pal[LC_FSTEP_Y][LC_FSTEP_X(1)] == PAL_T1);
     CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(3)] == TL_STEP_ON && host_pal[LC_FSTEP_Y][LC_FSTEP_X(3)] == PAL_WHITE);
-    CHECK(host_ch[LC_TITLE_Y][LC_TITLE_X] == 0x55 && host_ch[LC_VALUE_Y(1)][LC_QCX(1)] == 0x55);
+    CHECK(host_ch[LC_FTEXT_Y][LC_FENGINE_X] == 0x55);
     v.trk[0].pos = 4;
     cards_draw(&v, 0);
     CHECK(host_ch[LC_FSTEP_Y][LC_FSTEP_X(3)] == TL_STEP_OFF && host_pal[LC_FSTEP_Y][LC_FSTEP_X(3)] == PAL_T1);
@@ -363,7 +150,7 @@ static void test_presets_list(void)
     sl_view_t v = fresh();
     uint8_t x = LC_LIST_X;
 
-    show(LET_P, &v);
+    show(&v);
     CHECK(has(LC_LIST_Y, x + LC_KIND_DX, "BASS 808 BOOM"));
     CHECK(has(LC_LIST_Y, x + LC_MARK_DX, ">"));      /* the sound of track 1, framed */
     CHECK(host_pal[LC_LIST_Y][x] == PAL_INV_WHITE && host_pal[LC_LIST_Y][x + LC_COL_W - 1] == PAL_INV_WHITE);
@@ -373,7 +160,7 @@ static void test_presets_list(void)
     CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  5 PAGES  PRESETS"));
     /* track 2 has RHODES (row 22): the frame is on it */
     v.sel = 1;
-    show(LET_P, &v);
+    show(&v);
     CHECK(has(LC_LIST_Y + 22, x + LC_KIND_DX, "KEYS RHODES"));
     CHECK(host_pal[LC_LIST_Y + 22][x + LC_NAME_DX] == PAL_INV_WHITE);
     CHECK(host_pal[LC_LIST_Y][x + LC_NAME_DX] == PAL_G4);
@@ -403,7 +190,7 @@ static void test_presets_drums(void)
     uint8_t x = LC_LIST_X;
 
     v.sel = 3;
-    show(LET_P, &v);
+    show(&v);
     CHECK(has(LC_LIST_Y, x + LC_NAME_DX, sl_kit_name[0]));
     CHECK(has(LC_LIST_Y + 5, x + LC_NAME_DX, sl_kit_name[5]));
     CHECK(host_pal[LC_LIST_Y + 5][x + LC_NAME_DX] == PAL_INV_WHITE);
@@ -422,16 +209,12 @@ static void test_break_returns(void)
 {
     sl_view_t v = fresh();
 
-    show(LET_G, &v);
+    show(&v);
     CHECK(app_screen == SCREEN_CARDS);
     CHECK(key(ACT_PLAY, 0) == 0 && key(ACT_TEMPO, 1) == 0 && key(ACT_TRACK, 1) == 0);   /* for main */
-    CHECK(key(ACT_REC, 0) == 0);                     /* ENTER on GLOBAL: not this screen */
     CHECK(app_screen == SCREEN_CARDS);
     CHECK(key(ACT_HOME, 0) == 1 && sent_n == 0);
     CHECK(app_screen == SCREEN_TRACKS);
-    show(LET_P, &v);
-    CHECK(app_screen == SCREEN_CARDS);
-    CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS);
 }
 
 /* NOT YET and NO PI replace the status bar */
@@ -440,7 +223,7 @@ static void test_messages(void)
     sl_view_t v = fresh();
     uint8_t i;
 
-    show(LET_G, &v);
+    show(&v);
     cards_help("NOT YET");
     CHECK(has(LC_BAR_Y, 1, "NOT YET") && !has(LC_BAR_Y, LC_TRACK_X, "TRACK"));
     for (i = 0; i < 74; i++)
@@ -451,7 +234,7 @@ static void test_messages(void)
     cards_status("NO PI");
     CHECK(has(LC_BAR_Y, 1, "NO PI"));
     cards_status(0);
-    CHECK(has(LC_BAR_Y, LC_BUTTON_X, "GLO"));
+    CHECK(has(LC_BAR_Y, LC_BUTTON_X, "SAVE"));
 }
 
 /* C+O off TRACKS and DRUMS (plan 4 T9): the SAVE pages, which C+P opens, with the frame on PRESETS */
@@ -459,8 +242,8 @@ static void test_open_o_is_save_pages(void)
 {
     sl_view_t v = fresh();
 
-    show(LET_O, &v);
-    CHECK(app_screen == SCREEN_CARDS && cards_btn == LET_P);
+    show(&v);
+    CHECK(app_screen == SCREEN_CARDS);
     CHECK(has(LC_BAR_Y, LC_BUTTON_X, "SAVE"));
     CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  5 PAGES  PRESETS"));
     CHECK(has(LC_LIST_Y, LC_LIST_X + LC_KIND_DX, "BASS 808 BOOM"));
@@ -516,8 +299,8 @@ static void at_val(const sl_view_t *v, uint8_t i)
 {
     uint8_t n = i > 10 ? i - 1 : i;
 
-    show(LET_O, v);
-    cards_open(LET_O);
+    show(v);
+    cards_open();
     while (n--)
         key(ACT_DIAL_NEXT, 0);
     cards_draw(v, 0);
@@ -544,8 +327,8 @@ static void test_five_cards(void)
     choices_first(&v);
     files_opts = 1;
     files_age = FILES_AGE_NONE;
-    show(LET_O, &v);
-    CHECK(app_screen == SCREEN_CARDS && cards_btn == LET_P);
+    show(&v);
+    CHECK(app_screen == SCREEN_CARDS);
     CHECK(has(LC_BAR_Y, LC_BUTTON_X, "SAVE"));
     CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  5 PAGES  PRESETS"));
     /* PRESETS holds the frame: its list, the sound of track 1 framed */
@@ -570,7 +353,7 @@ static void test_five_cards(void)
     for (k = 0; k < 16; k++)
         CHECK(!sframed(k));
     /* C+O again: the next card, the frame on its first value */
-    cards_open(LET_O);
+    cards_open();
     cards_draw(&v, 0);
     CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  5 PAGES  USER   "));
     CHECK(card_is(0, "PRESETS", 0) && card_is(1, "USER", 1));
@@ -578,7 +361,7 @@ static void test_five_cards(void)
     CHECK(host_pal[LC_LIST_Y][LC_LIST_X + LC_NAME_DX] == PAL_WHITE);         /* the sound of the track, not framed */
     CHECK(has(LC_LIST_Y, LC_LIST_X + LC_MARK_DX, ">"));
     /* C+P too; DOWN walks the values in reading order across the cards, TOOLS skips its empty one */
-    cards_open(LET_P);
+    cards_open();
     cards_draw(&v, 0);
     CHECK(card_is(1, "USER", 0) && card_is(2, "SECTION", 1) && sframed(4) && !sframed(0));
     CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  5 PAGES  SECTION"));
@@ -590,24 +373,67 @@ static void test_five_cards(void)
     cards_draw(&v, 0);
     CHECK(sframed(9) && !sframed(11));
     /* up from USER SLOT wraps to FILE CHANGES; PRESETS keeps its list for UP and DOWN */
-    cards_open(LET_O);
-    cards_open(LET_O);
+    cards_open();
+    cards_open();
     cards_draw(&v, 0);
     CHECK(card_is(0, "PRESETS", 1) && card_is(4, "FILE", 0) && !sframed(12));
     CHECK(has(LC_FTEXT_Y, LC_FPAGE_X, "SAVE  5 PAGES  PRESETS"));
-    cards_open(LET_O);
+    cards_open();
     key(ACT_DIAL_PREV, 0);
     cards_draw(&v, 0);
     CHECK(sframed(15) && val_is(15, "NONE", PAL_WHITE) && card_is(4, "FILE", 1));
-    /* the mouse frames no value here (GLOBAL hit boxes) */
-    CHECK(cards_frame(0) == 0);
-    /* C+G: GLO, its one card */
-    cards_open(LET_G);
-    cards_draw(&v, 0);
-    CHECK(has(LC_TITLE_Y, LC_TITLE_X, "GLOBAL") && has(LC_FTEXT_Y, LC_FPAGE_X, "GLO  1 PAGE  GLOBAL"));
+}
+
+/* GLO left this screen for the page path (plan 5b T5): the card screen is SAVE pages only, with no GLOBAL card and
+ * no key of it sending SLC_GLOBAL */
+static void test_glo_not_in_cards(void)
+{
+    sl_view_t v = fresh();
+    uint8_t y, k;
+
+    show(&v);
+    CHECK(app_screen == SCREEN_CARDS && has(LC_BAR_Y, LC_BUTTON_X, "SAVE"));
+    for (y = 0; y < SCR_H; y++)
+        CHECK(!strstr(host_row(y), "GLOBAL") && !strstr(host_row(y), "GLO "));
+    for (k = 0; k < 10; k++) {                       /* twice round the five cards, the frame on the first */
+        cards_open();                                /* value of each */
+        key(ACT_DIAL_NEXT, 0);
+        sent_n = 0;
+        key(ACT_DIAL_CHANGE, -1);
+        CHECK(sent_n == 0 || sent_op != SLC_GLOBAL);
+    }
 }
 
 /* A GO value: RIGHT asks AGAIN on the status bar, RIGHT again sends */
+/* COLOR (theme.h): each full draw loads the styles of the theme of the state, the titles of the cards without the
+ * frame and the labels in the style of step 2; a new theme draws in full again; leaving for a screen without a theme
+ * loads scr_styles_m2, for another with one it keeps them */
+static void test_theme_on_full_draw(void)
+{
+    sl_view_t v = fresh();
+
+    v.theme = TH_GREEN;
+    show(&v);
+    CHECK(host_styles != scr_styles_m2 && host_styles[PAL_G4].ink == SCR_RGB(3, 7, 4));
+    CHECK(has(LC_SCARD_Y0(1) + 1, LC_SCARD_X0(1) + 2, "USER") && host_pal[LC_SCARD_Y0(1) + 1][LC_SCARD_X0(1) + 2] == TH_S2);
+    CHECK(host_pal[LC_CARD_Y0 + 1][2] == PAL_WHITE);                         /* PRESETS, with the frame */
+    CHECK(has(LC_SV_Y(0) + 1, LC_SV_X(0), "SLOT") && host_pal[LC_SV_Y(0) + 1][LC_SV_X(0)] == TH_S2);
+    CHECK(has(LC_BAR_Y, LC_TRACK_X, "TRACK") && host_pal[LC_BAR_Y][LC_TRACK_X] == TH_S2);
+    CHECK(host_pal[LC_BAR_Y][LC_BPM_X] == TH_S2 && host_pal[LC_BAR_Y][LC_TTILE_X] == PAL_INV_T1);
+    v.theme = TH_MONO;
+    cards_draw(&v, 0);
+    CHECK(host_styles == scr_styles_m2 && card_is(1, "USER", 0) && label_is(0, "SLOT"));
+    CHECK(host_pal[LC_BAR_Y][LC_TRACK_X] == PAL_G3 && host_pal[LC_BAR_Y][LC_BPM_X] == PAL_G4);
+    v.theme = TH_RED;
+    cards_draw(&v, 0);
+    app_screen = SCREEN_PAGES;
+    cards_leave();
+    CHECK(host_styles != scr_styles_m2);
+    app_screen = SCREEN_TRACKS;
+    cards_leave();
+    CHECK(host_styles == scr_styles_m2);
+}
+
 static void test_go_needs_two_presses(void)
 {
     sl_view_t v = fresh();
@@ -662,7 +488,7 @@ static void test_go_cancel_left(void)
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_TOOL, SLT_INIT, 0, 0, 0, 0));
     /* the next card (C+O) and BREAK cancel too */
     key(ACT_DIAL_CHANGE, 1);
-    cards_open(LET_O);
+    cards_open();
     CHECK(!has(LC_BAR_Y, 1, "AGAIN"));
     key(ACT_DIAL_PREV, 0);
     key(ACT_DIAL_PREV, 0);                           /* FILE AUTOSAVE, TOOLS NEW, INIT */
@@ -840,10 +666,6 @@ static void test_last_saved_text(void)
 
 int main(void)
 {
-    RUN(test_global_values);
-    RUN(test_global_widest);
-    RUN(test_walk_and_change);
-    RUN(test_mouse_frame);
     RUN(test_partial_redraw);
     RUN(test_presets_list);
     RUN(test_presets_drums);
@@ -851,6 +673,8 @@ int main(void)
     RUN(test_messages);
     RUN(test_open_o_is_save_pages);
     RUN(test_five_cards);
+    RUN(test_glo_not_in_cards);
+    RUN(test_theme_on_full_draw);
     RUN(test_go_needs_two_presses);
     RUN(test_go_cancel_left);
     RUN(test_go_timeout_1500ms);

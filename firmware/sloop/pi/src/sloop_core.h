@@ -78,6 +78,23 @@ uint32_t core_state_digest(void);
 uint16_t core_pattern_image(uint32_t k, uint8_t *buf, uint16_t max);
 uint32_t core_track_digest(uint32_t k);
 
+/* The page image of proto/sloop_page.h (sloop_page.c) for button btn (SLG_B_*) and the selected track into buf: the
+ * length, or 0 if btn >= SLG_B_N or max is too small. core_page_text: src in capitals into dst, NUL padded to n (a
+ * text of n characters or more has no NUL). */
+uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max);
+void     core_page_text(char *dst, const char *src, uint8_t n);
+/* FNV-1a over that image (as core_track_digest), 0 when it is empty (btn >= SLG_B_N) */
+uint32_t core_page_digest(uint8_t btn);
+/* SLC_PAGE (sloop_cmd.h): value idx (card x 4 + place) of the image of btn moved by steps, as a knob turn of SLOOP
+ * moves it (ui_input.c edit_param; a name list one name a step), then edit_changed. On HOME a setting moves as SLOOP's
+ * menu moves it (ui_menu.c mi_set: by the sign of steps, one value a call), then edit_cfg_changed if it changed. 0, or
+ * -1 (nothing changed) for a bad button or index, an empty place, an action row (HOME's ABOUT), a page not shown for
+ * the selected track, steps 0 or -128. */
+int      core_page_step(uint8_t btn, uint8_t idx, int8_t steps);
+/* HOME's settings (sloop_page.c), i: 0 COLOR (0 GREEN, 1 AMBER, 2 CYAN, 3 RED, 4 MONO: SLS_THEME), 1 FILTER RESO
+ * 0..10 (0 OFF), 2 STEP ADVANCE (1 OFF), 3 DRUM PREVIEW (1 ON); 0 for another i. SLOOP's defaults: 4, 0, 0, 0. */
+uint8_t  core_home(uint32_t i);
+
 /* Song mode (SLOOP's FELUCCA_ARRANGER): sections A..D are 0..3 (s is taken modulo 4). Called on the audio thread,
  * between blocks (the command hook), as SLOOP's UI calls them with the IRQ off. */
 void     core_section_store(uint32_t s);       /* project.c section_store: the loop into section s, live_sec s */
@@ -109,5 +126,27 @@ void     core_set_song_mode(uint8_t on);
 void     core_rec(uint32_t k);                 /* arm recording on track k (the REC key, as ui does), k >= 4 disarms */
 uint32_t core_panic_req(void);
 uint32_t core_midi_drum_lane(uint32_t note);
+int32_t  core_tflt_reso(void);                 /* fx.c tflt_reso: the track filter resonance FILTER RESO gives */
+/* SLOOP's page table (params.c PAGES) as it is, for the tests of the page image: page i's title ("" out of range),
+ * family (FAM_*, 0xFF out of range), param id of slot 0..3 (0xFF: an empty slot, or out of range), page_shown and
+ * page_for_drum on the selected track (0 out of range). core_pg_value: page_desc of the slot on the selected track
+ * through param_format, 1 and its label, text and unit as SLOOP writes them; 0 (and "") when page_desc gives none.
+ * core_engine_page_title: ENGINES[e]->page_title[n], 0 when the engine has none. */
+uint32_t    core_pages(void);
+const char *core_pg_title(uint32_t i);
+uint32_t    core_pg_fam(uint32_t i);
+uint32_t    core_pg_id(uint32_t i, uint32_t slot);
+int         core_pg_shown(uint32_t i);
+int         core_pg_for_drum(uint32_t i);
+int         core_pg_value(uint32_t i, uint32_t slot, char label[16], char text[16], char unit[8]);
+/* The widths of that slot as the image carries them (SLG_VF_TMAX and SLG_VF_UMAX bits of SLG_V_FLAGS): its widest
+ * param_format text and unit over the range of its descriptor, from the cache the image uses (fresh 0) or worked out
+ * again (fresh 1); 0 when page_desc gives none. */
+uint8_t     core_pg_widths(uint32_t i, uint32_t slot, int fresh);
+/* That cache filled before the audio starts (sloop_init): the widths of every descriptor of SLOOP but the few an engine
+ * desc hook makes, which are worked out as they first show. core_page_wcount: the descriptors in the cache. */
+void        core_page_warm(void);
+uint32_t    core_page_wcount(void);
+const char *core_engine_page_title(uint32_t e, uint32_t n);
 
 #endif

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* model: the SLOOP state block (proto/sloop_state.h, layout version 3) decoded into a view, and the diff of two
+/* model: the SLOOP state block (proto/sloop_state.h, version 5) decoded into a view, and the diff of two
  * views that tells the app which parts of the screen to draw again. Portable C: built by z88dk for the app and by
  * cc for the host test (tests/test_model.c). The code and rodata are in the bank SB_MODEL (screens.h), which main
  * maps to read the state; the views are resident, so main and every screen bank read them. No apostrophes in this
@@ -32,6 +32,7 @@ typedef struct {
     int16_t  bpm;               /* SLS_BPM */
     int16_t  swing;             /* SLS_SWING */
     int16_t  tune;              /* SLS_TUNE */
+    uint8_t  theme;             /* SLS_THEME (version 5): the HOME COLOR, 0 GREEN .. 4 MONO */
     sl_track_t trk[SL_NTRACKS];
     /* version 2: recording (SLD_REC) */
     uint8_t  rec;               /* SLS_REC: SLS_R_* */
@@ -80,7 +81,7 @@ typedef struct {
 /* The parts of the screen a change touches (sl_diff, and SLD_PAT from al_slots, applink.h). 32 bits: there are
  * more parts than 16. */
 typedef uint32_t sl_diff_t;
-#define SLD_HEAD     0x01UL                    /* a header field */
+#define SLD_HEAD     0x01UL                    /* a header field (the theme too) */
 #define SLD_TRK(k)   (0x02UL << (k))           /* the text of track k: engine, sound, level, pan, length, mute */
 #define SLD_STEPS(k) (0x20UL << (k))           /* the step occupancy of track k */
 #define SLD_POS      0x200UL                   /* any playhead */
@@ -100,7 +101,7 @@ typedef uint32_t sl_diff_t;
 #define SL_FRESH(v)       (((v)->song & SLS_G_FRESH) != 0)
 
 /* buf: len bytes of layout version ver (st_read). Returns 1 and fills v, or 0 (v untouched) if ver is not SLS_VER
- * (version 3: a version 1 or 2 block is refused, the app shows NO PI) or len is less than SLS_LEN. */
+ * (version 5: a block of an earlier version is refused, the app shows NO PI) or len is less than SLS_LEN. */
 uint8_t  sl_decode(const uint8_t *buf, uint16_t len, uint8_t ver, sl_view_t *v);
 
 /* The SLD_* bits of the parts that differ between a and b (0: the same); never SLD_PAT. */

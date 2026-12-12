@@ -29,6 +29,7 @@ static void core_project_apply(const project_t *p);   /* project.c:650 project_a
 #include "sloop_pattern.h"
 #include "sloop_edit.c"              /* the port of SLOOP's UI logic: it needs seq.c's statics (sloop_edit.h) */
 #include "sloop_keys.c"              /* the Next key events through seq.c key_down / key_up (sloop_event) */
+#include "sloop_page.c"              /* the page image (proto/sloop_page.h): params.c PAGES, page_desc, param_format */
 
 _Static_assert(CORE_FRAMES == CTL, "CORE_FRAMES must equal SLOOP CTL");
 _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
@@ -339,6 +340,7 @@ uint32_t core_arp_notes(uint32_t k, uint32_t list[65])
     return k < NPART ? arp_list(&trk[k], list, &cnt) : 0;
 }
 uint32_t core_midi_drum_lane(uint32_t note) { return midi_drum_lane(note); }
+int32_t core_tflt_reso(void) { return tflt_reso(); }
 uint32_t core_hits(uint8_t note[4])
 {
     uint32_t h = vis_hit;

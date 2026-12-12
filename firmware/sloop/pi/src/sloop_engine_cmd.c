@@ -7,6 +7,7 @@
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_pattern.h"
+#include "sloop_page.h"
 #include "sloop_ids.h"
 #include "sloop_bank.h"
 #include "sloop_core.h"
@@ -112,9 +113,14 @@ static uint32_t fav_key(void)
 
 static uint8_t cmd_file(const uint8_t *a);
 
+/* the page image (bulk slot SLG_SLOT): built again at the next sloop_bulk_dirty, not at the eighth (below) */
+static uint8_t g_page_now;
+
 uint8_t sloop_command(const uint8_t cmd[8])
 {
     const uint8_t *a = cmd + 2;
+    if (cmd[1] == SLC_PAGE || cmd[1] == SLC_SELECT || cmd[1] == SLC_SOUND || cmd[1] == SLC_VIEW)
+        g_page_now = 1;   /* (an op that changes what the image shows: it follows at once) */
     switch (cmd[1]) {
     case SLC_TRANSPORT:
         return rs(edit_transport(a[0]));
@@ -171,6 +177,8 @@ uint8_t sloop_command(const uint8_t cmd[8])
         return rs(edit_fav(a[0], fav_key()));
     case SLC_FILE:
         return cmd_file(a);
+    case SLC_PAGE:                     /* (core_page_step moves SLS_CHG) */
+        return rs(core_page_step(a[0], a[1], (int8_t)a[2]));
     default:                           /* (SLC_ERASE too: retired, the ERASE keys are key events) */
         return SLNX_RS_BADOP;
     }
@@ -300,6 +308,7 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver)
     put16(buf + SLS_BPM, core_global(SL_G_BPM));
     put16(buf + SLS_SWING, core_global(SL_G_SWING));
     put16(buf + SLS_TUNE, core_global(SL_G_TUNE));
+    buf[SLS_THEME] = core_home(0);   /* HOME COLOR (ed_theme, sloop_page.c) */
     for (uint32_t k = 0; k < SLC_NTRACKS; k++) {
         uint8_t *t = buf + SLS_TRK(k), steps = 0;
         if (k == SLC_DRUMS) {
@@ -326,9 +335,20 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver)
     return SLS_LEN;
 }
 
-/* The digests of the images last reported dirty. A first call has none: every track is dirty. */
-static uint32_t g_digest[SLC_NTRACKS];
+/* The digests of the images last reported dirty. A first call has none: every track is dirty. The page image
+ * (slot SLG_SLOT) is built at most every PAGE_PERIODS periods, or at the next call after an op that changes what it
+ * shows (g_page_now); its first digest is that of an empty image (0), as the slot is at start. */
+#define PAGE_PERIODS 8
+static uint32_t g_digest[SLC_NTRACKS], g_page_digest;
 static int g_digest_valid;
+static uint8_t g_page_age;
+
+/* the page image the view shows: its digest, 0 on a view with none */
+static uint32_t page_digest(void)
+{
+    int btn = edit_page();
+    return btn < 0 ? 0 : core_page_digest((uint8_t)btn);
+}
 
 uint8_t sloop_bulk_dirty(void)
 {
@@ -339,11 +359,24 @@ uint8_t sloop_bulk_dirty(void)
         g_digest[k] = d;
     }
     g_digest_valid = 1;
+    if (g_page_now || ++g_page_age >= PAGE_PERIODS) {
+        uint32_t d = page_digest();
+        if (d != g_page_digest) dirty |= 1u << SLG_SLOT;
+        g_page_digest = d;
+        g_page_now = 0;
+        g_page_age = 0;
+    }
     return dirty;
 }
 
 uint16_t sloop_bulk(uint8_t slot, uint8_t *buf, uint16_t max, uint8_t *ver)
 {
+    int btn;
+    if (slot == SLG_SLOT) {
+        btn = edit_page();
+        *ver = SLG_VER;
+        return btn < 0 ? 0 : core_page_image((uint8_t)btn, buf, max);
+    }
     if (slot >= SLC_NTRACKS) return 0;
     *ver = SLP_VER;
     return core_pattern_image(slot, buf, max);

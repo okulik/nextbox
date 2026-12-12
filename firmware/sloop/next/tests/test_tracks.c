@@ -357,9 +357,9 @@ static void test_dials_after_cards_no_debris(void)
     memset(&app_dials, 0, sizeof app_dials);
     screen_bank(SB_TRACKS);                          /* as main.c maps them (nothing on the host) */
     tracks_draw(NULL, 0, 1);                    /* the start: no state yet */
-    tracks_leave();                                  /* C+G, as main.c draw does it */
+    tracks_leave();                                  /* C+P, as main.c draw does it */
     screen_bank(SB_CARDS);
-    cards_open(LET_G);
+    cards_open();
     cards_draw(NULL, 1);
     /* the host draws no glyph pixels: stand in for them, ink 1 in every definition the cards may have used */
     memset(host_tdef[TL_COUNT], (ART_INK << 4) | ART_INK, (size_t)(256 - TL_COUNT) * 32);

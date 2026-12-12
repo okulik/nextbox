@@ -169,7 +169,6 @@ static void test_not_yet(void)
     CHECK(keys_ready(act(ACT_REDO, 0)) == 1);
     CHECK(keys_ready(act(ACT_CLEAR, 0)) == 1);
     CHECK(keys_ready(act(ACT_VIS, 0)) == 0);
-    CHECK(keys_ready(act(ACT_MENU, 0)) == 0);
     CHECK(keys_ready(act(ACT_PLAY, 0)) == 1);
     CHECK(keys_ready(act(ACT_OCT_DN, 0)) == 1);
     CHECK(keys_ready(act(ACT_OCT_UP, 0)) == 1);
@@ -182,28 +181,49 @@ static void test_not_yet(void)
 }
 
 /* The pages: C+G (GLO) and C+P / S+P (PRESETS) are ready since T17, C+S (SEQ NOTES) on a synth track since plan 3
- * T14, C+S and C+E on the drum track (DRUMS) since T15, C+O (SONG or SAVE pages) since plan 4 T9, the other
- * letters are not */
+ * T14, C+S and C+E on the drum track (DRUMS) since T15, C+O (SONG or SAVE pages) since plan 4 T9, every other letter
+ * since plan 5b T5 (test_page_keys_ready) */
 static void test_pages_ready(void)
 {
-    static const uint8_t no[] = { LET_F, LET_A, LET_K, LET_N, LET_L };
-    unsigned i;
-
     CHECK(keys_ready(keys_action(KC_G, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_O, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_P, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_P, 0, 1)) == 1);
     CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 1);   /* S+G: the MIX layer since plan 5a T6 */
-    for (i = 0; i < sizeof no; i++)
-        CHECK(keys_ready(act(ACT_PAGES, no[i])) == 0);
-    CHECK(keys_ready(keys_action(KC_N, 0, 1)) == 0);
-    kbd_track = 1;
-    CHECK(keys_ready(keys_action(KC_S, 1, 0)) == 1);
-    CHECK(keys_ready(keys_action(KC_E, 1, 0)) == 0);
     kbd_track = 3;
     CHECK(keys_ready(keys_action(KC_S, 1, 0)) == 1);
     CHECK(keys_ready(keys_action(KC_E, 1, 0)) == 1);
     kbd_track = 0;
+}
+
+/* The page screens of plan 5b T5 (spec 10.20): C+N, S+N (ENV), C+L, S+L (LFO), C+F (FX), C+K (SEL), C+E on a synth
+ * track (EDIT), C+A (ARP), C+G (GLO); on the drum track main says DRUM TRACK for N, L, K and A (the key is ready) */
+static void test_page_keys_ready(void)
+{
+    static const uint8_t cs[] = { KC_N, KC_L, KC_F, KC_K, KC_E, KC_A, KC_G };
+    static const uint8_t let[] = { LET_N, LET_L, LET_F, LET_K, LET_E, LET_A, LET_G };
+    unsigned i;
+    uint8_t k;
+
+    for (k = 0; k < 4; k++) {
+        kbd_track = k;
+        for (i = 0; i < sizeof cs; i++) {
+            CHECK(is(keys_action(cs[i], 1, 0), ACT_PAGES, let[i]));
+            CHECK(keys_ready(keys_action(cs[i], 1, 0)) == 1);
+        }
+        CHECK(is(keys_action(KC_N, 0, 1), ACT_PAGES, LET_N) && keys_ready(keys_action(KC_N, 0, 1)) == 1);
+        CHECK(is(keys_action(KC_L, 0, 1), ACT_PAGES, LET_L) && keys_ready(keys_action(KC_L, 0, 1)) == 1);
+    }
+    kbd_track = 0;
+}
+
+/* S+BREAK: HOME (the settings menu, plan 5b T5 its screen, T6 its rows); GRAPH (the visualiser) is still to come */
+static void test_menu_key_ready(void)
+{
+    CHECK(is(keys_action(KC_BREAK, 0, 1), ACT_MENU, 0));
+    CHECK(keys_ready(keys_action(KC_BREAK, 0, 1)) == 1);
+    CHECK(keys_ready(act(ACT_MENU, 0)) == 1);
+    CHECK(keys_ready(act(ACT_VIS, 0)) == 0);
 }
 
 /* The note the ISR would play for a key code (kbd.asm key_down), or -1 */
@@ -641,8 +661,8 @@ static void test_s_f_a_k_g_ready(void)
     CHECK(keys_ready(keys_action(KC_G, 0, 1)) == 1);
     CHECK(keys_ready(act(ACT_LAYER, LET_F)) == 1 && keys_ready(act(ACT_LAYER, LET_A)) == 1);
     CHECK(keys_ready(act(ACT_LAYER, LET_K)) == 1 && keys_ready(act(ACT_LAYER, LET_G)) == 1);
-    /* the pages of those letters are still to come (plan 5b) */
-    CHECK(keys_ready(keys_action(KC_F, 1, 0)) == 0 && keys_ready(keys_action(KC_K, 1, 0)) == 0);
+    /* the pages of those letters too, since plan 5b T5 */
+    CHECK(keys_ready(keys_action(KC_F, 1, 0)) == 1 && keys_ready(keys_action(KC_K, 1, 0)) == 1);
 }
 
 /* The flags byte at octave 0 on screen s: its layer */
@@ -806,6 +826,8 @@ int main(void)
     RUN(test_shift_letters_not_confused);
     RUN(test_not_yet);
     RUN(test_pages_ready);
+    RUN(test_page_keys_ready);
+    RUN(test_menu_key_ready);
     RUN(test_drum_map);
     RUN(test_octave);
     RUN(test_feed_shifts);

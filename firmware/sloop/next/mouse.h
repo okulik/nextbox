@@ -52,13 +52,12 @@ int8_t mouse_drag(mouse_t *m);
 /* The wheel steps since the last call. */
 int8_t mouse_wheel(mouse_t *m);
 
-/* What is under the cell (cx, cy) on screen (SCREEN_TRACKS or SCREEN_CARDS, cards.h), from the hit boxes of
- * layout.h: on TRACKS dial 0..3 or HIT_TRACK(k) for a track row, on the card screen the GLOBAL value 0..3;
- * otherwise HIT_NONE. */
+/* What is under the cell (cx, cy) on TRACKS, from the hit boxes of layout.h: dial 0..3 or HIT_TRACK(k) for a track
+ * row, otherwise HIT_NONE. (The page screens hit their values with pages_hit, pages.h.) */
 #define HIT_TRACK(k)   (0x10 + (k))
 #define HIT_IS_TRACK(h) (((h) & 0xFC) == 0x10)
 #define HIT_NONE       0xFF
-uint8_t layout_hit(uint8_t screen, uint8_t cx, uint8_t cy);
+uint8_t layout_hit(uint8_t cx, uint8_t cy);
 
 /* Z80 only. mouse_init: the arrow into sprite pattern 0, every sprite hidden, the sprite layer on over the
  * tilemap and the border (NR 0x15), the sprite clip window the whole display. Call it after scr_init.

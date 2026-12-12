@@ -52,11 +52,11 @@ SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 # sloop_core.c includes SLOOP's firmware/host/preview.c and through it SLOOP's firmware sources: all of them are
 # prerequisites, so a submodule bump or edit rebuilds the object.
 SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
-# sloop_edit.c (the port of SLOOP's UI logic), sloop_keys.c (the Next key events) and sloop_files.c (the file images)
-# are included by sloop_core.c, never compiled alone. The files use the platform's CRC-32 (proto/crc32.c): whatever links the core links it too
-# (HOSTCORE_LINK; nextboxd has it already).
+# sloop_edit.c (the port of SLOOP's UI logic), sloop_keys.c (the Next key events), sloop_page.c (the page image) and
+# sloop_files.c (the file images) are included by sloop_core.c, never compiled alone. The files use the platform's
+# CRC-32 (proto/crc32.c): whatever links the core links it too (HOSTCORE_LINK; nextboxd has it already).
 SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_edit.c $(SLOOP_SRC)/sloop_edit.h \
-  $(SLOOP_SRC)/sloop_keys.c $(NB_PLATFORM)/proto/slnx.h \
+  $(SLOOP_SRC)/sloop_keys.c $(SLOOP_SRC)/sloop_page.c $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/slnx.h \
   $(SLOOP_SRC)/sloop_files.c $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.h \
   $(SLOOP_PROTO)/sloop_cmd.h $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_HEADERS) $(SLOOP_FW) \
   $(SLOOPFW_DONE)
@@ -124,7 +124,8 @@ NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
   -I$(NB_PLATFORM)/proto
 SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_SRC)/sloop_edit.h $(SLOOP_PROTO)/sloop_cmd.h \
-  $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(NB_PLATFORM)/proto/slnx.h $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
+  $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/slnx.h \
+  $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
 $(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)
 	@mkdir -p $(HOSTDIR)
@@ -134,6 +135,11 @@ $(HOSTDIR)/test_demo: $(SLOOP_T)/test_demo.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(S
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(NB_PSRC)/stats.h
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE_LINK) -lm
+
+$(HOSTDIR)/test_page: $(SLOOP_T)/test_page.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
+  $(SLOOP_PROTO)/sloop_page.h $(SLOOP_PROTO)/sloop_state.h $(GEN)/sloop_ids.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_page.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h $(GEN)/sloop_ids.h
@@ -146,7 +152,7 @@ $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/f
 # the build that ran last left its binary for both.
 $(HOSTDIR)/test_sloop_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
   $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
-  $(HOSTDIR)/nxb_render
+  $(SLOOP_PROTO)/sloop_page.h $(HOSTDIR)/nxb_render
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -DNXB_RENDER='"$(abspath $(HOSTDIR))/nxb_render"' \
 	  -DNXB_ACCEPT_FILE='"$(abspath $(HOSTDIR))/test_files_accept.nxb"' -o $@ $(SLOOP_T)/test_files.c $(HOSTCORE_LINK) -lm
@@ -207,11 +213,12 @@ filesmoke: $(HOSTDIR)/test_sloop_files $(HOSTDIR)/nxb_render
 # nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
 # and ROLL key events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase
 # averages 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
+PERFCHECK_ARGS ?=
 .PHONY: perfcheck
 perfcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/perfcheck.py nextpi:/opt/nextbox/
-	ssh nextpi python3 /opt/nextbox/perfcheck.py
+	ssh nextpi python3 /opt/nextbox/perfcheck.py $(PERFCHECK_ARGS)
 
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
@@ -262,6 +269,16 @@ $(HOSTDIR)/test_edit_song: $(SLOOP_T)/test_edit_song.c $(NB_PT)/t.h $(SLOOP_T)/f
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_song.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
+$(HOSTDIR)/test_edit_page: $(SLOOP_T)/test_edit_page.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_page.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+
+$(HOSTDIR)/test_edit_home: $(SLOOP_T)/test_edit_home.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+  $(SLOOP_SRC)/sloop_core.h
+	@mkdir -p $(HOSTDIR)
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_home.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+
 $(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
   $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
   $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
@@ -279,7 +296,8 @@ $(HOSTDIR)/test_edit_files: $(SLOOP_T)/test_edit_files.c $(NB_PT)/t.h $(SLOOP_T)
 	  -lm -lpthread
 
 SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_sloop_files test_edit_files
+  test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_sloop_files test_edit_files test_page \
+  test_edit_page test_edit_home
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
@@ -382,6 +400,14 @@ $(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
 
 sloop-font-force:
 
+# The logo of Nextbox on ABOUT (home.c): its 96 x 48 pixel version (docs/logo/nextbox-96x48.txt, made from
+# nextbox.svg by tools/raster_logo.py) as its different tiles, the 12 x 6 map of them and its colours
+# (tools/gen_logo.py)
+GEN_LOGO := $(SLOOP_MOD)/tools/gen_logo.py
+$(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
+	@mkdir -p $(GEN)
+	python3 $(GEN_LOGO) docs/logo/nextbox-96x48.txt $@
+
 # The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
 # target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
 # sloop-next-test: the host tests of the app's portable C (no Docker).
@@ -389,12 +415,12 @@ SLOOP_NEXT_APPS := nextbox-sloop tilespike
 SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
 .PHONY: $(SLOOP_NEXT_APPS) sloop-next-test
 sloop-next: $(SLOOP_NEXT_APPS)
-$(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h
+$(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
 	$(SLOOP_NEXT_MAKE) $@
 NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
-sloop-next-test:
+sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h
 	$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += sloop-next-test
 
@@ -402,6 +428,7 @@ MODULE_TESTS += sloop-next-test
 LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/next/dials.c $(SLOOP_MOD)/next/tracks.c \
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
   $(SLOOP_MOD)/next/screentab.c $(SLOOP_MOD)/next/notes.c \
-  $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c \
+  $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c $(SLOOP_MOD)/next/pages.c \
+  $(SLOOP_MOD)/next/home.c \
   $(wildcard $(SLOOP_MOD)/next/tests/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common
