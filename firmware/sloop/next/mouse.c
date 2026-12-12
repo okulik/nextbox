@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "layout.h"
-#include "cards.h"
 #include "mouse.h"
 
 /* The work is done on a static copy of *m: sdcc reaches a static struct in far fewer bytes than one through a
@@ -112,20 +111,15 @@ static uint8_t in(uint8_t cx, uint8_t cy, uint8_t x, uint8_t y, uint8_t w, uint8
     return (uint8_t)(cx - x) < w && (uint8_t)(cy - y) < h;
 }
 
-uint8_t layout_hit(uint8_t screen, uint8_t cx, uint8_t cy)
+uint8_t layout_hit(uint8_t cx, uint8_t cy)
 {
     uint8_t k;
 
     for (k = 0; k < 4; k++) {
-        if (screen == SCREEN_CARDS) {
-            if (in(cx, cy, LC_HIT_VAL_X(k), LC_HIT_VAL_Y(k), LC_HIT_VAL_W, LC_HIT_VAL_H))
-                return k;
-        } else {
-            if (in(cx, cy, LY_HIT_DIAL_X(k), LY_HIT_DIAL_Y, LY_HIT_DIAL_W, LY_HIT_DIAL_H))
-                return k;
-            if (in(cx, cy, LY_HIT_TRK_X, LY_HIT_TRK_Y(k), LY_HIT_TRK_W, LY_HIT_TRK_H))
-                return HIT_TRACK(k);
-        }
+        if (in(cx, cy, LY_HIT_DIAL_X(k), LY_HIT_DIAL_Y, LY_HIT_DIAL_W, LY_HIT_DIAL_H))
+            return k;
+        if (in(cx, cy, LY_HIT_TRK_X, LY_HIT_TRK_Y(k), LY_HIT_TRK_W, LY_HIT_TRK_H))
+            return HIT_TRACK(k);
     }
     return HIT_NONE;
 }

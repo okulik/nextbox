@@ -435,7 +435,7 @@ static void mouse(void)
     mouse_poll(m);
     hit = HIT_NONE;                    /* REC, STEPS ...: keys */
     if (app_screen == SCREEN_TRACKS) {
-        hit = layout_hit(SCREEN_TRACKS, m->cx, m->cy);
+        hit = layout_hit(m->cx, m->cy);
     } else if (app_screen == SCREEN_PAGES) {
         screen_bank(SB_PAGES);
         hit = pages_hit(m->cx, m->cy);

@@ -107,27 +107,21 @@ static void test_hits(void)
 {
     uint8_t k;
 
-    CHECK(layout_hit(SCREEN_TRACKS, LY_DIAL_CX(3), LY_DIAL_Y + 1) == 3);   /* the centre of dial 3 */
-    CHECK(layout_hit(SCREEN_TRACKS, 20, 9) == HIT_TRACK(1));
+    CHECK(layout_hit(LY_DIAL_CX(3), LY_DIAL_Y + 1) == 3);   /* the centre of dial 3 */
+    CHECK(layout_hit(20, 9) == HIT_TRACK(1));
     for (k = 0; k < 4; k++) {
-        CHECK(layout_hit(SCREEN_TRACKS, LY_DIAL_CX(k), LY_DVALUE_Y) == k);
-        CHECK(layout_hit(SCREEN_TRACKS, LY_HIT_DIAL_X(k), LY_HIT_DIAL_Y) == k);
-        CHECK(layout_hit(SCREEN_TRACKS, LY_HIT_DIAL_X(k) + LY_HIT_DIAL_W - 1, LY_HIT_DIAL_Y + LY_HIT_DIAL_H - 1) == k);
-        CHECK(layout_hit(SCREEN_TRACKS, LY_HIT_DIAL_X(k) - 1, LY_HIT_DIAL_Y) == HIT_NONE);
-        CHECK(layout_hit(SCREEN_TRACKS, LY_HIT_DIAL_X(k) + LY_HIT_DIAL_W, LY_HIT_DIAL_Y) == HIT_NONE);
-        CHECK(layout_hit(SCREEN_TRACKS, 0, LY_TRK_Y(k)) == HIT_TRACK(k));
-        CHECK(layout_hit(SCREEN_TRACKS, 79, LY_TRK_Y(k) + LY_TRK_H - 1) == HIT_TRACK(k));
-        CHECK(layout_hit(SCREEN_TRACKS, 40, LY_TRK_Y(k) + LY_TRK_H) == HIT_NONE);   /* the gap below the row */
-        CHECK(layout_hit(SCREEN_CARDS, LC_QCX(k), LC_VALUE_Y(k)) == k);          /* a card value */
-        CHECK(layout_hit(SCREEN_CARDS, LC_VFRAME_X0(k), LC_VFRAME_Y0(k)) == k);
-        CHECK(layout_hit(SCREEN_CARDS, LC_VFRAME_X1(k), LC_VFRAME_Y1(k)) == k);
-        CHECK(layout_hit(SCREEN_CARDS, LC_VFRAME_X1(k) + 1, LC_VFRAME_Y1(k)) == HIT_NONE);
+        CHECK(layout_hit(LY_DIAL_CX(k), LY_DVALUE_Y) == k);
+        CHECK(layout_hit(LY_HIT_DIAL_X(k), LY_HIT_DIAL_Y) == k);
+        CHECK(layout_hit(LY_HIT_DIAL_X(k) + LY_HIT_DIAL_W - 1, LY_HIT_DIAL_Y + LY_HIT_DIAL_H - 1) == k);
+        CHECK(layout_hit(LY_HIT_DIAL_X(k) - 1, LY_HIT_DIAL_Y) == HIT_NONE);
+        CHECK(layout_hit(LY_HIT_DIAL_X(k) + LY_HIT_DIAL_W, LY_HIT_DIAL_Y) == HIT_NONE);
+        CHECK(layout_hit(0, LY_TRK_Y(k)) == HIT_TRACK(k));
+        CHECK(layout_hit(79, LY_TRK_Y(k) + LY_TRK_H - 1) == HIT_TRACK(k));
+        CHECK(layout_hit(40, LY_TRK_Y(k) + LY_TRK_H) == HIT_NONE);   /* the gap below the row */
     }
-    CHECK(layout_hit(SCREEN_TRACKS, 20, 0) == HIT_NONE);                    /* the header */
-    CHECK(layout_hit(SCREEN_TRACKS, 20, LY_DRULE_Y) == HIT_NONE);
-    CHECK(layout_hit(SCREEN_TRACKS, 20, LY_HELP_Y) == HIT_NONE);
-    CHECK(layout_hit(SCREEN_CARDS, 2, 9) == HIT_NONE);                      /* no track rows on a card */
-    CHECK(layout_hit(SCREEN_CARDS, 40, 0) == HIT_NONE);
+    CHECK(layout_hit(20, 0) == HIT_NONE);                    /* the header */
+    CHECK(layout_hit(20, LY_DRULE_Y) == HIT_NONE);
+    CHECK(layout_hit(20, LY_HELP_Y) == HIT_NONE);
 }
 
 /* The app frames a dial on hover only when the cell changes: a still pointer, or a move inside its cell, must not
