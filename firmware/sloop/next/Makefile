@@ -45,7 +45,7 @@ tilespike: $(OUT)/tilespike.nex
 # bank 16 KB but banks 31 and 32 8 KB, bank 33 up to its buffers at 0xF500 in its second page, 13,568 bytes, and bank
 # 34 up to its buffers at 0xFC00, 15,360 bytes: pg_fetch maps the second bulk page into slot 6; the shared page code
 # under 0x1000) and fails the build past it. The logo of ABOUT is $(GEN)/nextbox_logo.h (tools/gen_logo.py, from
-# docs/logo/nextbox-64x32.txt: module.mk).
+# docs/logo/nextbox-96x48.txt: module.mk).
 # PAGES_CANNED=1 builds the dev hook of plan 5b task 4 (owner checkpoint O1): pages.c draws canned page images
 # ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV, FX, EDIT ANALOG and GLO of the mockup m5b-sound.html) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag

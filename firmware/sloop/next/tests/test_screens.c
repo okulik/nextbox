@@ -524,7 +524,7 @@ static void test_home_about_rows(void)
     sl_view_t v = state();
 
     show(SCREEN_ABOUT, &v);
-    CHECK(has(0, 1, "ABOUT") && has(10, 1, "BY OREST KULIK"));
+    CHECK(has(0, 1, "ABOUT") && has(6, 16, "BY OREST KULIK"));
     screen_map(SCREEN_ABOUT)->help("NOT YET");
     screen_map(SCREEN_ABOUT)->draw(&v, 0, 0);
     CHECK(has(0, 1, "NOT YET"));

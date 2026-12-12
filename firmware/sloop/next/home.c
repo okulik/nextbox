@@ -6,7 +6,8 @@
  * shown changes (a new image, the tab, the row, a message, the theme) every row is made again: the screens are small,
  * and the diff keeps the writes to what changed. The line, the text and the tiles are those of the page screens
  * (tiletext.h, also in pages.c, in another bank): the app font, its medium glyphs (the rows of a glyph each twice, two
- * tiles a character) for the tab line, and the big text on the 15 quadrant tiles.
+ * tiles a character) for the tab line, and the big text on the 15 quadrant tiles. ABOUT has no big text: NEXTBOX is
+ * the app font at 2 x on tiles of its own, beside the logo.
  *
  * zsdcc: the tables of this bank are reached through pointers and the strings go straight to the calls (a banked
  * address split into bytes is refused by z80asm, docs/next-memory.md); byte arithmetic is cast to uint8_t. */
@@ -30,7 +31,7 @@
 #define MSG_FRAMES 75             /* 1.5 s: a message over row 0 (pages.c) */
 #define HM_IMG_MAX 600            /* home_img: the image of HOME is SLG_CARD(4), 584 bytes */
 #define HM_TABS 4                 /* tabs on the tab line at most */
-#define AB_RULE_Y 16              /* ABOUT: the rule between the project and SLOOP */
+#define AB_RULE_Y 12              /* ABOUT: the rule between the project and SLOOP */
 #define CH_K 75
 #define CH_SLASH 47
 #define CH_0 48
@@ -64,23 +65,26 @@ static uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
 #define S home_ram
 #define L home_line
 
-/* A line of ABOUT (row 176): its row, its style (AB_HI: names, PAL_G4; AB_AMB: the addresses and the platform,
- * TH_TITLE; AB_DIM: Felucca and the keys, PAL_G3; the greys of the mockup P_HI, P_AMB, P_DIM) and its text */
+/* A line of ABOUT (row 176, as changed at O2: design B, FOR THE SPECTRUM NEXT dropped): its row, its column, its
+ * style (AB_HI: names, PAL_G4; AB_AMB: the addresses, TH_TITLE; AB_DIM: Felucca and the keys, PAL_G3; the greys of
+ * the mockup P_HI, P_AMB, P_DIM) and its text. The lines of the project one under the other beside the logo, under
+ * NEXTBOX; those of SLOOP under the rule, Felucca after a blank row. */
 #define AB_HI  0
 #define AB_AMB 1
 #define AB_DIM 2
-#define AB_N   8
-typedef struct { uint8_t y, role; const char *s; } ab_line_t;
+#define AB_N   7
+typedef struct { uint8_t y, x, role; const char *s; } ab_line_t;
 static const ab_line_t AB_LINES[AB_N] = {
-    { 8, AB_AMB, "FOR THE SPECTRUM NEXT" },
-    { 10, AB_HI, "BY OREST KULIK" },
-    { 12, AB_AMB, "GITHUB.COM/OKULIK/NEXTBOX" },
-    { 14, AB_HI, "GPL-3.0, NO WARRANTY" },
-    { 18, AB_HI, "BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89" },
-    { 20, AB_AMB, "GITHUB.COM/ISOD89/SLOOP-FM1" },
-    { 22, AB_DIM, "SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS" },
-    { AB_BACK_Y, AB_DIM, "1 OR BREAK BACK" },
+    { 6, AB_NAME_X, AB_HI, "BY OREST KULIK" },
+    { 7, AB_NAME_X, AB_AMB, "GITHUB.COM/OKULIK/NEXTBOX" },
+    { 8, AB_NAME_X, AB_HI, "GPL-3.0, NO WARRANTY" },
+    { 14, AB_TEXT_X, AB_HI, "BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89" },
+    { 15, AB_TEXT_X, AB_AMB, "GITHUB.COM/ISOD89/SLOOP-FM1" },
+    { 17, AB_TEXT_X, AB_DIM, "SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS" },
+    { AB_BACK_Y, AB_TEXT_X, AB_DIM, "1 OR BREAK BACK" },
 };
+/* The tiles of ABOUT fit the range: NEXTBOX from HM_TNAME, then the logo to tile 255 */
+typedef char ab_tiles_fit[HM_TNAME + 4 * AB_NAME_NT <= 256 - NB_LOGO_NT ? 1 : -1];
 
 /* The tables of the bank, through functions (a banked address kept in a local may be split into bytes) */
 static const ab_line_t *ab_lines(void)
@@ -96,6 +100,11 @@ static const uint8_t *logo_tiles(void)
 static const uint16_t *logo_rgb(void)
 {
     return NB_LOGO_RGB;
+}
+
+static const uint8_t *logo_map(void)
+{
+    return NB_LOGO_MAP;
 }
 
 /* The line, the text and the tile definitions (tiletext.h, the same source as pages.c): the medium glyphs those of
@@ -293,10 +302,25 @@ static void home_row(uint8_t y)
     }
 }
 
-/* Row y of ABOUT, into the line: the logo and NEXTBOX, the lines of row 176, the rule between them */
+/* Row r (0 top, 1 bottom) of s at 2 x, at the pen: each letter the tiles of the first letter of s like it (def_name) */
+static void name_row(const char *s, uint8_t r)
+{
+    uint8_t i, j, t;
+
+    for (i = 0; s[i]; i++) {
+        for (j = 0; s[j] != s[i]; j++)
+            ;
+        t = (uint8_t)(HM_TNAME + 4 * j + 2 * r);
+        emit(t);
+        emit((uint8_t)(t + 1));
+    }
+}
+
+/* Row y of ABOUT, into the line: the logo, NEXTBOX and the lines of row 176 beside it, the rule, the lines under it */
 static void about_row(uint8_t y)
 {
     const ab_line_t *p = ab_lines();
+    const uint8_t *m;
     uint8_t i, r = (uint8_t)(y - AB_LOGO_Y);
 
     blank(0, SCR_W);
@@ -305,26 +329,74 @@ static void about_row(uint8_t y)
     } else if (y == LC_RULE_Y) {
         rule(0, SCR_W);
     } else if (y == AB_RULE_Y) {
-        rule(1, SCR_W - 1);
-    } else if (r < NB_LOGO_H) {
-        pen(AB_LOGO_X, HM_LOGO_PAL);
-        for (i = 0; i < NB_LOGO_W; i++)
-            emit((uint8_t)(HM_TLOGO + NB_LOGO_W * r + i));
-        pen(AB_NAME_X, PAL_WHITE);
-        text((const uint8_t *)"NEXTBOX", 7, SC_B, r);
+        rule(AB_TEXT_X, SCR_W - AB_TEXT_X);
     } else {
+        if (r < NB_LOGO_H) {
+            m = logo_map() + NB_LOGO_W * r;
+            pen(AB_LOGO_X, HM_LOGO_PAL);
+            for (i = 0; i < NB_LOGO_W; i++)
+                emit((uint8_t)(HM_TLOGO + m[i]));
+        }
+        if ((uint8_t)(y - AB_NAME_Y) < 2) {
+            pen(AB_NAME_X, PAL_WHITE);
+            name_row("NEXTBOX", (uint8_t)(y - AB_NAME_Y));
+        }
         for (i = 0; i < AB_N; i++, p++)
             if (p->y == y) {
-                pen(1, p->role == AB_HI ? PAL_G4 : p->role == AB_AMB ? TH_TITLE(S.theme) : PAL_G3);
-                str(p->s, SCR_W - 1);
+                pen(p->x, p->role == AB_HI ? PAL_G4 : p->role == AB_AMB ? TH_TITLE(S.theme) : PAL_G3);
+                str(p->s, SCR_W - 1);   /* text cuts it at the edge */
             }
     }
 }
 
 /* ---- the screens ---- */
 
-/* The tiles: the knob bar, the quadrants (q = 1..15), the medium glyphs of the characters of the tab line (of the
- * image, when there is one), the logo */
+/* The four tiles t .. t + 3 as the glyph of ch at 2 x: each pixel of the app font doubled across and down (top left,
+ * top right, bottom left, bottom right), ink on 0 */
+static void def_big(uint8_t t, uint8_t ch)
+{
+    const uint8_t *g = scr_font8(ch);
+    uint8_t r[8], h, i, b, k, d;
+
+    for (h = 0; h < 2; h++, t++) {
+        for (i = 0; i < 8; i++) {
+            b = h ? (uint8_t)(g[i] << 4) : g[i];
+            for (d = 0, k = 0; k < 4; k++, b = (uint8_t)(b << 1))
+                d = (uint8_t)((uint8_t)(d << 2) | ((b & 0x80) ? 3 : 0));
+            r[i] = d;
+        }
+        def_rows(t, r, ART_INK, 1);
+        def_rows((uint8_t)(t + 2), r + 4, ART_INK, 1);
+    }
+}
+
+/* The letters of s at 2 x: the first of each kind k at its place in s, from HM_TNAME + 4 k (name_row) */
+static void def_name(const char *s)
+{
+    uint8_t i, j;
+
+    for (i = 0; s[i]; i++) {
+        for (j = 0; s[j] != s[i]; j++)
+            ;
+        if (j == i)
+            def_big((uint8_t)(HM_TNAME + 4 * i), (uint8_t)s[i]);
+    }
+}
+
+/* The tiles of ABOUT: NEXTBOX at 2 x, the different tiles of the logo. They take the place of some of HOME (its
+ * quadrants and medium glyphs): HOME draws only after a full draw of its own, which defines them again. */
+static void def_about(void)
+{
+    const uint8_t *t = logo_tiles();
+    uint8_t i;
+
+    def_name("NEXTBOX");
+    for (i = 0; i < NB_LOGO_NT; i++, t += 32)
+        memcpy(scr_tiledef((uint8_t)(HM_TLOGO + i)), t, 32);
+}
+
+/* The tiles of HOME: the knob bar, the quadrants (q = 1..15), the medium glyphs of the characters of the tab line (of
+ * the image, when there is one) */
 static void def_tiles(void)
 {
     const uint8_t *t;
@@ -350,9 +422,6 @@ static void def_tiles(void)
             }
         }
     }
-    t = logo_tiles();
-    for (i = 0; i < 32; i++, t += 32)
-        memcpy(scr_tiledef((uint8_t)(HM_TLOGO + i)), t, 32);
 }
 
 /* The colours of the logo into the style it is drawn in (HM_LOGO_PAL), after the styles of the theme */
@@ -433,9 +502,12 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         S.redo = 0;
         S.theme = t;
         theme_styles(t);
-        def_tiles();
-        if (about)
+        if (about) {
+            def_about();
             logo_pal();
+        } else {
+            def_tiles();
+        }
         S.dirty = 1;
     }
     if (!S.dirty)

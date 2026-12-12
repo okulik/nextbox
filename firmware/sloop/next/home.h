@@ -15,9 +15,10 @@
  * BREAK goes back to TRACKS. The note keys do not play (HOME_KL). The first draw waits for the first image of HOME
  * (the screen before stays until it comes), and an image of another button is never drawn.
  *
- * ABOUT is the text of the Next, in the order of row 176: the logo (8 x 4 tiles, its own colours) beside NEXTBOX in
- * the big text, then the lines of the project, a rule, the lines of SLOOP, and Felucca dim. 1 or BREAK goes back to
- * the SYSTEM tab of HOME.
+ * ABOUT is the text of the Next, in the order of row 176 as the owner changed it at O2 (design B of the O2 mockup,
+ * without FOR THE SPECTRUM NEXT): the logo (12 x 6 tiles, its own colours) and beside it NEXTBOX at 2 x (the app font
+ * doubled across and down, 2 x 2 tiles a letter) over the lines of the project; a rule; the lines of SLOOP, and
+ * Felucca dim. 1 or BREAK goes back to the SYSTEM tab of HOME.
  *
  * Both draw through a diff (row 174): each row of the screen is made in a line buffer and written with row_diff, so
  * only the cells that changed are written. COLOR (theme.h): each full draw loads the styles of the theme of the state
@@ -34,14 +35,19 @@
 #include "keys.h"
 #include "scr.h"
 
-/* The tiles of these screens (TL_COUNT and up), defined by each full draw. uint8_t: zsdcc warns (158) when an int
- * constant above 127 goes to a uint8_t parameter. */
-#define HM_TBAR   ((uint8_t)163)  /* the knob bar of a row: a column of 4 pixels in the middle of the cell, ink */
+/* The tiles of these screens (TL_COUNT and up), defined by each full draw. HOME and ABOUT share the range: each full
+ * draw defines the tiles of its own screen (a switch between the two is a full draw, main.c draw), so ABOUT leaves
+ * the knob bar and the quadrants alone and HOME the logo. uint8_t: zsdcc warns (158) when an int constant above 127
+ * goes to a uint8_t parameter. */
+#define HM_TBAR   ((uint8_t)163)  /* HOME: the knob bar of a row, a column of 4 pixels in the middle of the cell, ink */
 #define HM_TQUAD  ((uint8_t)163)  /* + q, q = 1..15: a cell of 2 x 2 glyph pixels (pages.h PG_TQUAD); q = 0: tile 0 */
 #define HM_TTALL  ((uint8_t)179)  /* + 2 k, + 2 k + 1: the medium glyph of character k of the tab line, top, bottom */
 #define HM_NTALL  20              /* characters of the tab line in the medium text (the others: the app font) */
-#define HM_TLOGO  ((uint8_t)219)  /* + t, t = 0..31: the logo, tile t at (t % 8, t / 8) */
-#define HM_TLAST  ((uint8_t)250)  /* the last tile defined */
+#define HM_TNAME  ((uint8_t)164)  /* ABOUT: + 4 k .. + 4 k + 3, the letter k of NEXTBOX at 2 x (top left, top right, */
+#define AB_NAME_NT 6              /* bottom left, bottom right): its 6 letters, the second X drawn with the first */
+/* + t, t = 0..NB_LOGO_NT - 1: the different tiles of the logo, the last of the range (nextbox_logo.h, included by
+ * home.c and its test, holds NB_LOGO_NT) */
+#define HM_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))
 
 /* The cells. A row of HOME: its label row HM_ROW_Y(i), the white frame from the row above it to HM_FRAME_H rows
  * down, columns 0 .. HM_FRAME_X1; its knob bar at HM_BAR_X on 6 rows from the label row; K1..K4 at HM_K_X and its
@@ -59,9 +65,11 @@
 #define HM_FRAME_X1 46
 #define HM_FRAME_H  8
 #define HM_HELP_Y   24            /* and HM_HELP_Y + 2 */
-#define AB_LOGO_X   1             /* ABOUT: the logo, 8 x 4 tiles */
+#define AB_LOGO_X   2             /* ABOUT: the logo, 12 x 6 tiles (NB_LOGO_W x NB_LOGO_H) */
 #define AB_LOGO_Y   3
-#define AB_NAME_X   11            /* NEXTBOX beside it, big */
+#define AB_NAME_X   16            /* NEXTBOX beside it at 2 x, on 2 rows, and the lines of the project under it */
+#define AB_NAME_Y   3
+#define AB_TEXT_X   2             /* the lines under the rule; the rule from it to SCR_W - AB_TEXT_X */
 #define AB_BACK_Y   30            /* its help line */
 
 /* The style the logo is drawn in on ABOUT: its colour indices 0..7 hold the colours of the logo (nextbox_logo.h),

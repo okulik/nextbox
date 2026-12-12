@@ -721,6 +721,15 @@ needs moved to a shared page.
     command if the Pi's tail has passed its entry and an entry that is not its own follows it (a `perfcheck:
     warning` line says so); otherwise, or when the reply read is its own seq with a status that is not OK, it fails.
     (`smoke.py`'s PING check has the same one-slot weakness; not changed.)
+- **Plan 5b O2 change 2 (ABOUT, design B, spec row 200)**: the logo is 12 x 6 tiles from
+  `docs/logo/nextbox-96x48.txt` (`tools/raster_logo.py` from `nextbox.svg`; `nextbox-64x32.txt` is gone).
+  `gen_logo.py` keeps each different tile once: 37 tiles (1,184 bytes) and a 72-byte map, in place of 32 tiles
+  (1,024 bytes). NEXTBOX is the app font at 2 x, defined at draw time by `home.c` `def_big` (24 tiles: 6 letters,
+  the second X shares the first). ABOUT's tiles: NEXTBOX 164..187, the logo 219..255 (`HM_TLOGO` = 256 -
+  `NB_LOGO_NT`), 61 of the 93; ABOUT no longer defines the knob bar, the quadrants or the medium glyphs, and HOME no
+  longer defines the logo. They share the range: each full draw defines its own screen's tiles, and a switch between
+  HOME and ABOUT is a full draw. mapcheck: `BANK_34` 5,481 -> 6,122 bytes (9,238 free of 15,360); resident (103
+  free), `PAGE_56` (25) and the other banks unchanged.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through

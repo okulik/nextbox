@@ -400,12 +400,13 @@ $(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
 
 sloop-font-force:
 
-# The logo of Nextbox on ABOUT (home.c): its 64 x 32 pixel version (docs/logo/nextbox-64x32.txt) as 32 tiles and
-# its colours (tools/gen_logo.py)
+# The logo of Nextbox on ABOUT (home.c): its 96 x 48 pixel version (docs/logo/nextbox-96x48.txt, made from
+# nextbox.svg by tools/raster_logo.py) as its different tiles, the 12 x 6 map of them and its colours
+# (tools/gen_logo.py)
 GEN_LOGO := $(SLOOP_MOD)/tools/gen_logo.py
-$(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-64x32.txt
+$(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
 	@mkdir -p $(GEN)
-	python3 $(GEN_LOGO) docs/logo/nextbox-64x32.txt $@
+	python3 $(GEN_LOGO) docs/logo/nextbox-96x48.txt $@
 
 # The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
 # target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).

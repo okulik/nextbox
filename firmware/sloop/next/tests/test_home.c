@@ -189,7 +189,7 @@ static char tall_at(uint8_t x, uint8_t y)
     uint8_t t = host_ch[y][x], c, row, px, bit, nib, ok;
     const uint8_t *g;
 
-    if (t < HM_TTALL || t >= HM_TLOGO || ((t - HM_TTALL) & 1) || host_ch[y + 1][x] != t + 1)
+    if (t < HM_TTALL || t >= HM_TTALL + 2 * HM_NTALL || ((t - HM_TTALL) & 1) || host_ch[y + 1][x] != t + 1)
         return 0;
     for (c = 33; c < 127; c++) {
         g = scr_font8(c);
@@ -252,6 +252,69 @@ static int big_is(uint8_t x, uint8_t y, const char *s, uint8_t pal)
                 if (host_ch[y + cy][x + 4 * i + cx] && host_pal[y + cy][x + 4 * i + cx] != pal)
                     return 0;
     }
+    return 1;
+}
+
+/* The letter of NEXTBOX at (x, y) on ABOUT (2 x 2 cells: its four tiles from HM_TNAME, the glyph of the app font
+ * with each pixel doubled across and down): its character, 0 none */
+static char name_at(uint8_t x, uint8_t y)
+{
+    uint8_t t = host_ch[y][x], c, row, px, bit, nib, ok;
+    const uint8_t *g;
+
+    if (t < HM_TNAME || t >= HM_TNAME + 4 * AB_NAME_NT || host_ch[y][x + 1] != t + 1 || host_ch[y + 1][x] != t + 2 ||
+        host_ch[y + 1][x + 1] != t + 3)
+        return 0;
+    for (c = 33; c < 127; c++) {
+        g = scr_font8(c);
+        for (ok = 1, row = 0; row < 16 && ok; row++)
+            for (px = 0; px < 16; px++) {
+                bit = (uint8_t)((g[row / 2] >> (7 - px / 2)) & 1);
+                nib = host_tdef[t + 2 * (row / 8) + px / 8][(row % 8) * 4 + (px % 8) / 2];
+                nib = (uint8_t)((nib >> ((px & 1) ? 0 : 4)) & 15);
+                if (nib != (bit ? ART_INK : 0)) {
+                    ok = 0;
+                    break;
+                }
+            }
+        if (ok)
+            return (char)c;
+    }
+    return 0;
+}
+
+/* 1 when s is at (x, y) at 2 x, every cell of it in style pal */
+static int name_is(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+{
+    uint8_t i, cx, cy;
+
+    for (i = 0; s[i]; i++) {
+        if (name_at((uint8_t)(x + 2 * i), y) != s[i])
+            return 0;
+        for (cy = 0; cy < 2; cy++)
+            for (cx = 0; cx < 2; cx++)
+                if (host_pal[y + cy][x + 2 * i + cx] != pal)
+                    return 0;
+    }
+    return 1;
+}
+
+/* 1 when the cell (x, y) is one of the logo on ABOUT */
+static int in_logo(uint8_t x, uint8_t y)
+{
+    return x >= AB_LOGO_X && x < AB_LOGO_X + NB_LOGO_W && y >= AB_LOGO_Y && y < AB_LOGO_Y + NB_LOGO_H;
+}
+
+/* 1 when s is at (x, y) in style pal and the rest of row y is spaces, but for the cells of the logo and of NEXTBOX */
+static int line_is(uint8_t x, uint8_t y, const char *s, uint8_t pal)
+{
+    uint8_t i, n = (uint8_t)strlen(s);
+
+    if (!at_pal(x, y, s, pal))
+        return 0;
+    for (i = 0; i < SCR_W; i++)
+        if ((i < x || i >= x + n) && host_ch[y][i] && !in_logo(i, y))
+            return 0;
     return 1;
 }
 
@@ -429,7 +492,7 @@ static void test_about_opens_and_returns(void)
     post_empty();
     home_leave();
     draw(1);
-    CHECK(at(HM_TITLE_X, LC_BAR_Y, "ABOUT") && big_is(AB_NAME_X, AB_LOGO_Y, "NEXTBOX", PAL_WHITE));
+    CHECK(at(HM_TITLE_X, LC_BAR_Y, "ABOUT") && name_is(AB_NAME_X, AB_NAME_Y, "NEXTBOX", PAL_WHITE));
     /* the keys of HOME are taken and do nothing (for main they would change the tempo, a TRACKS dial, the octave) */
     CHECK(key(ACT_TEMPO, 1) == 1 && key(ACT_TEMPO, -10) == 1 && key(ACT_DIAL_CHANGE, 1) == 1);
     CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && key(ACT_DIAL_PREV, 0) == 1 && key(ACT_DIAL_NEXT, 0) == 1);
@@ -443,6 +506,7 @@ static void test_about_opens_and_returns(void)
     post();
     draw(0);
     CHECK(at(69, LC_BAR_Y, "SYSTEM 4/4") && at_pal(HM_NAME_X, HM_ROW_Y(0), "ABOUT", PAL_WHITE));
+    CHECK(tall_is(HM_TAB_X, HM_TAB_Y, "SCREEN", PAL_G3));  /* its tiles, which ABOUT used, defined again */
     CHECK(key(ACT_OCT_UP, 0) == 1 && app_screen == SCREEN_ABOUT);
     draw(1);
     CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_HOME);
@@ -464,53 +528,100 @@ static void test_about_opens_and_returns(void)
     CHECK(at(69, LC_BAR_Y, "SCREEN 1/4"));
 }
 
-/* ABOUT in the order of row 176: NEXTBOX, the project, a rule, SLOOP, Felucca dim; the line of its keys */
+/* ABOUT in the order of row 176 as the owner changed it at O2 (design B, without FOR THE SPECTRUM NEXT): NEXTBOX at
+ * 2 x and the lines of the project beside the logo, a rule, the lines of SLOOP, Felucca dim; the line of its keys */
 static void test_about_text_order(void)
 {
-    uint8_t x;
+    uint8_t x, y, amb;
 
+    CHECK(AB_LOGO_X == 2 && AB_LOGO_Y == 3 && AB_NAME_X == 16 && AB_NAME_Y == 3 && AB_BACK_Y == 30);
     fresh_view();
-    app_screen = SCREEN_ABOUT;
-    clear();
-    draw(1);
-    CHECK(at_pal(HM_TITLE_X, LC_BAR_Y, "ABOUT", PAL_G4) && host_ch[LC_RULE_Y][5] == TL_RULE);
-    CHECK(big_is(AB_NAME_X, AB_LOGO_Y, "NEXTBOX", PAL_WHITE));
-    CHECK(row_is(8, "FOR THE SPECTRUM NEXT"));
-    CHECK(row_is(10, "BY OREST KULIK") && host_pal[10][1] == PAL_G4);
-    CHECK(row_is(12, "GITHUB.COM/OKULIK/NEXTBOX"));
-    CHECK(row_is(14, "GPL-3.0, NO WARRANTY") && host_pal[14][1] == PAL_G4);
-    for (x = 1; x < SCR_W - 1; x++)
-        CHECK(host_ch[16][x] == TL_RULE);
-    CHECK(host_ch[16][0] != TL_RULE);
-    CHECK(row_is(18, "BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89") && host_pal[18][1] == PAL_G4);
-    CHECK(row_is(20, "GITHUB.COM/ISOD89/SLOOP-FM1"));
-    CHECK(at_pal(1, 22, "SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS", PAL_G3));
-    CHECK(row_is(22, "SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS"));
-    CHECK(at_pal(1, AB_BACK_Y, "1 OR BREAK BACK", PAL_G3));
-    for (x = 23; x < SCR_H; x++)
-        if (x != AB_BACK_Y)
-            CHECK(row_is(x, ""));
-    CHECK(row_is(2, "") && row_is(7, "") && row_is(9, "") && row_is(17, ""));
+    for (amb = 0; amb < 2; amb++) {
+        v.theme = amb ? TH_GREEN : TH_MONO;               /* the addresses in TH_TITLE: G4 in MONO, TH_S2 else */
+        app_screen = SCREEN_ABOUT;
+        clear();
+        draw(1);
+        CHECK(at_pal(HM_TITLE_X, LC_BAR_Y, "ABOUT", PAL_G4) && host_ch[LC_RULE_Y][5] == TL_RULE);
+        CHECK(name_is(16, 3, "NEXTBOX", PAL_WHITE));
+        CHECK(line_is(16, 6, "BY OREST KULIK", PAL_G4));
+        CHECK(line_is(16, 7, "GITHUB.COM/OKULIK/NEXTBOX", TH_TITLE(v.theme)));
+        CHECK(line_is(16, 8, "GPL-3.0, NO WARRANTY", PAL_G4));
+        for (x = 0; x < SCR_W; x++)
+            CHECK((host_ch[12][x] == TL_RULE) == (x >= 2 && x < 78));
+        CHECK(line_is(2, 14, "BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89", PAL_G4));
+        CHECK(line_is(2, 15, "GITHUB.COM/ISOD89/SLOOP-FM1", TH_TITLE(v.theme)));
+        CHECK(line_is(2, 17, "SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS", PAL_G3));
+        CHECK(line_is(2, 30, "1 OR BREAK BACK", PAL_G3));
+        for (y = 0; y < SCR_H; y++) {
+            CHECK(strstr(host_row(y), "SPECTRUM") == 0);  /* the line the owner dropped at O2 */
+            if (y == 2 || y == 5 || (y >= 9 && y <= 11) || y == 13 || y == 16 || (y >= 18 && y < 30) || y == 31)
+                CHECK(line_is(0, y, "", PAL_WHITE));
+        }
+    }
 }
 
-/* The logo: its 32 tiles of nextbox_logo.h, 8 x 4 from (AB_LOGO_X, AB_LOGO_Y), in its own style; NEXTBOX beside it */
+/* The logo: 12 x 6 cells from (AB_LOGO_X, AB_LOGO_Y), cell i the tile HM_TLOGO + NB_LOGO_MAP[i], each of the unique
+ * tiles of nextbox_logo.h defined, in its own style; nothing right of it before NEXTBOX, nothing under it */
 static void test_logo_tiles_placed(void)
 {
-    uint8_t t, x, y;
+    uint8_t t, x, y, k;
 
+    CHECK(NB_LOGO_W == 12 && NB_LOGO_H == 6 && NB_LOGO_NCOL <= 8 && NB_LOGO_NT < 72);
     fresh_view();
     app_screen = SCREEN_ABOUT;
     clear();
     draw(1);
-    for (t = 0; t < 32; t++) {
-        x = (uint8_t)(AB_LOGO_X + t % 8);
-        y = (uint8_t)(AB_LOGO_Y + t / 8);
-        CHECK(host_ch[y][x] == HM_TLOGO + t && host_pal[y][x] == HM_LOGO_PAL);
+    for (y = 0; y < NB_LOGO_H; y++)
+        for (x = 0; x < NB_LOGO_W; x++) {
+            k = NB_LOGO_MAP[NB_LOGO_W * y + x];
+            CHECK(k < NB_LOGO_NT);
+            CHECK(host_ch[AB_LOGO_Y + y][AB_LOGO_X + x] == HM_TLOGO + k);
+            CHECK(host_pal[AB_LOGO_Y + y][AB_LOGO_X + x] == HM_LOGO_PAL);
+        }
+    for (t = 0; t < NB_LOGO_NT; t++)
         CHECK(memcmp(host_tdef[HM_TLOGO + t], NB_LOGO_TILES + 32 * t, 32) == 0);
-    }
-    CHECK(host_ch[AB_LOGO_Y][AB_LOGO_X + 8] == 0 && host_ch[AB_LOGO_Y + 4][AB_LOGO_X] == 0);
-    CHECK(AB_LOGO_X + 8 < AB_NAME_X && HM_TLOGO + 31 <= HM_TLAST && HM_TTALL + 2 * HM_NTALL <= HM_TLOGO);
-    CHECK(NB_LOGO_NCOL <= 8);
+    for (y = AB_LOGO_Y; y < AB_LOGO_Y + NB_LOGO_H; y++)
+        for (x = AB_LOGO_X + NB_LOGO_W; x < AB_NAME_X; x++)
+            CHECK(host_ch[y][x] == 0);
+    for (x = 0; x < SCR_W; x++)
+        CHECK(host_ch[AB_LOGO_Y + NB_LOGO_H][x] == 0 || x >= AB_NAME_X);
+}
+
+/* The tiles of ABOUT: NEXTBOX the app font doubled across and down (24 tiles, X drawn twice from one set), the logo
+ * after it, both within 163..255 and apart; every tile of the screen past the app tiles one of them, and ABOUT
+ * defines no other (not the quadrants of the big text, nor the knob bar) */
+static void test_about_tiles(void)
+{
+    static uint8_t keep[256][32];
+    uint8_t x, y, t, used[256];
+    uint16_t n = 0, i;
+
+    CHECK(AB_NAME_NT == 6);
+    CHECK(HM_TNAME >= TL_COUNT && HM_TNAME + 4 * AB_NAME_NT <= HM_TLOGO && HM_TLOGO + NB_LOGO_NT <= 256);
+    CHECK(4 * AB_NAME_NT + NB_LOGO_NT <= 93);
+    fresh_view();
+    app_screen = SCREEN_ABOUT;
+    clear();
+    memset(host_tdef, 0xA5, sizeof host_tdef);
+    memcpy(keep, host_tdef, sizeof keep);
+    draw(1);
+    CHECK(name_is(AB_NAME_X, AB_NAME_Y, "NEXTBOX", PAL_WHITE));
+    CHECK(host_ch[AB_NAME_Y][AB_NAME_X + 4] == host_ch[AB_NAME_Y][AB_NAME_X + 12]);   /* the two X: one set */
+    memset(used, 0, sizeof used);
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            t = host_ch[y][x];
+            if (t < TL_COUNT)
+                continue;
+            CHECK((t >= HM_TNAME && t < HM_TNAME + 4 * AB_NAME_NT) || (t >= HM_TLOGO && (int)t - HM_TLOGO < NB_LOGO_NT));
+            used[t] = 1;
+        }
+    for (i = HM_TNAME; i < HM_TNAME + 4 * AB_NAME_NT; i++)
+        n += used[i];
+    CHECK(n == 24);
+    for (i = TL_COUNT; i < 256; i++)
+        if (!(i >= HM_TNAME && i < HM_TNAME + 4 * AB_NAME_NT) && !(i >= HM_TLOGO && i < HM_TLOGO + NB_LOGO_NT))
+            CHECK(memcmp(host_tdef[i], keep[i], 32) == 0);
 }
 
 /* The note keys do not play on HOME and ABOUT (HOME_KL): the ISR notes off, and 1 and 0 still close and open */
@@ -612,6 +723,7 @@ int main(void)
     RUN(test_about_opens_and_returns);
     RUN(test_about_text_order);
     RUN(test_logo_tiles_placed);
+    RUN(test_about_tiles);
     RUN(test_notes_off_in_home);
     RUN(test_value_change_rewrites_only_its_cells);
     RUN(test_theme_follows_state);
