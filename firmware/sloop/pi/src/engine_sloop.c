@@ -36,6 +36,7 @@ static int sloop_init(void)
         return -1;
     }
     core_new_project();   /* nothing wipes the project on an attach, so a fresh process starts with this (row 66) */
+    core_page_warm();     /* the widths of the page image, worked out here and not on the audio thread */
     return 0;
 }
 

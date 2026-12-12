@@ -127,13 +127,19 @@ static uint64_t home_image_rows_body(void)
     CHECK(field_is(value(H_ADV) + SLG_V_LABEL, "STEP ADVANCE", SLG_LABEL_LEN) && text_is(H_ADV, "ON"));
     CHECK(field_is(value(H_DPREV) + SLG_V_LABEL, "DRUM PREVIEW", SLG_LABEL_LEN) && text_is(H_DPREV, "OFF"));
     static const uint8_t ROW[4] = {H_COLOR, H_FRESO, H_ADV, H_DPREV};
+    static const uint8_t TMAX[4] = {5, 3, 3, 3};       /* the widest: GREEN AMBER; OFF (10); OFF; OFF (no unit) */
     for (uint32_t r = 0; r < 4; r++)
-        CHECK(value(ROW[r])[SLG_V_FLAGS] == 0 && field_is(value(ROW[r]) + SLG_V_UNIT, "", SLG_UNIT_LEN));
+        CHECK(value(ROW[r])[SLG_V_FLAGS] == TMAX[r] << SLG_VF_TMAX_SHIFT &&
+              field_is(value(ROW[r]) + SLG_V_UNIT, "", SLG_UNIT_LEN));
     CHECK(field_is(value(H_ABOUT) + SLG_V_LABEL, "ABOUT", SLG_LABEL_LEN) && text_is(H_ABOUT, ""));
     CHECK(value(H_ABOUT)[SLG_V_FLAGS] == SLG_VF_ACTION && field_is(value(H_ABOUT) + SLG_V_UNIT, "", SLG_UNIT_LEN));
     CHECK(core_home(0) == 4 && core_home(1) == 0 && core_home(2) == 0 && core_home(3) == 0);
     CHECK(SEL(3) == OK && image() == SLG_HDR + 4 * SLG_CARD_LEN);   /* the same on the drum track */
     CHECK(img[SLG_H_TRACK] == 3 && img[SLG_H_FLAGS] == SLG_HF_DRUM && img[SLG_H_NCARDS] == 4);
+    for (uint32_t k = 0; k < 12; k++) {               /* stepped both ways over every value: the same widths */
+        for (uint32_t r = 0; r < 4; r++) CHECK(HOME(ROW[r], k < 6 ? 1 : -1) == OK);
+        for (uint32_t r = 0; r < 4; r++) CHECK(value(ROW[r])[SLG_V_FLAGS] == TMAX[r] << SLG_VF_TMAX_SHIFT);
+    }
     return fresh_ok();
 }
 static void test_home_image_rows(void) { CHECK_FRESH(home_image_rows_body); }

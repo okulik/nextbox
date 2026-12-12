@@ -80,6 +80,14 @@ static void val(uint8_t c, uint8_t i, const char *l, const char *t, const char *
         cd(c)[SLG_C_NVALS] = (uint8_t)(i + 1);
 }
 
+/* The widest text and unit of value i of card c (SLG_VF_TMAX, SLG_VF_UMAX), as the Pi sends them */
+static void wide(uint8_t c, uint8_t i, uint8_t t, uint8_t u)
+{
+    uint8_t *f = cd(c) + SLG_C_VAL(i) + SLG_V_FLAGS;
+
+    *f = (uint8_t)((*f & (SLG_VF_EMPTY | SLG_VF_ACTION)) | t << SLG_VF_TMAX_SHIFT | u << SLG_VF_UMAX_SHIFT);
+}
+
 /* Every card titled T0, T1 ... with four values (L0 .. L3, 12 MS) */
 static void fill(uint8_t btn, uint8_t n)
 {
@@ -747,6 +755,143 @@ static void test_tall_sweep(void)
     CHECK(!small);                                        /* every value tall: none past the cache */
 }
 
+/* ---- the size of a value, by its widest text (owner, O2) ---- */
+
+/* The cells of the quarter of value idx: big ones (the quadrant tiles), the top halves of tall glyphs; the columns
+ * of the first and the last big cell, of the first and the last top half, the row of the first top half */
+typedef struct {
+    uint8_t big, tall, bx0, bx1, tx0, tx1, ty;
+} qcells_t;
+
+static qcells_t qcells(uint8_t idx)
+{
+    qcells_t q = { 0, 0, 0xFF, 0, 0xFF, 0, 0 };
+    pg_rect_t r;
+    uint8_t x, y, t;
+
+    CHECK(pages_rect(idx, &r));
+    for (y = r.y; y < r.y + r.h; y++)
+        for (x = r.x; x < r.x + r.w; x++) {
+            t = host_ch[y][x];
+            if (t > PG_TQUAD && t < PG_TQUAD + 16) {
+                q.big++;
+                if (x < q.bx0)
+                    q.bx0 = x;
+                q.bx1 = x > q.bx1 ? x : q.bx1;
+            } else if (is_tall(t) && !((t - PG_TTALL) & 1)) {
+                if (!q.tall++)
+                    q.ty = y;
+                if (x < q.tx0)
+                    q.tx0 = x;
+                q.tx1 = x > q.tx1 ? x : q.tx1;
+            }
+        }
+    return q;
+}
+
+/* ARP (two big cards): MODE, whose widest name (PINKY) is too wide for big, is medium even on a short name, and
+ * stepped to a name of five letters keeps its size and its row, whole (no step down, no cut), centred on the place
+ * of the widest */
+static void test_widest_sets_medium(void)
+{
+    qcells_t a, b;
+
+    fresh_view();
+    open_on_clear(SLG_B_ARP);
+    fill(SLG_B_ARP, 2);
+    val(0, 0, "MODE", "UP", "");
+    wide(0, 0, 5, 0);
+    post();
+    draw();
+    a = qcells(0);
+    CHECK(a.big == 0 && a.tall == 2);
+    val(0, 0, "MODE", "PINKY", "");
+    wide(0, 0, 5, 0);
+    post();
+    draw();
+    b = qcells(0);
+    CHECK(b.big == 0 && b.tall == 5 && b.ty == a.ty);
+    CHECK(b.tx1 == b.tx0 + 4 && a.tx0 == b.tx0 + 1 && a.tx1 == b.tx0 + 2);   /* UP in the middle of PINKY */
+    /* GATE of the same card, its widest 100 %: big */
+    a = qcells(3);
+    CHECK(a.big > 0);
+}
+
+/* A value whose widest fits stays big, its digits to the right of a field as wide as the widest and its unit after
+ * that field: neither moves as the value steps */
+static void test_widest_fits_stays_big(void)
+{
+    qcells_t a, b;
+
+    fresh_view();
+    open_on_clear(SLG_B_ARP);
+    fill(SLG_B_ARP, 2);
+    val(0, 3, "GATE", "5", "%");
+    wide(0, 3, 3, 1);
+    post();
+    draw();
+    a = qcells(3);
+    val(0, 3, "GATE", "105", "%");
+    wide(0, 3, 3, 1);
+    post();
+    draw();
+    b = qcells(3);
+    CHECK(a.big > 0 && b.big > a.big);
+    CHECK(a.tall == 1 && b.tall == 1 && a.tx0 == b.tx0);                    /* the unit: medium, in its place */
+    CHECK(a.bx1 == b.bx1 && b.bx0 < a.bx0 && b.tx0 > b.bx1);                /* the 5 in its place, 10 before it */
+}
+
+/* An image of an older Pi (widths 0): the size from the text shown, as before (big, then medium for a long one) */
+static void test_old_image_sizes_by_text(void)
+{
+    qcells_t a;
+
+    fresh_view();
+    open_on_clear(SLG_B_ARP);
+    fill(SLG_B_ARP, 2);
+    val(0, 0, "MODE", "UP", "");
+    post();
+    draw();
+    a = qcells(0);
+    CHECK(a.big > 0 && a.tall == 0);
+    val(0, 0, "MODE", "PINKY", "");
+    post();
+    draw();
+    a = qcells(0);
+    CHECK(a.big == 0 && a.tall == 5);
+}
+
+/* The sweep keeps the tall glyphs of a value drawn medium on a big card by its widest: QV on EDIT, while the cache
+ * fills and frees the pairs the medium cards no longer need */
+static void test_sweep_keeps_widest_medium(void)
+{
+    static const char *const A[8] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX" };
+    static const char *const B[4] = { "YZ0", "123", "456", "A" };
+    qcells_t a;
+    uint8_t c, i;
+
+    fresh_view();
+    open_on_clear(SLG_B_EDIT);
+    fill(SLG_B_EDIT, 5);
+    val(0, 0, "WAVE", "QV", "");
+    wide(0, 0, 5, 0);
+    for (c = 2; c < 5; c++)
+        for (i = 0; i < 4; i++)
+            val(c, i, "L", c < 4 ? A[4 * (c - 2) + i] : "A", "");
+    post();
+    draw();
+    a = qcells(0);
+    CHECK(a.big == 0 && a.tall == 2);
+    hk_start();
+    for (i = 0; i < 4; i++)                               /* 9 new characters: Q and V only on the big card now */
+        val(3, i, "L", B[i], "");
+    post();
+    draw();
+    CHECK(hk_end() == 0);
+    a = qcells(0);
+    CHECK(a.tall == 2 && tall_def(host_ch[a.ty][a.tx0], 'Q', 0) && tall_def(host_ch[a.ty][a.tx1], 'V', 0));
+}
+
 static void test_global_tag(void)
 {
     uint8_t x;
@@ -1254,6 +1399,10 @@ int main(void)
     RUN(test_tall_cache_fallback);
     RUN(test_tall_tiles_kept);
     RUN(test_tall_sweep);
+    RUN(test_widest_sets_medium);
+    RUN(test_widest_fits_stays_big);
+    RUN(test_old_image_sizes_by_text);
+    RUN(test_sweep_keeps_widest_medium);
     RUN(test_global_tag);
     RUN(test_theme_on_full_draw);
     RUN(test_tiles_within_budget);

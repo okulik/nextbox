@@ -164,8 +164,84 @@ static uint8_t pg_graph(const page_t *pg, track_t *t, uint8_t *g)
     }
 }
 
-/* value place s of page pg into v (zeroed): label, param_format text and unit; an empty place (a 0xFF slot, past
- * nvals, GLO DRUMS CH4: spec row 179) only its flag */
+/* The widths of a value (SLG_VF_TMAX, SLG_VF_UMAX: owner, O2 of plan 5b): the widest param_format text and unit
+ * over the whole range of its descriptor, min..max (a name list, the ones names_turn steps too, name by name; a unit
+ * that changes over the range, MS and S, HZ and KHZ, at its widest). So the Next gives the place one size for good. */
+static uint8_t pg_wbits(uint32_t t, uint32_t u)
+{
+    return (uint8_t)((t < SLG_TEXT_LEN ? t : SLG_TEXT_LEN) << SLG_VF_TMAX_SHIFT |
+                     (u < SLG_UNIT_LEN ? u : SLG_UNIT_LEN) << SLG_VF_UMAX_SHIFT);
+}
+static uint8_t pg_widths_fresh(const param_desc_t *d)
+{
+    uint32_t t = 0, u = 0;
+    int32_t v;
+    char text[16];
+    const char *unit;
+    for (v = d->min; v <= d->max; v++) {
+        param_format(d, v, text, &unit);
+        if (strlen(text) > t)
+            t = (uint32_t)strlen(text);
+        if (strlen(unit) > u)
+            u = (uint32_t)strlen(unit);
+    }
+    return pg_wbits(t, u);
+}
+/* .. worked out once per descriptor: the image is built on the audio thread, core_page_warm fills the cache before
+ * that thread starts, and the tests read it (core_pg_widths), never two threads at once. SLOOP's descriptors
+ * are static const, so a pointer names one range and format for good: EDIT's change with the engine (and its desc
+ * hook with the mode), INSERT's with TYPE (ins_desc), ATK DEC REL with ENV SYNC, each to another pointer. An open
+ * table keyed by the pointer, more places than SLOOP has descriptors; were it full, the widths are worked out. */
+#define PG_WCACHE 512u
+static struct {
+    const param_desc_t *d;
+    uint8_t w;
+} pg_wc[PG_WCACHE];
+static uint8_t pg_widths(const param_desc_t *d)
+{
+    uint32_t h = (uint32_t)(((uintptr_t)d >> 3) * 2654435761u) % PG_WCACHE, k;
+    for (k = 0; k < PG_WCACHE; k++, h = (h + 1u) % PG_WCACHE) {
+        if (pg_wc[h].d == d)
+            return pg_wc[h].w;
+        if (!pg_wc[h].d) {
+            pg_wc[h].w = pg_widths_fresh(d);
+            pg_wc[h].d = d;
+            return pg_wc[h].w;
+        }
+    }
+    return pg_widths_fresh(d);
+}
+
+/* The cache filled before the audio starts (sloop_init, on the main thread before the audio thread exists): every
+ * descriptor of SLOOP that is a static table entry, TP, GP, the INSERT's (ins_desc), ENV SYNC's, the drum kit's
+ * and each engine's edit[]. Only those an engine desc hook gives for a mode (eng_lofi.c, eng_noise.c, eng_phys.c:
+ * ten) are left to the audio thread, each a range of at most 128 values as it first shows. */
+void core_page_warm(void)
+{
+    uint32_t i, k;
+    for (i = 0; i < P_COUNT; i++)
+        pg_widths(&TP[i]);
+    for (i = 0; i < G_COUNT; i++)
+        pg_widths(&GP[i]);
+    for (i = 0; i < 9u; i++)
+        pg_widths(&INS_DESC[i / 3u][i % 3u]);
+    for (i = 0; i < 3u; i++)
+        pg_widths(&ESYNC_DESC[i]);
+    pg_widths(&DRUM_KIT_DESC);
+    for (i = 0; i < NENGINES; i++)
+        for (k = 0; k < 8u; k++)
+            pg_widths(&ENGINES[i]->edit[k]);
+}
+uint32_t core_page_wcount(void)
+{
+    uint32_t h, n = 0;
+    for (h = 0; h < PG_WCACHE; h++)
+        n += pg_wc[h].d != 0;
+    return n;
+}
+
+/* value place s of page pg into v (zeroed): label, param_format text and unit, the widths; an empty place (a 0xFF
+ * slot, past nvals, GLO DRUMS CH4: spec row 179) only its flag */
 static void pg_value(const page_t *pg, uint32_t s, uint8_t *v)
 {
     int16_t *vp;
@@ -180,6 +256,7 @@ static void pg_value(const page_t *pg, uint32_t s, uint8_t *v)
     core_page_text((char *)v + SLG_V_LABEL, d->label, SLG_LABEL_LEN);
     core_page_text((char *)v + SLG_V_TEXT, text, SLG_TEXT_LEN);
     core_page_text((char *)v + SLG_V_UNIT, unit, SLG_UNIT_LEN);
+    v[SLG_V_FLAGS] = pg_widths(d);
 }
 
 static void pg_card_image(const page_t *pg, uint8_t *c)
@@ -270,6 +347,19 @@ static void hm_set(uint32_t r, int32_t s)
     }
 }
 
+/* the widths of a row (as pg_widths): the widest of the texts hm_value gives it; no unit. COLOR the palette names,
+ * FILTER RESO OFF and 1..10, STEP ADVANCE and DRUM PREVIEW ON and OFF; ABOUT none. */
+static uint8_t hm_widths(uint32_t r)
+{
+    uint32_t t = 0, i;
+    if (r == HM_COLOR)
+        for (i = 0; i < 5u; i++)
+            t = strlen(HM_PALETTE[i]) > t ? (uint32_t)strlen(HM_PALETTE[i]) : t;
+    else if (r < HM_ABOUT)
+        t = (uint32_t)strlen("OFF");                    /* the widest of OFF and 1..10, of ON and OFF */
+    return pg_wbits(t, 0);
+}
+
 static void hm_card_image(uint32_t c, uint8_t *cd)
 {
     uint32_t r, s;
@@ -285,7 +375,7 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
             cd[SLG_C_NVALS] = (uint8_t)(HM[r].slot + 1u);
         core_page_text((char *)v + SLG_V_LABEL, HM[r].name, SLG_LABEL_LEN);
         core_page_text((char *)v + SLG_V_TEXT, hm_value(r, b), SLG_TEXT_LEN);
-        v[SLG_V_FLAGS] = r == HM_ABOUT ? SLG_VF_ACTION : 0;
+        v[SLG_V_FLAGS] = r == HM_ABOUT ? SLG_VF_ACTION : hm_widths(r);
     }
 }
 
@@ -384,6 +474,12 @@ int core_pg_value(uint32_t i, uint32_t slot, char label[16], char text[16], char
     str_cpy(label, d->label, 16);
     str_cpy(unit, u, 8);
     return 1;
+}
+uint8_t core_pg_widths(uint32_t i, uint32_t slot, int fresh)
+{
+    int16_t *vp;
+    const param_desc_t *d = i < NPAGES && slot < 4u ? page_desc(&PAGES[i], slot, &vp) : 0;
+    return !d ? 0 : fresh ? pg_widths_fresh(d) : pg_widths(d);
 }
 const char *core_engine_page_title(uint32_t e, uint32_t n)
 {

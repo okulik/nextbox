@@ -26,6 +26,14 @@ static uint16_t image(uint8_t btn)
 static const uint8_t *card(uint32_t c) { return img + SLG_CARD(c); }
 static const uint8_t *val(uint32_t c, uint32_t i) { return card(c) + SLG_C_VAL(i); }
 static const uint8_t *gdata(uint32_t c) { return card(c) + SLG_C_GDATA; }
+/* a value: its kind (SLG_VF_EMPTY, SLG_VF_ACTION), its widest text and unit (SLG_VF_TMAX, SLG_VF_UMAX) */
+static uint32_t kind(const uint8_t *v) { return v[SLG_V_FLAGS] & (SLG_VF_EMPTY | SLG_VF_ACTION); }
+static uint32_t tmax(const uint8_t *v) { return (v[SLG_V_FLAGS] & SLG_VF_TMAX_MASK) >> SLG_VF_TMAX_SHIFT; }
+static uint32_t umax(const uint8_t *v) { return (v[SLG_V_FLAGS] & SLG_VF_UMAX_MASK) >> SLG_VF_UMAX_SHIFT; }
+static uint8_t wbits(uint32_t t, uint32_t u)
+{
+    return (uint8_t)(t << SLG_VF_TMAX_SHIFT | u << SLG_VF_UMAX_SHIFT);
+}
 
 /* field f (n bytes) holds s in capitals, NUL padded (no NUL when s fills it) */
 static int field_eq(const uint8_t *f, const char *s, size_t n)
@@ -127,7 +135,7 @@ static void check_cards(uint8_t btn)
                 continue;
             }
             CHECK(field_eq(v + SLG_V_LABEL, l, SLG_LABEL_LEN));
-            CHECK(v[SLG_V_FLAGS] == 0);
+            CHECK(kind(v) == 0 && v[SLG_V_FLAGS] == core_pg_widths(i, s, 1));   /* the widths of SLOOP's range */
         }
     }
 }
@@ -236,7 +244,7 @@ static uint64_t glo_drops_hardware_pages_body(void)
         CHECK(val(2, 0)[SLG_V_FLAGS] == SLG_VF_EMPTY && zero(val(2, 0), SLG_VAL_LEN - 1));   /* CH4 */
         CHECK(card(2)[SLG_C_NVALS] == 4);
         for (uint32_t s = 1; s < 4; s++)
-            CHECK(val(2, s)[SLG_V_FLAGS] == 0 && val(2, s)[SLG_V_LABEL] != 0);
+            CHECK(kind(val(2, s)) == 0 && val(2, s)[SLG_V_LABEL] != 0);
     }
     return fresh_ok();
 }
@@ -274,7 +282,7 @@ static uint64_t empty_slot_body(void)
     CHECK(card((uint32_t)c)[SLG_C_NVALS] == 3);
     CHECK(val((uint32_t)c, 3)[SLG_V_FLAGS] == SLG_VF_EMPTY && zero(val((uint32_t)c, 3), SLG_VAL_LEN - 1));
     for (uint32_t s = 0; s < 3; s++)
-        CHECK(val((uint32_t)c, s)[SLG_V_FLAGS] == 0);
+        CHECK(kind(val((uint32_t)c, s)) == 0);
     return fresh_ok();
 }
 static void test_empty_slot(void) { CHECK_FRESH(empty_slot_body); }
@@ -401,6 +409,206 @@ static void test_page_text(void)
     CHECK(!memcmp(d, "\0\0\0/Cxxx", 8));
 }
 
+/* ------------------------------------------------------------------- the widest text and unit (O2) --- */
+/* a value set by SLOOP id on the selected track (or the song), read back (the sets clamp to the descriptor) */
+static int32_t put(int global, uint32_t id, int32_t v)
+{
+    uint32_t k = core_selected();
+    if (global) {
+        core_set_global(id, v);
+        return core_global(id);
+    }
+    core_set_param(k, id, v);
+    return core_param(k, id);
+}
+/* the widths by hand: slot s of page i set to every value of its range, each through param_format (core_pg_value),
+ * then put back; the longest text and unit as the image carries them (at most SLG_TEXT_LEN and SLG_UNIT_LEN) */
+static uint8_t widths_by_hand(uint32_t i, uint32_t s, int global)
+{
+    uint32_t id = core_pg_id(i, s), t = 0, u = 0;
+    int32_t was = global ? core_global(id) : core_param(core_selected(), id);
+    int32_t lo = put(global, id, -32768), hi = put(global, id, 32767);
+    char l[16], tx[16], un[8];
+    for (int32_t v = lo; v <= hi; v++) {
+        put(global, id, v);
+        if (!core_pg_value(i, s, l, tx, un)) continue;
+        if (strlen(tx) > t) t = (uint32_t)strlen(tx);
+        if (strlen(un) > u) u = (uint32_t)strlen(un);
+    }
+    put(global, id, was);
+    return wbits(t < SLG_TEXT_LEN ? t : SLG_TEXT_LEN, u < SLG_UNIT_LEN ? u : SLG_UNIT_LEN);
+}
+/* value s of the card titled title in the image of btn, 0 when there is none */
+static const uint8_t *value_of(uint8_t btn, const char *title, uint32_t s)
+{
+    int c = card_of(btn, title);
+    CHECK(c >= 0);
+    return c < 0 ? 0 : val((uint32_t)c, s);
+}
+
+/* numbers: GLO GLOBAL BPM 40..240 (3, BPM 3) and TUNE -50..50 (3, no unit), as SLOOP formats its whole range */
+static uint64_t widths_numeric_body(void)
+{
+    setup();
+    uint32_t glob = (uint32_t)page_index("GLOBAL");
+    const uint8_t *v = value_of(SLG_B_GLO, "GLOBAL", 0);
+    CHECK(v && tmax(v) == 3 && umax(v) == 3 && kind(v) == 0);
+    CHECK(v && v[SLG_V_FLAGS] == widths_by_hand(glob, 0, 1));
+    v = value_of(SLG_B_GLO, "GLOBAL", 3);
+    CHECK(v && field_eq(v + SLG_V_LABEL, "TUNE", SLG_LABEL_LEN) && tmax(v) == 3 && umax(v) == 0);
+    CHECK(v && v[SLG_V_FLAGS] == widths_by_hand(glob, 3, 1));
+    return fresh_ok();
+}
+static void test_widths_numeric(void) { CHECK_FRESH(widths_numeric_body); }
+
+/* name lists names_turn steps: ENV SYNC's note values (widest 1/64T, 5), CRUSH BITS 1..16 (2) and RATE (1.1K, 4, HZ);
+ * ATK in ms and s again once ENV SYNC is off (another descriptor: its own widths) */
+static uint64_t widths_names_turn_body(void)
+{
+    setup();
+    uint32_t env = (uint32_t)page_index("ENV"), ins = (uint32_t)page_index("INSERT"), itype = core_pg_id(ins, 0);
+    const uint8_t *v = value_of(SLG_B_ENV, "ENV", 0);
+    uint8_t ms = v ? v[SLG_V_FLAGS] : 0;
+    CHECK(umax(v) == 2 && ms == widths_by_hand(env, 0, 0));
+    core_set_param(0, core_pg_id((uint32_t)page_index("ENV DEST"), 3), 1);   /* ESYNC ON */
+    v = value_of(SLG_B_ENV, "ENV", 0);
+    CHECK(v && tmax(v) == 5 && umax(v) == 0 && v[SLG_V_FLAGS] == widths_by_hand(env, 0, 0));
+    core_set_param(0, core_pg_id((uint32_t)page_index("ENV DEST"), 3), 0);
+    v = value_of(SLG_B_ENV, "ENV", 0);
+    CHECK(v && v[SLG_V_FLAGS] == ms);
+    core_set_param(0, itype, enum_value(itype, "CRUSH"));
+    v = value_of(SLG_B_FX, "INSERT", 1);
+    CHECK(v && field_eq(v + SLG_V_LABEL, "BITS", SLG_LABEL_LEN) && tmax(v) == 2 && umax(v) == 0);
+    CHECK(v && v[SLG_V_FLAGS] == widths_by_hand(ins, 1, 0));
+    v = value_of(SLG_B_FX, "INSERT", 2);
+    CHECK(v && field_eq(v + SLG_V_LABEL, "RATE", SLG_LABEL_LEN) && tmax(v) == 4 && umax(v) == 2);
+    CHECK(v && v[SLG_V_FLAGS] == widths_by_hand(ins, 2, 0));
+    return fresh_ok();
+}
+static void test_widths_names_turn(void) { CHECK_FRESH(widths_names_turn_body); }
+
+/* a unit that changes over the range: ATK MS .. S (the widest MS, 2) and the SOFT INSERT TONE HZ .. KHZ (3), the
+ * same widths at either end */
+static uint64_t widths_unit_changes_body(void)
+{
+    setup();
+    uint32_t env = (uint32_t)page_index("ENV"), atk = core_pg_id(env, 0);
+    uint32_t ins = (uint32_t)page_index("INSERT"), itype = core_pg_id(ins, 0), tone = core_pg_id(ins, 2);
+    core_set_param(0, atk, 0);
+    const uint8_t *v = value_of(SLG_B_ENV, "ENV", 0);
+    uint8_t f = v ? v[SLG_V_FLAGS] : 0;
+    CHECK(v && field_eq(v + SLG_V_UNIT, "MS", SLG_UNIT_LEN) && umax(v) == 2 && tmax(v) >= 3);
+    core_set_param(0, atk, 127);
+    v = value_of(SLG_B_ENV, "ENV", 0);
+    CHECK(v && field_eq(v + SLG_V_UNIT, "S", SLG_UNIT_LEN) && v[SLG_V_FLAGS] == f);
+    CHECK(f == widths_by_hand(env, 0, 0));
+    core_set_param(0, itype, enum_value(itype, "SOFT"));
+    core_set_param(0, tone, 0);
+    v = value_of(SLG_B_FX, "INSERT", 2);
+    f = v ? v[SLG_V_FLAGS] : 0;
+    CHECK(v && field_eq(v + SLG_V_LABEL, "TONE", SLG_LABEL_LEN) && field_eq(v + SLG_V_UNIT, "HZ", SLG_UNIT_LEN));
+    CHECK(umax(v) == 3 && f == widths_by_hand(ins, 2, 0));
+    core_set_param(0, tone, 127);
+    v = value_of(SLG_B_FX, "INSERT", 2);
+    CHECK(v && field_eq(v + SLG_V_UNIT, "KHZ", SLG_UNIT_LEN) && v[SLG_V_FLAGS] == f);
+    return fresh_ok();
+}
+static void test_widths_unit_changes(void) { CHECK_FRESH(widths_unit_changes_body); }
+
+/* every value of every button, on every engine, every INSERT type and the drum track: the image (the cache) gives
+ * what a fresh computation gives, and what SLOOP shows over the range by hand; an empty place no widths */
+static void check_widths(void)
+{
+    for (uint8_t b = 0; b < SLG_B_HOME; b++) {
+        uint32_t pg[16], n = expected(b, pg);
+        image(b);
+        for (uint32_t c = 0; c < n; c++)
+            for (uint32_t s = 0; s < SLG_NVALS_MAX; s++) {
+                const uint8_t *v = val(c, s);
+                uint8_t w = v[SLG_V_FLAGS] & (SLG_VF_TMAX_MASK | SLG_VF_UMAX_MASK);
+                if (kind(v)) {
+                    CHECK(w == 0);
+                    continue;
+                }
+                CHECK(w == core_pg_widths(pg[c], s, 1) && w == core_pg_widths(pg[c], s, 0));
+                CHECK(w == widths_by_hand(pg[c], s, (card(c)[SLG_C_FLAGS] & SLG_CF_GLOBAL) != 0));
+                CHECK(tmax(v) > 0);
+            }
+    }
+}
+static uint64_t widths_cache_matches_fresh_body(void)
+{
+    setup();
+    uint32_t itype = core_pg_id((uint32_t)page_index("INSERT"), 0);
+    for (uint32_t e = 0; e < core_engines(); e++) {
+        core_track(0, e, 0);
+        check_widths();
+    }
+    for (int32_t t = 0; *core_param_name(itype, t); t++) {
+        core_set_param(0, itype, t);
+        check_widths();
+    }
+    core_select(3, 0);
+    check_widths();
+    return fresh_ok();
+}
+static void test_widths_cache_matches_fresh(void) { CHECK_FRESH(widths_cache_matches_fresh_body); }
+
+/* a value stepped over its whole range (SLC_PAGE) keeps its widths while its text changes: ARP MODE (names, the
+ * widest 5), ENV ATK (MS and S), GLO BPM */
+static uint64_t widths_kept_while_stepped_body(void)
+{
+    static const struct { uint8_t btn; const char *title; uint32_t s; } V[] = {
+        {SLG_B_ARP, "ARP", 0}, {SLG_B_ENV, "ENV", 0}, {SLG_B_GLO, "GLOBAL", 0},
+    };
+    setup();
+    for (size_t j = 0; j < sizeof V / sizeof V[0]; j++) {
+        int c = card_of(V[j].btn, V[j].title);
+        CHECK(c >= 0);
+        if (c < 0) continue;
+        uint8_t idx = (uint8_t)(4 * c + (int)V[j].s), f, first[SLG_TEXT_LEN];
+        core_page_step(V[j].btn, idx, -127);
+        core_page_step(V[j].btn, idx, -127);
+        image(V[j].btn);
+        f = val((uint32_t)c, V[j].s)[SLG_V_FLAGS];
+        memcpy(first, val((uint32_t)c, V[j].s) + SLG_V_TEXT, SLG_TEXT_LEN);
+        CHECK(tmax(val((uint32_t)c, V[j].s)) > 0);
+        int moved = 0;
+        for (int k = 0; k < 260; k++) {
+            core_page_step(V[j].btn, idx, 1);
+            image(V[j].btn);
+            CHECK(val((uint32_t)c, V[j].s)[SLG_V_FLAGS] == f);
+            moved |= memcmp(first, val((uint32_t)c, V[j].s) + SLG_V_TEXT, SLG_TEXT_LEN) != 0;
+        }
+        CHECK(moved);
+    }
+    image(SLG_B_ARP);
+    CHECK(tmax(val(0, 0)) == 5);                      /* ARP MODE: REPEA, PINKY, THUMB .. */
+    return fresh_ok();
+}
+static void test_widths_kept_while_stepped(void) { CHECK_FRESH(widths_kept_while_stepped_body); }
+
+/* core_page_warm (sloop_init, before the audio starts) works out the widths of every descriptor but those an
+ * engine desc hook makes: the images of every button on every engine then add only a few (LOFI 2, NOISE 3, PHYS 5
+ * are all SLOOP has), so the audio thread hardly ever formats a range */
+static uint64_t widths_warm_body(void)
+{
+    setup();
+    uint32_t c0 = core_page_wcount();
+    core_page_warm();
+    uint32_t c1 = core_page_wcount();
+    core_page_warm();
+    CHECK(c1 > c0 + 150 && core_page_wcount() == c1);
+    for (uint32_t e = 0; e < core_engines(); e++) {
+        core_track(0, e, 0);
+        for (uint8_t b = 0; b < SLG_B_N; b++)
+            image(b);
+    }
+    CHECK(core_page_wcount() <= c1 + 10);
+    return fresh_ok();
+}
+static void test_widths_warm(void) { CHECK_FRESH(widths_warm_body); }
+
 int main(void)
 {
     RUN(test_cards_follow_pages_table);
@@ -416,5 +624,11 @@ int main(void)
     RUN(test_graph_pattern_playing);
     RUN(test_image_length_and_max);
     RUN(test_page_text);
+    RUN(test_widths_numeric);
+    RUN(test_widths_names_turn);
+    RUN(test_widths_unit_changes);
+    RUN(test_widths_cache_matches_fresh);
+    RUN(test_widths_kept_while_stepped);
+    RUN(test_widths_warm);
     T_DONE();
 }

@@ -139,6 +139,14 @@ uint32_t    core_pg_id(uint32_t i, uint32_t slot);
 int         core_pg_shown(uint32_t i);
 int         core_pg_for_drum(uint32_t i);
 int         core_pg_value(uint32_t i, uint32_t slot, char label[16], char text[16], char unit[8]);
+/* The widths of that slot as the image carries them (SLG_VF_TMAX and SLG_VF_UMAX bits of SLG_V_FLAGS): its widest
+ * param_format text and unit over the range of its descriptor, from the cache the image uses (fresh 0) or worked out
+ * again (fresh 1); 0 when page_desc gives none. */
+uint8_t     core_pg_widths(uint32_t i, uint32_t slot, int fresh);
+/* That cache filled before the audio starts (sloop_init): the widths of every descriptor of SLOOP but the few an engine
+ * desc hook makes, which are worked out as they first show. core_page_wcount: the descriptors in the cache. */
+void        core_page_warm(void);
+uint32_t    core_page_wcount(void);
 const char *core_engine_page_title(uint32_t e, uint32_t n);
 
 #endif

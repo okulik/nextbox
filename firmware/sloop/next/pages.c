@@ -73,6 +73,7 @@ typedef struct {
     uint8_t tall_ok;              /* pages_tall and pages_pair hold the cache (they start as whatever page 67 held) */
     uint8_t swept;                /* sweep ran for the image being drawn */
     uint8_t ln, tn, un, vs, us, w;   /* the layout of a quarter (qlayout) */
+    uint8_t to, uo;               /* .. where its text and its unit start in it */
     uint8_t theme;                /* the theme of the styles loaded (theme.h) */
 #ifdef PAGES_CANNED
     uint8_t can, can_up;          /* the canned image to show, the one in pages_img + 1 */
@@ -281,36 +282,54 @@ uint8_t pages_rect(uint8_t idx, pg_rect_t *r)
 /* ---- the cards ---- */
 
 /* The layout of quarter i of the card (S.q*, qrect): the lengths of its label, value and unit (S.ln, tn, un), the
- * scales of its value and unit (S.vs, us) and the width of both (S.w). The scale of the card (PG_SC_*) gives the
- * value big or medium and the unit medium or small; a value too wide steps down (big to medium, then no unit, then
- * cut). */
+ * scales of its value and unit (S.vs, us), the width of both (S.w) and where in it the value and the unit start
+ * (S.to, uo). The scale of the card (PG_SC_*) gives the value big or medium and the unit medium or small. The size
+ * comes from the widest text and unit the value can show (SLG_VF_TMAX, UMAX: owner, O2), not from the text shown, so
+ * a value keeps it while it is stepped: one whose widest is too wide steps down for good, big to medium, then no
+ * unit, then (the last resort) its text cut. S.w is the width of the widest, centred in the quarter; the text sits
+ * to the right of a field as wide as its widest when a unit follows, so the digits and the unit stay put, else in
+ * the middle of the field. An image of an older Pi carries no widths (0): the lengths shown, as before. */
 static void qlayout(uint8_t i)
 {
     const uint8_t *v = S.card + SLG_C_VAL(i);
-    uint8_t sc = (uint8_t)(S.lay[4] & 0x0F), ln = 0, tn = 0, un = 0, vs, w;
+    uint8_t sc = (uint8_t)(S.lay[4] & 0x0F), f = v[SLG_V_FLAGS], ln = 0, tn = 0, un = 0, tm, um, vs, w;
 
     qrect(i);
-    if (!(v[SLG_V_FLAGS] & SLG_VF_EMPTY)) {
+    if (!(f & SLG_VF_EMPTY)) {
         ln = flen(v + SLG_V_LABEL, SLG_LABEL_LEN);
         tn = flen(v + SLG_V_TEXT, SLG_TEXT_LEN);
         un = flen(v + SLG_V_UNIT, SLG_UNIT_LEN);
     }
     if (ln > S.qw)
         ln = S.qw;
+    tm = (uint8_t)((f & SLG_VF_TMAX_MASK) >> SLG_VF_TMAX_SHIFT);
+    um = (uint8_t)(f >> SLG_VF_UMAX_SHIFT);
+    if (tm < tn)
+        tm = tn;
+    if (um < un)
+        um = un;
     vs = sc == PG_SC_BIG ? SC_B : SC_M;
     for (;;) {
-        w = (uint8_t)(tn * cw(vs));
-        if (un)
-            w = (uint8_t)(w + 1 + un);
+        w = (uint8_t)(tm * cw(vs));
+        if (um)
+            w = (uint8_t)(w + 1 + um);
         if (w <= S.qw)
             break;
         if (vs == SC_B)
             vs = SC_M;
-        else if (un)
-            un = 0;
+        else if (um)
+            um = 0;
         else
-            tn--;
+            tm--;
     }
+    if (tn > tm)
+        tn = tm;
+    S.to = (uint8_t)((uint8_t)(tm - tn) * cw(vs));
+    if (!um) {
+        un = 0;
+        S.to >>= 1;
+    }
+    S.uo = (uint8_t)(tm * cw(vs) + 1);
     S.ln = ln;
     S.tn = tn;
     S.un = un;
@@ -319,12 +338,12 @@ static void qlayout(uint8_t i)
     S.w = w;
 }
 
-/* Quarter i of the card (qlayout): its label (small) in the colour of knob i, its value in G4 (white in the frame)
- * and its unit in G3 at the foot of the value, centred */
+/* Quarter i of the card (qlayout): its label (small) in the colour of knob i, centred; its value in G4 (white in the
+ * frame) and its unit in G3 at the foot of the value, where qlayout puts them in the width of the widest, centred */
 static void quarter(uint8_t i)
 {
     const uint8_t *v = S.card + SLG_C_VAL(i);
-    uint8_t ln, tn, un, vs, us, vb, vh, uh, top, w, r, y, lx, vx, vp, k;
+    uint8_t ln, tn, un, vs, us, vb, vh, uh, top, ux, r, y, lx, vx, vp, k;
 
     qlayout(i);
     ln = S.ln;
@@ -341,7 +360,8 @@ static void quarter(uint8_t i)
     top = (uint8_t)((uint8_t)(top - k) >> 1);
     lx = (uint8_t)(S.qx + ((uint8_t)(S.qw - ln) >> 1));
     vx = (uint8_t)(S.qx + ((uint8_t)(S.qw - S.w) >> 1));
-    w = (uint8_t)(tn * cw(vs));
+    ux = (uint8_t)(vx + S.uo);
+    vx = (uint8_t)(vx + S.to);
     vp = (uint8_t)(4 * S.c + i) == S.frame ? PAL_WHITE : PAL_G4;
     for (r = 0; r < S.qh; r++) {
         blank(S.qx, S.qw);
@@ -356,7 +376,7 @@ static void quarter(uint8_t i)
             if (y >= vh)
                 text(v + SLG_V_TEXT, tn, vs, (uint8_t)(y - vh));
             if (un && y >= uh) {
-                pen((uint8_t)(vx + w + 1), PAL_G3);
+                pen(ux, PAL_G3);
                 text(v + SLG_V_UNIT, un, us, (uint8_t)(y - uh));
             }
         }

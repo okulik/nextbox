@@ -57,9 +57,17 @@
 #define SLG_TEXT_LEN  7
 #define SLG_V_UNIT    19        /* char[4]: its unit, MS S HZ KHZ DB ST BPM STEP % */
 #define SLG_UNIT_LEN  4
-#define SLG_V_FLAGS   23        /* u8: SLG_VF_* */
+#define SLG_V_FLAGS   23        /* u8: SLG_VF_*, and the widths below */
 #define SLG_VF_EMPTY  0x01      /* an empty place (SLOOP 0xFF slot, a place past nvals, GLO DRUMS CH4): no texts */
 #define SLG_VF_ACTION 0x02      /* an action row (HOME ABOUT) */
+/* The widest text and the widest unit the value can show over its whole range (param_format over min..max, so a
+ * name list name by name; on HOME the names of the setting). The Next sizes the place of the value by them, not by
+ * the text shown now, so a value keeps one size while it is stepped (owner, O2 of plan 5b): it never jumps between
+ * big and medium. Both 0: widths not known (an older Pi), the Next sizes by the texts shown. */
+#define SLG_VF_TMAX_SHIFT 2
+#define SLG_VF_TMAX_MASK  0x1C  /* bits 2..4: the widest text, 0..SLG_TEXT_LEN */
+#define SLG_VF_UMAX_SHIFT 5
+#define SLG_VF_UMAX_MASK  0xE0  /* bits 5..7: the widest unit, 0..SLG_UNIT_LEN */
 
 /* the graphs and their gdata */
 #define SLG_GR_NONE    0        /* zero */
