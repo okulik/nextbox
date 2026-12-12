@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: MIT
+import fcntl
+import os
+import tempfile
+import threading
+import time
 import unittest
+from unittest import mock
 
 import pidbg
 from fakenext import FakeNext
@@ -156,6 +162,34 @@ class PiDbgTest(unittest.TestCase):
         self.dbg.cpu_step()
         self.assertEqual(self.fake.steps, 1)
         self.assertEqual(self.dbg.status().busrq, 2)
+
+
+class PauseLockTest(unittest.TestCase):
+    def test_second_pause_waits_for_the_resume(self):
+        """Another process's pause window (a lock on PAUSE_LOCK held through its own file description) keeps cpu_pause
+        waiting; the resume of ours lets go."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "pidbg.lock")
+            other = os.open(path, os.O_CREAT | os.O_RDWR)
+            dbg = PiDbg(FakeNext())
+            done = threading.Event()
+            with mock.patch.object(pidbg, "PAUSE_LOCK", path), mock.patch.object(pidbg, "_lock_fd", None):
+                fcntl.flock(other, fcntl.LOCK_EX)
+                t = threading.Thread(target=lambda: (dbg.cpu_pause(), done.set()))
+                t.start()
+                time.sleep(0.1)
+                self.assertFalse(done.is_set())             # waiting for the other window
+                fcntl.flock(other, fcntl.LOCK_UN)
+                t.join(2)
+                self.assertTrue(done.is_set())
+                probe = os.open(path, os.O_RDWR)
+                with self.assertRaises(BlockingIOError):    # ours is held until the resume
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                dbg.cpu_resume()
+                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                os.close(probe)
+                os.close(pidbg._lock_fd)
+            os.close(other)
 
 
 class NxdevCliTest(unittest.TestCase):

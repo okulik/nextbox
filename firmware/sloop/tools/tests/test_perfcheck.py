@@ -122,25 +122,32 @@ class EventBytes(unittest.TestCase):
         self.assertNotIn("punch", out)
 
     def test_reply_missing(self):
-        """The reply slot after the command was taken (ring drained): our own previous OK is stale (an error); an OK
-        of an older seq is the other writer's, a warning; a status that is not OK, or a ring still holding it, an
+        """No reply for our command: decided from the ring. Our entry taken by the Pi and an entry of the app after it
+        is a warning (the reply slot was overwritten); with no entry after ours, a BADARG, or our entry not taken, an
         error."""
-        def run(delta, status=0, drained=True):
-            ring = FakeRing(answer=False, drain=drained)
-            ring.reply = (status, (3 - delta) & 0xFF)       # the seq of the command to come is 4
-            ring.mem_write(7, perfcheck.smoke.OFF_CMDRING, bytes((3, 0, 0, 0, 0, 0, 0, 0)))
-            ring.head = ring.tail = 1                       # the entry above is the last one (seq 3)
+        def run(status=0, later=True, taken=True):
+            ring = FakeRing(answer=False, drain=False)
+            ring.head = ring.tail = 5
+            ring.reply = (status, 1 if status else 99)     # ours is seq 1 (the slot before it reads 0)
+            real = ring.mem_write
+
+            def write(page, off, data):
+                real(page, off, data)
+                if off == perfcheck.smoke.OFF_CMD_HEAD:    # ours went in at slot 5: the app writes one after it
+                    ring.head = 7 if later else 6
+                    ring.tail = ring.head if taken else 5
+            ring.mem_write = write
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 perfcheck.send_cmd(ring, 7, 0x25, 2, lambda s: None)
             return out.getvalue()
-        self.assertIn("perfcheck: warning", run(7))
+        self.assertIn("perfcheck: warning", run())
         with self.assertRaises(perfcheck.smoke.SmokeError):
-            run(0)                                          # seq 3, the command before ours: its OK is stale
+            run(later=False)                                # nothing after ours: lost or late
         with self.assertRaises(perfcheck.smoke.SmokeError):
-            run(7, status=2)                                # BADARG
+            run(status=2)                                   # BADARG, with our seq
         with self.assertRaises(perfcheck.smoke.SmokeError):
-            run(7, drained=False)                           # not taken
+            run(taken=False)                                # not taken by the Pi
 
     def test_page_phase_restores_view(self):
         """The run breaking in the page phase: the track and the view back as they were, last."""

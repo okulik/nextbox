@@ -27,7 +27,9 @@ key_to_dac_us_max (since nextboxd started). It exits 1 if any phase averages 60 
 The Pi's view and selected track are read from the state block first, changed behind the app's back as above, and put
 back at the end; the keys and holds are let go too, whatever happens. The app must not be on a page screen when it
 starts (read_state does not read the page button, SLS_VGROUP, so the view is put back without it), and the run marks
-the song changed (the SLC_SELECT, SLC_VIEW and SLC_PAGE commands).
+the song changed (SLC_PAGE does), so the app's autosave runs during the page phase (files.c, SLC_FILE MAKE_SONG and
+SAVED through the app's own seq): its replies share the one reply slot with this tool's, which can then miss one. The
+tool says so with a "perfcheck: warning" line when an entry of the app follows its own in the command ring.
 """
 import argparse
 import os
@@ -105,6 +107,7 @@ def send_cmd(dbg, page, op, a0, sleep, a1=0, a2=0):
                 seq = (prev + 1) & 0xFF or 1
                 body = bytes((seq, op, a0, a1, a2 & 0xFF, 0, 0))
                 entry = body + bytes(((smoke.CMD_SUM_SEED + sum(body)) & 0xFF,))
+                slot = head
                 dbg.mem_write(page, smoke.OFF_CMDRING + smoke.CMD_LEN * head, entry)
                 dbg.mem_write(page, smoke.OFF_CMD_HEAD, bytes(((head + 1) & (smoke.CMD_N - 1),)))
                 break
@@ -116,13 +119,15 @@ def send_cmd(dbg, page, op, a0, sleep, a1=0, a2=0):
     if not smoke.wait_reply(dbg, page, seq, sleep):
         rst, rseq = dbg.mem_read(page, smoke.OFF_REPLY_ST, 2)
         head, tail = dbg.mem_read(page, smoke.OFF_CMD_HEAD, 2)
-        # The one reply slot holds only the latest answer. Ring drained and an OK of a seq that is not the one before
-        # ours: other commands were answered after ours was taken (seen on the KS3 in the page phase, 8 seqs apart; no
-        # detach or attach in nextboxd's log then, the source of those commands is not known): go on, say so. The seq
-        # before ours is our own previous OK: nothing was answered since, ours was lost or is late.
-        if head == tail and rst == smoke.RS_OK and rseq not in (seq, prev):
-            print("perfcheck: warning: no reply read for command 0x%02X (seq %d); the slot holds seq %d status %d" % (
-                op, seq, rseq, rst), flush=True)
+        to_head, to_tail = (head - slot) & (smoke.CMD_N - 1), (tail - slot) & (smoke.CMD_N - 1)
+        # The one reply slot holds the latest answer only, and the Next app writes the same ring: its autosave (files.c,
+        # SLC_FILE MAKE_SONG and SAVED, with its own seq) while the song is marked changed, as the page phase does. So
+        # a reply that is not ours (another seq) is no error when an entry that is not ours sits after ours and the Pi
+        # has taken ours (the tail has passed it): the command went through, its answer was overwritten. Anything else
+        # is a command lost or late.
+        if rseq != seq and 1 <= to_tail <= to_head and to_head >= 2:
+            print("perfcheck: warning: no reply read for command 0x%02X (seq %d): the app's entry follows it;"
+                  " the slot holds seq %d status %d" % (op, seq, rseq, rst), flush=True)
             return
         raise smoke.SmokeError("no OK reply to command 0x%02X %d (seq %d; the reply read seq %d status %d)" % (
             op, a0, seq, rseq, rst))

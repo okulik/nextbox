@@ -10,6 +10,9 @@ import os
 import time
 from collections import namedtuple
 
+PAUSE_LOCK = "/tmp/pidbg.lock"   # held from cpu_pause to cpu_resume, by every tool using this module
+_lock_fd = None
+
 SYS_SOFT_RESET = 0x01
 SYS_HARD_RESET = 0x02
 SYS_DIVMMC_NMI = 0x04
@@ -145,10 +148,24 @@ class PiDbg:
         self._xfer((CMD_SYSTEM, cmd))
 
     def cpu_pause(self):
-        self._xfer((CMD_CPU_PAUSE,))
+        """Pauses the Z80 holding PAUSE_LOCK until cpu_resume: two tools on the Pi would otherwise end each other's
+        pause window (one's resume restarting the Z80 in the middle of the other's read-modify-write)."""
+        global _lock_fd
+        if _lock_fd is None:
+            _lock_fd = os.open(PAUSE_LOCK, os.O_CREAT | os.O_RDWR, 0o666)
+        fcntl.flock(_lock_fd, fcntl.LOCK_EX)
+        try:
+            self._xfer((CMD_CPU_PAUSE,))
+        except BaseException:
+            fcntl.flock(_lock_fd, fcntl.LOCK_UN)
+            raise
 
     def cpu_resume(self):
-        self._xfer((CMD_CPU_RESUME,))
+        try:
+            self._xfer((CMD_CPU_RESUME,))
+        finally:
+            if _lock_fd is not None:
+                fcntl.flock(_lock_fd, fcntl.LOCK_UN)
 
     def cpu_step(self):
         self._xfer((CMD_CPU_STEP,))
