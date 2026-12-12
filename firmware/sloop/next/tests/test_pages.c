@@ -873,6 +873,170 @@ static void test_graph_column_only(void)
     CHECK(host_cells > 0 && changed_cols(&col) <= 3);
 }
 
+/* ---- the scale: the piano keyboard of the O2 mockup, option A (o2/gen_scalemock.py g_piano) ---- */
+
+/* The SEL card's graph area on the screen of selarp(): from 2 past the last column of places (columns as wide as
+ * their widest place, 2 apart, from x0 + 2; no spare width on a card with a graph) to two short of x1 = 49, rows
+ * 3..11 */
+static void scale_area(uint8_t *gx, uint8_t *iw)
+{
+    pg_rect_t a, b;
+    uint8_t j, x = 0 + 2, w;
+
+    for (j = 0; j < 4; j++) {
+        w = 0;
+        if (pages_rect(j, &a))
+            w = a.w;
+        if (pages_rect((uint8_t)(4 + j), &b) && b.w > w)
+            w = b.w;
+        if (w)
+            x = (uint8_t)(x + w + 2);
+    }
+    *gx = x;
+    *iw = (uint8_t)(49 - 1 - x);
+}
+
+/* The model, as the mockup draws it: cell (c, r) of the 14 x 9 keyboard owned by a key (-1 none), the 7 white keys
+ * two cells each down all 9 rows, the black keys two cells each over the joins in the top 5 rows */
+static int owner(int c, int r)
+{
+    static const uint8_t WHITE[7] = { 0, 2, 4, 5, 7, 9, 11 };
+    int i;
+
+    if (c < 0 || c >= 14 || r < 0 || r >= 9)
+        return -1;
+    if (r < 9 * 5 / 9) {
+        for (i = 0; i < 6; i++)
+            if ((0x54A >> (WHITE[i] + 1)) & 1 && (c == 2 * i + 1 || c == 2 * i + 2))
+                return WHITE[i] + 1;
+    }
+    return WHITE[c >> 1];
+}
+
+/* The tile and the style the model gives cell (cx, r) of the graph area (iw columns): a level tile 8 or 7 at a key's
+ * right (the gap), a solid cell where it goes on, the top row empty under a black key; the root white, the scale in
+ * the track colour, the rest dim */
+static void scale_cell(uint8_t cx, uint8_t r, uint8_t iw, uint16_t mask, uint8_t root, uint8_t *t, uint8_t *pal)
+{
+    int c = (int)cx - (iw - 14) / 2, k = owner(c, r), gr, gt;
+
+    *t = 0;
+    *pal = 0;
+    if (k < 0)
+        return;
+    gr = owner(c + 1, r) != k;
+    gt = r > 0 && owner(c, r - 1) != k;
+    *t = gr ? (uint8_t)(PG_TLEVEL + (gt ? 6 : 7)) : (uint8_t)(PG_TKEY + (gt ? 1 : 0));
+    *pal = k == root ? PAL_WHITE : (mask >> k) & 1 ? PAL_T(0) : PAL_G3;
+}
+
+/* 1 when every cell of the graph area shows what the model gives for mask and root */
+static int scale_shows(uint16_t mask, uint8_t root)
+{
+    uint8_t gx, iw, cx, r, t, pal;
+
+    scale_area(&gx, &iw);
+    if (iw < 14)
+        return 0;
+    for (r = 0; r < 9; r++)
+        for (cx = 0; cx < iw; cx++) {
+            scale_cell(cx, r, iw, mask, root, &t, &pal);
+            if (host_ch[3 + r][gx + cx] != t || (t && host_pal[3 + r][gx + cx] != pal))
+                return 0;
+        }
+    return 1;
+}
+
+static void set_scale(uint16_t mask, uint8_t root, const char *rt)
+{
+    uint8_t c, *g;
+
+    for (c = 0; c < 2; c++) {
+        g = cd(c) + SLG_C_GDATA;
+        g[0] = (uint8_t)mask;
+        g[1] = (uint8_t)(mask >> 8);
+        g[2] = root;
+    }
+    valw(0, 0, "ROOT", rt, "", 2, 0);
+}
+
+#define D_MAJOR ((uint16_t)(1 << 2 | 1 << 4 | 1 << 6 | 1 << 7 | 1 << 9 | 1 << 11 | 1 << 1))
+#define E_MAJOR ((uint16_t)(1 << 4 | 1 << 6 | 1 << 8 | 1 << 9 | 1 << 11 | 1 << 1 | 1 << 3))
+#define C_MINOR ((uint16_t)(1 << 0 | 1 << 2 | 1 << 3 | 1 << 5 | 1 << 7 | 1 << 8 | 1 << 10))
+
+static void test_scale_piano_keys(void)
+{
+    uint8_t gx, iw, x, y, t;
+
+    fresh_view();
+    open_on_clear(SLG_B_SEL);
+    selarp();
+    set_scale(D_MAJOR, 2, "D");
+    post();
+    draw();
+    scale_area(&gx, &iw);
+    CHECK(iw == 17);                                      /* 17 x 9 cells, as built */
+    CHECK(scale_shows(D_MAJOR, 2));
+    CHECK(host_pal[3 + 8][gx + 1 + 2] == PAL_WHITE);       /* D, the root: white */
+    CHECK(host_pal[3][gx + 1 + 3] == PAL_G3);             /* D#: not in D major, dim */
+    CHECK(host_pal[3][gx + 1 + 1] == PAL_T(0));           /* C#: in it, the track colour */
+    open_on_clear(SLG_B_SEL);
+    selarp();
+    set_scale(C_MINOR, 0, "C");
+    post();
+    draw();
+    CHECK(scale_shows(C_MINOR, 0));
+    CHECK(host_pal[3 + 8][gx + 1] == PAL_WHITE && host_ch[3 + 8][gx + 1] == PG_TKEY);   /* C, the root */
+    CHECK(host_pal[3 + 8][gx + 1 + 4] == PAL_G3);          /* E: not in C minor */
+    for (y = 3; y < 12; y++)                              /* no other tile in the area */
+        for (x = gx; x < gx + iw; x++) {
+            t = host_ch[y][x];
+            CHECK(t == 0 || t == PG_TKEY || t == PG_TKEY + 1 || t == PG_TLEVEL + 6 || t == PG_TLEVEL + 7);
+        }
+}
+
+/* A ROOT step (D major to E major): only the cells whose tile or colour changed are written, in the graph area,
+ * and the place of ROOT */
+static void test_scale_root_step_diff_only(void)
+{
+    uint8_t gx, iw, cx, r, t0, p0, t1, p1;
+    uint32_t want = 0, inside = 0;
+    pg_rect_t pr;
+
+    fresh_view();
+    open_on_clear(SLG_B_SEL);
+    selarp();
+    set_scale(D_MAJOR, 2, "D");
+    post();
+    draw();
+    scale_area(&gx, &iw);
+    for (r = 0; r < 9; r++)
+        for (cx = 0; cx < iw; cx++) {
+            scale_cell(cx, r, iw, D_MAJOR, 2, &t0, &p0);
+            scale_cell(cx, r, iw, E_MAJOR, 4, &t1, &p1);
+            want += t0 != t1 || (t0 && p0 != p1);
+        }
+    CHECK(want > 0);
+    snap();
+    host_cells = 0;
+    set_scale(E_MAJOR, 4, "E");
+    post();
+    draw();
+    CHECK(scale_shows(E_MAJOR, 4));
+    CHECK(pages_rect(0, &pr));
+    for (r = 0; r < 9; r++)
+        for (cx = 0; cx < iw; cx++)
+            inside += host_ch[3 + r][gx + cx] != snap_ch[3 + r][gx + cx] ||
+                      host_pal[3 + r][gx + cx] != snap_pal[3 + r][gx + cx];
+    CHECK(inside == want);
+    CHECK(host_cells == changed());                       /* each cell written was a change */
+    for (r = 0; r < SCR_H; r++)                           /* outside the graph: the place of ROOT only */
+        for (cx = 0; cx < SCR_W; cx++)
+            if ((host_ch[r][cx] != snap_ch[r][cx] || host_pal[r][cx] != snap_pal[r][cx]) &&
+                !(r >= 3 && r < 12 && cx >= gx && cx < gx + iw))
+                CHECK(cx >= pr.x && cx < pr.x + pr.w && r >= pr.y && r < pr.y + pr.h);
+}
+
 /* 1 when the screen shows what a_ch, a_pal, a_def held: the same cells, a tall tile by its glyph (its number may
  * differ: the cache keeps its pairs) */
 static int same_screen(uint8_t a_ch[SCR_H][SCR_W], uint8_t a_pal[SCR_H][SCR_W], uint8_t a_def[256][32])
@@ -1133,7 +1297,7 @@ static void test_tiles_within_budget(void)
     memset(host_tdef, 0, sizeof host_tdef);
     memset(host_tdef, 0x5A, TL_COUNT * 32);
     memcpy(mark, host_tdef, sizeof mark);
-    CHECK(PG_TBOX3 >= TL_COUNT && PG_TKEY + 4 <= PG_TTALL && PG_TTALL + 2 * PG_NTALL - 1 == PG_TLAST);
+    CHECK(PG_TBOX3 >= TL_COUNT && PG_TKEY + 2 <= PG_TTALL && PG_TTALL + 2 * PG_NTALL - 1 == PG_TLAST);
     fresh_view();
     v.flags = SLS_F_PLAYING;
     v.trk[0].pos = 3;
@@ -1157,7 +1321,11 @@ static void test_tiles_within_budget(void)
             }
     }
     CHECK(memcmp(host_tdef, mark, sizeof mark) == 0);     /* none below TL_COUNT redefined */
-    for (t = PG_TBOX3; t < PG_TKEY + 4; t++) {            /* each fixed tile of the screen defined (the tall */
+    for (k = 0; k < 32; k++) {                            /* the keys: a solid cell, then its top row empty */
+        CHECK(host_tdef[PG_TKEY][k] == 0x11);
+        CHECK(host_tdef[PG_TKEY + 1][k] == (k < 4 ? 0 : 0x11));
+    }
+    for (t = PG_TBOX3; t < PG_TKEY + 2; t++) {            /* each fixed tile of the screen defined (the tall */
         for (k = 0, x = 0; x < 32; x++)                   /* ones as the characters come) */
             k |= host_tdef[t][x];
         CHECK(k != 0);
@@ -1677,6 +1845,8 @@ int main(void)
     RUN(test_frame_ring);
     RUN(test_value_change_rewrites_only_its_cells);
     RUN(test_graph_column_only);
+    RUN(test_scale_piano_keys);
+    RUN(test_scale_root_step_diff_only);
     RUN(test_layout_change_full_redraw);
     RUN(test_tall_cache_fallback);
     RUN(test_tall_tiles_kept);

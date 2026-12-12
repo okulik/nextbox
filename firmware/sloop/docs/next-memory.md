@@ -749,6 +749,12 @@ needs moved to a shared page.
   (O1's FX was 85-88 ms on the KS3). mapcheck: `BANK_33` 9,634 -> 11,532 bytes (2,036 free of 13,568; 113 with
   `PAGES_CANNED=1`), `BANK_34` 6,476 -> 6,547 (`tiletext.h`: `blank` a memset, `text` a loop per scale), resident
   (103 free) and `PAGE_56` (25) unchanged.
+- **Plan 5b O2 change 4 (the scale as a piano keyboard, spec row 204)**: the key tiles are two (191 a solid cell,
+  192 the same with its top row empty; 193-195 spare), used with the level tiles 8 and 7. A column of the keyboard
+  keeps in `pages_gcol` the style of its white key, the style of the black key over it (in the height byte) and
+  `G_KEY` with `G_KR` (the right cell of its white key), `G_KB` (a black key over it) and `G_KX` (a black key over
+  the next cell); `graph_row` picks the tile from these and the row. SEL + ARP's full draw under z88dk-ticks:
+  1,516,087 T-states (1,567,483 with the caps and stems).
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through

@@ -43,7 +43,11 @@
 #define MSG_FRAMES 75             /* 1.5 s: a message over the status bar (cards.c, TRACKS_HELP_FRAMES) */
 #define G_STEP 0x80               /* a graph column (pages_gcol): a slicer step, */
 #define G_PLAY 0x40               /* the step playing, */
-#define G_KEY  0x20               /* a key of the scale (+ 1: its right column) */
+#define G_KEY  0x20               /* a column of the keyboard of the scale, with: */
+#define G_KR   0x01               /* the right cell of its white key, the left one of the black key over it; */
+#define G_KB   0x02               /* a black key over it in the top KEY_BH rows (its style in the height byte); */
+#define G_KX   0x04               /* the left cell of a white key with a black key over the next cell (a gap) */
+#define KEY_BH (GRAPH_H * 5 / 9)  /* the rows of the black keys */
 #define NCHARS 96                 /* ASCII 32..127 */
 #define NIDX   (4 * SLG_NCARDS_MAX)   /* the value indexes, card x 4 + place */
 #define NONE   0xFF
@@ -125,14 +129,13 @@ static const uint8_t LAYOUTS[] = { PG_LAYOUTS };
 static const char BTN_NAME[] = "ENV\0LFO\0FX\0SEL\0EDIT\0ARP\0GLO\0HOME";
 static const uint8_t BTN_LET[SLG_B_HOME] = { LET_N, LET_L, LET_F, LET_K, LET_E, LET_A, LET_G };   /* the page keys */
 /* The tiles drawn from bit rows (8 rows, MSB left): the box (corners TL TR BL BR, across, down; lines through the
- * middle of the cell), the keys of the scale (the cap with the stem on the right, on the left; the stems) and the
- * two tiles of the transport, stopped and playing */
-static const uint8_t SHAPES[14][8] = {
+ * middle of the cell), the keys of the scale (a solid cell, the same with its top row empty) and the two tiles of
+ * the transport, stopped and playing */
+static const uint8_t SHAPES[12][8] = {
     { 0, 0, 0, 0x1F, 0x18, 0x18, 0x18, 0x18 }, { 0, 0, 0, 0xF8, 0x18, 0x18, 0x18, 0x18 },
     { 0x18, 0x18, 0x18, 0x1F, 0, 0, 0, 0 }, { 0x18, 0x18, 0x18, 0xF8, 0, 0, 0, 0 },
     { 0, 0, 0, 0xFF, 0, 0, 0, 0 }, { 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18 },
-    { 0xFF, 0xFF, 3, 3, 3, 3, 3, 3 }, { 0xFF, 0xFF, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0 },
-    { 3, 3, 3, 3, 3, 3, 3, 3 }, { 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0 },
+    { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }, { 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF },
     { 0, 0, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0 }, { 0, 0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0 },
     { 0, 0x38, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x38 }, { 0, 0, 0, 0xE0, 0xFC, 0xE0, 0, 0 },
 };
@@ -423,8 +426,8 @@ static uint8_t gbit(uint8_t k)
     return (uint8_t)((G_D[k >> 3] >> (k & 7)) & 1);
 }
 
-/* Column cx of the iw columns and ih rows of a graph: its height in pixels (a key: the row of its cap), its G_* in
- * S.gf and its style in S.pal (the track colour when it comes in) */
+/* Column cx of the iw columns and ih rows of a graph: its height in pixels (the keyboard: the style of a black key),
+ * its G_* in S.gf and its style in S.pal (the track colour when it comes in) */
 typedef uint8_t (*col_t)(uint8_t cx, uint8_t iw, uint8_t ih);
 
 /* The curve: each column the point nearest it of the 32 */
@@ -466,26 +469,42 @@ static uint8_t step_col(uint8_t cx, uint8_t iw, uint8_t ih)
     return px;
 }
 
-/* The scale: 12 keys of two columns, a cap and a stem, the black keys higher (their cap on the top row, the white
- * ones half way down); the root white, the scale in the track colour, the rest dim */
-static uint8_t key_col(uint8_t cx, uint8_t iw, uint8_t ih)
+/* The scale: a piano keyboard of solid blocks (owner O2, option A of o2/scale-options.html): the 7 white keys two
+ * cells wide down all the rows, the 5 black keys two cells wide over the joins in the top KEY_BH rows (so D, G and A
+ * show their lower part), 14 columns in the middle of the graph; a 1-pixel gap at the right of each key (the level
+ * tiles 8 and 7, their right column empty) and under each black key (level 7 and the solid cell with its top row
+ * empty); the root white, the scale in the track colour, the rest dim. The style of the white key, G_KEY with
+ * G_KR and G_KB in the G_* of the column, the style of the black key in its height byte */
+static uint8_t key_style(uint8_t k, uint8_t track)
 {
-    uint8_t k = cx ? (uint8_t)(cx - 1) : 0, x;
-
-    k = (uint8_t)(((uint16_t)12 * k + iw - 1) / iw);    /* the first key whose column is cx - 1 or after */
-    if (k >= 12)
-        return 0;
-    x = (uint8_t)(((uint16_t)k * iw) / 12);
-    if (x > cx)
-        return 0;
-    S.gf = (uint8_t)(G_KEY | (cx != x));
-    if (!gbit(k))
-        S.pal = PAL_G3;
-    else if (k == G_D[2])
-        S.pal = PAL_WHITE;
-    return ((0x54A >> k) & 1) ? 0 : (uint8_t)(ih >> 1);
+    if (k == G_D[2])
+        return PAL_WHITE;
+    return gbit(k) ? track : PAL_G3;
 }
 
+static uint8_t key_col(uint8_t cx, uint8_t iw, uint8_t ih)
+{
+    static const uint8_t WHITE[7] = { 0, 2, 4, 5, 7, 9, 11 };
+    uint8_t c = iw > 14 ? (uint8_t)((uint8_t)(iw - 14) >> 1) : 0, k, t = S.pal;
+
+    (void)ih;
+    if (cx < c || (c = (uint8_t)(cx - c)) >= 14)
+        return 0;                              /* (no G_KEY: an empty column) */
+    k = WHITE[c >> 1];
+    S.pal = key_style(k, t);
+    S.gf = (uint8_t)(G_KEY | (c & 1));
+    if (!(c & 1)) {                           /* a left cell: the black key over it is the one before this key */
+        if (k != 4 && k != 11)
+            S.gf |= G_KX;                     /* (the one after it over the next cell) */
+        if (!c)
+            return 0;
+        k = WHITE[(c >> 1) - 1];
+    }
+    if (k == 4 || k == 11)                    /* (no black key after E or B) */
+        return 0;
+    S.gf |= G_KB;
+    return key_style((uint8_t)(k + 1), t);
+}
 /* By SLG_GR_* less 1 (a table: zsdcc mis-handles a chain of tests of one value, warning 110, as keys.c says) */
 static const col_t COLS[4] = { curve_col, bar_col, step_col, key_col };
 
@@ -592,9 +611,13 @@ static void graph_row(uint8_t r, uint8_t x, uint8_t iw, uint8_t ih)
         }
         k = p[1];
         if (a & G_KEY) {
-            if (r >= y && r <= (y ? ih - 1 : ih >> 1)) {
-                d[0] = (uint8_t)(PG_TKEY + (a & 1) + (r == y ? 0 : 2));
-                d[1] = k;
+            if (r < KEY_BH && (a & G_KB)) {   /* the black key: a gap at its right (the left cell of a white key) */
+                d[0] = (a & G_KR) ? PG_TKEY : (uint8_t)(PG_TLEVEL + 7);
+                d[1] = y;
+            } else {                          /* the white key, its top row empty under a black key */
+                k = (uint8_t)(r == KEY_BH && (a & G_KB));
+                d[0] = (a & G_KR) || (r < KEY_BH && (a & G_KX)) ? (uint8_t)(PG_TLEVEL + 7 - k) : (uint8_t)(PG_TKEY + k);
+                d[1] = p[1];
             }
         } else if ((a & G_STEP) && !b) {
             if (a & G_PLAY) {
@@ -1114,7 +1137,7 @@ static void row(uint8_t y, const sl_view_t *v)
 /* The transport: a white triangle when playing, a G4 square when stopped (cards.c), 16 x 8 pixels from x 2 (SHAPES) */
 static void transport(uint8_t playing)
 {
-    const uint8_t *s = &SHAPES[10][0];
+    const uint8_t *s = &SHAPES[8][0];
 
     S.play = playing;
     if (playing)
@@ -1135,7 +1158,7 @@ static void def_tiles(void)
         def_bits((uint8_t)(PG_TBOX2 + i), s, ART_G2);
         def_bits((uint8_t)(PG_TBOXW + i), s, ART_WHITE);
     }
-    for (i = 0; i < 4; i++, s += 8)
+    for (i = 0; i < 2; i++, s += 8)
         def_bits((uint8_t)(PG_TKEY + i), s, ART_INK);
     for (q = 0; q < 8; q++) {
         for (i = 0; i < 8; i++)

@@ -20,8 +20,8 @@
  *   - the white frame: a box of white lines round the place of the value framed, in cells no other part takes;
  *   - the graphs as filled columns, one a cell, in the colour of the selected track, to the right of the places: a
  *     curve (ENV, LFO), bars (FX sends), the 16 slicer steps (dim where closed, the step playing underlined) and the
- *     12 keys of the scale (the root white, the scale in the track colour, the rest dim); the graph of the first page
- *     of a card only;
+ *     scale as a piano keyboard of solid blocks (owner O2, option A: 7 white keys, 5 black keys over them, the root
+ *     white, the scale in the track colour, the rest dim); the graph of the first page of a card only;
  *   - the cards packed from row 2, the rows under them empty, the key hints on row 29 (PG_HINT, G3); the status bar on
  *     row 0 and the footer on rows 30 and 31 as cards.c draws them; the bar names the button, the footer the screen
  *     (ENV LFO, SEL ARP), its number of pages and the title of the card with the frame;
@@ -67,8 +67,8 @@
 #define PG_TBOXW  ((uint8_t)175)  /* + 0..5: the white frame round the value framed, the same, ART_WHITE */
 #define PG_TPLAY  ((uint8_t)181)  /* 2: the transport (cards.c) */
 #define PG_TLEVEL ((uint8_t)183)  /* + k, k = 0..7: a graph column cell filled k + 1 rows from the bottom, ink */
-#define PG_TKEY   ((uint8_t)191)  /* + 0..3: a key of the scale, its cap with the stem on the right cell and on the */
-                                  /* left cell, then the stem alone on each, ink; 195 spare */
+#define PG_TKEY   ((uint8_t)191)  /* + 0..1: a key of the scale, a solid cell, then the same with its top row empty, */
+                                  /* ink (with the level tiles 8 and 7, PG_TLEVEL + 7, + 6); 193..195 spare */
 #define PG_TTALL  ((uint8_t)196)  /* + 2 k, + 2 k + 1: pair k of the tall glyph cache, top half and bottom half, ink */
 #define PG_NTALL  30              /* pairs: up to tile 255 */
 #define PG_TLAST  ((uint8_t)255)  /* the last tile defined */
