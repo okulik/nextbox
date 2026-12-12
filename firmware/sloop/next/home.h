@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* home: HOME (S+BREAK, the menu of SLOOP) and the ABOUT of Nextbox, with its logo (spec 10.20, rows 171, 176, 177; the
- * mockups docs/mockups/m5b-sound.html screen 8 and 8b, m5b-logo.html option D).
+/* home: HOME (S+BREAK, the menu of SLOOP) and the ABOUT of Nextbox, with its logo (spec 10.20, rows 171, 176, 177,
+ * 200; the mockups docs/mockups/m5b-sound.html screen 8 for HOME, m5b-about-o2.html design B for ABOUT, m5b-logo.html
+ * option D for the logo).
  *
  * HOME draws the page image of SLG_B_HOME (proto/sloop_page.h, bulk slot 4 on the view SLV_HOME): one card a tab
  * (SCREEN, AUDIO, SEQ, SYSTEM), each value a row. The look:

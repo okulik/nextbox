@@ -4,8 +4,8 @@
  * Shared by the Z80 app (z88dk) and the Pi engine: plain C, no includes, and no apostrophes anywhere in this file.
  *
  * Layout version SLG_VER, SLG_HDR + SLG_CARD_LEN x ncards bytes (at most 1,016). An 8-byte header, then the cards
- * in SLOOP page table order (params.c PAGES), a family after another on a screen of two (SLG_SCREEN). Every text is in capitals and NUL padded; a text that fills its
- * field has no NUL. Bytes marked zero are written as zero. */
+ * in SLOOP page table order (params.c PAGES), a family after another on a screen of two (SLG_SCREEN). Every text is
+ * in capitals and NUL padded; a text that fills its field has no NUL. Bytes marked zero are written as zero. */
 #ifndef SLOOP_PAGE_H
 #define SLOOP_PAGE_H
 

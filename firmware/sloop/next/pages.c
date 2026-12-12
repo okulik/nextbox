@@ -470,11 +470,11 @@ static uint8_t step_col(uint8_t cx, uint8_t iw, uint8_t ih)
     return px;
 }
 
-/* The scale: a piano keyboard of solid blocks (owner O2, option A of o2/scale-options.html): the 7 white keys two
- * cells wide down all the rows, the 5 black keys two cells wide over the joins in the top KEY_BH rows (so D, G and A
- * show their lower part), 14 columns in the middle of the graph; a 1-pixel gap at the right of each key (the level
- * tiles 8 and 7, their right column empty) and under each black key (level 7 and the solid cell with its top row
- * empty); the root white, the scale in the track colour, the rest dim. The style of the white key, G_KEY with
+/* The scale: a piano keyboard of solid blocks (owner O2, option A, docs/mockups/m5b-scale-o2.html): the 7 white
+ * keys two cells wide down all the rows, the 5 black keys two cells wide over the joins in the top KEY_BH rows (so
+ * D, G and A show their lower part), 14 columns in the middle of the graph; a 1-pixel gap at the right of each key
+ * (the level tiles 8 and 7, their right column empty) and under each black key (level 7 and the solid cell with its
+ * top row empty); the root white, the scale in the track colour, the rest dim. The style of the white key, G_KEY with
  * G_KR and G_KB in the G_* of the column, the style of the black key in its height byte */
 static uint8_t key_style(uint8_t k, uint8_t track)
 {

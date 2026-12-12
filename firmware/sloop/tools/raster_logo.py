@@ -8,8 +8,8 @@ OUT is docs/logo/nextbox-96x48.txt: the icon drawn at 96 x 48 pixels (12 x 6 til
 as tall as wide, so the square icon shows square), each pixel sampled 4 x 4 times at the centres of its sub-pixels,
 each sample the colour of the last shape that covers it (black where nothing does, as outside the rounded corners),
 and the pixel the colour most of its samples have (on a tie the first in the legend). The fills are snapped to the
-five colours of the legend. This is the method of the O2 mockup (o2/gen_aboutmock.py rasterLogo), which samples a
-browser canvas the same way.
+five colours of the legend. This is the method of the O2 ABOUT mockup (docs/mockups/m5b-about-o2.html, its
+rasterLogo), which samples a browser canvas the same way.
 
 Only what nextbox.svg uses: rect and path elements (M, L, H, V, Q and Z, absolute; Q flattened into 8 segments),
 filled, inside groups clipped by clipPath elements of such shapes. Python stdlib only.
@@ -32,7 +32,7 @@ HEADER = """# SPDX-License-Identifier: GPL-3.0-only
 # Made by firmware/sloop/tools/raster_logo.py from nextbox.svg (do not edit: run it again): the icon drawn at
 # 96 x 48, each pixel sampled 4 x 4 times at the centres of its sub-pixels, each sample the colour of the shape on
 # top there (black outside the rounded corners), and the pixel the colour of most of its samples (on a tie the first
-# in the legend), the fills snapped to the legend. The method of the O2 mockup (o2/gen_aboutmock.py, design B).
+# in the legend), the fills snapped to the legend. The method of the O2 ABOUT mockup (m5b-about-o2.html, design B).
 # The legend, at most 8 colours: a character, then its colour as R G B, 0..7 each (RGB333, the 9-bit palette of the
 # Next). The first is the background. tools/gen_logo.py makes the tiles of the app from this file: each different
 # tile once, and the 12 x 6 map of them.

@@ -873,7 +873,7 @@ static void test_graph_column_only(void)
     CHECK(host_cells > 0 && changed_cols(&col) <= 3);
 }
 
-/* ---- the scale: the piano keyboard of the O2 mockup, option A (o2/gen_scalemock.py g_piano) ---- */
+/* ---- the scale: the piano keyboard of the O2 mockup, option A (docs/mockups/m5b-scale-o2.html) ---- */
 
 /* The SEL card's graph area on the screen of selarp(): from 2 past the last column of places (columns as wide as
  * their widest place, 2 apart, from x0 + 2; no spare width on a card with a graph) to two short of x1 = 49, rows
