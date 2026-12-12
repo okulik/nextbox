@@ -3,10 +3,10 @@
 nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry
 Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
 Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). Built: TRACKS, playing notes on
-four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, recording (REC), the steps (STEPS),
+four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps (STEPS),
 NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
-ROLL, KEY and MIX (milestone 5a, done and accepted on the hardware), and the sound pages ENV, LFO, FX, SEL, EDIT,
-ARP and GLO, HOME and ABOUT (milestone 5b, built; the owner's check is next).
+ROLL, KEY and MIX (milestone 5a), and the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, HOME and ABOUT
+(milestone 5b); milestones 2 to 5b are done and accepted on the hardware.
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
@@ -105,6 +105,6 @@ cards; the REC and layer screens take keys only.
 
 **The note keys** play like the FM-1 keybed: each is a key press that SLOOP's own key code turns into notes, so the song key, SCALE, KEYS, CHORD and TRANSP change what they play (with KEYS OFF, CHORD OFF and TRANSP 0, Z is C3 and Q is C4 at octave 0). Layers toggle: a layer key opened over another layer replaces it. A held punch and rolls survive STOP.
 
-**The page screens** (milestone 5b) show what the Pi sends as finished text: each card has a title, its values with their units and, for ENV, LFO, SLICER and SEL, a graph. A value changes without flicker: only its own cells are rewritten. The song's values are the same as on the FM-1 (the pages do what SLOOP's pages do). COLOR in HOME recolours the page screens, SAVE's pages, HOME and ABOUT; MONO is the plain greys. STEP ADVANCE OFF keeps the NOTES cursor on the same step after a note is written (ON moves it on); DRUM PREVIEW ON sounds a drum as the cursor moves in DRUMS and the SEQ layer; FILTER RESO sets the track filter's resonance. The settings are kept in `SETTINGS.CFG` and come back after a power cycle.
+**The page screens** (milestone 5b) show what the Pi sends as finished text: each card has a title, its values with their units and, for ENV, LFO, SLICER and SEL, a graph (SEL's scale is a small piano keyboard: the root white, the notes of the scale in the track colour). ENV and LFO share one screen, SEL and ARP another; FX, EDIT and GLO have one each. A page and its second page are one card of up to two rows of values, every card is 11 rows high, and every value has one tall size and a fixed place. A value changes without flicker: only its own cells are rewritten. On the KS3 a page screen draws in full in 93 ms at worst, a value step in 4-5 ms; HOME in 47-50 ms, ABOUT in 43-44 ms. The song's values are the same as on the FM-1 (the pages do what SLOOP's pages do). COLOR in HOME recolours the page screens, SAVE's pages, HOME and ABOUT; MONO is the plain greys. STEP ADVANCE OFF keeps the NOTES cursor on the same step after a note is written (ON moves it on); DRUM PREVIEW ON sounds a drum as the cursor moves in DRUMS and the SEQ layer; FILTER RESO sets the track filter's resonance. The settings are kept in `SETTINGS.CFG` and come back after a power cycle.
 
 **NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), and SONG (C+S again on PATTERN). MIDI (MIDI LEARN, GLO's MIDI pages) comes last.

@@ -629,7 +629,9 @@ needs moved to a shared page.
   their bank (`cards.c` includes it after its pragmas).
   - Resident: 107 -> 103 bytes free (4 used): `c_theme` of `cards.c` (1: its BSS is resident) and the S+BREAK route
     to `home_open` in `main.c`; the two `screen_tab` rows changed bank and entries, no size, and `SCREEN_KL` has
-    the two entries. The dead GLOBAL branch of `mouse.c` `layout_hit` was not needed and stays.
+    the two entries. The dead GLOBAL branch of `mouse.c` `layout_hit` was not needed then; the final review removed
+    it (`layout_hit` now takes no screen, TRACKS only; the `LC_VFRAME_*`, `LC_HIT_VAL_*` and quarter macros of
+    `layout.h` went with it): resident 103 -> 213 bytes free.
   - mapcheck: resident 103 free, `PAGE_56` 25 (no change), `BANK_25` 5,405 -> 5,876 bytes (`theme_styles`, the
     titles and labels by theme, `cards_leave`), `BANK_33` 9,082 -> 9,450 (`theme_styles`; the stubs of HOME and
     ABOUT went), `BANK_34` 5,500 bytes (9,860 free of 15,360); the other banks as after task 5.
@@ -700,7 +702,10 @@ needs moved to a shared page.
     tick minus the event's tick, plus `key_to_dac`) grew by that age. On the KS3, with the page phase and smoke
     together: 60 of 216 pushes drifted by 1 to 99 ms before, none with a lock held from pause to resume, k2s max
     100.8 ms before, 8.8 ms after (`key_to_dac_us_max` 7.8-8.8 ms in all the runs). `pidbg.py` `cpu_pause` now takes
-    an exclusive flock on /tmp/pidbg.lock and `cpu_resume` releases it. Real keys cannot drift like this.
+    an exclusive flock on /tmp/pidbg.lock and `cpu_resume` releases it. Real keys cannot drift like this. A tool
+    that finds the lock held (a DeZog session stopped at a breakpoint holds it) prints `pidbg: waiting for another
+    tool's pause` with the path on stderr, then waits; the file is opened read-only, so one made by another user
+    still locks.
   - the perfcheck runs of the first measurement (all phases, `latency` beside): average 7.3-7.4 ms, worst 8.4 ms:
     those are the punches and rolls of that tool (row 165: 7.6 / 9.8 ms), not the page phase.
   - `make perfcheck` again after the lock: demo 38.9 / 41.4 %, punch 40.4 / 41.5 %, throws 40.4 / 41.1 %, roll 50.5 /
@@ -755,6 +760,20 @@ needs moved to a shared page.
   `G_KEY` with `G_KR` (the right cell of its white key), `G_KB` (a black key over it) and `G_KX` (a black key over
   the next cell); `graph_row` picks the tile from these and the row. SEL + ARP's full draw under z88dk-ticks:
   1,516,087 T-states (1,567,483 with the caps and stems).
+- **Plan 5b O2 and the final review (2026-12-12)**: O2 passed on cb56b30 (spec row 205).
+  - Draw times of the O2 page screens on the KS3 (913f95e, before the piano scale; `app_draw_ms` and
+    `app_draw_max` polled from the Pi every 100 ms during the owner's session): the worst draw 93 ms, then 91 and
+    90 ms; most new images of a screen 61-80 ms; a value step 4-5 ms; a step with the bar and the footer 23-25 ms.
+    All under the 100 ms target. The poller read only the screen number (15 for every page screen), so the figures
+    are not split by screen. The piano scale (cb56b30) is faster on the host (SEL + ARP 1,516,087 against
+    1,567,483 T-states) and was not polled on the KS3.
+  - The final review: `pages.c` drops page steps made on another track (`SLC_PAGE` acts on the track the Pi has
+    selected) and makes none on the image of another track; `mouse.c` `layout_hit` serves TRACKS only (its GLOBAL
+    card branch and the GLOBAL card macros of `layout.h` were dead since GLO left `cards.c`): resident 103 -> 213
+    bytes free; `BANK_33` 2,005 -> 1,959 free (the track check of the steps).
+  - mapcheck (the final build): resident 213 free (0x8000-0xBE2B), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508,
+    `BANK_26` 375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 57, `BANK_32` 564, `BANK_33` 11,609
+    bytes (1,959 free of 13,568), `BANK_34` 6,547 bytes (8,813 free of 15,360).
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through
@@ -819,12 +838,14 @@ needs moved to a shared page.
     screen own (`tracks.c`): the track numbers on their DIM boxes (4), the section letters B..D (3), the transport
     (6), the BPM digits (12) and the four dials (16 each). **Tiles 252..255 are free.** Another screen may define
     163..255 its own way (`scr_tiledef`); TRACKS defines all of its own again on each full draw (T17).
-  - The page-card screen (`cards.c`, T17) defines, on each full draw, 163..170 (the card box: the white frame
-    tiles in G3), 171 (the vertical rule, G1) and 172..173 (the status bar transport). Since the O2 fix it also
-    defines 174..189, the 16 quadrant tiles of the 4 x values: at 4 x each 8 x 8 cell covers 2 x 2 pixels of the
-    8 x 8 glyph, so one tile per 2 x 2 pattern draws any 4 x text, in ink 1 on 0, coloured by the text style. And
-    190..249: the 15 characters of the labels and the units at 2 x (`BIG2`, 4 tiles each, `scr_glyph_big`). The
-    tile cost no longer depends on the values. 250..255 are free while it shows.
+  - The card screen of SAVE's pages (`cards.c`; since plan 5b task 6 GLO is a page screen and `cards.c` keeps
+    SAVE's pages only) defines, on each full draw, 163..170 (the box of the card with the frame, G3), 172..173 (the
+    status bar transport) and 174..181 (the box of a card without the frame, G2). 171 and 182..255 are free while it
+    shows. (Until plan 5b it also defined GLOBAL's quadrant tiles of the 4 x values and the `BIG2` tiles of its
+    labels, from 174 to 249.)
+  - The page screens (`pages.c`, `pages.h` `PG_T*`): the G3 box 163, the G2 box 169, the white frame 175, the
+    transport 181, the levels 183, the keys 191 (193..195 spare), the tall glyph pairs 196..255. HOME and ABOUT
+    (`home.c`, `home.h` `HM_T*`) have their own map, above (plan 5b O2 change 2).
   - The spike put its EVEN and ODD fonts in tiles 139..254 (`ALT_BASE`), over the newer art tiles. Since the font
     comparison (plan 3 task 13F) its screen 1 puts four fonts in tiles 1..252 (codes 34..95 and 127 of each), and
     its screen 4 the 2 x characters in 96..207, over all the art; screens 2 and 3 run `scr_init` again. `#error`

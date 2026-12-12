@@ -111,7 +111,7 @@ So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 6
 
 ## What SLOOP on the Next does today
 
-Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and accepted on the hardware; milestone 5b (the sound pages) is built and awaits the owner's check. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2, 3, 4 (song and files), 5a (the performance layers) and 5b (the sound pages) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.
@@ -130,10 +130,11 @@ Milestones 2, 3, 4 (song and files) and 5a (the performance layers) are done and
 - The Pi keeps the render CPU under 52 % with a roll and under 42 % with a punch and both throws (the demo playing).
 
 **Sound (milestone 5b)**
-- The ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, and GLO (GLOBAL with the click, MASTER, DRUMS, TEXTURE), as screens of cards: the envelope, LFO waves, slicer pattern and scale are drawn, and the values are SLOOP's, with SLOOP's units.
-- A value changes without flicker, and the note keys still play, so you hear a sound as you shape it.
+- The ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, and GLO (GLOBAL with the click, MASTER, DRUMS, TEXTURE), as screens of cards: ENV and LFO share one screen (C+N, C+L), SEL and ARP another (C+K, C+A), FX (C+F), EDIT (C+E) and GLO (C+G) have one each. A page and its second page (VOICE and VOICE 2, LFO and LFO 2 ...) are one card, and every value has one size and a fixed place.
+- The envelope, LFO waves, slicer pattern and the scale (a small piano keyboard) are drawn, and the values are SLOOP's, with SLOOP's units.
+- A value changes without flicker, and the note keys still play, so you hear a sound as you shape it. A page screen draws in full in under 100 ms (93 ms at worst on the KS3), a value step in 4-5 ms.
 - The drum track shows only what applies to it: FX has six cards, and ENV, LFO, SEL and ARP say `DRUM TRACK`.
-- HOME (S+BREAK): COLOR (five palettes, recolouring the page screens), FILTER RESO, STEP ADVANCE, DRUM PREVIEW and ABOUT with the Nextbox logo. The settings come back after a power cycle.
+- HOME (S+BREAK): COLOR (five palettes, recolouring the page screens), FILTER RESO, STEP ADVANCE, DRUM PREVIEW and ABOUT, with the Nextbox logo and the credits. The settings come back after a power cycle (checked on the KS3).
 - With a page open the render CPU is about 41 % on average (49 % at most); key to sound is unchanged, about 11-12 ms end to end.
 
 **Screens**
