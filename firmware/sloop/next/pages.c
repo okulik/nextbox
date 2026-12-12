@@ -79,6 +79,7 @@ typedef struct {
     uint8_t want;                 /* the family whose first card the frame takes when the next image comes, NONE */
     uint8_t pidx;                 /* the value the steps not sent yet were made on, */
     int8_t pend;                  /* and their sum (-127..127; on pages_btn) */
+    uint8_t ptrk;                 /* the track they were made on (kbd_track): dropped once another is selected */
     uint8_t play;                 /* the transport tiles defined for SLS_F_PLAYING (1) or not (0) */
     uint8_t help_t;               /* frames the message of pages_help stays */
     const char *help_msg, *status_msg;
@@ -964,13 +965,19 @@ static void reframe(void)
     rows(d, (uint8_t)(ya - 1), (uint8_t)(yb + 3), (uint8_t)(DC(d)[DC_X0] + 1), vlast(d), 0);
 }
 
-/* The steps not sent yet as one SLC_PAGE: 1 when sent (or none), 0 while the ring is full (they stay) */
+/* The steps not sent yet as one SLC_PAGE: 1 when sent (or none, or dropped), 0 while the ring is full (they stay).
+ * SLC_PAGE acts on the track the Pi has selected: steps made on another track than kbd_track are dropped, as a track
+ * key in their frame (main sends SLC_SELECT) would take them to the new one */
 static uint8_t flush(void)
 {
     uint8_t a[5];
 
     if (!S.pend)
         return 1;
+    if (S.ptrk != kbd_track) {
+        S.pend = 0;
+        return 1;
+    }
     a[0] = pages_btn;
     a[1] = S.pidx;
     a[2] = (uint8_t)S.pend;
@@ -982,16 +989,18 @@ static uint8_t flush(void)
 }
 
 /* LEFT, RIGHT, the mouse: n steps of the framed value, added to the steps of the frame; steps made on another value
- * go first (if the ring refuses them, these n are dropped) */
+ * or track go first (if the ring refuses them, these n are dropped). None on the image of another track than
+ * kbd_track (a track key: the image of the new one has not come yet) */
 static void step(int8_t n)
 {
     int16_t p;
 
-    if (!S.shown || !is_val(pages_old, S.frame))
+    if (!S.shown || !is_val(pages_old, S.frame) || pages_old[SLG_H_TRACK] != kbd_track)
         return;
-    if (S.pend && S.pidx != S.frame && !flush())
+    if (S.pend && (S.pidx != S.frame || S.ptrk != kbd_track) && !flush())
         return;
     S.pidx = S.frame;
+    S.ptrk = kbd_track;
     p = (int16_t)(S.pend + n);
     S.pend = p > 127 ? 127 : p < -127 ? -127 : (int8_t)p;
 }

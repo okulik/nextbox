@@ -1741,7 +1741,30 @@ static void test_drum_select_closes_env(void)
     kbd_track = SLC_DRUMS;
     CHECK(pages_follow() == PG_F_BACK && app_screen == SCREEN_TRACKS && sent_n == 0);
     pages_leave();
-    CHECK(sent(SLC_PAGE, SLG_B_LFO, 8, 1));
+    CHECK(sent_n == 0);                                   /* the step of track 0 does not go to the drum track */
+    kbd_track = 0;
+}
+
+/* A track key in the frame of a step (S+2 under a held RIGHT): the step made on track 0 does not go once track 1 is
+ * selected, nor a step made on the image of track 0 still shown; the image of track 1 takes them again */
+static void test_step_not_sent_to_new_track(void)
+{
+    env();
+    live(LET_N);
+    key(ACT_DIAL_CHANGE, 1);
+    kbd_track = 1;                                        /* main: select_track */
+    draw();
+    CHECK(sent_n == 0);
+    key(ACT_DIAL_CHANGE, 1);                              /* the image of track 0 is still shown */
+    draw();
+    CHECK(sent_n == 0);
+    im[SLG_H_TRACK] = 1;
+    post();
+    draw();
+    CHECK(sent_n == 0);
+    key(ACT_DIAL_CHANGE, 1);
+    draw();
+    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 1));
     kbd_track = 0;
 }
 
@@ -1864,6 +1887,7 @@ int main(void)
     RUN(test_c_step_ten);
     RUN(test_frame_clamped_when_cards_shrink);
     RUN(test_drum_select_closes_env);
+    RUN(test_step_not_sent_to_new_track);
     RUN(test_drum_select_edit_opens_drums);
     RUN(test_drum_select_fx_stays);
     RUN(test_drum_track_env_key_says_drum_track);
