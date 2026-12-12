@@ -7,6 +7,7 @@ junk byte before read data. Undefined transmit bytes are 0x00.
 """
 import fcntl
 import os
+import sys
 import time
 from collections import namedtuple
 
@@ -152,8 +153,16 @@ class PiDbg:
         pause window (one's resume restarting the Z80 in the middle of the other's read-modify-write)."""
         global _lock_fd
         if _lock_fd is None:
-            _lock_fd = os.open(PAUSE_LOCK, os.O_CREAT | os.O_RDWR, 0o666)
-        fcntl.flock(_lock_fd, fcntl.LOCK_EX)
+            # read-only: flock needs no write access, so a lock file first made by another user (0644) still works
+            _lock_fd = os.open(PAUSE_LOCK, os.O_CREAT | os.O_RDONLY, 0o666)
+        try:
+            fcntl.flock(_lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            # another tool holds its pause window, possibly for long (a DeZog session stopped at a breakpoint):
+            # say so, then wait without a timeout (the window ends when that tool resumes or exits)
+            print("pidbg: waiting for another tool's pause (a DeZog session stopped?) %s" % PAUSE_LOCK,
+                  file=sys.stderr, flush=True)
+            fcntl.flock(_lock_fd, fcntl.LOCK_EX)
         try:
             self._xfer((CMD_CPU_PAUSE,))
         except BaseException:

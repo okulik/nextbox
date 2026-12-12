@@ -191,6 +191,62 @@ class PauseLockTest(unittest.TestCase):
                 os.close(pidbg._lock_fd)
             os.close(other)
 
+    def test_busy_lock_says_what_it_waits_for(self):
+        """A pause held elsewhere (a DeZog session stopped at a breakpoint) is not a silent hang: cpu_pause says on
+        stderr what it waits for, then waits."""
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "pidbg.lock")
+            other = os.open(path, os.O_CREAT | os.O_RDWR)
+            dbg = PiDbg(FakeNext())
+            done = threading.Event()
+            err = io.StringIO()
+            with mock.patch.object(pidbg, "PAUSE_LOCK", path), mock.patch.object(pidbg, "_lock_fd", None), \
+                    mock.patch.object(pidbg.sys, "stderr", err):
+                fcntl.flock(other, fcntl.LOCK_EX)
+                t = threading.Thread(target=lambda: (dbg.cpu_pause(), done.set()))
+                t.start()
+                time.sleep(0.1)
+                self.assertFalse(done.is_set())
+                self.assertIn("pidbg: waiting for another tool's pause", err.getvalue())
+                self.assertIn(path, err.getvalue())
+                fcntl.flock(other, fcntl.LOCK_UN)
+                t.join(2)
+                self.assertTrue(done.is_set())
+                dbg.cpu_resume()
+                os.close(pidbg._lock_fd)
+            os.close(other)
+
+    def test_free_lock_says_nothing(self):
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "pidbg.lock")
+            dbg = PiDbg(FakeNext())
+            err = io.StringIO()
+            with mock.patch.object(pidbg, "PAUSE_LOCK", path), mock.patch.object(pidbg, "_lock_fd", None), \
+                    mock.patch.object(pidbg.sys, "stderr", err):
+                dbg.cpu_pause()
+                dbg.cpu_resume()
+                os.close(pidbg._lock_fd)
+            self.assertEqual(err.getvalue(), "")
+
+    def test_lock_file_of_another_user_opens_read_only(self):
+        """A lock file first made by another user (mode 0644, not writable for us) still locks: flock needs no
+        write access."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "pidbg.lock")
+            os.close(os.open(path, os.O_CREAT | os.O_RDWR))
+            os.chmod(path, 0o444)
+            dbg = PiDbg(FakeNext())
+            with mock.patch.object(pidbg, "PAUSE_LOCK", path), mock.patch.object(pidbg, "_lock_fd", None):
+                dbg.cpu_pause()
+                probe = os.open(path, os.O_RDONLY)
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                dbg.cpu_resume()
+                os.close(probe)
+                os.close(pidbg._lock_fd)
+
 
 class NxdevCliTest(unittest.TestCase):
     def run_cli(self, argv, xfer):
