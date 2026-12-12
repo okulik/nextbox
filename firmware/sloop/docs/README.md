@@ -5,8 +5,8 @@ Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's dae
 Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). Built: TRACKS, playing notes on
 four tracks, sounds, tempo, play/stop, the click, the GLOBAL and PRESETS cards, recording (REC), the steps (STEPS),
 NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
-ROLL, KEY and MIX (milestone 5a, done and accepted on the hardware). The sound pages come in
-milestone 5b.
+ROLL, KEY and MIX (milestone 5a, done and accepted on the hardware), and the sound pages ENV, LFO, FX, SEL, EDIT,
+ARP and GLO, HOME and ABOUT (milestone 5b, built; the owner's check is next).
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
@@ -72,9 +72,18 @@ attaches again.
 | Space | play / stop |
 | Up / Down | select the previous / next dial or value |
 | Left / Right | change it by 1; with C+ by 10 |
-| C+G | GLOBAL (GLO) page card, including the click |
+| C+N or S+N | ENV page screen: ENV (ATK DEC SUS REL, the envelope curve) and ENV DEST |
+| C+L or S+L | LFO page screen: LFO, LFO 2 (the waves) and LFO DEST |
+| C+F | FX page screen: FX sends, FILTER, SLICER (the pattern), INSERT, INSERT 2, DLY, REV/CHO. On the drum track, six cards (no FX sends card) |
+| C+K | SEL page screen: SEL and SEL 2 (the scale) |
+| C+E | EDIT page screen: the engine's own pages (ANALOG, FM6, ...), FILTER (ANALOG only), VOICE, VOICE 2. On the drum track it opens DRUMS |
+| C+A | ARP page screen |
+| C+G | GLO page screen: GLOBAL (with the click), MASTER, DRUMS, TEXTURE, TEXTURE 2 |
+| S+BREAK | HOME (the menu): COLOR, FILTER RESO, STEP ADVANCE, DRUM PREVIEW, ABOUT |
 | C+P or S+P | PRESETS card (SAVE's first card): the sound list; Enter, Left or Right loads the framed sound |
 | BREAK | home (leaves a card screen or a layer) |
+| on a page screen | Up / Down walk the values across the cards; Left / Right change the framed value by 1 (C+ by 10, held keys repeat); the same page key again (C+N on ENV) moves the frame to the first value of the next card; the note keys play; S+1 ... S+4 select a track (on the drum track ENV, LFO, SEL and ARP close with `DRUM TRACK`, EDIT opens DRUMS); BREAK closes |
+| on HOME | `;` / `"` the tab (SCREEN, AUDIO, SEQ, SYSTEM); Up / Down the row; Left / Right set the value; 0 steps the row, or opens ABOUT on the ABOUT row; 1 or BREAK closes. HOME plays no notes. On ABOUT, 1 or BREAK goes back to HOME; the other keys of HOME do nothing there |
 | Enter | REC: record, always an overdub. Stopped, it opens REC READY (Space or the first note starts it); playing, it records at once; again it stops. S+1 ... S+4 moves the arm. In a free take Enter closes the loop and Space drops it |
 | S+S | STEPS (the SEQ layer): all 64 steps as four 4 x 4 blocks. Tap a step key (1 2 3 4 / Q W E R / A S D F / Z X C V) to set or clear a step; hold one and use Left / Right for its values (note, velocity, ratchet, nudge, lock, fill); 5 6 7 8 pick the page of 16 steps. S+S again or BREAK closes it |
 | C+S | NOTES (SEQ's piano roll), on a synth track: Up / Down pick NOTE, PITCH, LEN, FORCE and the sheet; Left / Right change the value (on NOTE they move to the next note); the piano keys write the note under edit; `,` `.` zoom the roll. On COPY and DELETE, press Right twice (AGAIN) to do it. C+S again moves to PATTERN |
@@ -96,5 +105,6 @@ cards; the REC and layer screens take keys only.
 
 **The note keys** play like the FM-1 keybed: each is a key press that SLOOP's own key code turns into notes, so the song key, SCALE, KEYS, CHORD and TRANSP change what they play (with KEYS OFF, CHORD OFF and TRANSP 0, Z is C3 and Q is C4 at octave 0). Layers toggle: a layer key opened over another layer replaces it. A held punch and rolls survive STOP.
 
-**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), S+BREAK (menu), SONG (C+S again on PATTERN), and the pages of every button but GLO,
-PRESETS, SEQ (NOTES, PATTERN, and DRUMS on the drum track) (C+F, C+A, C+K, C+O, C+N, C+L; C+E on a synth track).
+**The page screens** (milestone 5b) show what the Pi sends as finished text: each card has a title, its values with their units and, for ENV, LFO, SLICER and SEL, a graph. A value changes without flicker: only its own cells are rewritten. The song's values are the same as on the FM-1 (the pages do what SLOOP's pages do). COLOR in HOME recolours the page screens, SAVE's pages, HOME and ABOUT; MONO is the plain greys. STEP ADVANCE OFF keeps the NOTES cursor on the same step after a note is written (ON moves it on); DRUM PREVIEW ON sounds a drum as the cursor moves in DRUMS and the SEQ layer; FILTER RESO sets the track filter's resonance. The settings are kept in `SETTINGS.CFG` and come back after a power cycle.
+
+**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), and SONG (C+S again on PATTERN). MIDI (MIDI LEARN, GLO's MIDI pages) comes last.

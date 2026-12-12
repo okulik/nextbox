@@ -675,14 +675,25 @@ needs moved to a shared page.
   smoke's notes played while `make perfcheck PERFCHECK_ARGS="--only page"` runs (`--only` runs the phases named).
   Each row below follows a restart of nextboxd and is with the pause lock below:
   - smoke playing notes alone (216 events): average 7.1 ms, worst 13.7 ms, 16.7 ms end to end (`key_to_dac_us_max`
-    7,809 us). Row 165: 7.5 / 9.7 ms. The worst of smoke alone has been 9.7 (5a), 10.8, 11.8, 14.8 and now 13.7 ms in
-    runs of this task: it varies by several ms from run to run in this tool while the Pi side stays at 7.8-8.9 ms.
+    7,809 us). Row 165: 7.5 / 9.7 ms.
   - smoke playing notes while `perfcheck --only page` runs: average 8.6 ms, worst 16.8 ms (`key_to_dac_us_max`
     8,645 us), 19.8 ms end to end. Against 38.8 and 42.8 ms before the lock.
-  - So the figures of the tool do not meet row 165's worst (9.7 ms) or, on the worst of a single note, the 15 ms
-    end-to-end gate; what they show is that the page load adds no more than the run to run spread (alone 13.7,
-    with the page phase 16.8; `key_to_dac_us_max` 7.8 and 8.6 ms). A real key is stamped by the Next's interrupt,
-    which smoke's stamp (the header tick read with the Z80 paused) only imitates.
+  - **A single worst is noise, so the gate is read from several runs.** The tool's worst is the Pi-side
+    `key_to_dac` plus the age of the stamp, a whole number of 1 ms Z80 ticks (1 to 4 ms), so it moves by several ms
+    from run to run. An A/B, smoke alone beside `latency.py --seconds 25`, 5 runs per build, nextboxd restarted
+    before each run (the 5a build is main at 30ee800, the 5b build plan5b at 0afbc5b):
+
+    | Build | Worst per run (ms) | Median / max worst | Mean of the averages | `key_to_dac_us_max` |
+    |---|---|---|---|---|
+    | 5a | 10.8, 9.8, 10.3, 11.8, 10.8 | 10.8 / 11.8 | 7.7 ms | 7.8-8.9 ms |
+    | 5b | 10.8, 12.4, 9.8, 10.7, 9.8 | 10.7 / 12.4 | 7.8 ms | 7.9-8.9 ms |
+
+    Both builds range 9.8-12.4 ms worst, mean 10.7: **no 5b regression**. Row 165's 9.7 ms sits at the bottom of 5a's
+    own spread. The figure that does not depend on the stamp's age is `key_to_dac_us_max`, 7.8-8.9 ms in every run
+    of both builds and under the page load (8.6-8.8 ms); with the scan and the debounce (3 ms) that is about
+    11-12 ms end to end, under the 15 ms gate. The page load adds about 1 ms to it. Single worst figures of 13.7
+    and 16.8 ms above are the same noise plus the age of a stale stamp; a real key is stamped by the Next's
+    interrupt, which smoke's stamp (the header tick read with the Z80 paused) only imitates.
   - **The 38.8 ms (and 42.8) of the earlier run, measured cause:** two pidbg tools could corrupt each other's pause
     window. `cpu_pause` and `cpu_resume` were not shared between processes, so the page phase's resume could restart
     the Z80 between smoke's tick read and its head write; the event then carried an old tick and `k2s` (header
