@@ -552,52 +552,45 @@
 #define LK_RATE_Y       4
 #define LK_NOTE_Y(i)    (6 + (i))
 
-/* ==== the card screen of plan 5b (spec 10.20, docs/mockups/m5b-sound.html screens 1-7 and 9): pages.c ==== */
-/* One layout per button and card count: the button (SLG_B_*), the count, then each card as PG_CARD. A card is its box
- * x0..x1, y0..y1 (its title on the top border y0), its scale (PG_SC_*), and its graph: PG_G_RIGHT takes the
- * columns gp..x1 - 1 beside the values, PG_G_BELOW the rows gp..y1 - 1 under them, PG_G_NONE none (gp 0). The values
- * take the rest of the inside of the box, 2 x 2 (a card of one value: all of it). The cards of a layout cover rows
- * 2..28 and columns 0..79 (pages.h: a new layout draws over the old one). The table ends with PG_END.
- * Where the mockup could not be kept (the owner saw these at O1): the titles sit in the top border, which gives
- * EDIT and GLO the row their big and medium cards need; FX keeps its card order and widths per row but in two rows
- * of cards, not three (three rows of 2 x 2 medium values did not fit the 27 rows); no rules between the quarters (a
- * rule needs a column and a row the dense cards do not have). Labels are small on every card (O1). */
-#define PG_SC_BIG   0           /* value big (unscii 4 x), unit medium: the cards of 2-card screens and the top cards */
-                                /* of EDIT and GLO */
-#define PG_SC_MED   1           /* value medium (the app font twice as tall), unit small */
-#define PG_SC_MED2  2           /* value and unit medium: LFO DEST, FILTER, INSERT 2 (mockup style M2) */
-#define PG_G_NONE   0
-#define PG_G_RIGHT  1
-#define PG_G_BELOW  2
-#define PG_CARD(x0, y0, x1, y1, sc, g, gp) x0, y0, x1, y1, (sc) | ((g) << 4), gp
-#define PG_CARD_LEN 6
+/* ==== the card screen of plan 5b (spec 10.20; owner, O2: docs/mockups/m5b-pages-o2.html): pages.c ==== */
+/* One layout per screen and count of cards drawn: the button of the screen (SLG_H_BTN: ENV for ENV + LFO, SEL for
+ * SEL + ARP), the count, then each card drawn as PG_CARD, in the order of the image. A card drawn is a page of the
+ * image, or a page and the one that continues it (SLG_CF_JOIN: VOICE and VOICE 2, ENV and ENV DEST ...), which are
+ * one card. Its box is x0..x1, y0..y0 + PG_CARD_H - 1 (its title on the top border); inside it the values in rows of
+ * places (a place: its label on a row, its value tall on the next two, its unit on the second of them), a row of four
+ * places for each page of a card of two pages, two by two for a card of one page (one place: in the middle), each
+ * place as wide as its widest text and unit, then the graph of the card (its first page) to the right of them. The
+ * cards are packed from row LC_CARD_Y0 in card rows of PG_CARD_H; the rows under the last card row stay empty down to
+ * the key hints on row PG_HINT_Y. The table ends with PG_END.
+ * The card rows, their order and the widths are those of the mockup (gen_cardsmock.py: cards packed in page order as
+ * many to a row as fit, the spare columns to the cards with a graph), except GLO: the widths the Pi sends for MASTER
+ * (FILT, LP100 %) and TEXTURE (TONE) need 18 and 32 columns where the mockup gave 17 and 30, so GLO is GLOBAL 18,
+ * MASTER 18, DRUMS 12 and TEXTURE 32 columns. Every card is as wide as its values need with the widths of every
+ * engine and INSERT type. */
+#define PG_CARD_H   11          /* rows: a border, a row of frame, place, frame, place, frame, a border */
+#define PG_PLACE_DY 2           /* the label of the first row of places under y0; the second row PG_ROW_DY under it */
+#define PG_ROW_DY   4
+#define PG_ONE_DY   4           /* the label of the one place of a card of one value */
+#define PG_HINT_Y   29          /* the key hints, LC_FRULE_Y on the screens of the classic footer */
+#define PG_HINT     "UP DOWN PICK   LEFT RIGHT CHANGE   C+ BY 10   SAME KEY NEXT PAGE   BREAK CLOSE"
+#define PG_HINT_X   1
+#define PG_CARD(x0, y0, x1) x0, y0, x1
+#define PG_CARD_LEN 3
 #define PG_END      0xFF
-/* ENV, SEL, ARP: two tall cards; ENV and SEL draw their graph under the values (mockup screens 1, 4, 6) */
-#define PG_ENV_2  0, 2, PG_CARD(0, 2, 45, 28, PG_SC_BIG, PG_G_BELOW, 21), \
-  PG_CARD(46, 2, 79, 28, PG_SC_BIG, PG_G_NONE, 0)
-#define PG_SEL_2  3, 2, PG_CARD(0, 2, 39, 28, PG_SC_BIG, PG_G_BELOW, 21), \
-  PG_CARD(40, 2, 79, 28, PG_SC_BIG, PG_G_BELOW, 21)
-#define PG_ARP_2  5, 2, PG_CARD(0, 2, 39, 28, PG_SC_BIG, PG_G_NONE, 0), PG_CARD(40, 2, 79, 28, PG_SC_BIG, PG_G_NONE, 0)
-/* LFO: LFO and LFO 2 stacked on the left, their wave beside the values; LFO DEST on the right (mockup screen 2) */
-#define PG_LFO_3  1, 3, PG_CARD(0, 2, 53, 15, PG_SC_MED, PG_G_RIGHT, 30), \
-  PG_CARD(0, 16, 53, 28, PG_SC_MED, PG_G_RIGHT, 30), PG_CARD(54, 2, 79, 28, PG_SC_MED2, PG_G_NONE, 0)
-/* FX: FX (its sends), FILTER, SLICER (its pattern) on top; INSERT, INSERT 2, DLY and REV/CHO under them (mockup
- * screen 3, its second and third rows side by side). On the drum track FX goes and SLICER takes its place (mockup
- * screen 9). */
-#define PG_FX_ROW2 PG_CARD(0, 15, 24, 28, PG_SC_MED, PG_G_NONE, 0), PG_CARD(25, 15, 36, 28, PG_SC_MED2, PG_G_NONE, 0), \
-  PG_CARD(37, 15, 56, 28, PG_SC_MED, PG_G_NONE, 0), PG_CARD(57, 15, 79, 28, PG_SC_MED, PG_G_NONE, 0)
-#define PG_FX_7   2, 7, PG_CARD(0, 2, 27, 14, PG_SC_MED, PG_G_RIGHT, 18), \
-  PG_CARD(28, 2, 41, 14, PG_SC_MED2, PG_G_NONE, 0), PG_CARD(42, 2, 79, 14, PG_SC_MED, PG_G_RIGHT, 62), PG_FX_ROW2
-#define PG_FX_6   2, 6, PG_CARD(0, 2, 15, 14, PG_SC_MED2, PG_G_NONE, 0), \
-  PG_CARD(16, 2, 79, 14, PG_SC_MED, PG_G_RIGHT, 47), PG_FX_ROW2
-/* EDIT and GLO: two big cards on top (EDIT: the engine pages), the medium ones under them (mockup screens 5, 5b, 7) */
-#define PG_TOP2   PG_CARD(0, 2, 39, 18, PG_SC_BIG, PG_G_NONE, 0), PG_CARD(40, 2, 79, 18, PG_SC_BIG, PG_G_NONE, 0)
-#define PG_BOT3   PG_CARD(0, 19, 26, 28, PG_SC_MED, PG_G_NONE, 0), PG_CARD(27, 19, 53, 28, PG_SC_MED, PG_G_NONE, 0), \
-  PG_CARD(54, 19, 79, 28, PG_SC_MED, PG_G_NONE, 0)
-#define PG_EDIT_5 4, 5, PG_TOP2, PG_BOT3
-#define PG_EDIT_4 4, 4, PG_TOP2, PG_CARD(0, 19, 39, 28, PG_SC_MED, PG_G_NONE, 0), \
-  PG_CARD(40, 19, 79, 28, PG_SC_MED, PG_G_NONE, 0)
-#define PG_GLO_5  6, 5, PG_TOP2, PG_BOT3
-#define PG_LAYOUTS PG_ENV_2, PG_LFO_3, PG_FX_7, PG_FX_6, PG_SEL_2, PG_EDIT_5, PG_EDIT_4, PG_ARP_2, PG_GLO_5, PG_END
+/* ENV + LFO: ENV (with ENV DEST) alone, its curve to the right; LFO (with LFO 2) and LFO DEST under it */
+#define PG_ENVLFO 0, 3, PG_CARD(0, 2, 79), PG_CARD(0, 13, 61), PG_CARD(62, 13, 79)
+/* SEL + ARP: SEL (with SEL 2) and its keys, ARP (with ARP 2) */
+#define PG_SELARP 3, 2, PG_CARD(0, 2, 49), PG_CARD(50, 2, 79)
+/* FX: FX and its sends, FILTER, SLICER and its steps; INSERT (with INSERT 2), DLY and REV/CHO. The drum track has no
+ * FX card. */
+#define PG_FX_ROW2 PG_CARD(0, 13, 39), PG_CARD(40, 13, 57), PG_CARD(58, 13, 79)
+#define PG_FX_6   2, 6, PG_CARD(0, 2, 28), PG_CARD(29, 2, 39), PG_CARD(40, 2, 79), PG_FX_ROW2
+#define PG_FX_5   2, 5, PG_CARD(0, 2, 10), PG_CARD(11, 2, 79), PG_FX_ROW2
+/* EDIT: the engine pages (and FILTER on ANALOG); VOICE (with VOICE 2) under them */
+#define PG_EDIT_4 4, 4, PG_CARD(0, 2, 28), PG_CARD(29, 2, 57), PG_CARD(58, 2, 79), PG_CARD(0, 13, 79)
+#define PG_EDIT_3 4, 3, PG_CARD(0, 2, 39), PG_CARD(40, 2, 79), PG_CARD(0, 13, 79)
+/* GLO: GLOBAL, MASTER, DRUMS, TEXTURE (with TEXTURE 2) */
+#define PG_GLO_4  6, 4, PG_CARD(0, 2, 17), PG_CARD(18, 2, 35), PG_CARD(36, 2, 47), PG_CARD(48, 2, 79)
+#define PG_LAYOUTS PG_ENVLFO, PG_SELARP, PG_FX_6, PG_FX_5, PG_EDIT_4, PG_EDIT_3, PG_GLO_4, PG_END
 
 #endif

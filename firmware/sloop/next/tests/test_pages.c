@@ -88,8 +88,111 @@ static void wide(uint8_t c, uint8_t i, uint8_t t, uint8_t u)
     *f = (uint8_t)((*f & (SLG_VF_EMPTY | SLG_VF_ACTION)) | t << SLG_VF_TMAX_SHIFT | u << SLG_VF_UMAX_SHIFT);
 }
 
-/* Every card titled T0, T1 ... with four values (L0 .. L3, 12 MS) */
-static void fill(uint8_t btn, uint8_t n)
+/* Card c continues the card before it (SLG_CF_JOIN), of the family of button b (SLG_C_FAM) */
+static void join(uint8_t c)
+{
+    cd(c)[SLG_C_FLAGS] |= SLG_CF_JOIN;
+}
+
+static void fam(uint8_t c, uint8_t b)
+{
+    cd(c)[SLG_C_FAM] = b;
+}
+
+/* A value with its widths (as val, then wide) */
+static void valw(uint8_t c, uint8_t i, const char *l, const char *t, const char *u, uint8_t tm, uint8_t um)
+{
+    val(c, i, l, t, u);
+    wide(c, i, tm, um);
+}
+
+/* The screens of the mockup (m5b-pages-o2.html), with the widths the Pi sends (o2-fix3-report.md) */
+
+/* ENV + LFO (C+N, C+L): ENV and ENV DEST as one card with the ENV curve (a ramp up and down), LFO and LFO 2 as one
+ * with the wave, LFO DEST */
+static void env(void)
+{
+    uint8_t j, *g;
+
+    mk(SLG_B_ENV, 5);
+    title(0, "ENV", SLG_GR_CURVE, 0);
+    valw(0, 0, "ATK", "1.0", "MS", 4, 2);
+    valw(0, 1, "DEC", "78", "MS", 4, 2);
+    valw(0, 2, "SUS", "55", "%", 3, 1);
+    valw(0, 3, "REL", "4.3", "MS", 4, 2);
+    g = cd(0) + SLG_C_GDATA;
+    for (j = 0; j < SLG_GDATA_LEN; j++)
+        g[j] = (uint8_t)(j < 16 ? 4 * j : 4 * (31 - j));
+    title(1, "ENV DEST", SLG_GR_NONE, 0);
+    join(1);
+    valw(1, 0, "FLT", "+68", "%", 4, 1);
+    valw(1, 1, "PIT", "0", "%", 4, 1);
+    valw(1, 2, "SHP", "0", "%", 4, 1);
+    valw(1, 3, "ESYNC", "OFF", "", 3, 0);
+    title(2, "LFO", SLG_GR_CURVE, 0);
+    valw(2, 0, "RATE", "2.21", "HZ", 4, 2);
+    valw(2, 1, "WAVE", "TRI", "", 3, 0);
+    valw(2, 2, "PHS", "0", "", 3, 0);
+    valw(2, 3, "FADE", "1.0", "MS", 4, 2);
+    g = cd(2) + SLG_C_GDATA;
+    for (j = 0; j < SLG_GDATA_LEN; j++)
+        g[j] = (uint8_t)((j & 8) ? 63 : 0);
+    title(3, "LFO 2", SLG_GR_CURVE, 0);
+    join(3);
+    memcpy(cd(3) + SLG_C_GDATA, g, SLG_GDATA_LEN);
+    valw(3, 0, "SYNC", "OFF", "", 4, 0);
+    valw(3, 1, "TRIG", "NOTE", "", 4, 0);
+    valw(3, 2, "POL", "BI", "", 3, 0);
+    title(4, "LFO DEST", SLG_GR_NONE, 0);
+    valw(4, 0, "PIT", "0", "%", 4, 1);
+    valw(4, 1, "FLT", "+25", "%", 4, 1);
+    valw(4, 2, "SHP", "0", "%", 4, 1);
+    valw(4, 3, "AMP", "0", "%", 3, 1);
+    for (j = 0; j < 5; j++)
+        fam(j, j < 2 ? SLG_B_ENV : SLG_B_LFO);
+}
+
+/* SEL + ARP (C+K, C+A): SEL and SEL 2 with the keys of A minor, ARP and ARP 2 */
+static void selarp(void)
+{
+    uint8_t *g;
+
+    mk(SLG_B_SEL, 4);
+    title(0, "SEL", SLG_GR_SCALE, 0);
+    valw(0, 0, "ROOT", "A", "", 2, 0);
+    valw(0, 1, "SCL", "MIN", "", 5, 0);
+    valw(0, 2, "QNT", "SNAP", "", 5, 0);
+    valw(0, 3, "CHORD", "OFF", "", 5, 0);
+    g = cd(0) + SLG_C_GDATA;
+    g[0] = 0xAD;
+    g[1] = 0x05;
+    g[2] = 9;
+    title(1, "SEL 2", SLG_GR_SCALE, 0);
+    join(1);
+    memcpy(cd(1) + SLG_C_GDATA, g, 3);
+    valw(1, 0, "TRN", "-24", "ST", 3, 2);
+    valw(1, 1, "STRUM", "0", "", 3, 0);
+    valw(1, 2, "VLEAD", "OFF", "", 3, 0);
+    title(2, "ARP", SLG_GR_NONE, 0);
+    valw(2, 0, "MODE", "UP", "", 5, 0);
+    valw(2, 1, "RATE", "1/16", "", 4, 0);
+    valw(2, 2, "OCT", "1", "", 1, 0);
+    valw(2, 3, "GATE", "50", "%", 3, 1);
+    title(3, "ARP 2", SLG_GR_NONE, 0);
+    join(3);
+    valw(3, 0, "SWG", "0", "", 3, 0);
+    valw(3, 1, "PROB", "100", "%", 3, 1);
+    valw(3, 2, "HOLD", "OFF", "", 3, 0);
+    valw(3, 3, "ORD", "NOTE", "", 4, 0);
+    fam(0, SLG_B_SEL);
+    fam(1, SLG_B_SEL);
+    fam(2, SLG_B_ARP);
+    fam(3, SLG_B_ARP);
+}
+
+/* Every card titled T0, T1 ... with four values (L0 .. L3, 12 MS); the cards of the bits of join continue the card
+ * before them; all of the family of btn */
+static void fillj(uint8_t btn, uint8_t n, uint8_t joins)
 {
     char t[3] = "T0", l[3] = "L0";
     uint8_t c, i;
@@ -98,6 +201,9 @@ static void fill(uint8_t btn, uint8_t n)
     for (c = 0; c < n; c++) {
         t[1] = (char)(48 + c);
         title(c, t, SLG_GR_NONE, 0);
+        if ((joins >> c) & 1)
+            join(c);
+        fam(c, btn);
         for (i = 0; i < 4; i++) {
             l[1] = (char)(48 + i);
             val(c, i, l, "12", "MS");
@@ -105,28 +211,60 @@ static void fill(uint8_t btn, uint8_t n)
     }
 }
 
-/* The mockup screen 1: ENV and ENV DEST, the envelope a ramp up and down */
-static void env(void)
-{
-    uint8_t j, *g;
+/* The joins of each screen of the Pi: ENV DEST and LFO 2, SEL 2 and ARP 2, INSERT 2 (card 4, on the drum track 3),
+ * VOICE 2 (card 4 on ANALOG, else 3), TEXTURE 2 */
+#define J_ENV  0x0A
+#define J_SEL  0x0A
+#define J_FX7  0x10
+#define J_FX6  0x08
+#define J_ED5  0x10
+#define J_ED4  0x08
+#define J_GLO  0x10
 
-    mk(SLG_B_ENV, 2);
-    title(0, "ENV", SLG_GR_CURVE, 0);
-    val(0, 0, "ATK", "1.0", "MS");
-    val(0, 1, "DEC", "78", "MS");
-    val(0, 2, "SUS", "55", "%");
-    val(0, 3, "REL", "4.3", "MS");
-    g = cd(0) + SLG_C_GDATA;
-    for (j = 0; j < SLG_GDATA_LEN; j++)
-        g[j] = (uint8_t)(j < 16 ? 4 * j : 4 * (31 - j));
-    title(1, "ENV DEST", SLG_GR_NONE, 0);
-    val(1, 0, "FLT", "+68", "%");
-    val(1, 1, "PIT", "0", "%");
-    val(1, 2, "SHP", "0", "%");
-    val(1, 3, "ESYNC", "OFF", "");
+static void fill(uint8_t btn, uint8_t n)
+{
+    const uint8_t j = btn == SLG_B_ENV ? J_ENV : btn == SLG_B_SEL ? J_SEL : btn == SLG_B_FX ? (n == 7 ? J_FX7 : J_FX6) :
+                btn == SLG_B_EDIT ? (n == 5 ? J_ED5 : J_ED4) : btn == SLG_B_GLO ? J_GLO : 0;
+
+    uint8_t c;
+
+    fillj(btn, n, j);
+    for (c = 2; c < n; c++)
+        if (btn == SLG_B_ENV || btn == SLG_B_SEL)
+            fam(c, btn == SLG_B_ENV ? SLG_B_LFO : SLG_B_ARP);
 }
 
-/* The mockup screen 3: FX with its sends, SLICER with its pattern, DLY and REV/CHO of the song */
+/* Card c with only its first value (FILTER) */
+static void one(uint8_t c)
+{
+    uint8_t i;
+
+    for (i = 1; i < 4; i++) {
+        memset(cd(c) + SLG_C_VAL(i), 0, SLG_VAL_LEN);
+        cd(c)[SLG_C_VAL(i) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+    }
+    cd(c)[SLG_C_NVALS] = 1;
+}
+
+/* fill, with the narrow cards of the Pi: FX FILTER one value; GLO DRUMS its first place empty, its values without a
+ * unit */
+static void fill_real(uint8_t btn, uint8_t n)
+{
+    uint8_t i;
+
+    fill(btn, n);
+    if (btn == SLG_B_FX)
+        one(n == 7 ? 1 : 0);
+    if (btn == SLG_B_GLO) {
+        memset(cd(2) + SLG_C_VAL(0), 0, SLG_VAL_LEN);
+        cd(2)[SLG_C_VAL(0) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+        for (i = 1; i < 4; i++)
+            text(cd(2) + SLG_C_VAL(i) + SLG_V_UNIT, "", SLG_UNIT_LEN);
+    }
+}
+
+/* FX on a synth track: FX with its sends, FILTER, SLICER with its pattern, INSERT and INSERT 2, DLY and REV/CHO of
+ * the song */
 static void fx(void)
 {
     uint8_t *g;
@@ -153,7 +291,12 @@ static void fx(void)
     g[3] = 1;
     g[4] = 95;
     title(3, "INSERT", SLG_GR_NONE, 0);
-    title(4, "INSERT 2", SLG_GR_NONE, 0);
+    title(4, "INSERT 2", SLG_GR_NONE, SLG_CF_JOIN);
+    memset(cd(4) + SLG_C_VAL(1), 0, 3 * SLG_VAL_LEN);
+    cd(4)[SLG_C_VAL(1) + SLG_V_FLAGS] = cd(4)[SLG_C_VAL(2) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+    cd(4)[SLG_C_VAL(3) + SLG_V_FLAGS] = SLG_VF_EMPTY;
+    cd(4)[SLG_C_NVALS] = 1;
+    val(4, 0, "MIX", "100", "%");
     title(5, "DLY", SLG_GR_NONE, SLG_CF_GLOBAL);
     title(6, "REV/CHO", SLG_GR_NONE, SLG_CF_GLOBAL);
 }
@@ -306,7 +449,7 @@ static void test_fetch_rejects_odd_and_moved(void)
     CHECK(at(2, 2, "ENV") && pages_rect(1, &r));
     snap();
     host_cells = 0;
-    val(0, 1, "DEC", "99", "MS");
+    valw(0, 1, "DEC", "99", "MS", 4, 2);
     post();
     bk_test_mid = tear;
     draw();
@@ -385,28 +528,48 @@ static void test_first_draw_waits_for_image(void)
     CHECK(memcmp(host_tdef, before, sizeof before) == 0);     /* nothing below TL_COUNT */
 }
 
-/* The title of each card at its place, for every layout: x0 + 2 on the top border y0 */
-typedef struct { uint8_t btn, n, xy[7][2]; } lay_t;
+/* ---- the layouts (owner, O2: every card 11 rows, packed from row 2, the key hints on row 29) ---- */
+
+/* Each layout: the image (button, cards; the joins of fill), the cards drawn (x0, y0, x1), the name in the footer */
+typedef struct {
+    uint8_t btn, n, nd, xy[6][3];
+    const char *name;
+} lay_t;
 static const lay_t LAYS[] = {
-    { SLG_B_ENV, 2, { { 0, 2 }, { 46, 2 } } },
-    { SLG_B_LFO, 3, { { 0, 2 }, { 0, 16 }, { 54, 2 } } },
-    { SLG_B_FX, 7, { { 0, 2 }, { 28, 2 }, { 42, 2 }, { 0, 15 }, { 25, 15 }, { 37, 15 }, { 57, 15 } } },
-    { SLG_B_FX, 6, { { 0, 2 }, { 16, 2 }, { 0, 15 }, { 25, 15 }, { 37, 15 }, { 57, 15 } } },
-    { SLG_B_SEL, 2, { { 0, 2 }, { 40, 2 } } },
-    { SLG_B_EDIT, 5, { { 0, 2 }, { 40, 2 }, { 0, 19 }, { 27, 19 }, { 54, 19 } } },
-    { SLG_B_EDIT, 4, { { 0, 2 }, { 40, 2 }, { 0, 19 }, { 40, 19 } } },
-    { SLG_B_ARP, 2, { { 0, 2 }, { 40, 2 } } },
-    { SLG_B_GLO, 5, { { 0, 2 }, { 40, 2 }, { 0, 19 }, { 27, 19 }, { 54, 19 } } },
+    { SLG_B_ENV, 5, 3, { { 0, 2, 79 }, { 0, 13, 61 }, { 62, 13, 79 } }, "ENV LFO" },
+    { SLG_B_SEL, 4, 2, { { 0, 2, 49 }, { 50, 2, 79 } }, "SEL ARP" },
+    { SLG_B_FX, 7, 6, { { 0, 2, 28 }, { 29, 2, 39 }, { 40, 2, 79 }, { 0, 13, 39 }, { 40, 13, 57 }, { 58, 13, 79 } },
+      "FX" },
+    { SLG_B_FX, 6, 5, { { 0, 2, 10 }, { 11, 2, 79 }, { 0, 13, 39 }, { 40, 13, 57 }, { 58, 13, 79 } }, "FX" },
+    { SLG_B_EDIT, 5, 4, { { 0, 2, 28 }, { 29, 2, 57 }, { 58, 2, 79 }, { 0, 13, 79 } }, "EDIT" },
+    { SLG_B_EDIT, 4, 3, { { 0, 2, 39 }, { 40, 2, 79 }, { 0, 13, 79 } }, "EDIT" },
+    { SLG_B_GLO, 5, 4, { { 0, 2, 17 }, { 18, 2, 35 }, { 36, 2, 47 }, { 48, 2, 79 } }, "GLO" },
 };
 #define NLAYS (sizeof LAYS / sizeof LAYS[0])
 
 static const char *const BTN[] = { "ENV", "LFO", "FX", "SEL", "EDIT", "ARP", "GLO" };
 
-static void test_layout_per_button(void)
+/* The image card of value idx is in card drawn d (the cards of im), and its row of places there */
+static uint8_t drawn_of(uint8_t idx, uint8_t *row)
 {
-    char t[3] = "T0", pg[16] = "0 PAGES  T0";
-    uint8_t k, c, x, y;
-    uint16_t left;
+    uint8_t c = (uint8_t)(idx >> 2), d = 0, k;
+
+    for (k = 1; k <= c; k++)
+        d += !(cd(k)[SLG_C_FLAGS] & SLG_CF_JOIN);
+    *row = (cd(c)[SLG_C_FLAGS] & SLG_CF_JOIN) ? 1 : (c + 1 < im[SLG_H_NCARDS] &&
+                                                    (cd((uint8_t)(c + 1))[SLG_C_FLAGS] & SLG_CF_JOIN)) ? 0 :
+                                                   (uint8_t)((idx & 3) >> 1);
+    return d;
+}
+
+/* The cards of each screen at their places, 11 rows each (their box: the title on the top border, the corners, the
+ * sides), every value in its card on its row of places (a page continued: the second row), the rows under the last
+ * card row empty, the key hints on row 29, the footer and the bar; every cell drawn */
+static void test_layouts_per_screen(void)
+{
+    char t[3] = "T0", pg[32];
+    uint8_t k, d, c, x, y, x0, y0, x1, t0, last, row;
+    uint16_t left, idx;
     pg_rect_t r;
 
     fresh_view();
@@ -414,25 +577,49 @@ static void test_layout_per_button(void)
         open_on_clear(LAYS[k].btn);
         memset(host_ch, 95, sizeof host_ch);              /* every cell a square in PAL_MSG: what is not drawn */
         memset(host_pal, PAL_MSG, sizeof host_pal);
-        fill(LAYS[k].btn, LAYS[k].n);
+        fill_real(LAYS[k].btn, LAYS[k].n);
         post();
         draw();
-        for (c = 0; c < LAYS[k].n; c++) {
-            x = LAYS[k].xy[c][0];
-            y = LAYS[k].xy[c][1];
+        for (last = 0, c = 0, d = 0; d < LAYS[k].nd; d++, c++) {
+            while (c && c < LAYS[k].n && (cd(c)[SLG_C_FLAGS] & SLG_CF_JOIN))
+                c++;
+            x0 = LAYS[k].xy[d][0];
+            y0 = LAYS[k].xy[d][1];
+            x1 = LAYS[k].xy[d][2];
             t[1] = (char)(48 + c);
-            CHECK(at((uint8_t)(x + 2), y, t));
-            CHECK(host_ch[y][x] == (c ? PG_TBOX2 : PG_TBOX3));          /* the top left corner: G3 on the */
-            CHECK(host_pal[y][x + 2] == (c ? PAL_G4 : PAL_WHITE));      /* card with the frame, else G2 */
-            CHECK(pages_rect((uint8_t)(4 * c + 3), &r));                 /* inside the box */
-            CHECK(r.x > x && r.y > y && r.w && r.h);
+            t0 = d ? PG_TBOX2 : PG_TBOX3;                 /* the card with the frame: its box G3 */
+            CHECK(at((uint8_t)(x0 + 2), y0, t));
+            CHECK(host_pal[y0][x0 + 2] == (d ? PAL_G4 : PAL_WHITE));
+            CHECK(host_ch[y0][x0] == t0 && host_ch[y0][x1] == t0 + 1);
+            CHECK(host_ch[y0 + PG_CARD_H - 1][x0] == t0 + 2 && host_ch[y0 + PG_CARD_H - 1][x1] == t0 + 3);
+            for (y = (uint8_t)(y0 + 1); y < y0 + PG_CARD_H - 1; y++)
+                CHECK(host_ch[y][x0] == t0 + 5 && host_ch[y][x1] == t0 + 5);
+            if (y0 + PG_CARD_H - 1 > last)
+                last = (uint8_t)(y0 + PG_CARD_H - 1);
+        }
+        for (idx = 0; idx < 4u * LAYS[k].n; idx++) {     /* each value in its card, on its row */
+            d = drawn_of((uint8_t)idx, &row);
+            if (cd((uint8_t)(idx >> 2))[SLG_C_VAL(idx & 3) + SLG_V_FLAGS] & SLG_VF_EMPTY) {
+                CHECK(!pages_rect((uint8_t)idx, &r));
+                continue;
+            }
+            CHECK(d < LAYS[k].nd && pages_rect((uint8_t)idx, &r));
+            if (d >= LAYS[k].nd)
+                continue;
+            CHECK(r.x > LAYS[k].xy[d][0] + 1 && r.x + r.w < LAYS[k].xy[d][2] && r.h == 3);
+            CHECK(r.y == LAYS[k].xy[d][1] + (cd((uint8_t)(idx >> 2))[SLG_C_NVALS] == 1 ? PG_ONE_DY :
+                                              PG_PLACE_DY + PG_ROW_DY * row));
         }
         CHECK(!pages_rect((uint8_t)(4 * LAYS[k].n), &r));
-        /* the footer: the button, its pages and the title of the card with the frame */
-        pg[0] = (char)(48 + LAYS[k].n);
-        CHECK(at(LC_FPAGE_X, LC_FTEXT_Y, BTN[LAYS[k].btn]) && strstr(host_row(LC_FTEXT_Y), pg) != 0);
+        CHECK(last == (LAYS[k].btn == SLG_B_SEL || LAYS[k].btn == SLG_B_GLO ? 12 : 23));   /* rows of cards */
+        for (y = (uint8_t)(last + 1); y < PG_HINT_Y; y++)
+            for (x = 0; x < SCR_W; x++)
+                CHECK(host_ch[y][x] == 0);
+        CHECK(at(PG_HINT_X, PG_HINT_Y, PG_HINT) && host_pal[PG_HINT_Y][PG_HINT_X] == PAL_G3);
+        /* the footer: the screen, its pages and the title of the card with the frame; the bar: the button */
+        snprintf(pg, sizeof pg, "%s  %u PAGES  T0", LAYS[k].name, LAYS[k].n);
+        CHECK(at(LC_FPAGE_X, LC_FTEXT_Y, pg));
         CHECK(at(LC_BUTTON_X, LC_BAR_Y, BTN[LAYS[k].btn]));
-        /* every cell drawn: the cards cover rows 2..28, the bar and the footer the rest */
         for (left = 0, y = 0; y < SCR_H; y++)
             for (x = 0; x < SCR_W; x++)
                 left += host_ch[y][x] == 95 && host_pal[y][x] == PAL_MSG;
@@ -440,11 +627,190 @@ static void test_layout_per_button(void)
     }
 }
 
+static int is_tall(uint8_t t)
+{
+    return t >= PG_TTALL;                                 /* to 255 */
+}
+
+/* 1 when tile t is half h (0 the top, 1 the bottom) of the tall glyph of c: rows 4 h .. 4 h + 3 of its unscii
+ * glyph (scr_font8), each twice, ink on paper */
+static int tall_def(uint8_t t, uint8_t c, uint8_t h)
+{
+    const uint8_t *g = scr_font8(c) + 4 * h;
+    uint8_t row, px, bit, nib;
+
+    for (row = 0; row < 8; row++)
+        for (px = 0; px < 8; px++) {
+            bit = (uint8_t)((g[row / 2] >> (7 - px)) & 1);
+            nib = (uint8_t)((host_tdef[t][row * 4 + px / 2] >> ((px & 1) ? 0 : 4)) & 15);
+            if (nib != (bit ? ART_INK : 0))
+                return 0;
+        }
+    return 1;
+}
+
+/* The column of the first character of the tall text s on row y (its top halves; the bottom halves under them), from
+ * x0 to x1, in style pal; 0xFF when it is not there */
+static uint8_t tall_at(uint8_t y, uint8_t x0, uint8_t x1, const char *s, uint8_t pal)
+{
+    uint8_t x, i, n = (uint8_t)strlen(s), ok;
+
+    for (x = x0; x + n <= x1 + 1; x++) {
+        for (ok = 1, i = 0; i < n && ok; i++) {
+            uint8_t t = host_ch[y][x + i];
+            ok = is_tall(t) && !((t - PG_TTALL) & 1) && tall_def(t, (uint8_t)s[i], 0) &&
+                 host_ch[y + 1][x + i] == t + 1 && host_pal[y][x + i] == pal && host_pal[y + 1][x + i] == pal;
+        }
+        if (ok)
+            return x;
+    }
+    return 0xFF;
+}
+
+/* Place idx shows label (small, its knob colour) on its first row, text (tall, G4 or white in the frame) on the next
+ * two and unit (small, G3) on the last, all in its cells */
+static int place_is(uint8_t idx, const char *label, const char *txt, const char *unit, uint8_t framed)
+{
+    pg_rect_t r;
+    const char *row, *p;
+    uint8_t x1;
+
+    if (!pages_rect(idx, &r))
+        return 0;
+    x1 = (uint8_t)(r.x + r.w - 1);
+    row = host_row(r.y);
+    p = strstr(row + r.x, label);
+    if (!p || p - row + strlen(label) > x1 + 1u || host_pal[r.y][p - row] != PAL_T(idx & 3))
+        return 0;
+    if (tall_at((uint8_t)(r.y + 1), r.x, x1, txt, framed ? PAL_WHITE : PAL_G4) == 0xFF)
+        return 0;
+    if (*unit) {
+        row = host_row((uint8_t)(r.y + 2));
+        p = strstr(row + r.x, unit);
+        if (!p || p - row + strlen(unit) > x1 + 1u || host_pal[r.y + 2][p - row] != PAL_G3)
+            return 0;
+    }
+    return 1;
+}
+
+/* Every value tall, labels and units small: ENV + LFO as the mockup, the first value in the frame */
+static void test_values_tall(void)
+{
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    env();
+    post();
+    draw();
+    CHECK(place_is(0, "ATK", "1.0", "MS", 1));
+    CHECK(place_is(1, "DEC", "78", "MS", 0));
+    CHECK(place_is(2, "SUS", "55", "%", 0));
+    CHECK(place_is(4, "FLT", "+68", "%", 0));
+    CHECK(place_is(7, "ESYNC", "OFF", "", 0));
+    CHECK(place_is(8, "RATE", "2.21", "HZ", 0));
+    CHECK(place_is(13, "TRIG", "NOTE", "", 0));
+    CHECK(place_is(17, "FLT", "+25", "%", 0));
+    /* no big text: none of the quadrant cells of before, every tile of the screen in the tiles it defines */
+    CHECK(PG_TTALL + 2 * PG_NTALL == 256);
+}
+
+/* A place keeps its cells while its value steps: a number to the right of a field as wide as its widest, its unit
+ * after the field; a word without a unit in the middle of the field */
+static void test_place_fixed(void)
+{
+    pg_rect_t r, s;
+    uint8_t a, b;
+
+    fresh_view();
+    open_on_clear(SLG_B_SEL);
+    selarp();
+    post();
+    draw();
+    CHECK(pages_rect(11, &r) && place_is(11, "GATE", "50", "%", 0));   /* GATE 0..100 %: three digits wide */
+    a = tall_at((uint8_t)(r.y + 1), r.x, (uint8_t)(r.x + r.w - 1), "50", PAL_G4);
+    CHECK(strncmp(host_row((uint8_t)(r.y + 2)) + a + 3, "%", 1) == 0);
+    valw(2, 3, "GATE", "5", "%", 3, 1);
+    post();
+    draw();
+    b = tall_at((uint8_t)(r.y + 1), r.x, (uint8_t)(r.x + r.w - 1), "5", PAL_G4);
+    CHECK(b == a + 1 && strncmp(host_row((uint8_t)(r.y + 2)) + a + 3, "%", 1) == 0);
+    valw(2, 3, "GATE", "100", "%", 3, 1);
+    post();
+    draw();
+    b = tall_at((uint8_t)(r.y + 1), r.x, (uint8_t)(r.x + r.w - 1), "100", PAL_G4);
+    CHECK(b == a - 1 && pages_rect(11, &s) && s.x == r.x && s.w == r.w);
+    /* MODE, its widest five letters (PINKY): UP in the middle of them */
+    CHECK(pages_rect(8, &r));
+    a = tall_at((uint8_t)(r.y + 1), r.x, (uint8_t)(r.x + r.w - 1), "UP", PAL_G4);
+    valw(2, 0, "MODE", "PINKY", "", 5, 0);
+    post();
+    draw();
+    b = tall_at((uint8_t)(r.y + 1), r.x, (uint8_t)(r.x + r.w - 1), "PINKY", PAL_G4);
+    CHECK(a != 0xFF && b != 0xFF && a == b + 1);
+}
+
+/* A card of two pages: the values of the first on the first row of places, those of the one it continues on the
+ * second, each under the value of the same knob; the graph once, the first page one, to the right of the values */
+static void test_merged_card_rows_and_graph_once(void)
+{
+    pg_rect_t r0, r4, r8, r12;
+    uint8_t col = 0, x, y, lv;
+
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    env();
+    post();
+    draw();
+    CHECK(pages_rect(0, &r0) && pages_rect(4, &r4) && pages_rect(8, &r8) && pages_rect(12, &r12));
+    CHECK(r4.y == r0.y + PG_ROW_DY && r4.x < r0.x + r0.w && r0.x < r4.x + r4.w);
+    CHECK(r12.y == r8.y + PG_ROW_DY && r8.y == 13 + PG_PLACE_DY);
+    for (lv = 0, y = 14; y < 23; y++)                     /* the wave of LFO beside its values */
+        for (x = (uint8_t)(r8.x + 20); x < 61; x++)
+            lv |= host_ch[y][x] >= PG_TLEVEL && host_ch[y][x] < PG_TLEVEL + 8;
+    CHECK(lv);
+    snap();
+    host_cells = 0;
+    memset(cd(3) + SLG_C_GDATA, 7, SLG_GDATA_LEN);       /* LFO 2: its graph is not drawn */
+    post();
+    draw();
+    CHECK(host_cells == 0 && changed() == 0);
+    cd(2)[SLG_C_GDATA + 12] = 30;                         /* LFO: it is */
+    post();
+    draw();
+    CHECK(host_cells > 0 && changed_cols(&col) <= 2 && col > r8.x + r8.w);
+}
+
+/* The white frame round the value framed: a box of white lines in the cells round its place, which no other part
+ * takes; it goes with the frame */
+static void test_frame_ring(void)
+{
+    pg_rect_t r;
+    uint8_t x, y, w;
+
+    env();
+    fresh_view();
+    open_on_clear(SLG_B_ENV);
+    post();
+    draw();
+    CHECK(pages_rect(0, &r));
+    x = (uint8_t)(r.x - 1);
+    y = (uint8_t)(r.y - 1);
+    w = (uint8_t)(r.w + 1);
+    CHECK(host_ch[y][x] == PG_TBOXW && host_ch[y][x + w] == PG_TBOXW + 1);
+    CHECK(host_ch[y + 4][x] == PG_TBOXW + 2 && host_ch[y + 4][x + w] == PG_TBOXW + 3);
+    CHECK(host_ch[y][x + 1] == PG_TBOXW + 4 && host_ch[y + 4][x + w - 1] == PG_TBOXW + 4);
+    CHECK(host_ch[y + 2][x] == PG_TBOXW + 5 && host_ch[y + 2][x + w] == PG_TBOXW + 5);
+    CHECK(host_pal[y][x] == PAL_WHITE && host_pal[y + 2][x + w] == PAL_WHITE);
+    CHECK(pages_point(4, 0) == 1);                        /* under it: the ring shares the row between them */
+    draw();
+    CHECK(host_ch[y][x] == 0 && host_ch[y + 2][x] == 0 && host_ch[y][x + 1] == 0);
+    CHECK(host_ch[y + 4][x + 1] == PG_TBOXW + 4 && pages_rect(4, &r) && host_ch[r.y + 3][r.x] == PG_TBOXW + 4);
+}
+
 static void test_value_change_rewrites_only_its_cells(void)
 {
     pg_rect_t r;
     uint8_t i;
-    static const char *const TXT[] = { "100", "7", "1/16D", "-12.0" };
+    static const char *const TXT[] = { "+100", "-7", "50", "1/8" };
     static const char *const LBL[] = { "FLT", "PIT", "SHP", "ESYNC" };
 
     fresh_view();
@@ -455,13 +821,13 @@ static void test_value_change_rewrites_only_its_cells(void)
     for (i = 0; i < 4; i++) {
         snap();
         host_cells = host_calls = 0;
-        val(1, i, LBL[i], TXT[i], i == 3 ? "" : "%");
+        valw(1, i, LBL[i], TXT[i], i == 3 ? "" : "%", i == 3 ? 3 : 4, i == 3 ? 0 : 1);
         post();
         draw();
         CHECK(pages_rect((uint8_t)(4 + i), &r));
         CHECK(host_cells > 0 && host_cells == changed());
         CHECK(changed_inside(&r));
-        CHECK(host_calls == r.h + 3u);                    /* a call a row of its quarter, and the bar and footer */
+        CHECK(host_calls == r.h + 3u);                    /* a call a row of its place, and the bar and footer */
     }
     /* the same image again: nothing written */
     snap();
@@ -487,7 +853,7 @@ static void test_graph_column_only(void)
     post();
     draw();
     CHECK(host_cells > 0 && changed_cols(&col) == 1);
-    CHECK(pages_rect(1, &r) && col >= r.x + r.w);          /* in the graph, right of the values */
+    CHECK(pages_rect(3, &r) && col > r.x + r.w && col < 28);   /* in the graph, right of the values */
     snap();
     host_cells = 0;
     cd(2)[SLG_C_GDATA] |= 0x02;                           /* SLICER step 1 on */
@@ -504,12 +870,7 @@ static void test_graph_column_only(void)
     cd(0)[SLG_C_GDATA + 20] = 63;
     post();
     draw();
-    CHECK(host_cells > 0 && changed_cols(&col) <= 2);
-}
-
-static int is_tall(uint8_t t)
-{
-    return t >= PG_TTALL;                                 /* to 255 */
+    CHECK(host_cells > 0 && changed_cols(&col) <= 3);
 }
 
 /* 1 when the screen shows what a_ch, a_pal, a_def held: the same cells, a tall tile by its glyph (its number may
@@ -532,6 +893,7 @@ static int same_screen(uint8_t a_ch[SCR_H][SCR_W], uint8_t a_pal[SCR_H][SCR_W], 
     return 1;
 }
 
+/* EDIT on ANALOG (5 pages, 4 cards) to FM6 (4 pages, 3 cards): the screen as the 3 cards drawn on a clear one */
 static void test_layout_change_full_redraw(void)
 {
     static uint8_t a_ch[SCR_H][SCR_W], a_pal[SCR_H][SCR_W], a_def[256][32];
@@ -541,90 +903,44 @@ static void test_layout_change_full_redraw(void)
     fill(SLG_B_EDIT, 5);
     post();
     draw();
-    CHECK(at(56, 19, "T4"));
+    CHECK(at(60, 2, "T2") && at(2, 13, "T3"));
     fill(SLG_B_EDIT, 4);                                  /* S+2: FM6, no FILTER card */
     title(2, "VOICE", SLG_GR_NONE, 0);
-    title(3, "VOICE 2", SLG_GR_NONE, 0);
+    title(3, "VOICE 2", SLG_GR_NONE, SLG_CF_JOIN);
     post();
     draw();
     memcpy(a_ch, host_ch, sizeof a_ch);
     memcpy(a_pal, host_pal, sizeof a_pal);
     memcpy(a_def, host_tdef, sizeof a_def);
-    CHECK(!at(56, 19, "T4") && at(42, 19, "VOICE 2"));
-    /* the same as the 4 cards drawn on a clear screen */
+    CHECK(!at(60, 2, "T2") && at(42, 2, "T1") && at(2, 13, "VOICE") && !strstr(host_row(13), "VOICE 2"));
+    /* the same as the 3 cards drawn on a clear screen */
     open_on_clear(SLG_B_EDIT);
     post();
     draw();
     CHECK(same_screen(a_ch, a_pal, a_def));
 }
 
-/* 1 when tile t is half h (0 the top, 1 the bottom) of the tall glyph of c: rows 4 h .. 4 h + 3 of its unscii
- * glyph (scr_font8), each twice, ink on paper */
-static int tall_def(uint8_t t, uint8_t c, uint8_t h)
-{
-    const uint8_t *g = scr_font8(c) + 4 * h;
-    uint8_t row, px, bit, nib;
-
-    for (row = 0; row < 8; row++)
-        for (px = 0; px < 8; px++) {
-            bit = (uint8_t)((g[row / 2] >> (7 - px)) & 1);
-            nib = (uint8_t)((host_tdef[t][row * 4 + px / 2] >> ((px & 1) ? 0 : 4)) & 15);
-            if (nib != (bit ? ART_INK : 0))
-                return 0;
-        }
-    return 1;
-}
-
-/* Medium text: the app font twice as tall, two tiles a character (top, bottom) from the cache of the screen; the
- * same character the same two tiles */
-static void test_medium_tall_text(void)
-{
-    uint8_t x, y, n = 0, top[4] = { 0 };
-    pg_rect_t r;
-
-    fresh_view();
-    open_on_clear(SLG_B_FX);
-    fx();
-    val(3, 1, "DRIVE", "A88", "");                        /* INSERT: a medium value */
-    post();
-    draw();
-    CHECK(pages_rect(13, &r));
-    for (y = r.y; y < r.y + r.h; y++)
-        for (x = r.x; x < r.x + r.w; x++)
-            if (is_tall(host_ch[y][x]) && !((host_ch[y][x] - PG_TTALL) & 1) && n < 4) {
-                CHECK(host_ch[y + 1][x] == host_ch[y][x] + 1);          /* the bottom half under it */
-                CHECK(host_pal[y][x] == PAL_G4 && host_pal[y + 1][x] == PAL_G4);
-                top[n++] = host_ch[y][x];
-            }
-    CHECK(n == 3 && top[0] != top[1] && top[1] == top[2]);
-    CHECK(tall_def(top[0], 'A', 0) && tall_def((uint8_t)(top[0] + 1), 'A', 1));
-    CHECK(tall_def(top[1], '8', 0) && tall_def((uint8_t)(top[1] + 1), '8', 1));
-    /* the label stays in the app font, one row */
-    CHECK(strstr(host_row(r.y), "DRIVE") || strstr(host_row((uint8_t)(r.y + 1)), "DRIVE"));
-}
-
 /* More characters than the cache holds: the ones past it are drawn in the app font, on the bottom row of the two */
 static void test_tall_cache_fallback(void)
 {
-    static const char *const V[12] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX", "YZ0", "123", "456",
-                                       "789" };
-    uint8_t c, i, x, y, used[2 * PG_NTALL] = { 0 }, n = 0, small = 0;
+    static const char *const V[9] = { "ABCD", "EFGH", "IJKL", "MNOP", "QRST", "UVWX", "YZ01", "2345", "6789" };
+    uint8_t i, x, y, used[2 * PG_NTALL] = { 0 }, n = 0, small = 0;
 
     fresh_view();
     open_on_clear(SLG_B_EDIT);
     fill(SLG_B_EDIT, 5);
-    for (c = 2; c < 5; c++)                               /* the medium cards */
-        for (i = 0; i < 4; i++)
-            val(c, i, "L", V[4 * (c - 2) + i], "");
+    for (i = 0; i < 9; i++)
+        valw((uint8_t)(i >> 2), (uint8_t)(i & 3), "L", V[i], "", 4, 0);
     post();
     draw();
-    for (y = 19; y < 29; y++)
+    for (y = 2; y < 24; y++)
         for (x = 0; x < SCR_W; x++) {
             if (is_tall(host_ch[y][x]) && !used[host_ch[y][x] - PG_TTALL]) {
                 used[host_ch[y][x] - PG_TTALL] = 1;
                 n++;
             }
-            if (host_ch[y][x] == '9' - 32 && host_ch[y - 1][x] == 0)
+            if (host_ch[y][x] >= '0' - 32 && host_ch[y][x] <= 'Z' - 32 && host_ch[y - 1][x] == 0 &&
+                host_pal[y][x] == PAL_G4)
                 small = 1;
         }
     CHECK(n == 2 * PG_NTALL);                             /* every tile of the cache in use */
@@ -731,201 +1047,28 @@ static void test_tall_tiles_kept(void)
 static void test_tall_sweep(void)
 {
     static const char *const A[8] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX" };
-    static const char *const B[4] = { "YZ0", "123", "456", "789" };
+    static const char *const B[4] = { "YZ0", "345", "678", "9+-" };
     uint8_t c, i, x, y, small = 0;
 
     fresh_view();
     open_on_clear(SLG_B_EDIT);
     fill(SLG_B_EDIT, 5);
-    for (c = 2; c < 5; c++)                               /* the medium cards: 24 characters (M and S the units */
-        for (i = 0; i < 4; i++)                           /* of the big cards too) */
-            val(c, i, "L", c < 4 ? A[4 * (c - 2) + i] : "A", "");
+    for (c = 2; c < 4; c++)                               /* 24 characters, and 1 and 2 of the other values */
+        for (i = 0; i < 4; i++)
+            valw(c, i, "L", A[4 * (c - 2) + i], "", 3, 0);
     post();
     draw();
     hk_start();
-    for (i = 0; i < 4; i++)                               /* 12 new characters, 2 pairs free */
-        val(3, i, "L", B[i], "");
+    for (i = 0; i < 4; i++)                               /* 12 new characters, 4 pairs free */
+        valw(3, i, "L", B[i], "", 3, 0);
     post();
     draw();
     CHECK(hk_end() == 0);
-    for (y = 19; y < 29; y++)
+    for (y = 3; y < 24; y++)
         for (x = 0; x < SCR_W; x++)
-            small |= host_ch[y][x] >= '0' - 32 && host_ch[y][x] <= 'Z' - 32 && host_ch[y - 1][x] == 0 &&
+            small |= host_ch[y][x] >= '+' - 32 && host_ch[y][x] <= 'Z' - 32 && host_ch[y - 1][x] == 0 &&
                      host_pal[y][x] == PAL_G4;
     CHECK(!small);                                        /* every value tall: none past the cache */
-}
-
-/* ---- the size of a value, by its widest text (owner, O2) ---- */
-
-/* The cells of the quarter of value idx: big ones (the quadrant tiles), the top halves of tall glyphs; the columns
- * of the first and the last big cell, of the first and the last top half, the row of the first top half */
-typedef struct {
-    uint8_t big, tall, bx0, bx1, tx0, tx1, ty;
-} qcells_t;
-
-static qcells_t qcells(uint8_t idx)
-{
-    qcells_t q = { 0, 0, 0xFF, 0, 0xFF, 0, 0 };
-    pg_rect_t r;
-    uint8_t x, y, t;
-
-    CHECK(pages_rect(idx, &r));
-    for (y = r.y; y < r.y + r.h; y++)
-        for (x = r.x; x < r.x + r.w; x++) {
-            t = host_ch[y][x];
-            if (t > PG_TQUAD && t < PG_TQUAD + 16) {
-                q.big++;
-                if (x < q.bx0)
-                    q.bx0 = x;
-                q.bx1 = x > q.bx1 ? x : q.bx1;
-            } else if (is_tall(t) && !((t - PG_TTALL) & 1)) {
-                if (!q.tall++)
-                    q.ty = y;
-                if (x < q.tx0)
-                    q.tx0 = x;
-                q.tx1 = x > q.tx1 ? x : q.tx1;
-            }
-        }
-    return q;
-}
-
-/* ARP (two big cards): MODE, whose widest name (PINKY) is too wide for big, is medium even on a short name, and
- * stepped to a name of five letters keeps its size and its row, whole (no step down, no cut), centred on the place
- * of the widest */
-static void test_widest_sets_medium(void)
-{
-    qcells_t a, b;
-
-    fresh_view();
-    open_on_clear(SLG_B_ARP);
-    fill(SLG_B_ARP, 2);
-    val(0, 0, "MODE", "UP", "");
-    wide(0, 0, 5, 0);
-    post();
-    draw();
-    a = qcells(0);
-    CHECK(a.big == 0 && a.tall == 2);
-    val(0, 0, "MODE", "PINKY", "");
-    wide(0, 0, 5, 0);
-    post();
-    draw();
-    b = qcells(0);
-    CHECK(b.big == 0 && b.tall == 5 && b.ty == a.ty);
-    CHECK(b.tx1 == b.tx0 + 4 && a.tx0 == b.tx0 + 1 && a.tx1 == b.tx0 + 2);   /* UP in the middle of PINKY */
-    /* GATE of the same card, its widest 100 %: big */
-    val(0, 3, "GATE", "50", "%");
-    wide(0, 3, 3, 1);
-    post();
-    draw();
-    a = qcells(3);
-    CHECK(a.big > 0);
-}
-
-/* A narrow medium quarter (SLICER, beside its pattern: 9 columns): a widest of 5 and a unit of 4 do not fit with the
- * unit, so the unit goes for good, even while the text shown (1 ST) would fit with it; an older image shows it */
-static void test_widest_drops_unit(void)
-{
-    qcells_t a;
-    pg_rect_t r;
-    uint8_t x, y, unit;
-
-    fresh_view();
-    open_on_clear(SLG_B_FX);
-    fx();
-    val(2, 1, "L", "1", "ST");
-    wide(2, 1, 5, 4);
-    post();
-    draw();
-    CHECK(pages_rect(9, &r) && r.w == 9);
-    a = qcells(9);
-    CHECK(a.big == 0 && a.tall == 1);
-    for (unit = 0, y = r.y; y < r.y + r.h; y++)
-        for (x = r.x; x < r.x + r.w; x++)
-            unit |= host_ch[y][x] == 'S' - 32 || host_ch[y][x] == 'T' - 32;
-    CHECK(!unit);
-    CHECK(a.tx0 == r.x + 4);                          /* 1 in the middle of the field of five, centred */
-    wide(2, 1, 0, 0);
-    post();
-    draw();
-    for (unit = 0, y = r.y; y < r.y + r.h; y++)
-        for (x = r.x; x < r.x + r.w; x++)
-            unit |= host_ch[y][x] == 'S' - 32;
-    CHECK(unit);
-}
-
-/* A value whose widest fits stays big, its digits to the right of a field as wide as the widest and its unit after
- * that field: neither moves as the value steps */
-static void test_widest_fits_stays_big(void)
-{
-    qcells_t a, b;
-
-    fresh_view();
-    open_on_clear(SLG_B_ARP);
-    fill(SLG_B_ARP, 2);
-    val(0, 3, "GATE", "5", "%");
-    wide(0, 3, 3, 1);
-    post();
-    draw();
-    a = qcells(3);
-    val(0, 3, "GATE", "105", "%");
-    wide(0, 3, 3, 1);
-    post();
-    draw();
-    b = qcells(3);
-    CHECK(a.big > 0 && b.big > a.big);
-    CHECK(a.tall == 1 && b.tall == 1 && a.tx0 == b.tx0);                    /* the unit: medium, in its place */
-    CHECK(a.bx1 == b.bx1 && b.bx0 < a.bx0 && b.tx0 > b.bx1);                /* the 5 in its place, 10 before it */
-}
-
-/* An image of an older Pi (widths 0): the size from the text shown, as before (big, then medium for a long one) */
-static void test_old_image_sizes_by_text(void)
-{
-    qcells_t a;
-
-    fresh_view();
-    open_on_clear(SLG_B_ARP);
-    fill(SLG_B_ARP, 2);
-    val(0, 0, "MODE", "UP", "");
-    post();
-    draw();
-    a = qcells(0);
-    CHECK(a.big > 0 && a.tall == 0);
-    val(0, 0, "MODE", "PINKY", "");
-    post();
-    draw();
-    a = qcells(0);
-    CHECK(a.big == 0 && a.tall == 5);
-}
-
-/* The sweep keeps the tall glyphs of a value drawn medium on a big card by its widest: QV on EDIT, while the cache
- * fills and frees the pairs the medium cards no longer need */
-static void test_sweep_keeps_widest_medium(void)
-{
-    static const char *const A[8] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX" };
-    static const char *const B[4] = { "YZ0", "123", "456", "A" };
-    qcells_t a;
-    uint8_t c, i;
-
-    fresh_view();
-    open_on_clear(SLG_B_EDIT);
-    fill(SLG_B_EDIT, 5);
-    val(0, 0, "WAVE", "QV", "");
-    wide(0, 0, 5, 0);
-    for (c = 2; c < 5; c++)
-        for (i = 0; i < 4; i++)
-            val(c, i, "L", c < 4 ? A[4 * (c - 2) + i] : "A", "");
-    post();
-    draw();
-    a = qcells(0);
-    CHECK(a.big == 0 && a.tall == 2);
-    hk_start();
-    for (i = 0; i < 4; i++)                               /* 9 new characters: Q and V only on the big card now */
-        val(3, i, "L", B[i], "");
-    post();
-    draw();
-    CHECK(hk_end() == 0);
-    a = qcells(0);
-    CHECK(a.tall == 2 && tall_def(host_ch[a.ty][a.tx0], 'Q', 0) && tall_def(host_ch[a.ty][a.tx1], 'V', 0));
 }
 
 static void test_global_tag(void)
@@ -937,19 +1080,19 @@ static void test_global_tag(void)
     fx();
     post();
     draw();
-    CHECK(at(56 - 7, 15, "GLOBAL") && host_pal[15][56 - 7] == PAL_HELP);   /* DLY 37..56 */
-    CHECK(at(79 - 7, 15, "GLOBAL"));                                        /* REV/CHO 57..79 */
-    CHECK(strstr(host_row(15), "GLOBAL") - host_row(15) == 56 - 7);         /* not on INSERT, INSERT 2 */
-    for (x = 0; x < 37; x++)
-        CHECK(host_pal[15][x] != PAL_HELP);
+    CHECK(at(57 - 7, 13, "GLOBAL") && host_pal[13][57 - 7] == PAL_HELP);   /* DLY 40..57 */
+    CHECK(at(79 - 7, 13, "GLOBAL"));                                        /* REV/CHO 58..79 */
+    CHECK(strstr(host_row(13), "GLOBAL") - host_row(13) == 57 - 7);         /* not on INSERT */
+    for (x = 0; x < 40; x++)
+        CHECK(host_pal[13][x] != PAL_HELP);
     /* every GLO card is of the song: no tag there */
     open_on_clear(SLG_B_GLO);
     fill(SLG_B_GLO, 5);
     for (x = 0; x < 5; x++)
-        cd(x)[SLG_C_FLAGS] = SLG_CF_GLOBAL;
+        cd(x)[SLG_C_FLAGS] |= SLG_CF_GLOBAL;
     post();
     draw();
-    CHECK(!strstr(host_row(2), "GLOBAL") && !strstr(host_row(19), "GLOBAL"));
+    CHECK(!strstr(host_row(2), "GLOBAL") && at(2, 2, "T0"));
 }
 
 /* COLOR (theme.h): a full draw loads the styles of the theme of the state, the titles of the cards without the frame
@@ -957,9 +1100,6 @@ static void test_global_tag(void)
  * theme loads scr_styles_m2, for HOME it keeps them */
 static void test_theme_on_full_draw(void)
 {
-    const char *r, *p;
-    uint8_t x = 0;
-
     fresh_view();
     v.theme = TH_GREEN;
     open_on_clear(SLG_B_ENV);
@@ -967,17 +1107,12 @@ static void test_theme_on_full_draw(void)
     post();
     draw();
     CHECK(host_styles != scr_styles_m2 && host_styles[PAL_G4].ink == SCR_RGB(3, 7, 4));
-    r = host_row(2);
-    p = strstr(r, "ENV DEST");
-    CHECK(p != 0);
-    if (p)
-        x = (uint8_t)(p - r);
-    CHECK(host_pal[2][x] == TH_S2 && at(2, 2, "ENV") && host_pal[2][2] == PAL_WHITE);
+    CHECK(at(2, 13, "LFO") && host_pal[13][2] == TH_S2 && at(2, 2, "ENV") && host_pal[2][2] == PAL_WHITE);
     CHECK(at(LC_TRACK_X, LC_BAR_Y, "TRACK") && host_pal[LC_BAR_Y][LC_TRACK_X] == TH_S2);
     CHECK(host_pal[LC_BAR_Y][LC_BPM_X] == TH_S2);
     v.theme = TH_MONO;
     draw();
-    CHECK(host_styles == scr_styles_m2 && host_pal[2][x] == PAL_G4 && host_pal[LC_BAR_Y][LC_TRACK_X] == PAL_G3);
+    CHECK(host_styles == scr_styles_m2 && host_pal[13][2] == PAL_G4 && host_pal[LC_BAR_Y][LC_TRACK_X] == PAL_G3);
     CHECK(host_pal[LC_BAR_Y][LC_BPM_X] == PAL_G4);
     v.theme = TH_CYAN;
     draw();
@@ -993,42 +1128,36 @@ static void test_theme_on_full_draw(void)
 static void test_tiles_within_budget(void)
 {
     static uint8_t mark[TL_COUNT][32];
-    uint8_t k, x, y, t, *g;
+    uint8_t k, x, y, t;
 
     memset(host_tdef, 0, sizeof host_tdef);
     memset(host_tdef, 0x5A, TL_COUNT * 32);
     memcpy(mark, host_tdef, sizeof mark);
-    CHECK(PG_TLAST <= 255 && PG_TBOX3 >= TL_COUNT);
+    CHECK(PG_TBOX3 >= TL_COUNT && PG_TKEY + 4 <= PG_TTALL && PG_TTALL + 2 * PG_NTALL - 1 == PG_TLAST);
     fresh_view();
     v.flags = SLS_F_PLAYING;
     v.trk[0].pos = 3;
     for (k = 0; k < NLAYS; k++) {
         open_on_clear(LAYS[k].btn);
-        if (LAYS[k].btn == SLG_B_FX && LAYS[k].n == 7) {
+        if (LAYS[k].btn == SLG_B_FX && LAYS[k].n == 7)
             fx();
-        } else if (LAYS[k].btn == SLG_B_ENV) {
+        else if (LAYS[k].btn == SLG_B_ENV)
             env();
-        } else {
-            fill(LAYS[k].btn, LAYS[k].n);
-            if (LAYS[k].btn == SLG_B_SEL) {               /* the scale graph */
-                title(0, "SEL", SLG_GR_SCALE, 0);
-                g = cd(0) + SLG_C_GDATA;
-                g[0] = 0xAD;
-                g[1] = 0x05;
-                g[2] = 9;
-            }
-        }
+        else if (LAYS[k].btn == SLG_B_SEL)
+            selarp();
+        else
+            fill_real(LAYS[k].btn, LAYS[k].n);
         post();
         draw();
         for (y = 0; y < SCR_H; y++)
             for (x = 0; x < SCR_W; x++) {
                 t = host_ch[y][x];
                 if (t >= TL_COUNT)
-                    CHECK(t <= PG_TLAST);
+                    CHECK(t >= PG_TBOX3 && t <= PG_TLAST);
             }
     }
     CHECK(memcmp(host_tdef, mark, sizeof mark) == 0);     /* none below TL_COUNT redefined */
-    for (t = PG_TBOX3; t < PG_TTALL; t++) {               /* each fixed tile of the screen defined (the tall */
+    for (t = PG_TBOX3; t < PG_TKEY + 4; t++) {            /* each fixed tile of the screen defined (the tall */
         for (k = 0, x = 0; x < 32; x++)                   /* ones as the characters come) */
             k |= host_tdef[t][x];
         CHECK(k != 0);
@@ -1036,7 +1165,7 @@ static void test_tiles_within_budget(void)
 }
 
 
-/* ---- the live screen (task 5) ---- */
+/* ---- the live screen (task 5; the keys of O2) ---- */
 
 static uint8_t sent_n, sent_op, sent_a[5], refuse;
 
@@ -1105,7 +1234,7 @@ static int frame_is(uint8_t idx)
     return sent(SLC_PAGE, pages_btn, idx, 1);
 }
 
-/* 1 when value idx shows white (the frame): a cell of its quarter drawn in PAL_WHITE */
+/* 1 when value idx shows white (the frame): a cell of its place drawn in PAL_WHITE */
 static int lit(uint8_t idx)
 {
     pg_rect_t r;
@@ -1120,19 +1249,27 @@ static int lit(uint8_t idx)
     return 0;
 }
 
-/* 1 when every cell that differs from the snapshot is in quarter a or b, or on the bar or the footer */
+/* 1 when (x, y) is in the place of value idx or the ring round it */
+static int in_ring(uint8_t idx, uint8_t x, uint8_t y)
+{
+    pg_rect_t r;
+
+    return pages_rect(idx, &r) && x + 1 >= r.x && x <= r.x + r.w && y + 1 >= r.y && y <= r.y + 3;
+}
+
+/* 1 when every cell that differs from the snapshot is in place a or b (with their rings), on a border of their cards
+ * (rows y0 and y0 + 10, columns x0 and x1: the box of the card framed is G3), or on the bar or the footer */
 static int changed_in(uint8_t a, uint8_t b)
 {
-    pg_rect_t ra, rb;
     uint8_t x, y;
 
-    if (!pages_rect(a, &ra) || !pages_rect(b, &rb))
-        return 0;
     for (y = 0; y < SCR_H; y++)
         for (x = 0; x < SCR_W; x++)
             if ((host_ch[y][x] != snap_ch[y][x] || host_pal[y][x] != snap_pal[y][x]) && y != LC_BAR_Y &&
-                y != LC_FSTEP_Y && y != LC_FTEXT_Y && !(x >= ra.x && x < ra.x + ra.w && y >= ra.y && y < ra.y + ra.h) &&
-                !(x >= rb.x && x < rb.x + rb.w && y >= rb.y && y < rb.y + rb.h))
+                y != LC_FSTEP_Y && y != LC_FTEXT_Y && !in_ring(a, x, y) && !in_ring(b, x, y) &&
+                !(host_ch[y][x] >= PG_TBOX3 && host_ch[y][x] < PG_TBOX3 + 12) &&
+                !(snap_ch[y][x] >= PG_TBOX3 && snap_ch[y][x] < PG_TBOX3 + 12) && host_pal[y][x] != PAL_WHITE &&
+                snap_pal[y][x] != PAL_WHITE && host_pal[y][x] != TH_TITLE(TH_MONO))
                 return 0;
     return 1;
 }
@@ -1168,8 +1305,125 @@ static void test_open_sends_view_with_button(void)
     kbd_track = 0;
 }
 
-/* UP and DOWN walk the values in reading order across the cards, round, skipping the empty places; the frame moves
- * with only the two quarters drawn again (and the two boxes when the card changes) */
+/* Each key opens its screen framed on the first value of its family: C+N ENV, C+L LFO (ENV + LFO), C+K SEL, C+A ARP
+ * (SEL + ARP); the status bar names the key, the footer the screen */
+static void test_open_frames_family(void)
+{
+    env();
+    live(LET_N);
+    CHECK(frame_is(0) && lit(0) && at(LC_BUTTON_X, LC_BAR_Y, "ENV "));
+    CHECK(strstr(host_row(LC_FTEXT_Y), "ENV LFO  5 PAGES  ENV") != 0);
+    env();
+    live(LET_L);
+    CHECK(frame_is(8) && lit(8) && !lit(0) && at(LC_BUTTON_X, LC_BAR_Y, "LFO"));
+    CHECK(strstr(host_row(LC_FTEXT_Y), "ENV LFO  5 PAGES  LFO") != 0);
+    CHECK(host_ch[13][0] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2);
+    selarp();
+    live(LET_K);
+    CHECK(frame_is(0) && at(LC_BUTTON_X, LC_BAR_Y, "SEL"));
+    selarp();
+    live(LET_A);
+    CHECK(frame_is(8) && lit(8) && at(LC_BUTTON_X, LC_BAR_Y, "ARP"));
+    CHECK(strstr(host_row(LC_FTEXT_Y), "SEL ARP  4 PAGES  ARP") != 0);
+    fx();
+    live(LET_F);
+    CHECK(frame_is(0));
+}
+
+/* The same key again: the first value of the next card of its own family, round; a card of two pages once. ENV has
+ * one card (back to its first value), LFO two (LFO, LFO DEST); on GLO every card (DRUMS: CH4 is empty); another page
+ * key of another screen is main's */
+static void test_same_key_own_family(void)
+{
+    uint8_t i;
+
+    env();
+    live(LET_N);
+    for (i = 0; i < 5; i++)
+        key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(5));
+    CHECK(key(ACT_PAGES, LET_N) == 1 && frame_is(0));
+    CHECK(key(ACT_PAGES, LET_N) == 1 && frame_is(0));
+    CHECK(key(ACT_PAGES, LET_L) == 1 && pages_btn == SLG_B_LFO && frame_is(8));
+    CHECK(key(ACT_PAGES, LET_L) == 1 && frame_is(16));
+    CHECK(key(ACT_PAGES, LET_L) == 1 && frame_is(8));
+    for (i = 0; i < 5; i++)
+        key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(13));                                  /* LFO 2: the second row of LFO */
+    CHECK(key(ACT_PAGES, LET_L) == 1 && frame_is(16));
+    selarp();
+    live(LET_K);
+    CHECK(key(ACT_PAGES, LET_K) == 1 && frame_is(0));
+    CHECK(key(ACT_PAGES, LET_A) == 1 && pages_btn == SLG_B_ARP && frame_is(8));
+    CHECK(key(ACT_PAGES, LET_A) == 1 && frame_is(8));
+    fill(SLG_B_GLO, 5);
+    empty(2, 0);
+    live(LET_G);
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(4));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(9));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(12));
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(0));
+    CHECK(pages_point(17, 0) == 1);                       /* TEXTURE 2: the second row of TEXTURE */
+    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(0));
+    CHECK(key(ACT_PAGES, LET_N) == 0 && key(ACT_PAGES, LET_P) == 0);
+    CHECK(app_screen == SCREEN_PAGES && pages_btn == SLG_B_GLO);
+}
+
+/* C+L on the ENV + LFO screen opened with C+N: the frame to the first value of LFO, the image drawn kept (no full
+ * draw, nothing to wait for), the bar LFO, the steps for LFO; the image the Pi writes for LFO (the same) draws
+ * nothing; C+N back. Before the first image: the frame goes there when it comes. */
+static void test_switch_family_keeps_image(void)
+{
+    env();
+    live(LET_N);
+    snap();
+    host_cells = 0;
+    CHECK(key(ACT_PAGES, LET_L) == 1 && pages_btn == SLG_B_LFO && app_screen == SCREEN_PAGES);
+    draw();
+    CHECK(lit(8) && !lit(0) && at(LC_BUTTON_X, LC_BAR_Y, "LFO"));
+    CHECK(changed_in(0, 8));
+    CHECK(frame_is(8) && sent_a[0] == SLG_B_LFO);
+    sent_n = 0;
+    post();                                               /* the Pi: the same image (its button ENV) */
+    snap();
+    host_cells = 0;
+    draw();
+    CHECK(host_cells == 0 && lit(8));
+    CHECK(key(ACT_PAGES, LET_N) == 1 && pages_btn == SLG_B_ENV && frame_is(0) && lit(0) && !lit(8));
+    /* not drawn yet */
+    link();
+    clear();
+    app_screen = SCREEN_TRACKS;
+    CHECK(pages_go(LET_N) == 0);
+    CHECK(key(ACT_PAGES, LET_L) == 1 && pages_btn == SLG_B_LFO);
+    post();
+    draw();
+    CHECK(frame_is(8) && lit(8));
+}
+
+/* UP and DOWN walk every value in reading order: a card of two pages its first row, then its second, then the next
+ * card; past the empty places; round */
+static void test_walk_merged_rows(void)
+{
+    static const uint8_t ORDER[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 0 };
+    uint8_t i;
+
+    env();
+    live(LET_N);
+    for (i = 1; i < sizeof ORDER; i++) {
+        key(ACT_DIAL_NEXT, 0);
+        CHECK(frame_is(ORDER[i]));
+    }
+    key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(19));
+    for (i = 0; i < 4; i++)
+        key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(14));
+}
+
+/* UP and DOWN on FX, past the empty places; the frame moves with only the two places drawn again (and the borders
+ * of the two cards when the card changes) */
 static void test_walk_skips_empty(void)
 {
     uint8_t i;
@@ -1187,15 +1441,23 @@ static void test_walk_skips_empty(void)
     CHECK(frame_is(1));
     key(ACT_DIAL_NEXT, 0);
     CHECK(frame_is(3));                                   /* past the empty place */
+    snap();
     key(ACT_DIAL_NEXT, 0);
     draw();
+    CHECK(changed_in(3, 4));
     CHECK(frame_is(4) && lit(4) && !lit(3));              /* FILTER, one value */
-    CHECK(host_ch[2][28] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2 && host_pal[2][30] == PAL_WHITE);
-    CHECK(strstr(host_row(LC_FTEXT_Y), "7 PAGES  FILTER") != 0);
+    CHECK(host_ch[2][29] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2 && host_pal[2][31] == PAL_WHITE);
+    CHECK(strstr(host_row(LC_FTEXT_Y), "FX  7 PAGES  FILTER") != 0);
     key(ACT_DIAL_NEXT, 0);
     CHECK(frame_is(8));                                   /* past the places FILTER does not have: SLICER */
+    CHECK(pages_point(16, 0) == 1 && frame_is(16));       /* INSERT 2: the card is INSERT */
+    CHECK(strstr(host_row(LC_FTEXT_Y), "FX  7 PAGES  INSERT ") != 0);
+    key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(20));                                  /* DLY */
     key(ACT_DIAL_PREV, 0);
-    CHECK(frame_is(4));
+    key(ACT_DIAL_PREV, 0);
+    CHECK(frame_is(15));
+    CHECK(pages_point(4, 0) == 1);
     for (i = 0; i < 3; i++)
         key(ACT_DIAL_PREV, 0);
     CHECK(frame_is(0));
@@ -1260,28 +1522,7 @@ static void test_c_step_ten(void)
     CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, (uint8_t)-127));
 }
 
-/* The same C+ key again: the frame on the first value of the next card, round (GLO DRUMS: CH4 is empty); another
- * page key is main's (the other button) */
-static void test_same_key_next_card(void)
-{
-    fill(SLG_B_GLO, 5);
-    empty(2, 0);
-    live(LET_G);
-    key(ACT_DIAL_NEXT, 0);
-    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(4));
-    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(9));
-    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(12));
-    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(16));
-    CHECK(key(ACT_PAGES, LET_G) == 1 && frame_is(0));
-    CHECK(key(ACT_PAGES, LET_N) == 0 && key(ACT_PAGES, LET_P) == 0);
-    CHECK(app_screen == SCREEN_PAGES && pages_btn == SLG_B_GLO);
-    /* S+N on ENV: the same key */
-    env();
-    live(LET_N);
-    CHECK(pages_tab_key(act(ACT_PAGES, LET_N), 0) == 1 && frame_is(4) && lit(4));
-}
-
-/* The frame stays on a value that exists when the card set changes (EDIT ANALOG to FM6: 5 cards to 4), or when its
+/* The frame stays on a value that exists when the card set changes (EDIT ANALOG to FM6: 5 pages to 4), or when its
  * place empties: the value before it */
 static void test_frame_clamped_when_cards_shrink(void)
 {
@@ -1289,16 +1530,17 @@ static void test_frame_clamped_when_cards_shrink(void)
 
     fill(SLG_B_EDIT, 5);
     live(LET_E);
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < 3; i++)
         key(ACT_PAGES, LET_E);
-    key(ACT_DIAL_NEXT, 0);
-    key(ACT_DIAL_NEXT, 0);
-    CHECK(frame_is(18) && lit(18));
+    CHECK(frame_is(12));                                  /* VOICE */
+    for (i = 0; i < 6; i++)
+        key(ACT_DIAL_NEXT, 0);
+    CHECK(frame_is(18) && lit(18));                       /* VOICE 2, its third */
     fill(SLG_B_EDIT, 4);
     post();
     draw();
-    CHECK(frame_is(15) && lit(15));
-    CHECK(host_ch[19][40] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2);
+    CHECK(frame_is(15) && lit(15));                       /* VOICE 2 is card 3 now: its last */
+    CHECK(host_ch[13][0] == PG_TBOX3 && host_ch[2][0] == PG_TBOX2);
     key(ACT_DIAL_PREV, 0);
     CHECK(frame_is(14));
     empty(3, 2);
@@ -1307,8 +1549,8 @@ static void test_frame_clamped_when_cards_shrink(void)
     CHECK(frame_is(13) && lit(13) && !lit(14));
 }
 
-/* S+4 under ENV, LFO, SEL or ARP: back to the screen it was opened from, with DRUM TRACK (main says it); the steps
- * of the frame still go (pages_leave, main draws the switch) */
+/* S+4 under ENV + LFO or SEL + ARP (opened by any of their keys): back to the screen it was opened from, with DRUM
+ * TRACK (main says it); the steps of the frame still go (pages_leave, main draws the switch) */
 static void test_drum_select_closes_env(void)
 {
     static const uint8_t let[4] = { LET_N, LET_L, LET_K, LET_A };
@@ -1326,11 +1568,12 @@ static void test_drum_select_closes_env(void)
     }
     env();
     live(LET_N);
+    key(ACT_PAGES, LET_L);                                /* the other key of the screen: still closes */
     key(ACT_DIAL_CHANGE, 1);
     kbd_track = SLC_DRUMS;
     CHECK(pages_follow() == PG_F_BACK && app_screen == SCREEN_TRACKS && sent_n == 0);
     pages_leave();
-    CHECK(sent(SLC_PAGE, SLG_B_ENV, 0, 1));
+    CHECK(sent(SLC_PAGE, SLG_B_LFO, 8, 1));
     kbd_track = 0;
 }
 
@@ -1346,12 +1589,12 @@ static void test_drum_select_edit_opens_drums(void)
     kbd_track = 0;
 }
 
-/* S+4 under FX: it stays, and the image of the drum track (six cards) draws it again; GLO stays too */
+/* S+4 under FX: it stays, and the image of the drum track (six pages, five cards) draws it again; GLO stays too */
 static void test_drum_select_fx_stays(void)
 {
     fx();
     live(LET_F);
-    CHECK(at(30, 2, "FILTER"));
+    CHECK(at(31, 2, "FILTER"));
     kbd_track = SLC_DRUMS;
     CHECK(pages_follow() == PG_F_NONE && app_screen == SCREEN_PAGES);
     fill(SLG_B_FX, 6);
@@ -1359,7 +1602,7 @@ static void test_drum_select_fx_stays(void)
     im[SLG_H_FLAGS] = SLG_HF_DRUM;
     post();
     draw();
-    CHECK(at(18, 2, "T1") && at(2, 15, "T2"));
+    CHECK(at(2, 2, "T0") && at(13, 2, "T1") && at(2, 13, "T2") && at(42, 13, "T4"));
     CHECK(strstr(host_row(LC_FTEXT_Y), "6 PAGES") != 0);
     kbd_track = 0;
     app_screen = SCREEN_TRACKS;
@@ -1401,7 +1644,7 @@ static void test_break_closes(void)
     CHECK(key(ACT_PLAY, 0) == 0 && key(ACT_TRACK, 3) == 0 && key(ACT_SOUND, 1) == 0 && key(ACT_REC, 0) == 0);
 }
 
-/* The mouse: a cell of a quarter frames its value (an empty place, a border, the bar: none), a drag or the wheel
+/* The mouse: a cell of a place frames its value (an empty place, a border, the bar: none), a drag or the wheel
  * steps it */
 static void test_mouse_frames_value(void)
 {
@@ -1427,27 +1670,28 @@ int main(void)
     RUN(test_fetch_ignores_seq0);
     RUN(test_image_of_other_button_ignored);
     RUN(test_first_draw_waits_for_image);
-    RUN(test_layout_per_button);
+    RUN(test_layouts_per_screen);
+    RUN(test_values_tall);
+    RUN(test_place_fixed);
+    RUN(test_merged_card_rows_and_graph_once);
+    RUN(test_frame_ring);
     RUN(test_value_change_rewrites_only_its_cells);
     RUN(test_graph_column_only);
     RUN(test_layout_change_full_redraw);
-    RUN(test_medium_tall_text);
     RUN(test_tall_cache_fallback);
     RUN(test_tall_tiles_kept);
     RUN(test_tall_sweep);
-    RUN(test_widest_sets_medium);
-    RUN(test_widest_fits_stays_big);
-    RUN(test_widest_drops_unit);
-    RUN(test_old_image_sizes_by_text);
-    RUN(test_sweep_keeps_widest_medium);
     RUN(test_global_tag);
     RUN(test_theme_on_full_draw);
     RUN(test_tiles_within_budget);
     RUN(test_open_sends_view_with_button);
+    RUN(test_open_frames_family);
+    RUN(test_same_key_own_family);
+    RUN(test_switch_family_keeps_image);
+    RUN(test_walk_merged_rows);
     RUN(test_walk_skips_empty);
     RUN(test_steps_coalesce_per_frame);
     RUN(test_c_step_ten);
-    RUN(test_same_key_next_card);
     RUN(test_frame_clamped_when_cards_shrink);
     RUN(test_drum_select_closes_env);
     RUN(test_drum_select_edit_opens_drums);

@@ -10,7 +10,8 @@
  * tiles (2 x 2 glyph pixels a cell). The file that includes it defines first:
  *   S         its variables, with uint8_t x, pal: where emit puts the next cell, in which style;
  *   L         the line buffer, 2 x SCR_W bytes;
- *   TT_QUAD   the tile before the 15 quadrant tiles (+ q, q = 1..15; q = 0 is tile 0, the space);
+ *   TT_QUAD   the tile before the 15 quadrant tiles (+ q, q = 1..15; q = 0 is tile 0, the space), only where big
+ *             text is drawn (home.c; without it SC_B is not built);
  *   TT_TALL(c) the top tile of the medium glyph of character c + 32 (c = 1..95), 0 when it has none (the bottom tile
  *             is the next one).
  * Portable C: on the host row_diff is scr_row_diff of tests/scr_host.c. No apostrophes in this file (z88dk pragma
@@ -18,6 +19,7 @@
 #ifndef SLOOP_TILETEXT_H
 #define SLOOP_TILETEXT_H
 #include <stdint.h>
+#include <string.h>
 #include "scr.h"
 
 #define SC_S  0                   /* small: the app font, 1 x 1 cells a character */
@@ -45,15 +47,11 @@ static void emit(uint8_t tile)
     S.x++;
 }
 
-/* Cells x .. x + w - 1 of the line: spaces in PAL_WHITE */
+/* Cells x .. x + w - 1 of the line: spaces in PAL_WHITE (0: the bytes all 0, a memset) */
+typedef char tt_white0[PAL_WHITE == 0 ? 1 : -1];
 static void blank(uint8_t x, uint8_t w)
 {
-    uint8_t *d = L + 2 * x;
-
-    for (; w; w--) {
-        *d++ = 0;
-        *d++ = PAL_WHITE;
-    }
+    memset(L + 2 * x, 0, 2 * (uint16_t)w);
 }
 
 /* n cells from (x, y) across, cell i tile c[2i] in text style c[2i + 1], each written only if it differs from what
@@ -235,26 +233,30 @@ static uint8_t flen(const uint8_t *s, uint8_t n)
 
 /* Row r of the n characters of s at scale sc, at the pen (cut at the edge of the screen). Medium: the tall pair,
  * TT_TALL (a character without one: the app font on the lower row). Big: each cell is 2 x 2 pixels of the glyph, one
- * of the quadrant tiles, the empty one the space. Through pointers: a call a cell was most of a full draw. */
+ * of the quadrant tiles, the empty one the space. Through pointers and a loop for each scale: a call a cell was most
+ * of a full draw. A character outside 32..127 is a space. */
 static void text(const uint8_t *s, uint8_t n, uint8_t sc, uint8_t r)
 {
     uint8_t *d = L + 2 * S.x;
+#ifdef TT_QUAD
     const uint8_t *g;
-    uint8_t c, a, b, k, pal = S.pal;
+    uint8_t a, b;
+#endif
+    uint8_t c, k, pal = S.pal;
 
     if (S.x >= SCR_W)
         return;
     k = (uint8_t)(SCR_W - S.x);
-    if (sc == SC_B)
+#ifdef TT_QUAD
+    if (sc == SC_B) {
         k = (uint8_t)(k >> 2);
-    if (n > k)
-        n = k;
-    S.x = (uint8_t)(S.x + (sc == SC_B ? (uint8_t)(n << 2) : n));
-    for (; n; n--) {
-        c = *s++;
-        if (c < 32 || c > 127)
-            c = 32;
-        if (sc == SC_B) {
+        if (n > k)
+            n = k;
+        S.x = (uint8_t)(S.x + (uint8_t)(n << 2));
+        for (; n; n--) {
+            c = *s++;
+            if (c < 32 || c > 127)
+                c = 32;
             g = scr_font8(c) + 2 * r;
             a = g[0];
             b = g[1];
@@ -265,13 +267,31 @@ static void text(const uint8_t *s, uint8_t n, uint8_t sc, uint8_t r)
                 a = (uint8_t)(a << 2);
                 b = (uint8_t)(b << 2);
             }
-            continue;
         }
-        c = (uint8_t)(c - 32);
-        if (sc == SC_M) {
-            k = c ? TT_TALL(c) : 0;
-            c = k ? (uint8_t)(k + r) : r ? c : 0;
+        return;
+    }
+#endif
+    if (n > k)
+        n = k;
+    S.x = (uint8_t)(S.x + n);
+    if (sc == SC_M) {
+        for (; n; n--) {
+            c = (uint8_t)(*s++ - 32);
+            if (c > 95)
+                c = 0;
+            if (c) {
+                k = TT_TALL(c);
+                c = k ? (uint8_t)(k + r) : r ? c : 0;
+            }
+            *d++ = c;
+            *d++ = pal;
         }
+        return;
+    }
+    for (; n; n--) {
+        c = (uint8_t)(*s++ - 32);
+        if (c > 95)
+            c = 0;
         *d++ = c;
         *d++ = pal;
     }

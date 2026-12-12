@@ -62,19 +62,45 @@ static int hardware(uint32_t i)                 /* the pages GLO leaves out (row
     const char *t = core_pg_title(i);
     return !strcmp(t, "SYSTEM") || !strcmp(t, "MIDI") || !strcmp(t, "MIDI 2") || !strcmp(t, "MIDI 3");
 }
-/* the pages of button btn on the selected track, in SLOOP's order: their indices, their count */
-static uint32_t expected(uint8_t btn, uint32_t pg[16])
+/* the screen of button btn (owner, O2): ENV and LFO share one, SEL and ARP one; its first family, its second */
+static const uint8_t SCREEN_OF[SLG_B_HOME] = {SLG_B_ENV, SLG_B_ENV, SLG_B_FX, SLG_B_SEL, SLG_B_EDIT, SLG_B_SEL,
+                                              SLG_B_GLO};
+static const uint8_t SECOND_OF[SLG_B_HOME] = {SLG_B_LFO, SLG_B_N, SLG_B_N, SLG_B_ARP, SLG_B_N, SLG_B_N, SLG_B_N};
+/* the pages of family b on the selected track, in SLOOP's order, after the n in pg: the new count */
+static uint32_t family(uint8_t b, uint32_t pg[16], uint32_t n, uint8_t fam_btn[16])
 {
-    uint32_t n = 0;
-    if (btn >= SLG_B_HOME) return 0;
-    uint32_t fam = core_pg_fam((uint32_t)page_index(OPENS[btn]));
+    uint32_t fam = core_pg_fam((uint32_t)page_index(OPENS[b]));
     for (uint32_t i = 0; i < core_pages(); i++) {
         if (core_pg_fam(i) != fam || !core_pg_shown(i)) continue;
         if (core_selected() == 3 && !core_pg_for_drum(i)) continue;
-        if (btn == SLG_B_GLO && hardware(i)) continue;
+        if (b == SLG_B_GLO && hardware(i)) continue;
+        fam_btn[n] = b;
         pg[n++] = i;
     }
     return n;
+}
+/* the pages of the screen of button btn on the selected track (its first family, then its second), their indices,
+ * their count; fam_btn (may be 0) the button of the family of each */
+static uint32_t expected_fam(uint8_t btn, uint32_t pg[16], uint8_t fam_btn[16])
+{
+    uint8_t fb[16];
+    uint32_t n;
+    if (btn >= SLG_B_HOME) return 0;
+    if (!fam_btn) fam_btn = fb;
+    n = family(SCREEN_OF[btn], pg, 0, fam_btn);
+    if (SECOND_OF[SCREEN_OF[btn]] < SLG_B_HOME) n = family(SECOND_OF[SCREEN_OF[btn]], pg, n, fam_btn);
+    return n;
+}
+static uint32_t expected(uint8_t btn, uint32_t pg[16]) { return expected_fam(btn, pg, 0); }
+/* the pages a card continues (SLG_CF_JOIN, owner O2: drawn as the second row of the card before): their titles and
+ * those of the pages before them */
+static const char *const JOIN[][2] = {{"ENV", "ENV DEST"}, {"LFO", "LFO 2"}, {"INSERT", "INSERT 2"}, {"SEL", "SEL 2"},
+                                      {"VOICE", "VOICE 2"}, {"TEXTURE", "TEXTURE 2"}, {"ARP", "ARP 2"}};
+static int joins(const char *prev, const char *title)
+{
+    for (size_t j = 0; j < sizeof JOIN / sizeof JOIN[0]; j++)
+        if (!strcmp(JOIN[j][0], prev) && !strcmp(JOIN[j][1], title)) return 1;
+    return 0;
 }
 static uint32_t nvals_of(uint32_t i)            /* the places up to the last slot that is not 0xFF */
 {
@@ -110,10 +136,11 @@ static void setup(void)
 /* every card, value place and header byte of button btn on the selected track, against SLOOP's tables */
 static void check_cards(uint8_t btn)
 {
-    uint32_t pg[16], n = expected(btn, pg), k = core_selected();
+    uint8_t fb[16];
+    uint32_t pg[16], n = expected_fam(btn, pg, fb), k = core_selected();
     uint16_t len = image(btn);
     CHECK(len == SLG_HDR + SLG_CARD_LEN * n);
-    CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == btn && img[SLG_H_TRACK] == k);
+    CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == SCREEN_OF[btn] && img[SLG_H_TRACK] == k);
     CHECK(img[SLG_H_ENGINE] == (k == 3 ? SLS_ENGINE_DRUMS : core_track_engine(k)));
     CHECK(img[SLG_H_NCARDS] == n && img[SLG_H_FLAGS] == (k == 3 ? SLG_HF_DRUM : 0) && zero(img + 6, 2));
     if (img[SLG_H_NCARDS] != n) return;
@@ -126,7 +153,9 @@ static void check_cards(uint8_t btn)
         }
         CHECK(field_eq(card(c) + SLG_C_TITLE, title, SLG_TITLE_LEN));
         CHECK(card(c)[SLG_C_NVALS] == nvals_of(i));
-        CHECK(zero(card(c) + 13, 3));
+        CHECK(card(c)[SLG_C_FAM] == fb[c] && zero(card(c) + 14, 2));          /* the button of its family */
+        CHECK((card(c)[SLG_C_FLAGS] & SLG_CF_JOIN) == (c && joins(core_pg_title(pg[c - 1]), core_pg_title(i)) ?
+                                                         SLG_CF_JOIN : 0));
         for (uint32_t s = 0; s < SLG_NVALS_MAX; s++) {
             char l[16], t[16], u[8];
             const uint8_t *v = val(c, s);
@@ -231,6 +260,123 @@ static uint64_t drum_track_cards_body(void)
 }
 static void test_drum_track_cards(void) { CHECK_FRESH(drum_track_cards_body); }
 
+/* ENV and LFO give one image, the ENV + LFO screen (owner, O2): ENV, ENV DEST, LFO, LFO 2, LFO DEST, its button ENV;
+ * SEL and ARP the SEL + ARP screen: SEL, SEL 2, ARP, ARP 2, its button SEL. Byte for byte the same for either
+ * button, on every engine; on the drum track both empty. */
+static uint64_t merged_screens_identical_body(void)
+{
+    static const char *const EL[] = {"ENV", "ENV DEST", "LFO", "LFO 2", "LFO DEST"};
+    static const char *const SA[] = {"SEL", "SEL 2", "ARP", "ARP 2"};
+    static uint8_t a[SLG_MAX];
+    uint16_t n;
+    setup();
+    for (uint32_t e = 0; e < core_engines(); e++) {
+        core_track(0, e, 0);
+        n = image(SLG_B_ENV);
+        memcpy(a, img, sizeof a);
+        CHECK(n == SLG_HDR + SLG_CARD_LEN * 5 && image(SLG_B_LFO) == n && !memcmp(a, img, n));
+        CHECK(img[SLG_H_BTN] == SLG_B_ENV && img[SLG_H_NCARDS] == 5);
+        for (uint32_t c = 0; c < 5; c++) {
+            CHECK(field_eq(card(c), EL[c], SLG_TITLE_LEN));
+            CHECK(card(c)[SLG_C_FAM] == (c < 2 ? SLG_B_ENV : SLG_B_LFO));
+            CHECK((card(c)[SLG_C_FLAGS] & SLG_CF_JOIN) == (c == 1 || c == 3 ? SLG_CF_JOIN : 0));
+        }
+        n = image(SLG_B_SEL);
+        memcpy(a, img, sizeof a);
+        CHECK(n == SLG_HDR + SLG_CARD_LEN * 4 && image(SLG_B_ARP) == n && !memcmp(a, img, n));
+        CHECK(img[SLG_H_BTN] == SLG_B_SEL && img[SLG_H_NCARDS] == 4);
+        for (uint32_t c = 0; c < 4; c++) {
+            CHECK(field_eq(card(c), SA[c], SLG_TITLE_LEN));
+            CHECK(card(c)[SLG_C_FAM] == (c < 2 ? SLG_B_SEL : SLG_B_ARP));
+            CHECK((card(c)[SLG_C_FLAGS] & SLG_CF_JOIN) == (c == 1 || c == 3 ? SLG_CF_JOIN : 0));
+        }
+    }
+    CHECK(SLG_SCREEN(SLG_B_LFO) == SLG_B_ENV && SLG_SCREEN(SLG_B_ARP) == SLG_B_SEL && SLG_SCREEN(SLG_B_FX) == SLG_B_FX);
+    CHECK(SLG_SECOND(SLG_B_ENV) == SLG_B_LFO && SLG_SECOND(SLG_B_SEL) == SLG_B_ARP && SLG_SECOND(SLG_B_GLO) == SLG_B_N);
+    core_select(3, 0);
+    for (uint8_t b = 0; b < SLG_B_HOME; b++)
+        if (SCREEN_OF[b] == SLG_B_ENV || SCREEN_OF[b] == SLG_B_SEL)
+            CHECK(image(b) == SLG_HDR && img[SLG_H_NCARDS] == 0 && img[SLG_H_BTN] == SCREEN_OF[b]);
+    return fresh_ok();
+}
+static void test_merged_screens_identical(void) { CHECK_FRESH(merged_screens_identical_body); }
+
+/* SLG_CF_JOIN on the continuations only (VOICE 2, LFO 2, SEL 2, ARP 2, INSERT 2, TEXTURE 2, ENV DEST), each right
+ * after its first page; SLG_C_FAM the button of the family of every card; on the drum track INSERT 2 and TEXTURE 2;
+ * HOME: no JOIN, its own button */
+static void join_titles(char seen[8][SLG_TITLE_LEN + 1], uint32_t *n)
+{
+    for (uint8_t b = 0; b < SLG_B_HOME; b++) {
+        uint8_t fb[16];
+        uint32_t pg[16], k = expected_fam(b, pg, fb);
+        image(b);
+        CHECK(img[SLG_H_NCARDS] == k);
+        for (uint32_t c = 0; c < k && c < img[SLG_H_NCARDS]; c++) {
+            CHECK(card(c)[SLG_C_FAM] == fb[c]);
+            if (!(card(c)[SLG_C_FLAGS] & SLG_CF_JOIN)) continue;
+            CHECK(c > 0 && joins(core_pg_title(pg[c - 1]), core_pg_title(pg[c])));
+            uint32_t j = 0;
+            while (j < *n && memcmp(seen[j], card(c), SLG_TITLE_LEN)) j++;
+            if (j == *n && *n < 8) {
+                memcpy(seen[(*n)++], card(c), SLG_TITLE_LEN);
+                seen[j][SLG_TITLE_LEN] = 0;
+            }
+        }
+    }
+}
+static int has_title(char seen[8][SLG_TITLE_LEN + 1], uint32_t n, const char *t)
+{
+    for (uint32_t j = 0; j < n; j++)
+        if (field_eq((const uint8_t *)seen[j], t, SLG_TITLE_LEN)) return 1;
+    return 0;
+}
+static uint64_t join_and_family_body(void)
+{
+    static const char *const SYNTH[] = {"ENV DEST", "LFO 2", "INSERT 2", "SEL 2", "VOICE 2", "TEXTURE 2", "ARP 2"};
+    char seen[8][SLG_TITLE_LEN + 1];
+    uint32_t n = 0;
+    setup();
+    for (uint32_t e = 0; e < core_engines(); e++) {
+        core_track(0, e, 0);
+        join_titles(seen, &n);
+    }
+    CHECK(n == 7);
+    for (size_t j = 0; j < 7; j++) CHECK(has_title(seen, n, SYNTH[j]));
+    core_select(3, 0);
+    n = 0;
+    join_titles(seen, &n);
+    CHECK(n == 2 && has_title(seen, n, "INSERT 2") && has_title(seen, n, "TEXTURE 2"));
+    image(SLG_B_HOME);
+    for (uint32_t c = 0; c < img[SLG_H_NCARDS]; c++)
+        CHECK(card(c)[SLG_C_FAM] == SLG_B_HOME && !(card(c)[SLG_C_FLAGS] & SLG_CF_JOIN) && zero(card(c) + 14, 2));
+    return fresh_ok();
+}
+static void test_join_and_family(void) { CHECK_FRESH(join_and_family_body); }
+
+/* SLC_PAGE on a merged screen: the index is card x 4 + place of its image, so either button steps any of its values;
+ * the BADARG rules stay (an empty place, a card the image has not, the drum track) */
+static uint64_t step_merged_screen_body(void)
+{
+    setup();
+    uint32_t env = (uint32_t)page_index("ENV"), lfo = (uint32_t)page_index("LFO"), arp = (uint32_t)page_index("ARP");
+    uint32_t atk = core_pg_id(env, 0), rate = core_pg_id(lfo, 0), mode = core_pg_id(arp, 0);
+    core_set_param(0, atk, 10);
+    core_set_param(0, rate, 10);
+    core_set_param(0, mode, 0);
+    CHECK(core_page_step(SLG_B_LFO, 0, 1) == 0 && core_param(0, atk) == 11);
+    CHECK(core_page_step(SLG_B_ENV, 8, 2) == 0 && core_param(0, rate) == 12);
+    CHECK(core_page_step(SLG_B_LFO, 8, -1) == 0 && core_param(0, rate) == 11);
+    CHECK(core_page_step(SLG_B_SEL, 8, 1) == 0 && core_param(0, mode) == 1);
+    CHECK(core_page_step(SLG_B_ARP, 8, -1) == 0 && core_param(0, mode) == 0);
+    CHECK(core_page_step(SLG_B_LFO, 15, 1) == -1);   /* LFO 2: its fourth place is empty */
+    CHECK(core_page_step(SLG_B_ENV, 20, 1) == -1);   /* five cards */
+    CHECK(core_page_step(SLG_B_ARP, 16, 1) == -1);   /* four cards */
+    core_select(3, 0);
+    CHECK(core_page_step(SLG_B_LFO, 0, 1) == -1 && core_page_step(SLG_B_ARP, 0, 1) == -1);
+    return fresh_ok();
+}
+static void test_step_merged_screen(void) { CHECK_FRESH(step_merged_screen_body); }
+
 static uint64_t glo_drops_hardware_pages_body(void)
 {
     static const char *const GLO[] = {"GLOBAL", "MASTER", "DRUMS", "TEXTURE", "TEXTURE 2"};
@@ -263,7 +409,7 @@ static uint64_t global_flags_body(void)
                 int g = 0;
                 for (size_t j = 0; j < sizeof GLOBAL / sizeof GLOBAL[0]; j++)
                     g |= field_eq(card(c), GLOBAL[j], SLG_TITLE_LEN);
-                CHECK(card(c)[SLG_C_FLAGS] == (g ? SLG_CF_GLOBAL : 0));
+                CHECK((card(c)[SLG_C_FLAGS] & SLG_CF_GLOBAL) == (g ? SLG_CF_GLOBAL : 0));
                 seen += g;
             }
         }
@@ -277,7 +423,7 @@ static uint64_t empty_slot_body(void)
 {
     setup();
     int c = card_of(SLG_B_LFO, "LFO 2");
-    CHECK(c == 1);
+    CHECK(c == 3);                                    /* after ENV, ENV DEST and LFO */
     if (c < 0) return fresh_ok();
     CHECK(card((uint32_t)c)[SLG_C_NVALS] == 3);
     CHECK(val((uint32_t)c, 3)[SLG_V_FLAGS] == SLG_VF_EMPTY && zero(val((uint32_t)c, 3), SLG_VAL_LEN - 1));
@@ -316,11 +462,11 @@ static uint64_t graph_lfo_and_bars_body(void)
     uint32_t lfo = (uint32_t)page_index("LFO"), fx = (uint32_t)page_index("FX");
     core_set_param(0, core_pg_id(lfo, 1), 3);         /* WAVE square, PHASE 0: two cycles over the 32 points */
     core_set_param(0, core_pg_id(lfo, 2), 0);
-    image(SLG_B_LFO);
-    CHECK(card(0)[SLG_C_GRAPH] == SLG_GR_CURVE && card(1)[SLG_C_GRAPH] == SLG_GR_CURVE);
-    CHECK(card(2)[SLG_C_GRAPH] == SLG_GR_NONE);
-    for (uint32_t j = 0; j < 32; j++) CHECK(gdata(0)[j] == (j % 16 < 8 ? 63 : 0));
-    CHECK(!memcmp(gdata(0), gdata(1), SLG_GDATA_LEN));
+    image(SLG_B_LFO);                                 /* the ENV + LFO screen: LFO is card 2 */
+    CHECK(card(2)[SLG_C_GRAPH] == SLG_GR_CURVE && card(3)[SLG_C_GRAPH] == SLG_GR_CURVE);
+    CHECK(card(4)[SLG_C_GRAPH] == SLG_GR_NONE);
+    for (uint32_t j = 0; j < 32; j++) CHECK(gdata(2)[j] == (j % 16 < 8 ? 63 : 0));
+    CHECK(!memcmp(gdata(2), gdata(3), SLG_GDATA_LEN));
     for (uint32_t s = 0; s < 4; s++) core_set_param(0, core_pg_id(fx, s), (int32_t)(s * 40 + 7));
     image(SLG_B_FX);
     CHECK(card(0)[SLG_C_GRAPH] == SLG_GR_BARS && gdata(0)[0] == 4);
@@ -582,8 +728,8 @@ static uint64_t widths_kept_while_stepped_body(void)
         }
         CHECK(moved);
     }
-    image(SLG_B_ARP);
-    CHECK(tmax(val(0, 0)) == 5);                      /* ARP MODE: REPEA, PINKY, THUMB .. */
+    image(SLG_B_ARP);                                 /* the SEL + ARP screen: ARP is card 2 */
+    CHECK(tmax(val(2, 0)) == 5);                      /* ARP MODE: REPEA, PINKY, THUMB .. */
     return fresh_ok();
 }
 static void test_widths_kept_while_stepped(void) { CHECK_FRESH(widths_kept_while_stepped_body); }
@@ -626,6 +772,9 @@ int main(void)
     RUN(test_values_are_param_format);
     RUN(test_insert_labels_follow_type);
     RUN(test_drum_track_cards);
+    RUN(test_merged_screens_identical);
+    RUN(test_join_and_family);
+    RUN(test_step_merged_screen);
     RUN(test_glo_drops_hardware_pages);
     RUN(test_global_flags);
     RUN(test_empty_slot);

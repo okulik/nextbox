@@ -4,7 +4,7 @@
  * Shared by the Z80 app (z88dk) and the Pi engine: plain C, no includes, and no apostrophes anywhere in this file.
  *
  * Layout version SLG_VER, SLG_HDR + SLG_CARD_LEN x ncards bytes (at most 1,016). An 8-byte header, then the cards
- * in SLOOP page table order (params.c PAGES). Every text is in capitals and NUL padded; a text that fills its
+ * in SLOOP page table order (params.c PAGES), a family after another on a screen of two (SLG_SCREEN). Every text is in capitals and NUL padded; a text that fills its
  * field has no NUL. Bytes marked zero are written as zero. */
 #ifndef SLOOP_PAGE_H
 #define SLOOP_PAGE_H
@@ -23,10 +23,16 @@
 #define SLG_B_GLO     6
 #define SLG_B_HOME    7
 #define SLG_B_N       8
+/* The screens (owner, O2 of plan 5b): ENV and LFO share one, SEL and ARP one. Each of the two buttons gives the image
+ * of the whole screen, the pages of its first family then those of its second, byte for byte the same (SLG_H_BTN is
+ * the first: SLG_SCREEN); every other button is a screen of its own. SLG_SECOND: the second family of a screen,
+ * SLG_B_N for none. */
+#define SLG_SCREEN(b) ((b) == SLG_B_LFO ? SLG_B_ENV : (b) == SLG_B_ARP ? SLG_B_SEL : (b))
+#define SLG_SECOND(b) ((b) == SLG_B_ENV ? SLG_B_LFO : (b) == SLG_B_SEL ? SLG_B_ARP : SLG_B_N)
 
 /* header */
 #define SLG_H_VER     0         /* u8: SLG_VER */
-#define SLG_H_BTN     1         /* u8: SLG_B_* */
+#define SLG_H_BTN     1         /* u8: SLG_B_*, the screen (SLG_SCREEN) */
 #define SLG_H_TRACK   2         /* u8: the selected track 0..3 */
 #define SLG_H_ENGINE  3         /* u8: as SLS_T_ENGINE (sloop_state.h), SLS_ENGINE_DRUMS on the drum track */
 #define SLG_H_NCARDS  4         /* u8: 0..SLG_NCARDS_MAX */
@@ -43,7 +49,12 @@
 #define SLG_C_NVALS   10        /* u8: 1..4, the places up to the last value */
 #define SLG_C_FLAGS   11        /* u8: SLG_CF_* */
 #define SLG_CF_GLOBAL 0x01      /* a value of the song, not of the track */
-#define SLG_C_GRAPH   12        /* u8: SLG_GR_*; 13..15 zero */
+#define SLG_CF_JOIN   0x02      /* the page continues the card before it (ENV DEST, LFO 2, INSERT 2, SEL 2, VOICE 2, */
+                                /* TEXTURE 2, ARP 2): the Next draws its values as the second row of that card, */
+                                /* under its title, and not its graph (owner, O2) */
+#define SLG_C_GRAPH   12        /* u8: SLG_GR_* */
+#define SLG_C_FAM     13        /* u8: the SLG_B_* of the family of the page (ENV DEST: SLG_B_ENV), HOME SLG_B_HOME: */
+                                /* the page key of the family frames and cycles its cards; 14..15 zero */
 #define SLG_NVALS_MAX 4
 #define SLG_VAL_LEN   24
 #define SLG_C_VAL(i)  (16 + SLG_VAL_LEN * (i))

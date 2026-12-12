@@ -34,16 +34,35 @@ static int pg_card(uint8_t btn, const page_t *pg)
     return btn < SLG_B_HOME && pg->fam == PG_FAM[btn] && page_shown(pg) && (!is_drum(TSEL) || page_for_drum(pg)) &&
            !pg_hardware(pg);
 }
-/* card c of button btn on the selected track (SLOOP page table order), 0 if it has none */
+/* card c of the screen of button btn on the selected track, 0 if it has none: the pages of its first family, then
+ * those of its second (SLG_SCREEN, SLG_SECOND: ENV + LFO, SEL + ARP), each in SLOOP page table order */
 static const page_t *pg_nth(uint8_t btn, uint32_t c)
 {
-    uint32_t i;
+    uint8_t b = SLG_SCREEN(btn);
+    uint32_t i, f;
     if (c >= SLG_NCARDS_MAX)
         return 0;
-    for (i = 0; i < NPAGES; i++)
-        if (pg_card(btn, &PAGES[i]) && c-- == 0u)
-            return &PAGES[i];
+    for (f = 0; f < 2u && b < SLG_B_HOME; f++, b = SLG_SECOND(SLG_SCREEN(btn)))
+        for (i = 0; i < NPAGES; i++)
+            if (pg_card(b, &PAGES[i]) && c-- == 0u)
+                return &PAGES[i];
     return 0;
+}
+/* the button of the family of page pg (SLG_C_FAM) */
+static uint8_t pg_btn(const page_t *pg)
+{
+    uint8_t b = 0;
+    while (b < SLG_B_HOME && PG_FAM[b] != pg->fam)
+        b++;
+    return b;
+}
+/* page pg continues page prev, the card before it (SLG_CF_JOIN, owner O2): the second page of a pair, X and X 2, or
+ * ENV DEST after ENV */
+static int pg_join(const page_t *prev, const page_t *pg)
+{
+    size_t n = strlen(prev->title);
+    return (!strcmp(prev->title, "ENV") && !strcmp(pg->title, "ENV DEST")) ||
+           (!strncmp(prev->title, pg->title, n) && !strcmp(pg->title + n, " 2"));
 }
 /* the places of page pg up to its last slot that is not 0xFF */
 static uint32_t pg_nvals(const page_t *pg)
@@ -275,15 +294,17 @@ static void pg_value(const page_t *pg, uint32_t s, uint8_t *v)
     v[SLG_V_FLAGS] = pg_widths(d);
 }
 
-static void pg_card_image(const page_t *pg, uint8_t *c)
+static void pg_card_image(const page_t *pg, const page_t *prev, uint8_t *c)
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     const char *pt = pg->scope == SC_ENGINE ? e->page_title[pg->id[0] != P_E0] : 0;   /* ui_draw.c:858 draw_foot */
     uint32_t s, n = pg_nvals(pg);
     core_page_text((char *)c + SLG_C_TITLE, pt ? pt : pg->title, SLG_TITLE_LEN);
     c[SLG_C_NVALS] = (uint8_t)n;
-    c[SLG_C_FLAGS] = pg->scope == SC_GLOBAL ? SLG_CF_GLOBAL : 0;
+    c[SLG_C_FLAGS] = (uint8_t)((pg->scope == SC_GLOBAL ? SLG_CF_GLOBAL : 0) |
+                               (prev && pg_join(prev, pg) ? SLG_CF_JOIN : 0));
     c[SLG_C_GRAPH] = pg_graph(pg, TSEL, c + SLG_C_GDATA);
+    c[SLG_C_FAM] = pg_btn(pg);
     for (s = 0; s < SLG_NVALS_MAX; s++)
         pg_value(pg, s, c + SLG_C_VAL(s));
 }
@@ -381,6 +402,7 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
     uint32_t r, s;
     char b[4];
     core_page_text((char *)cd + SLG_C_TITLE, HM_TAB[c], SLG_TITLE_LEN);
+    cd[SLG_C_FAM] = SLG_B_HOME;
     for (s = 0; s < SLG_NVALS_MAX; s++)
         cd[SLG_C_VAL(s) + SLG_V_FLAGS] = SLG_VF_EMPTY;
     for (r = 0; r < HM_N; r++) {
@@ -429,7 +451,7 @@ uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)
         return 0;
     memset(buf, 0, len);
     buf[SLG_H_VER] = SLG_VER;
-    buf[SLG_H_BTN] = btn;
+    buf[SLG_H_BTN] = btn == SLG_B_HOME ? btn : SLG_SCREEN(btn);
     buf[SLG_H_TRACK] = (uint8_t)song.sel;
     buf[SLG_H_ENGINE] = is_drum(TSEL) ? SLS_ENGINE_DRUMS : (uint8_t)TSEL->eng_req;
     buf[SLG_H_NCARDS] = (uint8_t)n;
@@ -438,7 +460,7 @@ uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)
         if (btn == SLG_B_HOME)
             hm_card_image(c, buf + SLG_CARD(c));
         else
-            pg_card_image(pg_nth(btn, c), buf + SLG_CARD(c));
+            pg_card_image(pg_nth(btn, c), c ? pg_nth(btn, c - 1u) : 0, buf + SLG_CARD(c));
     return len;
 }
 

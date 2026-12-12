@@ -41,7 +41,7 @@
  * shows them (home.c home_tab_draw). uint8_t: zsdcc warns (158) when an int constant above 127
  * goes to a uint8_t parameter. */
 #define HM_TBAR   ((uint8_t)163)  /* HOME: the knob bar of a row, a column of 4 pixels in the middle of the cell, ink */
-#define HM_TQUAD  ((uint8_t)163)  /* + q, q = 1..15: a cell of 2 x 2 glyph pixels (pages.h PG_TQUAD); q = 0: tile 0 */
+#define HM_TQUAD  ((uint8_t)163)  /* + q, q = 1..15: a cell of 2 x 2 glyph pixels (tiletext.h SC_B); q = 0: tile 0 */
 #define HM_TTALL  ((uint8_t)179)  /* + 2 k, + 2 k + 1: the medium glyph of character k of the tab line, top, bottom */
 #define HM_NTALL  20              /* characters of the tab line in the medium text (the others: the app font) */
 #define HM_TNAME  ((uint8_t)164)  /* ABOUT: + 4 k .. + 4 k + 3, the letter k of NEXTBOX at 2 x (top left, top right, */

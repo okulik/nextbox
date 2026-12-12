@@ -47,10 +47,10 @@ tilespike: $(OUT)/tilespike.nex
 # under 0x1000) and fails the build past it. The logo of ABOUT is $(GEN)/nextbox_logo.h (tools/gen_logo.py, from
 # docs/logo/nextbox-96x48.txt: module.mk).
 # PAGES_CANNED=1 builds the dev hook of plan 5b task 4 (owner checkpoint O1): pages.c draws canned page images
-# ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV, FX, EDIT ANALOG and GLO of the mockup m5b-sound.html) in place of
+# ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV + LFO, FX, EDIT ANALOG and GLO of the mockups) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
 # builds the app again (nextbox-sloop.canned holds the value it was built with): `make run-next APP=nextbox-sloop
-# PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. CANNED=FX,ENV,EDIT,GLO puts another first (the
+# PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
 # screens and their order, gen_canned.py --screens), to time each full draw on the KS3. That build never copies from
 # the Pi.
 SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm rec.c \
@@ -65,7 +65,7 @@ SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h re
   $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py $(OUT)/nextbox-sloop.canned
 SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
 PAGES_CANNED ?= 0
-CANNED ?= ENV,FX,EDIT,GLO
+CANNED ?= ENVLFO,FX,EDIT,GLO
 ifeq ($(PAGES_CANNED),1)
 SLOOP_FLAGS += -DPAGES_CANNED
 SLOOP_DEP += $(GEN)/sloop_canned.h

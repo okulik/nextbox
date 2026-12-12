@@ -113,7 +113,8 @@ static uint64_t home_image_rows_body(void)
         const uint8_t *cd = img + SLG_CARD(c);
         CHECK(field_is(cd + SLG_C_TITLE, TITLE[c], SLG_TITLE_LEN));
         CHECK(cd[SLG_C_NVALS] == NVALS[c] && cd[SLG_C_FLAGS] == 0 && cd[SLG_C_GRAPH] == SLG_GR_NONE);
-        for (uint32_t i = 13; i < 16; i++) CHECK(cd[i] == 0);
+        CHECK(cd[SLG_C_FAM] == SLG_B_HOME);                         /* (sloop_page.h: the button of HOME) */
+        for (uint32_t i = 14; i < 16; i++) CHECK(cd[i] == 0);
         for (uint32_t i = 0; i < SLG_GDATA_LEN; i++) CHECK(cd[SLG_C_GDATA + i] == 0);
         for (uint32_t s = NVALS[c]; s < SLG_NVALS_MAX; s++) {   /* the places past nvals: empty, no text */
             const uint8_t *v = cd + SLG_C_VAL(s);
