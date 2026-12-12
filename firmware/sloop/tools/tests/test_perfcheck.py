@@ -43,8 +43,11 @@ class Rig:
         def event(_dbg, _page, st, d1, d2, _sleep):
             self.log.append(("ev", st, d1, d2))
 
-        def view(_dbg, _page, v, _sleep):
-            self.log.append(("view", v))
+        def view(_dbg, _page, v, _sleep, button=0):
+            self.log.append(("view", v, button) if button else ("view", v))
+
+        def page(_dbg, _page, button, value, steps, _sleep):
+            self.log.append(("page", button, value, steps))
 
         def select(_dbg, _page, t, _sleep):
             self.log.append(("select", t))
@@ -54,6 +57,7 @@ class Rig:
                 mock.patch.object(perfcheck, "send_event", event), \
                 mock.patch.object(perfcheck, "send_view", view), \
                 mock.patch.object(perfcheck, "send_select", select), \
+                mock.patch.object(perfcheck, "send_page", page), \
                 mock.patch.object(perfcheck, "read_state", lambda *_: (1, 5)), \
                 mock.patch.object(perfcheck, "PHASE_HOOK", mark):
             rc = perfcheck.main(list(argv), dbg=object(), out=out, sleep=lambda s: None)
@@ -64,7 +68,7 @@ class EventBytes(unittest.TestCase):
     def test_event_bytes(self):
         """The events of each phase, byte for byte (Global Constraints, the key event)."""
         ph = {p.name: p for p in perfcheck.PHASES}
-        self.assertEqual(list(ph), ["demo", "punch", "throws", "roll"])
+        self.assertEqual(list(ph), ["demo", "punch", "throws", "roll", "page"])
         self.assertEqual(ph["demo"].start, [])
         # PUNCH: white key 0 (F3), layer FX 1 | SLK_OCT 3 << 5 = 0x61, on track 0, view PUNCH
         self.assertEqual(ph["punch"].view, 11)
@@ -88,9 +92,72 @@ class EventBytes(unittest.TestCase):
         evs = [e for e in rig.log if e[0] in ("ev", "view", "select")]
         self.assertEqual(evs, [
             ("view", 11), ("ev", 0x90, 0x80, 0x61), ("ev", 0xB0, 0x00, 0x79),
-            ("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("view", 0), ("select", 3),
+            ("ev", 0xB0, 0x00, 0x61), ("ev", 0x80, 0x80, 0x61), ("select", 3), ("view", 0),
             ("ev", 0x93, 0x80, 0x63), ("ev", 0x93, 0x84, 0x63), ("ev", 0x83, 0x80, 0x63), ("ev", 0x83, 0x84, 0x63),
-            ("select", 1), ("view", 5)])
+            ("select", 0), ("view", 15, 2), ("select", 1), ("view", 5)])
+
+    def test_page_phase_commands(self):
+        """The page phase: SLC_VIEW SLV_PAGES FX on the synth track 0, then SLC_PAGE DIST +1, -1 in turn, 100 ms
+        apart; and the command bytes as the Z80 writes them."""
+        ph = {p.name: p for p in perfcheck.PHASES}["page"]
+        self.assertEqual((ph.seconds, ph.view, ph.track, ph.button, ph.steps), (10, 15, 0, 2, (1, -1)))
+        rig = Rig()
+        rc, _ = rig.run()
+        self.assertEqual(rc, 0)
+        pages = [e for e in rig.log if e[0] == "page"]
+        self.assertEqual(len(pages), 100)
+        self.assertEqual(pages[:3], [("page", 2, 0, 1), ("page", 2, 0, -1), ("page", 2, 0, 1)])
+        sent = []
+        dbg = mock.Mock()
+        dbg.mem_read.side_effect = lambda page, off, n: bytes(n)
+        dbg.mem_write.side_effect = lambda page, off, data: sent.append((off, bytes(data)))
+        with mock.patch.object(perfcheck.smoke, "CMD_RING_REPLY", create=True):
+            try:
+                perfcheck.send_cmd(dbg, 7, 0x25, 2, lambda s: None, 0, -1)
+            except perfcheck.smoke.SmokeError:
+                pass                                    # no reply from the fake: only the bytes matter
+        body = sent[0][1]
+        self.assertEqual(body[1:7], bytes((0x25, 2, 0, 0xFF, 0, 0)))
+        view = []
+        dbg.mem_write.side_effect = lambda page, off, data: view.append(bytes(data))
+        try:
+            perfcheck.send_view(dbg, 7, 15, lambda s: None, 2)
+        except perfcheck.smoke.SmokeError:
+            pass
+        self.assertEqual(view[0][1:7], bytes((0x17, 15, 2, 0, 0, 0)))
+
+    def test_reply_taken_by_another_writer(self):
+        """The one reply slot holds another command's OK once the ring is drained: the command went through; a reply
+        that is not OK, or a ring still holding it, is an error."""
+        def run(reply, head, tail):
+            dbg = mock.Mock()
+            dbg.mem_read.side_effect = lambda page, off, n: (
+                bytes(reply) if off == perfcheck.smoke.OFF_REPLY_ST else bytes((head, tail)) if n == 2 else bytes(n))
+            with mock.patch.object(perfcheck.smoke, "wait_reply", lambda *_: False):
+                perfcheck.send_cmd(dbg, 7, 0x25, 2, lambda s: None)
+        run((0, 99), 0, 0)
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            run((2, 99), 0, 0)                      # BADARG
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            run((0, 99), 1, 0)                      # not taken
+
+    def test_page_phase_restores_view(self):
+        """The run breaking in the page phase: the track and the view back as they were, last."""
+        rig = Rig()
+        stats = rig.stats
+        calls = []
+
+        def breaking(sock):
+            calls.append(1)
+            if len(calls) > 330:        # in the page phase
+                raise perfcheck.smoke.SmokeError("socket gone")
+            return stats(sock)
+        rig.stats = breaking
+        rc, _ = rig.run()
+        self.assertEqual(rc, 1)
+        evs = [e for e in rig.log if e[0] in ("view", "select")]
+        self.assertEqual(evs[-2:], [("select", 1), ("view", 5)])
+        self.assertIn(("view", 15, 2), evs)
 
 
 class FakeMailbox:
@@ -193,7 +260,7 @@ class Verdict(unittest.TestCase):
 
     def test_max_and_average_reported_per_phase(self):
         _, out = Rig(cpu={"punch": 30}).run()
-        for name in ("demo", "punch", "throws", "roll"):
+        for name in ("demo", "punch", "throws", "roll", "page"):
             self.assertIn(name, out)
         self.assertIn("avg 30.0 %", out)
 

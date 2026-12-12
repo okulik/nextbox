@@ -647,6 +647,43 @@ needs moved to a shared page.
     module). `BANK_33` 9,450 -> 9,461 bytes, `BANK_34` 5,500 -> 5,481, resident and `PAGE_56` unchanged. Draw times
     on the KS3, a timing build of the committed code against one of the fix: HOME first draw 49 / 48-50 ms, a new
     tab or row 27 / 25-28 ms (a value 34), ABOUT 44 ms, FX full draw 87 / 88 ms, the SAVE pages 46 / 47 ms.
+- **Plan 5b task 7 (the CPU, latency and memory with the pages, KS3, 2026-12-12)**: perfcheck has a fifth phase,
+  `page` (10 s, after `roll`): synth track 0 selected, `SLC_VIEW` `SLV_PAGES` with the FX button, then every 100 ms
+  `SLC_PAGE` on DIST (card 0, place 0) +1, -1 in turn, so the Pi builds the page image of the FX page (bulk slot 4)
+  every period it changes; the track and the view are restored afterwards. `make perfcheck`, twice (the second with
+  `make latency` running beside it), render CPU per phase:
+
+  | Phase | Average | Max |
+  | --- | --- | --- |
+  | the demo alone (10 s) | 38.2-38.3 % | 40.7-40.8 % |
+  | a PUNCH key held (5 s) | 39.7 % | 40.5-41.0 % |
+  | the same with both throws held (5 s) | 39.7-39.8 % | 40.8-40.9 % |
+  | a ROLL of two pads (10 s) | 47.5-47.6 % | 48.7 % |
+  | the page phase (10 s) | 40.0-40.2 % | 49.2-49.6 % |
+
+  Every phase under 60 %, no xruns, `key_to_dac_us_max` 7,360 and 7,642 us. The page phase adds about 2 points to
+  the demo's average and its spikes reach the ROLL's maximum (49.6 % against 48.7 %). The Pi builds the image twice
+  in a period where bulk bit 4 is set (`core_page_digest`, then `sloop_bulk`); at 10 steps a second that cost shows
+  only as that maximum, so it does not matter at this rate (the two builds were not timed apart; perfcheck cannot
+  split them). The rows of 5a (demo 37.3 %, ROLL 45.4-45.6 %) are 1 to 2 points under today's.
+
+  `make latency`, key tick to DAC, scan 1 ms and debounce 2 ms added (`latency.py` polls nextboxd's counters once a
+  second, so the figures are the daemon's since it started, seen by the run, not the page phase alone): while
+  perfcheck ran, page phase included, average 7.3-7.4 ms and worst 8.4 ms (50 samples, twice), 11.4 ms end to end;
+  while smoke played notes, average 7.6 ms and worst 10.8 ms (25 samples), 13.8 ms end to end. Row 165: notes 7.5 /
+  9.7 ms, punches and rolls 7.6 / 9.8 ms, gate 15 ms. The averages match; the worst with smoke is 1.1 ms over row
+  165's and 1.2 ms under the gate (not repeated: that run overlapped the rsync and scp of the other tool).
+  - mapcheck (the build of this commit): resident 103 free (0x8000-0xBE99), `PAGE_56` 25 (0x0000-0x0FE7), `BANK_24`
+    84, `BANK_25` 10,508 (5,876 bytes), `BANK_26` 375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31`
+    57, `BANK_32` 564, `BANK_33` 9,461 bytes (4,107 free of 13,568), `BANK_34` 5,481 bytes (9,879 free of 15,360):
+    as after task 6, this task changes no Z80 code.
+  - Draw times were not measured again here: `app_draw_ms` is the figure of a page screen (task 5), `app_full_ms`
+    reads about 1 ms there since the first real full draw lands in `app_draw_ms`.
+  - perfcheck's `send_cmd`: three runs stopped in the page phase with "no reply" although the ring was drained (head
+    = tail) and the reply slot read an OK of another seq (stale or another command's). The tool now takes a command as
+    done when the ring is drained and the slot holds an OK of another seq; a BADARG, or a ring still holding it, is
+    an error. The cause of the missed reply was not found (the slot is written for every command; a poll 10 ms
+    apart can miss it).
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through

@@ -5,7 +5,7 @@
 Needs nextbox-sloop running on the Next and attached, nextboxd attached with the demo playing (the Pi has a song to
 render), nobody at the keys and the mouse (as smoke.py: the tool is a second producer on the event ring and the
 command ring, each write with the Z80 paused). It samples render CPU (period_ns_avg / one 64-frame period) from
-nextboxd's stats socket every 100 ms, as filesmoke.py does, through four phases:
+nextboxd's stats socket every 100 ms, as filesmoke.py does, through five phases:
 
   demo     10 s   nothing written: the demo playing
   punch     5 s   the Pi view set to PUNCH (SLC_VIEW SLV_PUNCH: the throws only follow the hold keys while the view is
@@ -14,6 +14,9 @@ nextboxd's stats socket every 100 ms, as filesmoke.py does, through four phases:
   roll     10 s   the holds up, the punch up, the view to TRACKS (SLV_TRACKS), the drum track selected (SLC_SELECT 3:
                   the Pi plays a key on the selected track and ignores the event's track nibble), then two ROLL pads
                   down: the pads of lanes 0 and 2 (drums.c key_of_lane: keys 0 and 4)
+  page     10 s   the roll over, synth track 0 selected, the view to PAGES on the FX button (SLC_VIEW SLV_PAGES,
+                  SLG_B_FX: the Pi builds the page image of the FX page, bulk slot 4, every period it changes), and
+                  every 100 ms SLC_PAGE on its first card, DIST (value 0 = card 0 x 4 + place 0), +1, then -1
 
 The events are the Next key events of proto/sloop_cmd.h: status 0x90 | track down, 0x80 | track up, 0xB0 | track a hold
 key changed (d1 0); d1 = SLOOP key number | 0x80; d2 = SLK_LAYER | holds | SLK_OCT, octave 0 being 3 << 5 = 0x60, so
@@ -42,7 +45,9 @@ PERIOD_NS = 1451247          # 64 frames at 44,100 Hz: render CPU = period_ns_av
 STATS_S = 0.1
 LIMIT_PCT = 60.0
 
-SLC_SELECT, SLC_VIEW, SLV_TRACKS, SLV_PUNCH = 0x11, 0x17, 0, 11
+SLC_SELECT, SLC_VIEW, SLC_PAGE, SLV_TRACKS, SLV_PUNCH, SLV_PAGES = 0x11, 0x17, 0x25, 0, 11, 15
+SLG_B_FX = 2                 # sloop_page.h: the FX button; its card 0 is FX (DIST CHOR DLY REV) on a synth track
+PAGE_VALUE = 0               # card 0 x 4 + place 0: DIST
 OFF_STATE = 0x710               # SLNX_OFF_STATE (platform/proto/slnx.h): the state block data
 SLS_SEL, SLS_VIEW = 1, 123      # the state block (proto/sloop_state.h): the selected track, the screen
 EV_ON, EV_OFF, EV_CTL = 0x90, 0x80, 0xB0
@@ -54,15 +59,18 @@ D2_ROLL = 3 | OCT0           # SLK_L_ROLL
 PUNCH_KEY = 0                # F3, the first white key (a tile of PUNCH)
 ROLL_KEYS = (0, 4)           # key_of_lane(0), key_of_lane(2)
 DRUM_TRACK = 3
+SYNTH_TRACK = 0
 
 
 class Phase:
     """seconds: the sampling time; view: set (SLC_VIEW) before start, None to leave it; start: the events (status, d1,
-    d2) written at the start; end: written after the sampling. track: selected (SLC_SELECT) before start."""
+    d2) written at the start; end: written after the sampling. track: selected (SLC_SELECT) before start. button: the
+    a1 of SLC_VIEW (the page button on SLV_PAGES). steps: the SLC_PAGE steps, one a sample, in turn."""
 
-    def __init__(self, name, seconds, view=None, start=(), end=(), track=None):
+    def __init__(self, name, seconds, view=None, start=(), end=(), track=None, button=0, steps=()):
         self.name, self.seconds, self.view, self.track = name, seconds, view, track
         self.start, self.end = list(start), list(end)
+        self.button, self.steps = button, tuple(steps)
 
 
 PHASES = (
@@ -73,6 +81,7 @@ PHASES = (
     Phase("roll", 10, view=SLV_TRACKS, track=DRUM_TRACK,
           start=[(EV_ON | DRUM_TRACK, SLK_KEY | k, D2_ROLL) for k in ROLL_KEYS],
           end=[(EV_OFF | DRUM_TRACK, SLK_KEY | k, D2_ROLL) for k in ROLL_KEYS]),
+    Phase("page", 10, view=SLV_PAGES, track=SYNTH_TRACK, button=SLG_B_FX, steps=(+1, -1)),
 )
 PHASE_HOOK = None            # tests: called with each phase's name as it starts
 
@@ -81,8 +90,9 @@ def send_event(dbg, page, status, d1, d2, sleep):
     smoke.push_event(dbg, page, status, d1, d2, sleep)
 
 
-def send_cmd(dbg, page, op, a0, sleep):
-    """One-argument command, as the Z80 writes it (entry, then CMD_HEAD, CPU paused), then waits for the reply."""
+def send_cmd(dbg, page, op, a0, sleep, a1=0, a2=0):
+    """Command with up to three arguments (a2 a byte: a step is its int8), as the Z80 writes it (entry, then CMD_HEAD,
+    CPU paused), then waits for the reply."""
     for _ in range(smoke.FULL_TRIES):
         dbg.cpu_pause()
         try:
@@ -91,7 +101,7 @@ def send_cmd(dbg, page, op, a0, sleep):
             if (head + 1) & (smoke.CMD_N - 1) != tail:
                 prev = dbg.mem_read(page, smoke.OFF_CMDRING + smoke.CMD_LEN * ((head - 1) & (smoke.CMD_N - 1)), 1)[0]
                 seq = (prev + 1) & 0xFF or 1
-                body = bytes((seq, op, a0, 0, 0, 0, 0))
+                body = bytes((seq, op, a0, a1, a2 & 0xFF, 0, 0))
                 entry = body + bytes(((smoke.CMD_SUM_SEED + sum(body)) & 0xFF,))
                 dbg.mem_write(page, smoke.OFF_CMDRING + smoke.CMD_LEN * head, entry)
                 dbg.mem_write(page, smoke.OFF_CMD_HEAD, bytes(((head + 1) & (smoke.CMD_N - 1),)))
@@ -102,11 +112,20 @@ def send_cmd(dbg, page, op, a0, sleep):
     else:
         raise smoke.SmokeError("command ring full: nextboxd is not reading it")
     if not smoke.wait_reply(dbg, page, seq, sleep):
-        raise smoke.SmokeError("no reply to command 0x%02X %d (seq %d)" % (op, a0, seq))
+        rst, rseq = dbg.mem_read(page, smoke.OFF_REPLY_ST, 2)
+        head, tail = dbg.mem_read(page, smoke.OFF_CMD_HEAD, 2)
+        if head == tail and rst == smoke.RS_OK and rseq != seq:
+            return      # taken from the ring, and the one reply slot already holds another command's OK (the app's own)
+        raise smoke.SmokeError("no OK reply to command 0x%02X %d (seq %d; the reply read seq %d status %d)" % (
+            op, a0, seq, rseq, rst))
 
 
-def send_view(dbg, page, view, sleep):
-    send_cmd(dbg, page, SLC_VIEW, view, sleep)
+def send_view(dbg, page, view, sleep, button=0):
+    send_cmd(dbg, page, SLC_VIEW, view, sleep, button)
+
+
+def send_page(dbg, page, button, value, steps, sleep):
+    send_cmd(dbg, page, SLC_PAGE, button, sleep, value, steps)
 
 
 def send_select(dbg, page, track, sleep):
@@ -126,10 +145,12 @@ def read_state(dbg, page, sleep):
     raise smoke.SmokeError("state block torn or not written: cannot read the selected track and the view")
 
 
-def sample(sock, seconds, sleep):
-    """Render CPU in percent, every STATS_S for `seconds`."""
+def sample(sock, seconds, sleep, each=None):
+    """Render CPU in percent, every STATS_S for `seconds`; each(i), if given, is called before every sample."""
     out = []
-    for _ in range(round(seconds / STATS_S)):
+    for i in range(round(seconds / STATS_S)):
+        if each:
+            each(i)
         p = smoke.read_stats(sock).get("period_ns_avg")
         if p:
             out.append(100.0 * p / PERIOD_NS)
@@ -154,16 +175,23 @@ def run_phases(dbg, page, sock, out, sleep):
         for ph in PHASES:
             if PHASE_HOOK:
                 PHASE_HOOK(ph.name)
-            if ph.view is not None and ph.view != view:
-                view = ph.view
-                send_view(dbg, page, view, sleep)
             if ph.track is not None and ph.track != sel:
                 sel = ph.track
                 send_select(dbg, page, sel, sleep)
+            if ph.view is not None and ph.view != view:
+                view = ph.view
+                if ph.button:
+                    send_view(dbg, page, view, sleep, ph.button)
+                else:
+                    send_view(dbg, page, view, sleep)
             for ev in ph.start:
                 send_event(dbg, page, *ev, sleep)
                 held.append(ev)
-            results[ph.name] = sample(sock, ph.seconds, sleep)
+            each = None
+            if ph.steps:
+                def each(i, ph=ph):
+                    send_page(dbg, page, ph.button, PAGE_VALUE, ph.steps[i % len(ph.steps)], sleep)
+            results[ph.name] = sample(sock, ph.seconds, sleep, each)
             for ev in ph.end:
                 send_event(dbg, page, *ev, sleep)
                 held = [h for h in held if not let_go_by(ev, h)]
@@ -206,8 +234,8 @@ def perfcheck(dbg, sock, out, sleep):
         raise smoke.SmokeError("nextboxd is not attached (attached=%s): start the app and nextboxd in attach mode"
                                % before.get("attached"))
     page = smoke.find_mailbox(dbg, before)
-    print("perfcheck: nextboxd attached to page %d; %d s in four phases" % (
-        page, sum(p.seconds for p in PHASES)), file=out, flush=True)
+    print("perfcheck: nextboxd attached to page %d; %d phases, %d s" % (
+        page, len(PHASES), sum(p.seconds for p in PHASES)), file=out, flush=True)
     results = run_phases(dbg, page, sock, out, sleep)
     after = smoke.read_stats(sock)
     xruns = after.get("xruns", 0) - before.get("xruns", 0)
