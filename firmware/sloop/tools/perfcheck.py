@@ -25,7 +25,9 @@ PUNCH is 0x61 (+ SLK_H0 0x08 + SLK_H1 0x10 = 0x79) and ROLL 0x63.
 It prints the average and the maximum render CPU per phase, the xruns that happened during the run, and
 key_to_dac_us_max (since nextboxd started). It exits 1 if any phase averages 60 % or more, or any xrun happened.
 The Pi's view and selected track are read from the state block first, changed behind the app's back as above, and put
-back at the end; the keys and holds are let go too, whatever happens.
+back at the end; the keys and holds are let go too, whatever happens. The app must not be on a page screen when it
+starts (read_state does not read the page button, SLS_VGROUP, so the view is put back without it), and the run marks
+the song changed (the SLC_SELECT, SLC_VIEW and SLC_PAGE commands).
 """
 import argparse
 import os
@@ -114,8 +116,14 @@ def send_cmd(dbg, page, op, a0, sleep, a1=0, a2=0):
     if not smoke.wait_reply(dbg, page, seq, sleep):
         rst, rseq = dbg.mem_read(page, smoke.OFF_REPLY_ST, 2)
         head, tail = dbg.mem_read(page, smoke.OFF_CMD_HEAD, 2)
-        if head == tail and rst == smoke.RS_OK and rseq != seq:
-            return      # taken from the ring, and the one reply slot already holds another command's OK (the app's own)
+        # The one reply slot holds only the latest answer. Ring drained and an OK of a seq that is not the one before
+        # ours: other commands were answered after ours was taken (seen on the KS3 in the page phase, 8 seqs apart; no
+        # detach or attach in nextboxd's log then, the source of those commands is not known): go on, say so. The seq
+        # before ours is our own previous OK: nothing was answered since, ours was lost or is late.
+        if head == tail and rst == smoke.RS_OK and rseq not in (seq, prev):
+            print("perfcheck: warning: no reply read for command 0x%02X (seq %d); the slot holds seq %d status %d" % (
+                op, seq, rseq, rst), flush=True)
+            return
         raise smoke.SmokeError("no OK reply to command 0x%02X %d (seq %d; the reply read seq %d status %d)" % (
             op, a0, seq, rseq, rst))
 
@@ -165,7 +173,7 @@ def let_go_by(ev, held):
     return ev[0] & 0xF0 == EV_CTL and held[0] & 0xF0 == EV_CTL
 
 
-def run_phases(dbg, page, sock, out, sleep):
+def run_phases(dbg, page, sock, out, sleep, only=None):
     """The phases in order; returns {name: [percent]}. Whatever happens, the keys held are let go and the selected
     track and the view the Pi had come back."""
     results, held = {}, []
@@ -173,6 +181,8 @@ def run_phases(dbg, page, sock, out, sleep):
     sel, view = sel0, view0
     try:
         for ph in PHASES:
+            if only and ph.name not in only:
+                continue
             if PHASE_HOOK:
                 PHASE_HOOK(ph.name)
             if ph.track is not None and ph.track != sel:
@@ -228,15 +238,16 @@ def verdict(results, xruns):
     return bad
 
 
-def perfcheck(dbg, sock, out, sleep):
+def perfcheck(dbg, sock, out, sleep, only=None):
     before = smoke.read_stats(sock)
     if before.get("attached") != 1:
         raise smoke.SmokeError("nextboxd is not attached (attached=%s): start the app and nextboxd in attach mode"
                                % before.get("attached"))
     page = smoke.find_mailbox(dbg, before)
     print("perfcheck: nextboxd attached to page %d; %d phases, %d s" % (
-        page, len(PHASES), sum(p.seconds for p in PHASES)), file=out, flush=True)
-    results = run_phases(dbg, page, sock, out, sleep)
+        page, *(lambda ps: (len(ps), sum(p.seconds for p in ps)))([p for p in PHASES if not only or p.name in only])),
+        file=out, flush=True)
+    results = run_phases(dbg, page, sock, out, sleep, only)
     after = smoke.read_stats(sock)
     xruns = after.get("xruns", 0) - before.get("xruns", 0)
     for name, vals in results.items():
@@ -256,11 +267,13 @@ def main(argv=None, dbg=None, out=None, sleep=time.sleep):
     out = out or sys.stdout
     ap = argparse.ArgumentParser(prog="perfcheck", description=__doc__.split("\n\n")[0])
     ap.add_argument("--sock", default=smoke.STATS_SOCK, help="nextboxd's stats socket (default %s)" % smoke.STATS_SOCK)
+    ap.add_argument("--only", nargs="+", choices=[p.name for p in PHASES], metavar="PHASE",
+                    help="run only these phases (a latency run under the page phase alone: --only page)")
     args = ap.parse_args(argv)
     try:
         if dbg is None:
             dbg = pidbg.PiDbg(pidbg.SpidevXfer())
-        return perfcheck(dbg, args.sock, out, sleep)
+        return perfcheck(dbg, args.sock, out, sleep, args.only)
     except (smoke.SmokeError, pidbg.PiDbgError) as e:
         print("perfcheck FAILED: %s" % e, file=out)
         return 1

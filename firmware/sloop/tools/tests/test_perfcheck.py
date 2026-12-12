@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+import contextlib
 import io
 import math
 import os
@@ -107,39 +108,39 @@ class EventBytes(unittest.TestCase):
         pages = [e for e in rig.log if e[0] == "page"]
         self.assertEqual(len(pages), 100)
         self.assertEqual(pages[:3], [("page", 2, 0, 1), ("page", 2, 0, -1), ("page", 2, 0, 1)])
-        sent = []
-        dbg = mock.Mock()
-        dbg.mem_read.side_effect = lambda page, off, n: bytes(n)
-        dbg.mem_write.side_effect = lambda page, off, data: sent.append((off, bytes(data)))
-        with mock.patch.object(perfcheck.smoke, "CMD_RING_REPLY", create=True):
-            try:
-                perfcheck.send_cmd(dbg, 7, 0x25, 2, lambda s: None, 0, -1)
-            except perfcheck.smoke.SmokeError:
-                pass                                    # no reply from the fake: only the bytes matter
-        body = sent[0][1]
-        self.assertEqual(body[1:7], bytes((0x25, 2, 0, 0xFF, 0, 0)))
-        view = []
-        dbg.mem_write.side_effect = lambda page, off, data: view.append(bytes(data))
-        try:
-            perfcheck.send_view(dbg, 7, 15, lambda s: None, 2)
-        except perfcheck.smoke.SmokeError:
-            pass
-        self.assertEqual(view[0][1:7], bytes((0x17, 15, 2, 0, 0, 0)))
+        ring = FakeRing()
+        perfcheck.send_cmd(ring, 7, 0x25, 2, lambda s: None, 0, -1)
+        self.assertEqual(ring.entries[0][1:7], bytes((0x25, 2, 0, 0xFF, 0, 0)))
+        perfcheck.send_view(ring, 7, 15, lambda s: None, 2)
+        self.assertEqual(ring.entries[1][1:7], bytes((0x17, 15, 2, 0, 0, 0)))
 
-    def test_reply_taken_by_another_writer(self):
-        """The one reply slot holds another command's OK once the ring is drained: the command went through; a reply
-        that is not OK, or a ring still holding it, is an error."""
-        def run(reply, head, tail):
-            dbg = mock.Mock()
-            dbg.mem_read.side_effect = lambda page, off, n: (
-                bytes(reply) if off == perfcheck.smoke.OFF_REPLY_ST else bytes((head, tail)) if n == 2 else bytes(n))
-            with mock.patch.object(perfcheck.smoke, "wait_reply", lambda *_: False):
-                perfcheck.send_cmd(dbg, 7, 0x25, 2, lambda s: None)
-        run((0, 99), 0, 0)
+    def test_only_runs_the_phases_named(self):
+        rig = Rig()
+        rc, out = rig.run("--only", "page")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e for e in rig.log if e[0] == "phase"], [("phase", "page")])
+        self.assertNotIn("punch", out)
+
+    def test_reply_missing(self):
+        """The reply slot after the command was taken (ring drained): our own previous OK is stale (an error); an OK
+        of an older seq is the other writer's, a warning; a status that is not OK, or a ring still holding it, an
+        error."""
+        def run(delta, status=0, drained=True):
+            ring = FakeRing(answer=False, drain=drained)
+            ring.reply = (status, (3 - delta) & 0xFF)       # the seq of the command to come is 4
+            ring.mem_write(7, perfcheck.smoke.OFF_CMDRING, bytes((3, 0, 0, 0, 0, 0, 0, 0)))
+            ring.head = ring.tail = 1                       # the entry above is the last one (seq 3)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                perfcheck.send_cmd(ring, 7, 0x25, 2, lambda s: None)
+            return out.getvalue()
+        self.assertIn("perfcheck: warning", run(7))
         with self.assertRaises(perfcheck.smoke.SmokeError):
-            run((2, 99), 0, 0)                      # BADARG
+            run(0)                                          # seq 3, the command before ours: its OK is stale
         with self.assertRaises(perfcheck.smoke.SmokeError):
-            run((0, 99), 1, 0)                      # not taken
+            run(7, status=2)                                # BADARG
+        with self.assertRaises(perfcheck.smoke.SmokeError):
+            run(7, drained=False)                           # not taken
 
     def test_page_phase_restores_view(self):
         """The run breaking in the page phase: the track and the view back as they were, last."""
@@ -158,6 +159,40 @@ class EventBytes(unittest.TestCase):
         evs = [e for e in rig.log if e[0] in ("view", "select")]
         self.assertEqual(evs[-2:], [("select", 1), ("view", 5)])
         self.assertIn(("view", 15, 2), evs)
+
+
+class FakeRing:
+    """A command ring behind mem_read and mem_write: the entries written are kept; with answer, the reply slot gets
+    the seq of the last one at once; the CPU pause calls do nothing."""
+
+    def __init__(self, answer=True, drain=True):
+        self.mem = bytearray(0x1000)
+        self.entries, self.answer, self.drain, self.head, self.tail, self.reply = [], answer, drain, 0, 0, (0, 0)
+
+    def cpu_pause(self):
+        pass
+
+    cpu_resume = wait_paused = cpu_pause
+
+    def mem_read(self, page, off, n):
+        sm = perfcheck.smoke
+        if off == sm.OFF_CMD_HEAD:
+            return bytes((self.head, self.tail))
+        if off == sm.OFF_REPLY_ST:
+            return bytes(self.reply)
+        return bytes(self.mem[off:off + n])
+
+    def mem_write(self, page, off, data):
+        sm = perfcheck.smoke
+        if off == sm.OFF_CMD_HEAD:
+            self.head = data[0]
+            self.tail = self.head if self.drain else self.tail
+            if self.answer:
+                self.reply = (0, self.entries[-1][0])
+        else:
+            self.mem[off:off + len(data)] = data
+            if off >= sm.OFF_CMDRING and len(data) == sm.CMD_LEN:
+                self.entries.append(bytes(data))
 
 
 class FakeMailbox:

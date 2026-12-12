@@ -667,23 +667,38 @@ needs moved to a shared page.
   only as that maximum, so it does not matter at this rate (the two builds were not timed apart; perfcheck cannot
   split them). The rows of 5a (demo 37.3 %, ROLL 45.4-45.6 %) are 1 to 2 points under today's.
 
-  `make latency`, key tick to DAC, scan 1 ms and debounce 2 ms added (`latency.py` polls nextboxd's counters once a
-  second, so the figures are the daemon's since it started, seen by the run, not the page phase alone): while
-  perfcheck ran, page phase included, average 7.3-7.4 ms and worst 8.4 ms (50 samples, twice), 11.4 ms end to end;
-  while smoke played notes, average 7.6 ms and worst 10.8 ms (25 samples), 13.8 ms end to end. Row 165: notes 7.5 /
-  9.7 ms, punches and rolls 7.6 / 9.8 ms, gate 15 ms. The averages match; the worst with smoke is 1.1 ms over row
-  165's and 1.2 ms under the gate (not repeated: that run overlapped the rsync and scp of the other tool).
+  `make latency`, key tick to DAC, scan 1 ms and debounce 2 ms added. `latency.py` polls nextboxd's counters once a
+  second: `k2s_us_avg` is an average only key events move and `k2s_us_max` is the maximum since the daemon started,
+  so the "samples" it prints are stats lines, not key presses, and a run is only about the keys played in it after
+  `make run-pi FOLLOW=0` restarted the daemon. perfcheck's own phases play keys (punch, throws, roll) but its page
+  phase sends commands only, so the page phase alone gives no latency figure; the figure under the page load is
+  smoke's notes played while `make perfcheck PERFCHECK_ARGS="--only page"` runs (`--only` runs the phases named).
+  Each row below follows a restart of nextboxd:
+  - smoke playing notes alone (216 events, nothing else on the Pi): average 7.7 ms, worst 11.8 ms, 14.8 ms end to
+    end (`key_to_dac_us_max` 8,863 us). Row 165 has 7.5 / 9.7 ms for notes; the earlier 5a run 7.5 / 9.7 ms, and
+    the run of this task that overlapped an rsync and scp, 7.6 / 10.8 ms: the worst varies by 1 to 2 ms from run
+    to run, and is at 14.8 ms against the 15 ms gate.
+  - smoke playing notes while the page phase runs (SLC_PAGE every 100 ms, the image rebuilt): average 7.9 ms, worst
+    38.8 ms (`key_to_dac_us_max` 9,255 us, the Pi side from the event's arrival). This is over the gate. Each
+    SLC_PAGE is written with the Z80 paused (`cpu_pause`, 10 times a second, as the tool must), and the key tick
+    that waits for the Z80 counts in k2s, whereas `key_to_dac_us_max` stays at 9.3 ms: the 38.8 ms is the
+    tool's pauses, not the engine's work, but the run does not separate the two (an earlier run, the page phase
+    alone with smoke starting 14 s late, read 9.5 / 42.8 ms the same way). The page phase's CPU in these runs:
+    41.0-43.0 % average, 45.6-46.0 % max.
+  - the perfcheck runs of the first measurement (all phases, `latency` beside): average 7.3-7.4 ms, worst 8.4 ms:
+    those are the punches and rolls of that tool (row 165: 7.6 / 9.8 ms), not the page phase.
   - mapcheck (the build of this commit): resident 103 free (0x8000-0xBE99), `PAGE_56` 25 (0x0000-0x0FE7), `BANK_24`
     84, `BANK_25` 10,508 (5,876 bytes), `BANK_26` 375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31`
     57, `BANK_32` 564, `BANK_33` 9,461 bytes (4,107 free of 13,568), `BANK_34` 5,481 bytes (9,879 free of 15,360):
     as after task 6, this task changes no Z80 code.
   - Draw times were not measured again here: `app_draw_ms` is the figure of a page screen (task 5), `app_full_ms`
     reads about 1 ms there since the first real full draw lands in `app_draw_ms`.
-  - perfcheck's `send_cmd`: three runs stopped in the page phase with "no reply" although the ring was drained (head
-    = tail) and the reply slot read an OK of another seq (stale or another command's). The tool now takes a command as
-    done when the ring is drained and the slot holds an OK of another seq; a BADARG, or a ring still holding it, is
-    an error. The cause of the missed reply was not found (the slot is written for every command; a poll 10 ms
-    apart can miss it).
+  - perfcheck's `send_cmd`: some runs of the page phase found no reply to an SLC_PAGE although the ring was
+    drained, with the reply slot holding an OK 7 to 8 seqs older (the slot holds only the latest answer). nextboxd's
+    log shows no detach or attach around them, so a new-session drop is not the cause; where the in-between seqs
+    came from is not known. The tool now fails when the slot holds the seq of its own previous command (nothing
+    answered since: a lost command), and prints `perfcheck: warning` with the seqs when it holds an older OK and
+    the ring is drained (it appeared in both `--only page` runs above); a BADARG or an undrained ring fails.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through

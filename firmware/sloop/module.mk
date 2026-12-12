@@ -213,11 +213,12 @@ filesmoke: $(HOSTDIR)/test_sloop_files $(HOSTDIR)/nxb_render
 # nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
 # and ROLL key events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase
 # averages 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
+PERFCHECK_ARGS ?=
 .PHONY: perfcheck
 perfcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/perfcheck.py nextpi:/opt/nextbox/
-	ssh nextpi python3 /opt/nextbox/perfcheck.py
+	ssh nextpi python3 /opt/nextbox/perfcheck.py $(PERFCHECK_ARGS)
 
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
