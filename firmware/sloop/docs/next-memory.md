@@ -733,6 +733,22 @@ needs moved to a shared page.
   tiles are defined and only those rows made again, so no cell of the screen before shows a redefined tile.
   mapcheck: `BANK_34` 5,481 -> 6,476 bytes (8,884 free of 15,360; 6,122 before the switch order); resident (103
   free), `PAGE_56` (25) and the other banks unchanged.
+- **Plan 5b O2 change 3 (the page screens of O2, spec rows 201-203)**: `pages.c` lays a screen out from a table per
+  screen and count of cards drawn (`layout.h` `PG_ENVLFO` ... `PG_GLO_4`: each card its box x0, y0, x1, all 11 rows
+  high) and works out each place as the mockup does (`card_geo`: the columns as wide as their widest place, from
+  `SLG_VF_TMAX` and `UMAX`). Its buffers in the second page of bank 33 grow: `pages_geo` (84: x, y, width of each
+  place), `pages_dc` (56: the cards drawn, 8 bytes each), `pages_cmap` (7), `pages_keep` (24), so they end at
+  0xFFBA (0xFFAD with 6-byte cards; 0xFF0A in task 4). Tiles: the G3 box 163, the G2 box 169, the white frame
+  ring 175, the slicer play 181, the levels 183, the keys 191, the tall pairs 196-255 (30); the quadrant tiles are
+  gone from the page screens (`tiletext.h` builds SC_B only with `TT_QUAD`, which `home.c` defines). The curve and
+  bar graphs (ENV + LFO's 630 cells) go through `lvl_row`, in assembly on the Next (about 900 T-states a cell from
+  zsdcc, about 130 now; the host build has the same loop in C, and a z88dk-ticks run gave the same tilemap from
+  both). Full draws under z88dk-ticks (the canned images, T-states): ENV + LFO 1,903,893, SEL + ARP 1,567,483, FX
+  2,226,683, FX on the drum track 2,184,889, EDIT 1,674,418, EDIT on FM6 1,424,955, GLO 1,600,132; O1 on the same
+  harness: ENV 1,678,345, LFO 1,904,089, FX 2,215,576, SEL 1,907,582, EDIT 1,805,834, ARP 1,263,086, GLO 1,767,055
+  (O1's FX was 85-88 ms on the KS3). mapcheck: `BANK_33` 9,634 -> 11,532 bytes (2,036 free of 13,568; 113 with
+  `PAGES_CANNED=1`), `BANK_34` 6,476 -> 6,547 (`tiletext.h`: `blank` a memset, `text` a loop per scale), resident
+  (103 free) and `PAGE_56` (25) unchanged.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then
   (`pg_dev_banks` gives NULL), so nothing in the app checks it. NR 0x7F after loading the NEX through

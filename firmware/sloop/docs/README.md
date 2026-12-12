@@ -72,17 +72,17 @@ attaches again.
 | Space | play / stop |
 | Up / Down | select the previous / next dial or value |
 | Left / Right | change it by 1; with C+ by 10 |
-| C+N or S+N | ENV page screen: ENV (ATK DEC SUS REL, the envelope curve) and ENV DEST |
-| C+L or S+L | LFO page screen: LFO, LFO 2 (the waves) and LFO DEST |
+| C+N or S+N | ENV LFO page screen, the frame on ENV: the ENV card (ATK DEC SUS REL, the envelope curve, and ENV DEST) across the top, LFO (with LFO 2, the waves) and LFO DEST under it |
+| C+L or S+L | the same ENV LFO page screen, the frame on LFO |
 | C+F | FX page screen: FX sends, FILTER, SLICER (the pattern), INSERT, INSERT 2, DLY, REV/CHO. On the drum track, six cards (no FX sends card) |
-| C+K | SEL page screen: SEL and SEL 2 (the scale) |
+| C+K | SEL ARP page screen, the frame on SEL: SEL (with SEL 2, the scale) and ARP side by side |
 | C+E | EDIT page screen: the engine's own pages (ANALOG, FM6, ...), FILTER (ANALOG only), VOICE, VOICE 2. On the drum track it opens DRUMS |
-| C+A | ARP page screen |
+| C+A | the same SEL ARP page screen, the frame on ARP |
 | C+G | GLO page screen: GLOBAL (with the click), MASTER, DRUMS, TEXTURE, TEXTURE 2 |
 | S+BREAK | HOME (the menu): COLOR, FILTER RESO, STEP ADVANCE, DRUM PREVIEW, ABOUT |
 | C+P or S+P | PRESETS card (SAVE's first card): the sound list; Enter, Left or Right loads the framed sound |
 | BREAK | home (leaves a card screen or a layer) |
-| on a page screen | Up / Down walk the values across the cards; Left / Right change the framed value by 1 (C+ by 10, held keys repeat); the same page key again (C+N on ENV) moves the frame to the first value of the next card; the note keys play; S+1 ... S+4 select a track (on the drum track ENV, LFO, SEL and ARP close with `DRUM TRACK`, EDIT opens DRUMS); BREAK closes |
+| on a page screen | Up / Down walk the values across the cards in reading order (a card of two rows: its first row, then its second); Left / Right change the framed value by 1 (C+ by 10, held keys repeat); the same page key again moves the frame to the first value of the next card of its own family (on ENV LFO: C+N stays on ENV, C+L steps LFO and LFO DEST; on SEL ARP: C+K SEL, C+A ARP; on FX, EDIT and GLO every card); the other key of a merged screen (C+L on ENV LFO opened with C+N) moves the frame to its family without a redraw; the status bar names the key's family, the footer the screen and its pages (`ENV LFO  5 PAGES`); row 29 shows the key hints; the note keys play; S+1 ... S+4 select a track (on the drum track ENV LFO and SEL ARP do not open and close with `DRUM TRACK`, EDIT opens DRUMS); BREAK closes |
 | on HOME | `;` / `"` the tab (SCREEN, AUDIO, SEQ, SYSTEM); Up / Down the row; Left / Right set the value; 0 steps the row, or opens ABOUT on the ABOUT row; 1 or BREAK closes. HOME plays no notes. On ABOUT, 1 or BREAK goes back to HOME; the other keys of HOME do nothing there |
 | Enter | REC: record, always an overdub. Stopped, it opens REC READY (Space or the first note starts it); playing, it records at once; again it stops. S+1 ... S+4 moves the arm. In a free take Enter closes the loop and Space drops it |
 | S+S | STEPS (the SEQ layer): all 64 steps as four 4 x 4 blocks. Tap a step key (1 2 3 4 / Q W E R / A S D F / Z X C V) to set or clear a step; hold one and use Left / Right for its values (note, velocity, ratchet, nudge, lock, fill); 5 6 7 8 pick the page of 16 steps. S+S again or BREAK closes it |
