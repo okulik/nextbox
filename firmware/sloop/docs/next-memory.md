@@ -728,7 +728,10 @@ needs moved to a shared page.
   the second X shares the first). ABOUT's tiles: NEXTBOX 164..187, the logo 219..255 (`HM_TLOGO` = 256 -
   `NB_LOGO_NT`), 61 of the 93; ABOUT no longer defines the knob bar, the quadrants or the medium glyphs, and HOME no
   longer defines the logo. They share the range: each full draw defines its own screen's tiles, and a switch between
-  HOME and ABOUT is a full draw. mapcheck: `BANK_34` 5,481 -> 6,122 bytes (9,238 free of 15,360); resident (103
+  HOME and ABOUT is a full draw. On such a switch (`hm_t.tiles` names the screen whose tiles are defined) every row
+  goes first with the cells of the shared tiles (164..187 for ABOUT, 164..218 for HOME) as spaces, then those
+  tiles are defined and only those rows made again, so no cell of the screen before shows a redefined tile.
+  mapcheck: `BANK_34` 5,481 -> 6,476 bytes (8,884 free of 15,360; 6,122 before the switch order); resident (103
   free), `PAGE_56` (25) and the other banks unchanged.
 - **`.nexload` and the mailbox page**: the mailbox page comes from the NextZXOS allocator in `mb_open`, after the
   NEX is loaded, so it must not be one of the pages of banks 24-29 (48-59). There is no launcher header then

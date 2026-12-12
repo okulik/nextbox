@@ -16,6 +16,7 @@
 #include "../cards.h"
 #include "../theme.h"
 #include "nextbox_logo.h"
+#define HM_TLOGO (256 - NB_LOGO_NT)              /* home.c: the logo ends at tile 255 */
 
 /* What kbd.asm owns on the Next (keys.c: the key modes) */
 uint8_t kbd_track, kbd_base = 48, kbd_flags = KBD_F_NOTES;
@@ -613,7 +614,8 @@ static void test_about_tiles(void)
             t = host_ch[y][x];
             if (t < TL_COUNT)
                 continue;
-            CHECK((t >= HM_TNAME && t < HM_TNAME + 4 * AB_NAME_NT) || (t >= HM_TLOGO && (int)t - HM_TLOGO < NB_LOGO_NT));
+            CHECK((t >= HM_TNAME && t < HM_TNAME + 4 * AB_NAME_NT) ||
+                  (t >= HM_TLOGO && (int)t - HM_TLOGO < NB_LOGO_NT));
             used[t] = 1;
         }
     for (i = HM_TNAME; i < HM_TNAME + 4 * AB_NAME_NT; i++)
@@ -622,6 +624,82 @@ static void test_about_tiles(void)
     for (i = TL_COUNT; i < 256; i++)
         if (!(i >= HM_TNAME && i < HM_TNAME + 4 * AB_NAME_NT) && !(i >= HM_TLOGO && i < HM_TLOGO + NB_LOGO_NT))
             CHECK(memcmp(host_tdef[i], keep[i], 32) == 0);
+}
+
+/* The drawing hook of a switch between HOME and ABOUT (row 174): at each row write, a cell that still shows the tile
+ * it showed before the draw, a tile the screen defines (TL_COUNT and up), whose definition changed since, is marked
+ * (hk_sus); it is a wrong glyph shown when the cell is then rewritten with another tile (hk_end). A cell that keeps
+ * its tile shows the new definition, which is the new screen. */
+static uint8_t hk_ch0[SCR_H][SCR_W], hk_sus[SCR_H][SCR_W], hk_t0[256][32];
+
+static void hk(void)
+{
+    uint8_t x, y, t;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            t = host_ch[y][x];
+            if (t >= TL_COUNT && t == hk_ch0[y][x] && memcmp(host_tdef[t], hk_t0[t], 32))
+                hk_sus[y][x] = 1;
+        }
+}
+
+/* The cells of the screen before that use tiles lo .. hi - 1 */
+static uint32_t hk_start(uint8_t lo, uint8_t hi)
+{
+    uint8_t x, y;
+    uint32_t n = 0;
+
+    memcpy(hk_ch0, host_ch, sizeof hk_ch0);
+    memcpy(hk_t0, host_tdef, sizeof hk_t0);
+    memset(hk_sus, 0, sizeof hk_sus);
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            n += host_ch[y][x] >= lo && host_ch[y][x] < hi;
+    host_hook = hk;
+    return n;
+}
+
+static uint32_t hk_end(void)
+{
+    uint8_t x, y;
+    uint32_t n = 0;
+
+    hk();
+    host_hook = 0;
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            n += hk_sus[y][x] && host_ch[y][x] != hk_ch0[y][x];
+    return n;
+}
+
+/* HOME and ABOUT share tiles 164..187 (the quadrants and the first medium glyphs of HOME, NEXTBOX of ABOUT): on a
+ * switch either way, no cell of the screen before shows one of them redefined before it is rewritten */
+static void test_switch_shows_no_wrong_glyph(void)
+{
+    live();
+    key(ACT_TEMPO, -1);                                   /* SYSTEM: the tab line in tiles 179.. */
+    draw(0);
+    CHECK(tall_is(HM_TAB_X, HM_TAB_Y, "SCREEN", PAL_G3));
+    CHECK(hk_start(HM_TNAME, HM_TNAME + 4 * AB_NAME_NT) > 0);
+    CHECK(key(ACT_OCT_UP, 0) == 1 && app_screen == SCREEN_ABOUT);
+    home_leave();
+    draw(1);
+    CHECK(hk_end() == 0);
+    CHECK(name_is(AB_NAME_X, AB_NAME_Y, "NEXTBOX", PAL_WHITE));
+    CHECK(hk_start(HM_TNAME, HM_TNAME + 4 * AB_NAME_NT) == 4 * 7);   /* NEXTBOX */
+    CHECK(key(ACT_OCT_DN, 0) == 1 && app_screen == SCREEN_HOME);
+    home_leave();
+    draw(1);                                              /* ABOUT stays until the image */
+    post();
+    draw(0);
+    CHECK(hk_end() == 0);
+    CHECK(tall_is(HM_TAB_X, HM_TAB_Y, "SCREEN", PAL_G3) && at(69, LC_BAR_Y, "SYSTEM 4/4"));
+    /* a theme on HOME draws in full with its own tiles: nothing to hide, nothing blanked meanwhile */
+    v.theme = TH_GREEN;
+    hk_start(0, 0);
+    draw(0);
+    CHECK(hk_end() == 0 && tall_is(HM_TAB_X, HM_TAB_Y, "SCREEN", PAL_G3) && host_styles != scr_styles_m2);
 }
 
 /* The note keys do not play on HOME and ABOUT (HOME_KL): the ISR notes off, and 1 and 0 still close and open */
@@ -724,6 +802,7 @@ int main(void)
     RUN(test_about_text_order);
     RUN(test_logo_tiles_placed);
     RUN(test_about_tiles);
+    RUN(test_switch_shows_no_wrong_glyph);
     RUN(test_notes_off_in_home);
     RUN(test_value_change_rewrites_only_its_cells);
     RUN(test_theme_follows_state);

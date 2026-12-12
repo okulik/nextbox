@@ -37,17 +37,16 @@
 
 /* The tiles of these screens (TL_COUNT and up), defined by each full draw. HOME and ABOUT share the range: each full
  * draw defines the tiles of its own screen (a switch between the two is a full draw, main.c draw), so ABOUT leaves
- * the knob bar and the quadrants alone and HOME the logo. uint8_t: zsdcc warns (158) when an int constant above 127
+ * the knob bar alone and HOME the logo; on a switch, the tiles both use (164..187) are defined only once no cell
+ * shows them (home.c home_tab_draw). uint8_t: zsdcc warns (158) when an int constant above 127
  * goes to a uint8_t parameter. */
 #define HM_TBAR   ((uint8_t)163)  /* HOME: the knob bar of a row, a column of 4 pixels in the middle of the cell, ink */
 #define HM_TQUAD  ((uint8_t)163)  /* + q, q = 1..15: a cell of 2 x 2 glyph pixels (pages.h PG_TQUAD); q = 0: tile 0 */
 #define HM_TTALL  ((uint8_t)179)  /* + 2 k, + 2 k + 1: the medium glyph of character k of the tab line, top, bottom */
 #define HM_NTALL  20              /* characters of the tab line in the medium text (the others: the app font) */
 #define HM_TNAME  ((uint8_t)164)  /* ABOUT: + 4 k .. + 4 k + 3, the letter k of NEXTBOX at 2 x (top left, top right, */
-#define AB_NAME_NT 6              /* bottom left, bottom right): its 6 letters, the second X drawn with the first */
-/* + t, t = 0..NB_LOGO_NT - 1: the different tiles of the logo, the last of the range (nextbox_logo.h, included by
- * home.c and its test, holds NB_LOGO_NT) */
-#define HM_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))
+#define AB_NAME_NT 6              /* bottom left, bottom right): its 6 kinds of letter, the second X as the first */
+/* ABOUT: the logo at HM_TLOGO, its last tile 255 (home.c: it comes from the generated nextbox_logo.h) */
 
 /* The cells. A row of HOME: its label row HM_ROW_Y(i), the white frame from the row above it to HM_FRAME_H rows
  * down, columns 0 .. HM_FRAME_X1; its knob bar at HM_BAR_X on 6 rows from the label row; K1..K4 at HM_K_X and its

@@ -27,6 +27,9 @@
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_page.h"
 #include "nextbox_logo.h"
+/* + t, t = 0..NB_LOGO_NT - 1: the different tiles of the logo, the last of the range (from nextbox_logo.h, so here
+ * and in tests/test_home.c, not in home.h) */
+#define HM_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))
 
 #define MSG_FRAMES 75             /* 1.5 s: a message over row 0 (pages.c) */
 #define HM_IMG_MAX 600            /* home_img: the image of HOME is SLG_CARD(4), 584 bytes */
@@ -49,6 +52,7 @@ typedef struct {
     uint8_t x, pal;               /* where emit puts the next cell of the line, in which style */
     uint8_t ntall;                /* the characters of the tab line with a medium glyph, */
     uint8_t tch[HM_NTALL];        /* and which */
+    uint8_t tiles;                /* whose tiles are defined: 1 HOME, 2 ABOUT, 0 another screen (home_leave) */
 } hm_t;
 /* The image (home_img, where pg_fetch copies), the line being made (home_line: 80 cells of tile and style) and the
  * seq of pg_fetch (home_seq, outside slot 6 as pg_fetch wants): on the Next in the second page of bank 34, slot 7
@@ -383,45 +387,80 @@ static void def_name(const char *s)
     }
 }
 
-/* The tiles of ABOUT: NEXTBOX at 2 x, the different tiles of the logo. They take the place of some of HOME (its
- * quadrants and medium glyphs): HOME draws only after a full draw of its own, which defines them again. */
-static void def_about(void)
+/* The tiles of HOME and ABOUT come in two parts. The shared part (from HM_TNAME, which is HM_TQUAD + 1, up to
+ * hm_shared) is where the two differ: the quadrants and the medium glyphs of HOME, NEXTBOX of ABOUT. The other part
+ * (the knob bar; the logo) neither uses. On a switch between the two (row 174) the shared part waits until no cell
+ * shows a tile of it (home_tab_draw). */
+static uint8_t hm_shared(uint8_t about)
 {
-    const uint8_t *t = logo_tiles();
-    uint8_t i;
-
-    def_name("NEXTBOX");
-    for (i = 0; i < NB_LOGO_NT; i++, t += 32)
-        memcpy(scr_tiledef((uint8_t)(HM_TLOGO + i)), t, 32);
+    return about ? (uint8_t)(HM_TNAME + 4 * AB_NAME_NT) : (uint8_t)(HM_TTALL + 2 * HM_NTALL);
 }
 
-/* The tiles of HOME: the knob bar, the quadrants (q = 1..15), the medium glyphs of the characters of the tab line (of
- * the image, when there is one) */
-static void def_tiles(void)
+/* S.tch through a function: zsdcc split its banked address into bytes in def_own, which z80asm refuses */
+static uint8_t *tch(void)
+{
+    return S.tch;
+}
+
+/* The other part. ABOUT: the different tiles of the logo. HOME: the knob bar, and which characters of the tab line
+ * (of the image, when there is one) have a medium glyph (tall_of) */
+static void def_own(uint8_t about)
 {
     const uint8_t *t;
-    uint8_t r[8], q, i, c, n, k;
+    uint8_t r[8], c, n, k;
 
+    if (about) {
+        t = logo_tiles();
+        for (c = 0; c < NB_LOGO_NT; c++, t += 32)
+            memcpy(scr_tiledef((uint8_t)(HM_TLOGO + c)), t, 32);
+        return;
+    }
     memset(r, 0x3C, sizeof r);
     def_rows(HM_TBAR, r, ART_INK, 0);
-    for (q = 1; q < 16; q++) {
-        for (i = 0; i < 8; i++)
-            r[i] = (uint8_t)(((q & (i < 4 ? 8 : 2)) ? 0xF0 : 0) | ((q & (i < 4 ? 4 : 1)) ? 0x0F : 0));
-        def_rows((uint8_t)(HM_TQUAD + q), r, ART_INK, 0);
-    }
     S.ntall = 0;
     for (c = 0; S.ok && c < home_img[SLG_H_NCARDS]; c++) {
         t = card(c) + SLG_C_TITLE;
         for (n = flen(t, SLG_TITLE_LEN); n; n--, t++) {
             k = *t;
-            if (k > 32 && k < 128 && !tall_of(k) && S.ntall < HM_NTALL) {
-                q = (uint8_t)(HM_TTALL + 2 * S.ntall);
-                def_rows(q, scr_font8(k), ART_INK, 1);
-                def_rows((uint8_t)(q + 1), scr_font8(k) + 4, ART_INK, 1);
-                S.tch[S.ntall++] = k;
-            }
+            if (k > 32 && k < 128 && !tall_of(k) && S.ntall < HM_NTALL)
+                tch()[S.ntall++] = k;
         }
     }
+}
+
+/* The shared part. ABOUT: NEXTBOX at 2 x. HOME: the quadrants (q = 1..15), the medium glyphs of def_own */
+static void def_shared(uint8_t about)
+{
+    uint8_t r[8], q, i;
+
+    if (about) {
+        def_name("NEXTBOX");
+        return;
+    }
+    for (q = 1; q < 16; q++) {
+        for (i = 0; i < 8; i++)
+            r[i] = (uint8_t)(((q & (i < 4 ? 8 : 2)) ? 0xF0 : 0) | ((q & (i < 4 ? 4 : 1)) ? 0x0F : 0));
+        def_rows((uint8_t)(HM_TQUAD + q), r, ART_INK, 0);
+    }
+    for (i = 0; i < S.ntall; i++) {
+        q = (uint8_t)(HM_TTALL + 2 * i);
+        def_rows(q, scr_font8(S.tch[i]), ART_INK, 1);
+        def_rows((uint8_t)(q + 1), scr_font8(S.tch[i]) + 4, ART_INK, 1);
+    }
+}
+
+/* The cells of the line with a tile of the shared part below hi as spaces: 1 when there was one */
+static uint8_t hide(uint8_t hi)
+{
+    uint8_t *d = L, x, n = 0;
+
+    for (x = 0; x < SCR_W; x++, d += 2)
+        if (*d >= HM_TNAME && *d < hi) {
+            d[0] = 0;
+            d[1] = PAL_WHITE;
+            n = 1;
+        }
+    return n;
 }
 
 /* The colours of the logo into the style it is drawn in (HM_LOGO_PAL), after the styles of the theme */
@@ -481,9 +520,19 @@ void home_open(void)
     app_screen = SCREEN_HOME;
 }
 
+/* Row y of the screen shown, into the line */
+static void make_row(uint8_t about, uint8_t y)
+{
+    if (about)
+        about_row(y);
+    else
+        home_row(y);
+}
+
 void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {
-    uint8_t about = app_screen == SCREEN_ABOUT, t = v ? v->theme : TH_MONO, y;
+    uint8_t about = app_screen == SCREEN_ABOUT, t = v ? v->theme : TH_MONO, y, sw = 0, hi = hm_shared(about);
+    uint8_t late[SCR_H / 8];
 
     (void)diff;
     if (!about)
@@ -502,24 +551,35 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         S.redo = 0;
         S.theme = t;
         theme_styles(t);
-        if (about) {
-            def_about();
+        sw = S.tiles && S.tiles != (uint8_t)(about + 1);   /* the other one shown, its shared part in use */
+        S.tiles = (uint8_t)(about + 1);
+        def_own(about);
+        if (about)
             logo_pal();
-        } else {
-            def_tiles();
-        }
+        if (!sw)
+            def_shared(about);
         S.dirty = 1;
     }
     if (!S.dirty)
         return;
     S.dirty = 0;
+    /* On a switch every row goes first with the cells of the shared part as spaces, so no cell of the screen before
+     * shows a tile of it; then the shared part is defined and those rows made again (row 174: no wrong glyph). */
+    memset(late, 0, sizeof late);
     for (y = 0; y < SCR_H; y++) {
-        if (about)
-            about_row(y);
-        else
-            home_row(y);
+        make_row(about, y);
+        if (sw && hide(hi))
+            late[y >> 3] |= (uint8_t)(1 << (y & 7));
         put(y);
     }
+    if (!sw)
+        return;
+    def_shared(about);
+    for (y = 0; y < SCR_H; y++)
+        if (late[y >> 3] & (uint8_t)(1 << (y & 7))) {
+            make_row(about, y);
+            put(y);
+        }
 }
 
 /* LEFT, RIGHT, 0: one step of the row in use (SLC_PAGE, the sign), not on an action */
@@ -607,6 +667,8 @@ void home_status(const char *msg)
 
 void home_leave(void)
 {
+    if (app_screen != SCREEN_HOME && app_screen != SCREEN_ABOUT)
+        S.tiles = 0;              /* another screen defines its own tiles over these */
     if (!TH_SCREEN(app_screen))
         scr_styles(scr_styles_m2);
 }
