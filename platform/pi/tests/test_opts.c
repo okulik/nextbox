@@ -184,6 +184,20 @@ static void test_version(void)
     CHECK(!strcmp(out, "nextboxd " NEXTBOXD_VERSION "\n"));
 }
 
+static void test_lock_option_and_default(void)
+{
+    CHECK(parse("") == 0);
+    CHECK(!strcmp(g_o.lock, NB_LOCK_PATH));
+    CHECK(!strcmp(NB_LOCK_PATH, "/run/nextboxd.lock"));
+    CHECK(parse("--lock /tmp/x.lock") == 0);
+    CHECK(!strcmp(g_o.lock, "/tmp/x.lock"));
+    CHECK(parse("--lock") == 2);
+    const char *out;
+    CHECK(parse_cap(STDOUT_FILENO, "--help", &out) == 1);
+    CHECK(strstr(out, "--lock PATH") != NULL);
+    CHECK(strstr(out, NB_LOCK_PATH) != NULL);
+}
+
 static void test_help(void)
 {
     const char *out;
@@ -209,6 +223,7 @@ int main(void)
     RUN(test_period_rules);
     RUN(test_spi_warning);
     RUN(test_version);
+    RUN(test_lock_option_and_default);
     RUN(test_help);
     T_DONE();
 }

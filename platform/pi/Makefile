@@ -68,9 +68,13 @@ $(HOSTDIR)/test_opts: tests/test_opts.c tests/t.h tests/capture.h tests/parse.h 
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_opts.c src/nbopts.c tests/testeng.c
 
+$(HOSTDIR)/test_onelock: tests/test_onelock.c tests/t.h src/onelock.c src/onelock.h
+	@mkdir -p $(HOSTDIR)
+	$(HOSTCC) $(HOSTFLAGS) -o $@ tests/test_onelock.c src/onelock.c
+
 # DAEMON_SRC is the daemon with no engine; each variant adds its engines and its table.
 LINK_SRC   := src/mailbox.c src/link_spi.c src/link_loopback.c src/spilock.c src/spidev.c src/pidbg.c ../proto/crc32.c
-DAEMON_SRC := src/nextboxd.c src/nbopts.c src/stats.c $(LINK_SRC)
+DAEMON_SRC := src/nextboxd.c src/nbopts.c src/onelock.c src/stats.c $(LINK_SRC)
 DAEMON_DEP := $(DAEMON_SRC) $(wildcard src/*.h) ../proto/slnx.h ../proto/crc32.h
 
 # test_attach: the daemon's attach mode with no main (NB_NO_MAIN), on a loopback link, testeng and null audio.
@@ -78,7 +82,7 @@ $(HOSTDIR)/test_attach: tests/test_attach.c tests/t.h tests/capture.h tests/pars
 	@mkdir -p $(HOSTDIR)
 	$(HOSTCC) $(HOSTFLAGS) -DNB_NO_MAIN -o $@ tests/test_attach.c $(DAEMON_SRC) src/audio_null.c tests/testeng.c -lpthread
 
-HOST_TESTS := test_stats test_pidbg test_mailbox test_evq test_cmdq test_gov test_opts test_attach
+HOST_TESTS := test_stats test_pidbg test_mailbox test_evq test_cmdq test_gov test_opts test_onelock test_attach
 
 # nextboxd-testeng: only the test engine, no module code. What the platform alone can build and run.
 $(HOSTDIR)/nextboxd-testeng: $(DAEMON_DEP) src/audio_null.c tests/testeng.c $(GEN)/nb_engines_testeng.c

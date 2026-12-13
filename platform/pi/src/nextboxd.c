@@ -31,6 +31,7 @@
 #include "link.h"
 #include "mailbox.h"
 #include "nbopts.h"
+#include "onelock.h"
 #include "pidbg.h"
 #include "stats.h"
 #include "stlock.h"
@@ -232,7 +233,7 @@ static evq_t g_q;
 static cmdq_t g_cq;
 static stlock_t g_stl;
 static slotlock_t g_slot[SLNX_BULK_SLOTS];
-static atomic_int g_attached, g_refuse, g_page;
+static atomic_int g_attached, g_refuse, g_page, g_dev;
 static atomic_uint g_gen, g_cgen, g_reply;
 #define NB_CMDS_PER_PERIOD 16                  /* commands applied per period; the rest wait for the next one */
 #define K2S_KNOWN_US 200000u                   /* a key older than this when read: its time is unknown */
@@ -359,6 +360,7 @@ static void *mailbox_thread(void *arg)
             if (!mb_same_session(a->mb)) cgen = atomic_fetch_add(&g_cgen, 1) + 1;   /* else: its commands stay good */
             atomic_store(&g_reply, 0);          /* an answer from the earlier attach is not this app's */
             atomic_store(&g_page, mb_page(a->mb));
+            atomic_store(&g_dev, mb_dev(a->mb));
             atomic_store(&g_attached, 1);       /* the main thread logs "attached" once it has the audio */
         }
         /* Commands go to the audio thread while g_cq has room; the rest wait in the mailbox and then in the app's
@@ -522,7 +524,7 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
         return PLAY_FAILED;
     }
     refused = 0;
-    log_ts("attached page=%d", atomic_load(&g_page));
+    log_ts("attached page=%d %s", atomic_load(&g_page), atomic_load(&g_dev) ? "dev" : "release");
     g_st.page = atomic_load(&g_page);
     g_st.attached = 1;                     /* stats: attached=1 page=N (make smoke checks it) */
     if (!null_dev) gov_performance();
@@ -642,11 +644,26 @@ static int run_attach(const nb_opts_t *o)
     return rc;
 }
 
+/* One nextboxd per Pi (/run/nextboxd.lock). The fd stays open until the process ends. */
+static int take_one_lock(const nb_opts_t *o)
+{
+    char who[32];
+    int fd = nb_onelock(o->lock, who, sizeof who);
+    if (fd == -1) {
+        fprintf(stderr, NB_DAEMON ": another " NB_DAEMON " runs (pid %s, %s)\n", who, o->lock);
+        return 4;
+    }
+    if (fd == -2)
+        fprintf(stderr, NB_DAEMON ": WARNING: cannot open %s (%s), not locked\n", o->lock, strerror(errno));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     nb_opts_t o;
     int r = nb_parse_args(argc, argv, nb_engines, &o);
     if (r) return r == 1 ? 0 : 2;
+    if (take_one_lock(&o)) return 4;
     g_eng = o.eng;
     return o.demo ? run_demo(&o) : run_attach(&o);
 }

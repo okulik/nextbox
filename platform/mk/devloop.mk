@@ -18,7 +18,20 @@ TESTENG ?= 0
 nb-deploy-check:
 	@$(if $(and $(filter testeng,$(NB_VARIANT)),$(filter-out 1,$(TESTENG))),$(error refusing to deploy nextboxd-testeng as the Pi daemon; use the root Makefile, or TESTENG=1))true
 
+# One nextboxd per Pi: a release's nextboxd (installed in /opt/nextbox/release/<fwid>/, or an older one started
+# from /tmp) holds /run/nextboxd.lock, so the dev loop stops it first: SIGTERM, up to 3 s, then SIGKILL. The exe link
+# names the process, so the dev daemon (/opt/nextbox/nextboxd) and the release folder itself are left alone.
+define NB_STOP_RELEASE
+pids=; for p in /proc/[0-9]*; do e=$$(readlink $$p/exe 2>/dev/null); \
+case "$$e" in /opt/nextbox/release/*/nextboxd-*|/tmp/nextboxd-*) pids="$$pids $$(basename $$p)";; esac; done; \
+if [ -n "$$pids" ]; then echo "stop-release: stopping nextboxd$$pids"; kill $$pids 2>/dev/null; n=0; \
+while [ $$n -lt 3 ]; do alive=; for q in $$pids; do kill -0 $$q 2>/dev/null && alive=1; done; \
+[ -z "$$alive" ] && break; sleep 1; n=$$((n+1)); done; \
+for q in $$pids; do kill -0 $$q 2>/dev/null && kill -KILL $$q; done; else echo "stop-release: no release nextboxd running"; fi; true
+endef
+
 run-pi: nb-deploy-check pi
+	ssh nextpi '$(NB_STOP_RELEASE)'
 	ssh nextpi 'date -s @$(shell date +%s) >/dev/null && mkdir -p /opt/nextbox'
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/nextbox/nextboxd
 	rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/nextbox/nxdev/
@@ -44,6 +57,7 @@ pi-gdbserver-install:
 	BUILD=$(BUILD) IMAGE=$(NB_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
 
 pi-deploy-debug: nb-deploy-check pi
+	ssh nextpi '$(NB_STOP_RELEASE)'
 	ssh nextpi 'mkdir -p /opt/nextbox; rc-service nextboxd stop >/dev/null 2>&1; true'
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/nextbox/nextboxd
 

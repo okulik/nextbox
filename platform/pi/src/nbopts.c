@@ -24,6 +24,7 @@ static void print_help(const engine_t *const *engines, const engine_t *eng)
            "  --link L        spi or loopback (default spi)\n"
            "  --spi-hz HZ     SPI clock (default 2000000)\n"
            "  --sock PATH     stats socket (default " NB_STATS_SOCK ")\n"
+           "  --lock PATH     one-daemon lock file (default " NB_LOCK_PATH ")\n"
            "  --seconds N     stop after N seconds (default 0: run until stopped)\n"
            "  --version, --help\n", eng->block_frames);
     if (eng->usage) printf("%s options:\n%s", eng->name, eng->usage);
@@ -31,7 +32,7 @@ static void print_help(const engine_t *const *engines, const engine_t *eng)
 
 int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts_t *o)
 {
-    *o = (nb_opts_t){ .dev = "hw:0", .sock = NB_STATS_SOCK, .link = "spi", .period = 64, .periods = 4,
+    *o = (nb_opts_t){ .dev = "hw:0", .sock = NB_STATS_SOCK, .link = "spi", .lock = NB_LOCK_PATH, .period = 64, .periods = 4,
                       .seconds = 0, .spi_hz = 2000000, .demo = 0, .attach_demo = 0, .eng = engines[0] };
     /* --engine first, wherever it is (the last one wins), so the engine's options go to the right engine */
     const char *name = NULL;
@@ -60,6 +61,7 @@ int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts
         else if (!strcmp(a, "--periods") && more) o->periods = (unsigned)atoi(argv[++i]);
         else if (!strcmp(a, "--device") && more) o->dev = argv[++i];
         else if (!strcmp(a, "--sock") && more) o->sock = argv[++i];
+        else if (!strcmp(a, "--lock") && more) o->lock = argv[++i];
         else if (!strcmp(a, "--seconds") && more) o->seconds = atol(argv[++i]);
         else if (!strcmp(a, "--link") && more) o->link = argv[++i];
         else if (!strcmp(a, "--spi-hz") && more) o->spi_hz = (uint32_t)strtoul(argv[++i], NULL, 0);
