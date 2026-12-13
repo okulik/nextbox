@@ -81,6 +81,8 @@ typedef struct {
     uint8_t dirty;            /* something shown changed: the install screen draws its lines again */
     uint8_t tag;              /* launch_bg: 2..254, a new value at each change of the status text */
     uint8_t hold;             /* LV_LINKED: frames the warning of NB-E10 stays in the status bar */
+    uint8_t logo;             /* the colours of the logo are in the style PAL_MSG (lscreen.c): the default styles
+                                 come back once the install screen is gone */
     uint8_t page[LAUNCH_REL]; /* the pages main took (mb_alloc_page, 0xFF none): page[LAUNCH_REL - 1] the boot page,
                                  the others the ring */
     uint8_t mode, step, err, warn, pct, secs, ro;   /* nbb (nbboot.h) */

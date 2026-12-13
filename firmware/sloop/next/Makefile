@@ -249,7 +249,7 @@ $(HOST)/test_home: tests/test_home.c home.c home.h theme.h tiletext.h keys.c key
 # has its own test in platform/next/tests); MB is the host page host_mb
 LAUNCH_DEP := launch.c launch.h lscreen.c keys.h applink.h hold.h scr.h tests/scr_host.c tests/scr_host.h \
   $(PNC)/nbboot.h $(PNC)/uart.h $(PNC)/esx.h $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PPROTO)/nbpl.h \
-  $(PPROTO)/nbver.h $(PPROTO)/nbnx.h $(GEN)/nb_release.h $(GEN)/sloop_font8.h $(PT)/t.h
+  $(PPROTO)/nbver.h $(PPROTO)/nbnx.h $(GEN)/nb_release.h $(GEN)/nextbox_logo.h $(GEN)/sloop_font8.h $(PT)/t.h
 $(HOST)/test_launch: tests/test_launch.c $(LAUNCH_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DMB=host_mb -o $@ tests/test_launch.c launch.c lscreen.c tests/scr_host.c
