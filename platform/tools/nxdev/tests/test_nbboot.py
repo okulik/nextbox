@@ -5,9 +5,8 @@ In process: a FakeSpi over FakeNext, with a Next model (NextModel, on FakeNext.o
 the app does; the install folder (home), tmp and proc are temp folders (proc/<pid>/exe symlinks), mounts a temp file;
 popen, call (the persist), sync, kill and the clock are fakes.
 Through the stage-1 line: sh runs NBB_LINE_A + address + NBB_LINE_B with a fake spidev module that serves a pickled
-FakeNext (stage1_env, run_line). Helpers here are reused by test_nbpack (T3).
+FakeNext (stage1_env, run_line). Helpers here are reused by test_nbpack; the loader is minified by nbpack.minify.
 """
-import ast
 import contextlib
 import fcntl
 import hashlib
@@ -28,6 +27,7 @@ import zlib
 from unittest import mock
 
 import nbboot
+import nbpack
 from fakenext import FakeNext
 from pidbg import page_phys
 
@@ -1077,20 +1077,10 @@ def loader_for_line(src, **paths):
     return src
 
 
-def quick_minify(src):
-    """Docstrings dropped, then ast.unparse: what T3's nbpack.minify does (comments go with the parse)."""
-    t = ast.parse(src)
-    for node in ast.walk(t):
-        body = getattr(node, "body", None)
-        if (isinstance(body, list) and body and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str)):
-            node.body = body[1:] or [ast.Pass()]
-    return ast.unparse(t)
-
-
-def fresh_via_line(test, src):
-    """test_nbboot's fresh install through the stage-1 line, the loader given as minified text (compressed here to
-    at most 4,000 bytes). The install folder, tmp, proc, mounts (RW mode), the persist and its list are under a temp
+def fresh_via_line(test, src, blob=pack_loader):
+    """test_nbboot's fresh install through the stage-1 line: the loader text `src` (its paths replaced), made into the
+    boot page's loader by `blob` (default pack_loader: zlib of the text as given; nbpack.loader_blob minifies too),
+    at most 4,000 bytes. The install folder, tmp, proc, mounts (RW mode), the persist and its list are under a temp
     folder. The binary is a shell script that writes its pid and sleeps, so the start check passes; it is stopped
     after. Returns the CompletedProcess."""
     d = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
@@ -1102,7 +1092,7 @@ def fresh_via_line(test, src):
         f.write(MOUNTS_RW)
     pidf = os.path.join(d, "pid")
     binary = ("#!/bin/sh\necho $$ >%s\nexec sleep 5\n#%s\n" % (pidf, test_binary(20000).hex())).encode()
-    loader = pack_loader(loader_for_line(src, **paths))
+    loader = blob(loader_for_line(src, **paths))
     test.assertLessEqual(len(loader), 4000)
     fake = FakeNext()
     fake.frames = None
@@ -1185,11 +1175,11 @@ class TestStage1(unittest.TestCase):
 
     def test_loader_compressed_fits(self):
         with open(NBBOOT_PY) as f:
-            self.assertLessEqual(len(pack_loader(quick_minify(f.read()))), nbpl()["NBPL_S2_MAX"])
+            self.assertLessEqual(len(pack_loader(nbpack.minify(f.read()))), nbpl()["NBPL_S2_MAX"])
 
     def test_stage1_line_runs_nbboot(self):
         with open(NBBOOT_PY) as f:
-            fresh_via_line(self, quick_minify(f.read()))
+            fresh_via_line(self, nbpack.minify(f.read()))
 
 
 if __name__ == "__main__":

@@ -111,17 +111,23 @@ $(BUILD)/host/test_crc32: tests/test_crc32.c ../proto/crc32.c ../proto/crc32.h .
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_crc32.c
 
+# The version order (proto/nbver.c) on the table tools/nxdev/tests/test_nbpack.py reads too.
+$(BUILD)/host/test_nbver: tests/test_nbver.c ../proto/nbver.c ../proto/nbver.h ../proto/nbver_cases.txt ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -DNBVER_CASES='"$(abspath ../proto/nbver_cases.txt)"' -o $@ tests/test_nbver.c
+
 $(BUILD)/host/test_farea: tests/test_farea.c common/farea.c common/farea.h ../proto/slnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_farea.c
 
-test: $(BUILD)/host/test_crc32 $(BUILD)/host/test_farea $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
+test: $(BUILD)/host/test_crc32 $(BUILD)/host/test_nbver $(BUILD)/host/test_farea $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
 	$(BUILD)/host/test_evring
 	$(BUILD)/host/test_cmdring
 	$(BUILD)/host/test_stread
 	$(BUILD)/host/test_pages
 	$(BUILD)/host/test_bulk
 	$(BUILD)/host/test_crc32
+	$(BUILD)/host/test_nbver
 	$(BUILD)/host/test_farea
 
 clean:

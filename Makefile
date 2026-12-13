@@ -15,7 +15,8 @@ SPDX_AREAS   := $(NB_PLATFORM)=MIT
 # The platform must not reach the modules or SLOOP's upstream (lint-boundary).
 BOUNDARY_FORBID := --forbid firmware/ --forbid third_party/ --forbid-re '\b(from|import)\s+firmware\.[A-Za-z_]'
 
-include $(NB_PLATFORM)/mk/pi.mk $(NB_PLATFORM)/mk/next.mk $(NB_PLATFORM)/mk/devloop.mk $(NB_PLATFORM)/mk/lint.mk
+include $(NB_PLATFORM)/mk/pi.mk $(NB_PLATFORM)/mk/next.mk $(NB_PLATFORM)/mk/devloop.mk $(NB_PLATFORM)/mk/release.mk \
+  $(NB_PLATFORM)/mk/lint.mk
 include $(wildcard firmware/*/module.mk)
 
 # The platform's tests (with the modules' engines in nextboxd), then each module's.
