@@ -127,10 +127,18 @@ void nbb_hw_nr7f(uint8_t page)
     nr7f_n++;
 }
 
+static int next_step = -1;            /* the step the next nbb_frame goes to (-1: none), with next_warn */
+static uint8_t next_warn;
+
 uint8_t nbb_frame(uint8_t filebusy)
 {
     frames++;
     frame_fb = filebusy;
+    if (next_step >= 0) {
+        nbb.step = (uint8_t)next_step;
+        nbb.warn = next_warn;
+        next_step = -1;
+    }
     return nbb.step == NBB_S_DONE ? NBB_OK : nbb.step == NBB_S_FAIL ? NBB_FAIL : NBB_BUSY;
 }
 
@@ -152,6 +160,8 @@ static void fresh(void)
     memset(pg_banks, 0, sizeof pg_banks);
     mb_nex_banks = 0;
     probes = chooses = begins = frames = recs = cmds = 0;
+    next_step = -1;
+    next_warn = 0;
     answer = -1;
     probe_ret = NBB_REL;
     choose_ret = NBB_M_START;
@@ -417,6 +427,79 @@ static void test_enter_retries_when_not_connected(void)
     app_link.pi_ok = 0;                                 /* and lost again */
     CHECK(launch_enter() == 1 && begins == 3 && nbb.step == NBB_S_WAIT);
     CHECK(lframe(0) >= 2 && frames > 0);             /* the launch text again */
+}
+
+/* Connected while the stage-1 line goes out (a release nextboxd that ran already attaches once APP_HB moves, maybe
+ * mid-line): the launch goes on, with no status text, to NBB_S_DONE or NBB_S_FAIL (the loader answers NB-E0 when
+ * ours runs), so no half-typed line stays in the shell for the CR of a later nbb_begin to run; ENTER while it does is
+ * taken and does nothing. NB-E10 on the way: PI: NOT SAVED ON THE PI CARD once. Connected before the line began (no
+ * line byte typed, nbb.lpos 0): no more steps, as before. */
+static void test_linked_mid_line_goes_on_to_the_end(void)
+{
+    int i, n = 0;
+    const char *t;
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbb.step = NBB_S_CHECK;
+    nbb.lpos = 100;                                     /* part of the line typed */
+    CHECK(bg(0) != 0 && frames == 1);
+    app_link.pi_ok = app_link.linked = 1;
+    CHECK(bg(1) == 0 && frames == 2 && frame_fb == 1);  /* connected: no text, the steps go on, filebusy passed */
+    CHECK(bg(0) == 0 && frames == 3);
+    CHECK(launch_enter() == 0 && recs == 1);            /* connected: ENTER is REC */
+    app_link.pi_ok = 0;                                 /* lost meanwhile: NO PI, ENTER does not begin again */
+    app_link.nopi = 1;
+    CHECK(launch_enter() == 1 && begins == 1);
+    CHECK(lframe(0) == 1 && frames == 4);
+    app_link.pi_ok = 1;
+    app_link.nopi = 0;
+    next_step = NBB_S_DONE;                             /* NB-E0, the heartbeat moved */
+    CHECK(bg(0) == 0 && frames == 5 && nbb.step == NBB_S_DONE);
+    CHECK(bg(0) == 0 && frames == 5);                   /* done: no more steps */
+    app_link.pi_ok = 0;
+    app_link.nopi = 1;
+    CHECK(launch_enter() == 1 && begins == 2 && nbb.step == NBB_S_WAIT);   /* done: ENTER begins again */
+
+    /* a failure on the way: no text either; ENTER after the link went begins again */
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbb.step = NBB_S_SEND;
+    nbb.lpos = 380;
+    app_link.pi_ok = 1;
+    CHECK(bg(0) == 0 && frames == 1);
+    next_step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOREPLY;
+    CHECK(bg(0) == 0 && frames == 2);
+    CHECK(bg(0) == 0 && frames == 2);
+    app_link.pi_ok = 0;
+    app_link.nopi = 1;
+    CHECK(launch_enter() == 1 && begins == 2);
+
+    /* NB-E10 while connected: the warning once, for LV_HOLD frames */
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbb.step = NBB_S_START;
+    nbb.lpos = 380;
+    app_link.pi_ok = 1;
+    CHECK(bg(0) == 0 && frames == 1);
+    next_step = NBB_S_DONE;
+    next_warn = NBB_E_PERSIST;
+    for (i = 0; i < 2 * LV_HOLD; i++) {
+        t = bg(0);
+        if (t && !strcmp(t, "PI: NOT SAVED ON THE PI CARD"))
+            n++;
+        else
+            CHECK(t == 0);
+    }
+    CHECK(n == LV_HOLD && frames == 2);
+
+    /* connected before the line began: no more steps */
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbb.step = NBB_S_CHECK;
+    nbb.lpos = 0;
+    app_link.pi_ok = 1;
+    CHECK(bg(0) == 0 && bg(0) == 0 && frames == 0);
+    app_link.pi_ok = 0;
+    app_link.nopi = 1;
+    CHECK(launch_enter() == 1 && begins == 2);          /* lost: ENTER begins again */
 }
 
 /* ENTER while connected is REC as before; and in dev */
@@ -753,6 +836,7 @@ int main(void)
     RUN(test_start_not_saved_shows_once);
     RUN(test_enter_retries_when_not_connected);
     RUN(test_enter_is_rec_when_connected);
+    RUN(test_linked_mid_line_goes_on_to_the_end);
     RUN(test_install_step_texts);
     RUN(test_install_failure_texts);
     RUN(test_install_enter_goes_on);

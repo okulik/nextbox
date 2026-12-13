@@ -15,6 +15,10 @@
  *   nbb_probe (before mb_open) -> mb_open -> nbb_pages (before kbd_start) -> kbd_start ... files_start ->
  *   nbb_choose -> (NBB_M_ASK: nbb_answer) -> nbb_begin -> nbb_frame once a frame until NBB_OK or NBB_FAIL;
  *   nbb_begin again retries from the console step.
+ * An app may stop calling nbb_frame early (say, connected to a nextboxd that ran already) only while nbb.lpos is 0:
+ * from the first line byte on it must go on to NBB_OK or NBB_FAIL. A line left half-typed stays in the shell, and
+ * the CR of the next nbb_begin runs it: an open quote makes the shell print its continuation prompt, which counts as
+ * a prompt, and the line typed next goes into the continuation (a syntax error, no NB-E, NBB_E_NOREPLY).
  *
  * nbb_frame is one step a frame (spec rows 229, 238, 239): at most one nbb_hw_ file call (an esxDOS call), none
  * while the app runs a file job (filebusy), at most NBB_LINE_STEP bytes of the line, the UART read without waiting,

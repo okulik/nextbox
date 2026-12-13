@@ -368,6 +368,10 @@ static int nsent, tx_frame, tx_max, crs, line_start_frame = -1, line_end_frame =
 #define TX_FIFO   0
 #define TX_NOFIFO 1
 static int tx_mode, tx_stop_after = -1, tx_bytetimes, tx_bytetimes_max;
+/* ash: sh_cont after a CR that ended part of the line (an open parenthesis or quote): its continuation prompt PS2
+ * "> " (a prompt to uart_feed), and what comes next joins the part (a syntax error here); sh_errors those */
+static int sh_cont, sh_errors;
+static char full[600];
 
 static void sh_say(const char *s)
 {
@@ -404,14 +408,23 @@ uint8_t nbb_hw_tx(uint8_t c)
     crs++;
     if (ntyped)
         line_end_frame = frame_no;
+    full[0] = 0;
+    if (!strncmp(typed, NBB_LINE_A, strlen(NBB_LINE_A)))
+        nbb_line(full, sizeof full, strtoul(typed + strlen(NBB_LINE_A), 0, 10));
     if (ntyped == 0) {
-        sh_say("\r\nSUP> \x1b[6n");
-        prompt_frame = frame_no;
-    } else if (!strncmp(typed, NBB_LINE_A, strlen(NBB_LINE_A))) {
+        sh_say(sh_cont ? "\r\n> \x1b[6n" : "\r\nSUP> \x1b[6n");
+        if (!sh_cont)
+            prompt_frame = frame_no;
+    } else if (!sh_cont && full[0] && !strcmp(typed, full)) {
         sh_say("\r\n");
         pi_start(strtoul(typed + strlen(NBB_LINE_A), 0, 10));
+    } else if (!sh_cont && !strncmp(typed, "(test", ntyped < 5 ? ntyped : 5)) {
+        sh_say("\r\n> \x1b[6n");         /* part of the line: an open parenthesis or quote, ash continues it */
+        sh_cont = 1;
     } else {
         sh_say("\r\nsh: syntax error\r\nSUP> \x1b[6n");
+        sh_cont = 0;
+        sh_errors++;
     }
     ntyped = 0;
     return 1;
@@ -660,6 +673,7 @@ static void reset_fakes(void)
     nr7f_page = nr7f_frame = -1;
     frame_no = uart_ons = 0;
     rq_h = rq_t = sh_n = ntyped = nsent = tx_frame = tx_max = crs = 0;
+    sh_cont = sh_errors = 0;
     line_start_frame = line_end_frame = prompt_frame = -1;
     tx_mode = TX_FIFO;
     tx_stop_after = -1;
@@ -1055,6 +1069,52 @@ static void test_waits_for_prompt_then_types_line(void)
     CHECK(pi.runs == 1 && pi.bad == 0);
     CHECK(B.step == NBB_S_DONE && B.err == 0);
     CHECK(card_writes() == 0);            /* a start copies nothing */
+}
+
+/* Until the line goes out: frames until part of the line is typed (CHECK, NBS_C_LINE, lpos past the first 64) */
+static void run_to_mid_line(void)
+{
+    while (frame_no < 3000 && !(B.step == NBB_S_CHECK && B.sub == NBS_C_LINE && B.lpos > NBB_LINE_STEP))
+        run(1);
+    CHECK(B.step == NBB_S_CHECK && B.sub == NBS_C_LINE);
+    CHECK(B.lpos > NBB_LINE_STEP && B.lpos < strlen(NBB_LINE_A) + strlen(NBB_LINE_B));
+    CHECK(ntyped == B.lpos);              /* in the shell, no CR yet */
+}
+
+/* Why an app may not stop calling nbb_frame mid-line (nbboot.h): the part stays in the shell, the CR of the next
+ * nbb_begin runs it, ash continues it with PS2 "> " (taken for the prompt), the line typed next joins the part: a
+ * syntax error, no loader, no NB-E: NBB_E_NOREPLY after NBB_T_REPLY_S */
+static void test_half_line_left_fails_the_next_begin(void)
+{
+    card("v0.6.0", 1, "v0.6.0", 1);
+    CHECK(launch() == NBB_M_START);
+    pi.have = 1;
+    nbb_begin();
+    run_to_mid_line();
+    nbb_begin();                          /* stopped there, then begun again */
+    CHECK(run(NBB_T_REPLY_S * NBB_FPS + 500) == NBB_FAIL);
+    CHECK(B.err == NBB_E_NOREPLY);
+    CHECK(pi.runs == 0 && sh_errors == 1);
+}
+
+/* Connected mid-line (a release nextboxd that ran already attaches once APP_HB moves): stepping on to the end, the
+ * line goes out whole, the loader answers (installed and current: STATE 3, NB-E0), the heartbeat moves; the shell is
+ * at its prompt with nothing typed, and a later nbb_begin (an upgrade, a retry) works */
+static void test_linked_mid_line_finishes_then_begin_works(void)
+{
+    card("v0.6.0", 1, "v0.6.0", 1);
+    CHECK(launch() == NBB_M_START);
+    pi.have = 1;
+    pi.hb_from = 0;                       /* nextboxd runs and is attached: its heartbeat moves throughout */
+    nbb_begin();
+    run_to_mid_line();
+    CHECK(run(3000) == NBB_OK);
+    CHECK(B.err == 0 && pi.runs == 1 && pi.state_seen[NBB_ST_HAVE]);
+    CHECK(ntyped == 0 && !sh_cont && sh_errors == 0);
+    run(5);                               /* the rest of the shell output on the wire */
+    nbb_begin();
+    CHECK(run(3000) == NBB_OK);
+    CHECK(B.err == 0 && pi.runs == 2 && sh_errors == 0 && !sh_cont);
 }
 
 static void test_line_matches_nbpl_h(void)
@@ -1637,6 +1697,8 @@ int main(void)
     RUN(test_answer_install_then_installs);
     RUN(test_answer_keep_does_nothing);
     RUN(test_waits_for_prompt_then_types_line);
+    RUN(test_half_line_left_fails_the_next_begin);
+    RUN(test_linked_mid_line_finishes_then_begin_works);
     RUN(test_line_matches_nbpl_h);
     RUN(test_line_64_bytes_a_frame);
     RUN(test_line_paced_with_and_without_fifo);

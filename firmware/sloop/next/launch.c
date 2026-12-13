@@ -228,23 +228,40 @@ uint8_t launch_install_frame(void)
     return r;
 }
 
+/* The line began (nbb.lpos) and the loader has not answered: nbb_frame goes on to NBB_S_DONE or NBB_S_FAIL, else a
+ * half-typed line would stay in the shell for the CR of the next nbb_begin to run (nbboot.h) */
+#define L_MID() (nbb.lpos && nbb.step < NBB_S_DONE)
+
+/* NB-E10 (the Pi did not persist the repair) and done: PI: NOT SAVED ON THE PI CARD for LV_HOLD frames, once */
+static void l_warn(void)
+{
+    if (nbb.warn && nbb.step == NBB_S_DONE) {
+        LV.hold = LV_HOLD;
+        l_tag();
+    }
+}
+
 uint8_t launch_bg(uint8_t filebusy)
 {
     l_attached(app_link.pi_ok);
-    if (LV.ui == LV_LINKED && LV.hold) {   /* NB-E10: PI: NOT SAVED ON THE PI CARD for LV_HOLD frames */
-        LV.hold--;
-        return LV.hold ? LV.tag : app_link.nopi;
+    if (LV.ui == LV_START && app_link.pi_ok) {   /* connected: ours, or the dev service that ran already */
+        LV.ui = LV_LINKED;
+        l_warn();
+    }
+    if (LV.ui == LV_LINKED) {
+        if (L_MID()) {                /* connected mid-launch (a running nextboxd attached): on to its end, no text */
+            nbb_frame(filebusy);
+            l_put();
+            l_warn();
+        }
+        if (LV.hold) {
+            LV.hold--;
+            return LV.tag;
+        }
+        return app_link.nopi;
     }
     if (LV.ui != LV_START)
         return app_link.nopi;
-    if (app_link.pi_ok) {             /* connected: ours, or the dev service that ran already */
-        LV.ui = LV_LINKED;
-        if (!nbb.warn)
-            return app_link.nopi;
-        LV.hold = LV_HOLD;            /* the Pi did not persist the repair: say so once, then the bar as before */
-        l_tag();
-        return LV.tag;
-    }
     if (nbb.step < NBB_S_DONE)
         nbb_frame(filebusy);
     l_put();
@@ -268,7 +285,7 @@ uint8_t launch_enter(void)
             cr_send(SLC_REC, L_REC);
         return 0;
     }
-    if (LV.ui == LV_LINKED || nbb.step == NBB_S_FAIL) {
+    if ((LV.ui == LV_LINKED && !L_MID()) || nbb.step == NBB_S_FAIL) {
         LV.ui = LV_START;
         LV.hold = 0;
         l_begin();

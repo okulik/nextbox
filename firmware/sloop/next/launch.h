@@ -65,7 +65,8 @@
 #define LV_KEPT    2          /* BREAK on it: NOTHING CHANGED, a key resets */
 #define LV_INSTALL 3          /* the install screen: the steps, a failure, INSTALLED */
 #define LV_START   4          /* the background start: its text in the status bar while not connected */
-#define LV_LINKED  5          /* connected once: NO PI as before; ENTER retries the start while not connected */
+#define LV_LINKED  5          /* connected once: NO PI as before; a launch past its first line byte goes on to its
+                                 end with no text; ENTER retries the start while not connected (once that ended) */
 
 #define LV_VER     24         /* the characters of a version on screen */
 #define LV_HOLD    150        /* frames (3 s) PI: NOT SAVED ON THE PI CARD stays once connected after NB-E10 */
@@ -119,13 +120,16 @@ uint8_t launch_frame(uint8_t filebusy) __z88dk_fastcall;
  * are on again. LAUNCH_RESET soft-resets the Next first (on the Next it never returns). */
 uint8_t launch_install_frame(void);
 /* The background start, a frame (main loop; filebusy: a file job runs): app_launch_ms at the first attach; one
- * nbb_frame while not connected and not failed. Returns what the status bar shows: app_link.nopi (0 nothing, 1 NO PI,
- * as before) when there is no launch or it is connected, else LV.tag (2..254: the launch text, a new tag at each
- * change). Connected after NB-E10 (nbb.warn: a repair the Pi did not persist), the tag of PI: NOT SAVED ON THE PI
- * CARD for LV_HOLD frames first. */
+ * nbb_frame while not connected and not failed, and once connected while the launch is past its first line byte and
+ * not done or failed (a nextboxd that ran already may attach while the line goes out: the line is finished and the
+ * loader followed to its NB-E, so no half-typed line stays in the shell). Returns what the status bar shows:
+ * app_link.nopi (0 nothing, 1 NO PI, as before) when there is no launch or it is connected, else LV.tag (2..254: the
+ * launch text, a new tag at each change). Connected and done after NB-E10 (nbb.warn: a repair the Pi did not
+ * persist), the tag of PI: NOT SAVED ON THE PI CARD for LV_HOLD frames first. */
 uint8_t launch_bg(uint8_t filebusy);
 /* ENTER (ACT_REC, after the screen keys): while the launch is on and the app is not connected, the retry from the
- * console step after a failure or once connected before (while it runs, nothing), and 1; else SLC_REC SLR_TOGGLE,
+ * console step after a failure or once connected before (while it runs, also on after a connection, nothing), and 1;
+ * else SLC_REC SLR_TOGGLE,
  * once nextboxd has attached (as main.c send), and 0 */
 uint8_t launch_enter(void);
 
