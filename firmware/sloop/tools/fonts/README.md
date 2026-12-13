@@ -1,8 +1,10 @@
-# Native 8 x 8 fonts for the font comparison (plan 3 task 13F)
+# Native 8 x 8 fonts
 
-`gen_nextfont.py` reads these files as data (it parses them; nothing here is compiled, included or run). They are
-the candidates C and D of the tilespike font screen, next to SLOOP's Terminus reduced to 8 x 8 (A and B). The owner
-chose C at that comparison (2026-12-07): `unscii-8-ascii.hex` is the app font since task 13G (`sloop_font8.h`).
+`gen_nextfont.py` reads these files as data (it parses them; nothing here is compiled, included or run).
+`unscii-8-ascii.hex` is the app font (`FONT_METHOD=unscii`, the default in `module.mk`, makes `sloop_font8.h` from
+it). `font8x8_basic.h.txt` is the other native font `FONT_METHOD` can pick (`font8x8`); the remaining methods reduce
+SLOOP's Terminus Bold 8 x 16 to 8 x 8 (`or`, `or-fixed`, `even`, `odd`). The tilespike app shows four of them side
+by side: OR, OR with hand-fixed glyphs, unscii-8 and font8x8.
 
 ## unscii-8-ascii.hex
 

@@ -7,7 +7,7 @@ This repository holds two things under two licences. Which one applies depends o
 | `platform/` | MIT (`platform/LICENSE`) | The nextbox platform (the Pi daemon, the Next-side apps, the wire protocol, the dev tools) is the author's own code and works with no SLOOP code present. Anyone may reuse it, for example for a different synth firmware. |
 | `firmware/sloop/` | GPL-3.0-only (`firmware/sloop/LICENSE`) | The SLOOP module builds on SLOOP (GPL-3.0), which it links and whose sources it includes. |
 | `firmware/sloop/third_party/` | the upstream project's own licence | A git submodule of [SLOOP](https://github.com/isod89/sloop-fm1). We do not edit it. |
-| everything else (root files, `docs/`) | GPL-3.0-only (`LICENSE`) | Project records and glue. The root `LICENSE` is GPL because what people download, the SLOOP `.nex` and `nextboxd` with the SLOOP engine, is GPL. GitHub shows the root licence only. |
+| everything else (root files, `docs/`) | GPL-3.0-only (`LICENSE`) | Project records and glue. The root `LICENSE` is GPL because what people download, `nextbox-installer.nex` with the SLOOP screens and `nextboxd` with the SLOOP engine, is GPL. GitHub shows the root licence only. |
 
 `platform/` is MIT, and says so here, in `platform/LICENSE`, and in the `SPDX-License-Identifier` line at the top of
 every source file we own (`MIT` under `platform/`, `GPL-3.0-only` elsewhere). JSON files, Markdown and binary or
@@ -25,8 +25,8 @@ registers its engine from its `module.mk`, and the build links it into `nextboxd
 
 ## What a binary is licensed as
 
-- `nextboxd` built with the SLOOP engine, and the SLOOP `.nex`, are GPL-3.0-only as a whole, because they combine
-  GPL code. Distribute them with the GPL's obligations, including the source.
+- `nextboxd` built with the SLOOP engine, and the Next app with the SLOOP screens, are GPL-3.0-only as a whole,
+  because they combine GPL code. Distribute them with the GPL's obligations, including the source.
 - `nextboxd` built with only MIT engines (for example the platform's own test engine) is MIT.
 - The platform's own source stays MIT either way; combining it with GPL code does not relicense the files.
 
@@ -34,16 +34,16 @@ registers its engine from its `module.mk`, and the build links it into `nextboxd
 
 A GitHub release (made from a tag `vX.Y.Z`) carries these files:
 
-- `nextbox-sloop.nex`, the installer: the Next app with the SLOOP screens, nextboxd with the SLOOP engine, and the
+- `nextbox-installer.nex`, the installer: the Next app with the SLOOP screens, nextboxd with the SLOOP engine, and the
   platform's Pi loader that installs it. **The file is GPL-3.0-only as a whole.** The loader inside it is platform
   code and stays MIT.
-- `nextbox-sloop.nex.sha256`, its SHA-256.
+- `nextbox-installer.nex.sha256`, its SHA-256.
 - `nextbox-<version>-source.tar.gz`: **the corresponding source** of that `.nex`, the whole tree at the tag with the
   SLOOP submodule included (GitHub's own source archives leave submodules out). It is offered from the same place as
   the `.nex`, as GPL-3.0 section 6(d) asks; the tag in this repository holds the same source.
 - `SUPPORTED.md`, what the release was tested on.
 
-The installed copies (`C:/NEXTBOX/NEXTBOX.NEX` on the Next's card, `nextboxd-sloop-<version>` on the Pi's card) are
+The installed copies (`C:/NEXTBOX/NEXTBOX.NEX` on the Next's card, `nextboxd-<version>` on the Pi's card) are
 the same programs under the same licence.
 
 ## Contributions

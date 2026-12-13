@@ -43,11 +43,11 @@ It registers its engine by appending to these variables (paths absolute, so the 
 | `MODULE_PY_TESTS` | directories of Python unit tests, run by the root `make test` |
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
 
-The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck. A module's `module.mk` in the repo this platform lives
-in is a worked example. The module's licence is its own; the platform never refers to a module (the boundary rule in
-LICENSING.md).
+The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck, and its guides to
+`DOCMETA_FILES` for `make lint-docs`. A module's `module.mk` in the repo this platform lives in is a worked example.
+The module's licence is its own; the platform never refers to a module (the boundary rule in LICENSING.md).
 
-## Mailbox v2 and engine hooks
+## The mailbox and engine hooks
 
 The Next app publishes an NBNX v5 mailbox page (`proto/nbnx.h`); nextboxd attaches when its magic, version and
 firmware id fit (FWID all zero for a generic app, or equal to the engine's `fwid`) and APP_HB moves. The
@@ -86,7 +86,7 @@ The hook contract (`pi/src/engine.h`, each hook optional):
 **PING (`NBNX_OP_PING`, op 0x00) is the platform's**: nextboxd answers it `NBNX_RS_OK` itself and never passes it
 to the engine. Modules use ops 0x10 and up.
 
-## Rule for the command channel (Plan 2)
+## Rule for the command channel
 
 The platform defines **transports**: the event ring, the command ring, the state block, bulk pages. A module defines
 **what its commands mean**. A module-defined command set rides the command ring and reaches the engine through its
@@ -97,16 +97,17 @@ The platform defines **transports**: the event ring, the command ring, the state
 A module's release is one Next file, an **installer**: the module's Next app with a payload after its last bank
 (`proto/nbpl.h`, the source of truth for every layout, state, code and time below):
 
-- a 128-byte header `NBPL`: the firmware id, the version, the lengths, the CRC-32 of the app part and the SHA-256 of
+- a 128-byte header `NBPL`: the firmware id (`<fwid>`), the version, the lengths, the CRC-32 of the app part and the SHA-256 of
   nextboxd;
 - the **Pi loader** (`tools/nxdev/nbboot.py`, stdlib Python), minified and zlib-compressed to at most 4,000 bytes;
 - **nextboxd** built with the module's engines only, stripped, as xz.
 
 Run from the Next's card, the app (`next/common/nbboot.c`, `nbboot_next.c`, `uart.c`; one step a frame, so the UI
 runs meanwhile) types one line on the Pi's console. The line's stage 1 reads the loader from a boot page over SPI and
-runs it. The loader pulls nextboxd through a ring of pages, checks its SHA-256, installs it in
-`/opt/nextbox/release/<fwid>/` (`nextboxd-<fwid>-<version>` and `current`), saves it to the Pi's card (`sync`, or
-AlpineNext's `nextpi-admin_persist` in its RO overlay mode) and starts it as a plain process. Then the app copies its
+runs it. The loader pulls nextboxd through a ring of pages, checks its SHA-256, installs it flat in
+`/opt/nextbox/release/` (`nextboxd-<version>` and `current`, which names it; any other `nextboxd-*` there is
+removed, so a Pi holds one release), saves it to the Pi's card (`sync`, or AlpineNext's `nextpi-admin_persist` in its
+RO overlay mode) and starts it as a plain process with its log in `/tmp/nextboxd.log`. Then the app copies its
 own file to the module's installed name. A later start of that file runs the loader again, which finds the binary
 installed (its hash is checked every time) and only starts it. Nothing of the platform starts at the Pi's boot.
 
@@ -126,6 +127,7 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_FWID` | the firmware id in the payload header (`[A-Za-z0-9_]{1,8}`), as in the mailbox |
 | `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
+| `NB_RELEASE_CHECKS` | extra commands `make release-check` runs last (empty by default), e.g. a check of the names |
 
 `make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
 tree with its submodules); `make release-check` verifies it again; `make release-broken` makes a copy whose nextboxd
