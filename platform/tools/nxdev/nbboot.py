@@ -13,12 +13,14 @@ run() returns the exit code, which stage 1 passes on as `NB-E<n>`, and writes it
    header's hash; the dev service is left alone; any other <home>/*/nextboxd-* or <tmp>/nextboxd-* (the earlier
    model, whose file is removed too) gets SIGTERM, then SIGKILL after 3 s.
 3. Installed and current: <home>/<fwid>/current names this version, the header's SHA-256 and the file, and the file
-   has that SHA-256 (hashed at every run, row 235): STATE 3. Otherwise: the install folder made and writable (else 8,
-   before the transfer), STATE 2 and the chunks as the Next puts them in the ring (no new chunk for 10 s: 5), STATE 4,
-   unpacked in memory and hashed (a broken stream or another SHA-256: 6); NBB_RO, then STATE 7: the binary written to
-   .part (mode 755, fsynced) and renamed, `current` the same way, the folder fsynced after each rename, the other
-   nextboxd-<fwid>-* of the folder removed; RW mode: sync(); RO overlay mode: each removed path added to `deletes`,
-   then `persist` (AlpineNext's nextpi-admin_persist --yes), a failure remembered as 10. A write that fails: 8.
+   has that SHA-256 (hashed at every run, row 235): STATE 3, the other nextboxd-<fwid>-* of the folder removed.
+   Otherwise: the install folder made and writable (else 8, before the transfer). Only when the file lacks that
+   SHA-256: STATE 2 and the chunks as the Next puts them in the ring (no new chunk for 10 s: 5), STATE 4, unpacked in
+   memory and hashed (a broken stream or another SHA-256: 6). Then NBB_RO and STATE 7: the binary written to .part
+   (mode 755, fsynced) and renamed (when the file has the SHA-256 already: only its mode set), `current` the same way,
+   the folder fsynced after each rename, the other nextboxd-<fwid>-* of the folder removed; RW mode: sync(); RO
+   overlay mode: `persist` (AlpineNext's nextpi-admin_persist --yes), a failure remembered as 10. A write that fails:
+   8. In RO overlay mode every removed path is also added to `deletes`, which the persist applies.
 4. The dev service or ours running: STATE 6, nothing started. Otherwise STATE 5 and the start in its own session with
    a new log in <tmp>; alive after 1 s: STATE 6, else 7 (noexec: 8). The result is 0, or 10 after a failed persist.
 Any other exception: 1. A .part is never left behind. Every SPI transaction holds `lock`, runs at 2 MHz and is at
@@ -114,8 +116,11 @@ def fsync_dir(path):
 
 
 def write_file(path, data, mode, parts):
-    """data to path.part (mode set, fsynced), then renamed to path, then the folder fsynced: after a power cut the
-    name holds the old file or the whole new one. The .part is listed in `parts` for run's cleanup."""
+    """data to path.part (mode set, fsynced), then renamed to path, then the folder fsynced: in RW mode, after a
+    power cut the name holds the old file or the whole new one. In RO overlay mode this holds only in the overlay;
+    on the card the persist's rsync writes `current` before nextboxd-* and in place, so a cut there can leave a
+    `current` naming a half-copied binary: the hash check at every run (row 235) then sends it again. The .part is
+    listed in `parts` for run's cleanup."""
     part = path + ".part"
     parts.append(part)
     with open(part, "wb") as f:
@@ -125,6 +130,21 @@ def write_file(path, data, mode, parts):
         os.fsync(f.fileno())
     os.replace(part, path)
     fsync_dir(os.path.dirname(path))
+
+
+def clean(folder, fw, path, ro, deletes):
+    """Removes every nextboxd-<fwid>-* of the folder but `path` (the one `current` names): older versions, stray
+    .part files. In RO overlay mode each removed path is also added to `deletes`, AlpineNext's staged deletion list,
+    which the next persist applies to the card."""
+    removed = []
+    for e in glob.glob(f"{folder}/nextboxd-{fw}-*"):
+        if e != path:
+            with suppress(OSError):
+                os.unlink(e)
+                removed.append(e)
+    if ro and removed:
+        with suppress(OSError), open(deletes, "a") as f:
+            f.writelines(e + "\n" for e in removed)
 
 
 def stop(pids, proc, clock, sleep, kill):
@@ -232,8 +252,11 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
     stop(old, proc, clock, sleep, kill)
 
     r = 0
-    if read_text(f"{folder}/current") == line and file_sha(path) == sha:
+    cur = f"{folder}/current"
+    have = file_sha(path) == sha
+    if have and read_text(cur) == line:
         boot.put(STATE, ST_HAVE)
+        clean(folder, fw, path, ro_mode(mounts), deletes)
     else:
         try:
             os.makedirs(folder, exist_ok=True)
@@ -241,37 +264,35 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
             return E_WRITE
         if not os.access(folder, os.W_OK):
             return E_WRITE
-        boot.put(STATE, ST_NEED)
-        z = pull(boot, h, clock, sleep)
-        if z is None:
-            return E_STALL
-        boot.put(STATE, ST_UNPACK)
-        try:
-            b = unpack(z)
-        except Exception:
-            return E_DAMAGED
-        if hashlib.sha256(b).digest() != sha:
-            return E_DAMAGED
+        if not have:
+            # the binary is pulled only when the file is missing or another; with the right file and a wrong
+            # `current` only `current` is written (no transfer, the running inode untouched)
+            boot.put(STATE, ST_NEED)
+            z = pull(boot, h, clock, sleep)
+            if z is None:
+                return E_STALL
+            boot.put(STATE, ST_UNPACK)
+            try:
+                b = unpack(z)
+            except Exception:
+                return E_DAMAGED
+            if hashlib.sha256(b).digest() != sha:
+                return E_DAMAGED
         ro = ro_mode(mounts)
         boot.put(RO, ro)
         boot.put(STATE, ST_SAVE)
         try:
-            write_file(path, b, 0o755, parts)
-            write_file(f"{folder}/current", line.encode(), 0o644, parts)
+            if have:
+                os.chmod(path, 0o755)
+            else:
+                write_file(path, b, 0o755, parts)
+            write_file(cur, line.encode(), 0o644, parts)
         except OSError:
             return E_WRITE
-        removed = []
-        for e in glob.glob(f"{folder}/nextboxd-{fw}-*"):
-            if e != path:
-                with suppress(OSError):
-                    os.unlink(e)
-                    removed.append(e)
+        clean(folder, fw, path, ro, deletes)
         if ro:
             # the writes went to the overlay; the persist copies them to the card and applies the staged deletions
             # (it skips the overlay whiteouts of the removed files)
-            if removed:
-                with suppress(OSError), open(deletes, "a") as f:
-                    f.writelines(e + "\n" for e in removed)
             try:
                 rc = call(list(persist), stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL)
             except OSError:

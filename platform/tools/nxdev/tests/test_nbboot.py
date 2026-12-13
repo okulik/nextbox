@@ -512,25 +512,71 @@ class TestLoader(LoaderCase):
         self.assert_installed()
         self.assert_started()
 
-    def test_current_of_another_version_or_hash(self):
+    def test_current_wrong_binary_right_writes_only_current(self):
+        # the file hashes right, `current` does not match: no transfer, the binary inode kept, `current` rewritten
         for name, line in (("version", current_line("v0.0.1", self.bin)),
                            ("hash", current_line(VER, b"another build")),
-                           ("empty", ""), ("no newline", current_line(VER, self.bin)[:-1])):
+                           ("empty", ""), ("no newline", current_line(VER, self.bin)[:-1]), ("missing", None)):
             with self.subTest(name):
                 shutil.rmtree(self.home, True)
-                self.install(line=line)
+                self.spi.log, self.popens, self.syncs = [], [], 0
+                self.install(line=line or "")
+                if line is None:
+                    os.unlink(self.current)
+                ino = os.stat(self.path).st_ino
                 m = self.stage()
                 self.assertEqual(self.run_loader(), 0)
-                self.assertEqual(m.states[:2], [1, 2])
+                self.assertEqual(m.states, [1, 7, 5, 6])
+                self.assertEqual(self.ring_reads(), [])
+                self.assertEqual(os.stat(self.path).st_ino, ino)
+                self.assertEqual(self.syncs, 1)
                 self.assert_installed()
+                self.assert_started()
 
-    def test_binary_without_current_is_sent(self):
-        self.install()
-        os.unlink(self.current)
+    def test_current_wrong_binary_right_ro_mode_persists(self):
+        self.set_mounts(MOUNTS_RO)
+        self.install(line="")
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
-        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assertEqual(m.states, [1, 7, 5, 6])
+        self.assertEqual(self.sram(0x10A3), 1)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.calls[0][3], current_line(VER, self.bin))
         self.assert_installed()
+
+    def test_current_wrong_binary_right_mode_repaired(self):
+        self.install(line="")
+        os.chmod(self.path, 0o644)
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assert_installed()                                    # mode 755 again
+        self.assert_started()
+
+    def test_installed_and_current_removes_leftovers(self):
+        for ro in (0, 1):
+            with self.subTest(ro=ro):
+                shutil.rmtree(self.home, True)
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(self.deletes)
+                self.set_mounts(MOUNTS_RO if ro else MOUNTS_RW)
+                self.calls, self.syncs, self.popens = [], 0, []
+                self.install()
+                gone = [self.install("v0.9", b"old"), self.path + ".part"]
+                with open(gone[1], "wb") as f:
+                    f.write(b"half")
+                with open(self.current, "w") as f:                      # install() of v0.9 rewrote it
+                    f.write(current_line(VER, self.bin))
+                m = self.stage()
+                self.assertEqual(self.run_loader(), 0)
+                self.assertEqual(m.states, [1, 3, 5, 6])
+                self.assert_installed()                                 # only `current` and the file it names
+                self.assertEqual((self.calls, self.syncs), ([], 0))     # a start persists nothing
+                if ro:
+                    with open(self.deletes) as f:
+                        self.assertEqual(sorted(f.read().splitlines()), sorted(gone))
+                else:
+                    self.assertFalse(os.path.exists(self.deletes))
+                self.assert_started()
 
     def test_stray_part_ignored(self):
         self.install()
@@ -709,13 +755,16 @@ class TestLoader(LoaderCase):
         self.assert_installed()
         self.assert_started()
 
-    def test_ours_running_without_current_is_installed_not_started(self):
+    def test_ours_running_without_current_writes_current_and_keeps_it(self):
         self.install()
         os.unlink(self.current)
+        ino = os.stat(self.path).st_ino
         self.running(77, self.path)
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
-        self.assertEqual(m.states, [1, 2, 4, 7, 6])
+        self.assertEqual(m.states, [1, 7, 6])
+        self.assertEqual(self.ring_reads(), [])
+        self.assertEqual(os.stat(self.path).st_ino, ino)             # the running inode untouched
         self.assertEqual((self.kills, self.popens), ([], []))
         self.assert_installed()
 
@@ -788,7 +837,6 @@ class TestLoader(LoaderCase):
         # the kernel opens a deleted exe's running inode: here a file at the "(deleted)" name with the right hash
         self.install()
         shutil.copy(self.path, self.path + " (deleted)")
-        self.addCleanup(os.unlink, self.path + " (deleted)")
         self.running(60, self.path + " (deleted)")
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
