@@ -437,6 +437,25 @@ static void nbs_name(uint8_t tmp)
         *slash = 0;
 }
 
+/* The loader read back (ring page 0 from NBS_NEXHDR + NBPL_HDR) against the one the boot page holds, read from the
+ * own file in NBB_S_CHECK: 1 when they differ. 64 bytes at a time through the two halves of nbb.inst (the read back
+ * header, checked already). */
+static uint8_t nbs_s2_differs(void)
+{
+    uint16_t i, n;
+
+    for (i = 0; i < NBS_S2LEN(); i += n) {
+        n = NBS_S2LEN() - i;
+        if (n > 64)
+            n = 64;
+        nbb_hw_peek(B.boot, NBB_S2 + i, B.inst, n);
+        nbb_hw_peek(B.ring[0], NBS_NEXHDR + NBPL_HDR + i, B.inst + 64, n);
+        if (memcmp(B.inst, B.inst + 64, n))
+            return 1;
+    }
+    return 0;
+}
+
 /* the copy, a file call a frame */
 static void nbs_copy(uint8_t filebusy)
 {
@@ -455,7 +474,8 @@ static void nbs_copy(uint8_t filebusy)
         if (++B.k <= NBS_RK())
             return;
         nbb_hw_peek(B.ring[0], NBS_NEXHDR, B.inst, NBPL_HDR);
-        e = memcmp(B.inst, B.hdr, NBPL_HDR) || (B.crc ^ NBS_CRC_INIT) != nbs_le32(B.hdr + NBPL_H_APPCRC);
+        e = memcmp(B.inst, B.hdr, NBPL_HDR) || (B.crc ^ NBS_CRC_INIT) != nbs_le32(B.hdr + NBPL_H_APPCRC) ||
+            nbs_s2_differs();
         B.sub = NBS_K_CRC;
     } else if (filebusy) {
         return;
@@ -497,10 +517,11 @@ static void nbs_copy(uint8_t filebusy)
         case NBS_K_OPEN:
             e = nbb_hw_open(B.path, ESX_MODE_READ | ESX_MODE_OPEN_EXIST, &B.tfd);
             break;
-        case NBS_K_RREAD:               /* the read back: the CRC of all but the payload, then its header */
+        case NBS_K_RREAD:               /* the read back: the CRC of all but the payload, then its header, the loader */
             B.crcoff = 0;
             B.crcn = B.k < NBS_RK() ? NBB_CHUNK : NBS_NEXHDR;
-            e = nbb_hw_pread(B.tfd, B.ring[0], 0, B.crcn == NBB_CHUNK ? NBB_CHUNK : NBS_NEXHDR + NBPL_HDR);
+            n = B.crcn == NBB_CHUNK ? NBB_CHUNK : NBS_NEXHDR + NBPL_HDR + NBS_S2LEN();   /* at most 4,640 */
+            e = nbb_hw_pread(B.tfd, B.ring[0], 0, n);
             break;
         case NBS_K_UNLINK:
             e = nbb_hw_unlink(B.installed);

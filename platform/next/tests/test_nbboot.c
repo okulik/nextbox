@@ -1612,6 +1612,26 @@ static void test_copy_checks_crc_and_header(void)
     corrupt_at = 0;
     CHECK(go(3000) == NBB_FAIL && B.err == NBB_E_FILE);
     CHECK(ffind(INST) < 0 && ffind(INST_TMP) < 0);
+    /* the loader, its first and its last byte, against the one the boot page holds (a bad one: E1 at every start) */
+    card("v0.6.1", 1, "v0.6.0", 1);
+    CHECK(launch() == NBB_M_INSTALL);
+    corrupt_write = 1;
+    corrupt_at = own_pay + NBPL_HDR;
+    CHECK(go(3000) == NBB_FAIL && B.err == NBB_E_FILE);
+    CHECK(ffind(INST_TMP) < 0);
+    CHECK(files[ffind(INST)].len == oldlen && !memcmp(files[ffind(INST)].d, old, oldlen));
+    card("v0.6.1", 1, 0, 0);
+    CHECK(launch() == NBB_M_INSTALL);
+    corrupt_write = 1;
+    corrupt_at = own_pay + NBPL_HDR + S2LEN - 1;
+    CHECK(go(3000) == NBB_FAIL && B.err == NBB_E_FILE);
+    CHECK(ffind(INST) < 0 && ffind(INST_TMP) < 0);
+    /* the compressed binary is not read back (about 5 s more on the KS3): a bad byte there installs */
+    card("v0.6.1", 1, 0, 0);
+    CHECK(launch() == NBB_M_INSTALL);
+    corrupt_write = 1;
+    corrupt_at = own_pay + NBPL_HDR + S2LEN;
+    CHECK(go(3000) == NBB_OK);
 }
 
 static void test_crc_matches_crc32(void)

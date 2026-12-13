@@ -44,7 +44,9 @@
  *   NBB_S_COPY    F_MKDIR of the installed folder (already there is fine); the .TMP (the installed name with TMP
  *                 for its extension) created; the own file from 0, 8 KB a frame into ring page 0, written the next
  *                 frame; closed; read back 8 KB a frame, its CRC-32 up to the payload NBB_CRC_STEP bytes a frame;
- *                 the CRC equal to NBPL_H_APPCRC and the payload header to hdr; closed; the installed file removed
+ *                 the CRC equal to NBPL_H_APPCRC, the payload header to hdr and the loader to the one in the boot
+ *                 page (the compressed binary is not read back: the Pi checks its SHA-256 at a repair, E6); closed;
+ *                 the installed file removed
  *                 (ENOENT is fine), the .TMP renamed. A failure before the rename: the .TMP closed and removed, the
  *                 installed file as it was, NBB_E_FILE. A failed rename: NBB_E_FILE, the installed file already
  *                 removed and the checked .TMP kept (running the download again installs again). pct over the write

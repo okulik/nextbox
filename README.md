@@ -90,7 +90,7 @@ The install screen shows the first text; a start shows the second in the status 
 | `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF`) | The Next's core has no SPI link to the Pi. See [SUPPORTED.md](SUPPORTED.md) for the core it was tested with. |
 | `ALPINENEXT IS TOO OLD` (`PI: ALPINENEXT TOO OLD`) | Update AlpineNext to 0.5.9 or newer. |
 | `THE PI HAS NO PYTHON WITH SPIDEV AND LZMA` (`PI: NO PYTHON`) | AlpineNext's Python is incomplete. Update or reinstall AlpineNext. |
-| `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press ENTER to try again. If it happens again, download the file again, check its SHA-256 and copy it again. |
+| `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press ENTER to try again. If it happens again, download the file again, check its SHA-256 and copy it again. If it happens every time `C:/NEXTBOX/NEXTBOX.NEX` sends nextboxd after an install, that copy is damaged (the install checks the rest of it, not nextboxd): delete `C:/NEXTBOX/NEXTBOX.NEX` and start the download again, which installs it afresh. |
 | `CANNOT READ OR WRITE THE .NEX FILE` (`PI: FILE ERROR`) | Copy the download to the card again, and check that the card has room (the app takes about 600 KB). |
 | `THE PI CANNOT WRITE ITS CARD` (`PI: CANNOT WRITE ITS CARD`) | The Pi's card is full or read-only. |
 | `NEXTBOXD DID NOT START` (`PI: NEXTBOXD DID NOT START`), `NEXTBOXD DOES NOT ANSWER` (`PI: NEXTBOXD DOES NOT ANSWER`) | Press ENTER to try again. nextboxd's log is `/tmp/nextboxd-sloop.log` on the Pi, until the Pi is switched off. |
