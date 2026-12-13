@@ -10,7 +10,7 @@ firmware (from the M-VAVE FM-1).
 
 **nextbox does not work on a Next without the Raspberry Pi Zero accelerator.** The Pi was an optional extra when the
 Next was ordered, so not every Next has one. The Z80 cannot synthesise sound, so on a Next without the Pi the app
-starts but shows `NO PI: NEXTBOXD NOT RUNNING` and makes no sound.
+waits for the Pi for two minutes, says `THE PI DOES NOT ANSWER`, and makes no sound.
 
 What it is built and tested on:
 
@@ -20,9 +20,103 @@ What it is built and tested on:
 | The Pi | Raspberry Pi Zero Rev 1.3 (the plain Zero; a Zero W has the same processor), running AlpineNext 0.5.9 |
 | Pi clock | 1 GHz (`arm_freq=1000` in `/boot/usercfg.txt`): SLOOP's heaviest mix needs it |
 
-**There is no release yet.** Today the app is run through the development loop: a Mac joined to the Pi over USB
-builds both halves and loads them (see [platform/docs/devloop.md](platform/docs/devloop.md)). A single
-`nextbox-sloop.nex` that launches on a stock AlpineNext is the last milestone.
+## Install
+
+**What you need:**
+- a Next with the Pi accelerator (above);
+- AlpineNext 0.5.9 or newer on the Pi's card (AlpineNext is the Pi's system; [SUPPORTED.md](SUPPORTED.md) says how
+  to see which version you have);
+- [SUPPORTED.md](SUPPORTED.md) lists the exact setup it was tested on.
+
+**1. Download** `nextbox-sloop.nex` and `nextbox-sloop.nex.sha256` from the
+[releases page](https://github.com/okulik/nextbox/releases). Check that the download is whole. In a terminal, in the
+folder you downloaded to:
+- on a Mac: `shasum -a 256 -c nextbox-sloop.nex.sha256`
+- on Linux: `sha256sum -c nextbox-sloop.nex.sha256`
+
+Both should print `nextbox-sloop.nex: OK`. On Windows, run `Get-FileHash nextbox-sloop.nex` in PowerShell and
+compare the hash with the one in `nextbox-sloop.nex.sha256`.
+
+**2. Copy** `nextbox-sloop.nex` to the Next's SD card, into any folder (for example `C:/DOWNLOADS/`).
+
+**3. Start it once from the Browser.** The file is an installer. It puts the app on the Next's card and nextboxd, the
+program that makes the sound, on the Pi's own card. Its screen shows each step:
+- `WAITING FOR THE PI 12 S`, only while the Pi is still starting up (it waits up to two minutes);
+- `CHECKING THE PI`;
+- `SENDING NEXTBOXD 45 %`, `SAVING ON THE PI CARD`, `STARTING NEXTBOXD` and `WAITING FOR NEXTBOXD`;
+- `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %`;
+- `INSTALLED` and `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`. Press ENTER, and you can play.
+
+The install takes about 13 to 30 seconds, depending on how far the Pi has started up. Do not switch off while it
+runs; if you do, start the download again. If a step fails, the screen says why (see "If something goes wrong"
+below): ENTER tries again, BREAK goes on without the Pi (and without sound).
+
+**4. From then on, start `C:/NEXTBOX/NEXTBOX.NEX`.** The screen comes up at once. Until the app is connected to the
+Pi, the status bar says what it is doing:
+- `PI: WAITING FOR ALPINENEXT 12 S` while the Pi starts up;
+- `PI: CHECKING THE PI`, `PI: STARTING NEXTBOXD`, `PI: WAITING FOR NEXTBOXD`.
+
+With the Pi already running it connects in 1 to 3 seconds. Just after you switch the Next on, it connects once
+AlpineNext has started. The keys work while it waits, and the sound comes once it is connected. If connecting fails,
+the status bar says why, followed by `ENTER RETRY`: press ENTER to try again.
+
+You can delete the download after the install, or keep it.
+
+### Upgrading
+
+Download the newer release and start it once, as in steps 1 to 3. It installs the new version on both cards.
+
+If the download is older than the installed version, it asks first, before it changes anything:
+
+```
+C:/NEXTBOX/NEXTBOX.NEX HAS V0.6.1
+THIS FILE IS V0.6.0
+IT IS OLDER
+ENTER INSTALL V0.6.0   BREAK KEEP V0.6.1
+```
+
+It asks the same way, with `THEIR ORDER IS UNKNOWN`, when it cannot tell which version is newer (a test build, for
+example). ENTER installs the download. BREAK changes nothing: the screen says `NOTHING CHANGED. START
+C:/NEXTBOX/NEXTBOX.NEX`, and the next key restarts the Next.
+
+### If something goes wrong
+
+The install screen shows the first text; a start shows the second in the status bar.
+
+| Message | What to do |
+|---|---|
+| `THE PI DOES NOT ANSWER` (`PI: NO ANSWER`) | Check that the Pi is fitted and that AlpineNext is on its card. If the Pi was only just switched on, press ENTER to try again. |
+| `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF`) | The Next's core has no SPI link to the Pi. See [SUPPORTED.md](SUPPORTED.md) for the core it was tested with. |
+| `ALPINENEXT IS TOO OLD` (`PI: ALPINENEXT TOO OLD`) | Update AlpineNext to 0.5.9 or newer. |
+| `THE PI HAS NO PYTHON WITH SPIDEV AND LZMA` (`PI: NO PYTHON`) | AlpineNext's Python is incomplete. Update or reinstall AlpineNext. |
+| `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press ENTER to try again. If it happens again, download the file again, check its SHA-256 and copy it again. |
+| `CANNOT READ OR WRITE THE .NEX FILE` (`PI: FILE ERROR`) | Copy the download to the card again, and check that the card has room (the app takes about 600 KB). |
+| `THE PI CANNOT WRITE ITS CARD` (`PI: CANNOT WRITE ITS CARD`) | The Pi's card is full or read-only. |
+| `NEXTBOXD DID NOT START`, `NEXTBOXD DOES NOT ANSWER` | Press ENTER to try again. nextboxd's log is `/tmp/nextboxd-sloop.log` on the Pi, until the Pi is switched off. |
+| `THE PI STOPPED ANSWERING`, `THE TRANSFER STOPPED`, `THE PI CANNOT READ THE NEXT OVER SPI`, `THE PI LOADER FAILED (E1)` | Press ENTER to try again. If it keeps failing, switch the Next off and on, and start again. |
+| `NOT ENOUGH MEMORY` (`PI: NO MEMORY`) | Switch the Next off and on, and start the app before anything else. |
+| `ALPINENEXT COULD NOT SAVE TO ITS CARD` (`PI: NOT SAVED ON THE PI CARD`) | Only in AlpineNext's read-only mode. The app works until the Pi is switched off; the next start sends nextboxd again. |
+
+### What is written where
+
+- **On the Next's card:** `C:/NEXTBOX/NEXTBOX.NEX`, the app. It carries nextboxd too, so if the Pi's copy goes
+  missing, the next start puts it back (the status bar shows `PI: SENDING NEXTBOXD 45 %`). Your songs and settings
+  are in `C:/NEXTBOX/SLOOP/`.
+- **On the Pi's card:** the folder `/opt/nextbox/release/sloop/`, with nextboxd (`nextboxd-sloop-<version>`) and a
+  file `current` that names it. If AlpineNext runs in its read-only overlay mode, the install saves this folder to
+  the card with AlpineNext's own `nextpi-admin_persist`, which also saves any other change on the Pi that was not
+  saved yet.
+- **nextboxd never starts when the Pi starts up**; only the app starts it. Once started, it stays running (idle when
+  the app is not running) until the Pi is switched off, so the next start of the app connects at once.
+
+If you use AlpineNext's `tzxkeys`, stop it while you play: it shares the Pi's link to the Next.
+
+### The source
+
+Each release has `nextbox-<version>-source.tar.gz`: the whole source of that release, with SLOOP's source included
+(GitHub's own "Source code" archives leave it out). The same source is in this repository under the tag
+`v<version>`. Licences: [LICENSING.md](LICENSING.md). To build it yourself, see
+[platform/docs/devloop.md](platform/docs/devloop.md).
 
 ## Sound
 
@@ -152,9 +246,8 @@ Milestones 2, 3, 4 (song and files), 5a (the performance layers) and 5b (the sou
 
 ## Coming next
 
-- **Milestone 4, song and files (in progress):** sections A–D, the quick chain, song mode and SONG REC; the SONG screen; save, save as, open and new song as `.nxb` files in `C:/NEXTBOX/SLOOP/` on the Next's card, with autosave; and the app coming back to its song after a power cycle. Songs are stored as unchanged SLOOP project data, so SLOOP 2.8.5 can read them.
-- **Milestone 6, packaging:** one `nextbox-sloop.nex` that runs on a stock AlpineNext, with no Mac needed.
-- Later: the visualiser, more firmware modules (SIDOU, ChoralRoot, Hortator), and a MIDI controller as a second source of notes.
+- **Milestone 7, MIDI:** an external MIDI keyboard on the Pi's USB port as a second source of notes, GLO's MIDI pages and MIDI LEARN. It gets its own design round first.
+- Later: the visualiser and more firmware modules (SIDOU, ChoralRoot, Hortator).
 
 Not planned: recording or exporting audio (only notes are stored), and running without the Pi.
 
@@ -168,6 +261,6 @@ It builds on [SLOOP](https://github.com/isod89/sloop-fm1) by isod89 and on Feluc
 - SLOOP on the Next (build, run, keys): [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md)
 - Platform split design: [docs/superpowers/specs/2026-12-02-platform-split-design.md](docs/superpowers/specs/2026-12-02-platform-split-design.md)
 - Design: [docs/superpowers/specs/2026-11-30-next-sloop-design.md](docs/superpowers/specs/2026-11-30-next-sloop-design.md)
-- Development loop (build, run, debug, recovery): [platform/docs/devloop.md](platform/docs/devloop.md)
+- Development loop (build, run, debug, recovery, making a release): [platform/docs/devloop.md](platform/docs/devloop.md)
 - Pi access: [platform/docs/pi-access.md](platform/docs/pi-access.md)
 - Milestone 0/1 report (spike results, decisions, open issues): [docs/spikes/README.md](docs/spikes/README.md)

@@ -6,7 +6,8 @@ Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). B
 four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps (STEPS),
 NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
 ROLL, KEY and MIX (milestone 5a), and the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, HOME and ABOUT
-(milestone 5b); milestones 2 to 5b are done and accepted on the hardware.
+(milestone 5b); milestones 2 to 5b are done and accepted on the hardware. Milestone 6 makes the release: one
+installer, `nextbox-sloop.nex`, for a stock AlpineNext (below, and the root README's Install section for users).
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
 Other documents here:
@@ -53,6 +54,72 @@ The Mac is joined to the Pi by the USB gadget link (`ssh nextpi`); see `platform
 If nextboxd is not running, the app says `NO PI: NEXTBOXD NOT RUNNING` after 3 s and redraws everything when it
 attaches again.
 
+## The release and the install
+
+`make release` (root) writes `dist/nextbox-sloop.nex`: the app `nextbox-sloop` built with its dev hooks off
+(`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-sloop and the platform's Pi loader as its payload; firmware id
+`sloop`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). `make release-check` verifies it, `make
+release-broken` writes `dist-test/nextbox-sloop-broken.nex` (version `<VERSION>-broken`, nextboxd damaged on
+arrival). The version is `git describe --tags --always --dirty` unless `VERSION=` is given; ABOUT shows it in
+capitals (`VERSION V0.6.0`), and so does the install screen's first row. Making a release:
+`platform/docs/devloop.md`. Design: spec 7; the code: `next/launch.c` (bank 35, with the platform's `nbboot.c`),
+`next/lscreen.c` (bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The
+launch of a release".
+
+**At start** the app reads the NEX loader's handle (`__z_fd_nex`):
+- **no handle** (pushed by `make run-next`), or a NEX without a `sloop` payload: **dev**, it attaches to the
+  running service as before;
+- **a payload:** it compares its payload header with that of `C:/NEXTBOX/NEXTBOX.NEX`. The same header: **a start**.
+  No file: **an install**. Another header: an install, but first **the question** when the download is older than
+  the installed version, or when either version is not `vX.Y.Z` (with `-N-gHASH` or `-dirty` at most).
+
+**The install screen** (blocking; no notes play). Row 1: `NEXTBOX SLOOP` and the running file's version. Then
+`INSTALLING` and the step:
+
+| Step | Text |
+|---|---|
+| the console (CR every 2 s, up to 120 s) | `WAITING FOR THE PI 12 S` (the seconds waited) |
+| the link check, staging, the line, the loader starting | `CHECKING THE PI` |
+| the transfer (STATE 2), the unpacking (4) | `SENDING NEXTBOXD 45 %` |
+| the write and the persist (STATE 7) | `SAVING ON THE PI CARD`; in RO overlay mode also `ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD` |
+| the start (STATE 5, 6) | `STARTING NEXTBOXD` |
+| the attach (up to 10 s) | `WAITING FOR NEXTBOXD` |
+| the copy to the card, then its read back | `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %` |
+| done | `INSTALLED`, `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`; `ENTER GO ON` goes to TRACKS |
+
+A failure shows its two lines of spec 7's table (the first in red) and
+`ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`: ENTER starts again from the console step; BREAK goes to TRACKS
+without the Pi (`NO PI`, ENTER is REC). When the app cannot read its own file the keys are
+`BREAK GO ON WITHOUT THE PI` only. After NB-E10 (`nextpi-admin_persist` failed) INSTALLED also shows
+`ALPINENEXT COULD NOT SAVE TO ITS CARD` and `NEXTBOXD RUNS UNTIL THE PI RESTARTS`.
+
+**The question:** `C:/NEXTBOX/NEXTBOX.NEX HAS V0.6.1`, `THIS FILE IS V0.6.0`, `IT IS OLDER` (or `THEIR ORDER IS
+UNKNOWN`), and `ENTER INSTALL V0.6.0   BREAK KEEP V0.6.1` (versions in capitals, at most 24 characters). Nothing is
+written to either card before the answer. ENTER installs. BREAK shows `NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX`
+and `ANY KEY RESTARTS THE NEXT`: the next key soft-resets to NextZXOS (the older app must not start the newer
+nextboxd). While the install screen shows, NR 0x7F is 0xFF, so a nextboxd already running on the Pi cannot attach
+before the loader decides.
+
+**A start:** TRACKS at once, and the launch runs in the background, one step a frame. Until the app is connected the
+status bar shows `PI: ` and the step: `PI: WAITING FOR ALPINENEXT 12 S`, `PI: CHECKING THE PI`, `PI: SENDING
+NEXTBOXD 45 %` (a repair: the Pi's copy was missing or wrong), `PI: SAVING ON THE PI CARD`, `PI: STARTING
+NEXTBOXD`, `PI: WAITING FOR NEXTBOXD`. A failure shows its status text (spec 7's table) and `ENTER RETRY`, for
+example `PI: NO ANSWER   ENTER RETRY`. When the release's nextboxd already runs it attaches at once, before the
+console step. After NB-E10, `PI: NOT SAVED ON THE PI CARD` shows for 3 s once connected.
+
+**ENTER** is REC when the app is connected, on the dev path, and after BREAK on the install screen. While a start is
+not connected it is the retry: after a failure, or after the link was lost, it starts the launch again from the
+console step; while the launch is still running it does nothing.
+
+**`LAUNCH_DEVFILE=<path>`** (a dev hook, never in a release): `make run-next APP=nextbox-sloop
+LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX` makes the pushed app take that file as its own, so it tests a start;
+another installer on the card tests an install or the question. The file must hold the same app as the push (the
+app takes its bank table from it). Without the hook a push is always dev.
+
+**On the Pi** the release lives in `/opt/nextbox/release/sloop/` (`nextboxd-sloop-<version>`, `current`) and runs
+as a plain process with its log in `/tmp/nextboxd-sloop.log`. `make run-pi` stops it before it starts the dev
+service; the installed files stay.
+
 ## Keys
 
 "S+" is Symbol Shift held and "C+" is Caps Shift held. Sources: `firmware/sloop/next/keys.h` and `kbd_map` in
@@ -84,7 +151,7 @@ attaches again.
 | BREAK | home (leaves a card screen or a layer) |
 | on a page screen | Up / Down walk the values across the cards in reading order (a card of two rows: its first row, then its second); Left / Right change the framed value by 1 (C+ by 10, held keys repeat); the same page key again moves the frame to the first value of the next card of its own family (on ENV LFO: C+N stays on ENV, C+L steps LFO and LFO DEST; on SEL ARP: C+K SEL, C+A ARP; on FX, EDIT and GLO every card); the other key of a merged screen (C+L on ENV LFO opened with C+N) moves the frame to its family without a redraw; the status bar names the key's family, the footer the screen and its pages (`ENV LFO  5 PAGES`); row 29 shows the key hints; the note keys play; S+1 ... S+4 select a track (on the drum track ENV LFO and SEL ARP do not open and close with `DRUM TRACK`, EDIT opens DRUMS); BREAK closes |
 | on HOME | `;` / `"` the tab (SCREEN, AUDIO, SEQ, SYSTEM); Up / Down the row; Left / Right set the value; 0 steps the row, or opens ABOUT on the ABOUT row; 1 or BREAK closes. HOME plays no notes. On ABOUT, 1 or BREAK goes back to HOME; the other keys of HOME do nothing there |
-| Enter | REC: record, always an overdub. Stopped, it opens REC READY (Space or the first note starts it); playing, it records at once; again it stops. S+1 ... S+4 moves the arm. In a free take Enter closes the loop and Space drops it |
+| Enter | While a release start is not connected: try the launch again (above). Otherwise REC: record, always an overdub. Stopped, it opens REC READY (Space or the first note starts it); playing, it records at once; again it stops. S+1 ... S+4 moves the arm. In a free take Enter closes the loop and Space drops it |
 | S+S | STEPS (the SEQ layer): all 64 steps as four 4 x 4 blocks. Tap a step key (1 2 3 4 / Q W E R / A S D F / Z X C V) to set or clear a step; hold one and use Left / Right for its values (note, velocity, ratchet, nudge, lock, fill); 5 6 7 8 pick the page of 16 steps. S+S again or BREAK closes it |
 | C+S | NOTES (SEQ's piano roll), on a synth track: Up / Down pick NOTE, PITCH, LEN, FORCE and the sheet; Left / Right change the value (on NOTE they move to the next note); the piano keys write the note under edit; `,` `.` zoom the roll. On COPY and DELETE, press Right twice (AGAIN) to do it. C+S again moves to PATTERN |
 | S+4, then C+S | DRUMS (the drum track): the grid, KIT and SOUND on one screen; 5 6 7 8 pick the page of 16 steps; C+S (or C+E) moves the white frame to the next group (GRID, KIT, SOUND); in KIT and SOUND the pads play the sounds |

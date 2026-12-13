@@ -9,7 +9,7 @@ Zero inside it and talks to the Next over the SPI debug link. The Mac reaches th
 | Command | What it does |
 |---|---|
 | `make test` | All host tests on the Mac: the SLOOP core and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
-| `make run-pi` | Cross-builds nextboxd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. |
+| `make run-pi` | Cross-builds nextboxd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. It first stops a release's nextboxd, if one runs (one nextboxd per Pi); the installed release stays on the Pi's card. |
 | `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app. |
 | `make smoke` | End-to-end check. Needs the spike app running and nextboxd attached. Plays a short four-track loop (lead, bass, chords, drums on tracks 0–3; about 7 s, 216 note events) into the event ring from the Pi, then checks `events +216`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
 | `make tune FILE=song.mid` | Plays a Standard MIDI File on the app's four tracks through the event ring: the drum channel (10) to track 3, the three busiest other channels to tracks 0–2, or `TUNE_ARGS="--map 1:0,2:1,10:3"`. More options (`--transpose`, `--speed`, `--start`, `--length`): `python3 platform/tools/tune.py --help`; `--list` shows the channels without a Pi. Ctrl-C stops and lets every note go. **Don't play keys while it runs.** |
@@ -19,6 +19,8 @@ Zero inside it and talks to the Next over the SPI debug link. The Mac reaches th
 | `nxdev status` / `nxdev reset` | The debug link's version and CPU state / a SYSTEM soft reset of the Next (then see "After a soft reset"). Run them as `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py <cmd>`. |
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
 | `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
+| `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. |
+| `make release` | The release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"). `make release-check` verifies it; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). |
 | `make dzrp-bench APP=spike`, `make bench-pi` | Measurements: the breakpoint method on the running app; SLOOP's CPU cost on the Pi (spike 1a). |
 
 **nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
@@ -54,6 +56,26 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
 - **Audio from the Pi comes out of the Next's 3.5 mm jack only,** not the built-in speaker or HDMI. The cause is not
   known (an open issue).
 - Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without the owner's OK.
+
+## Making a release
+
+The release of a module is one installer, `dist/<name>.nex` (the platform's README, "Releases"). The version comes
+from `git describe --tags --always --dirty`, so a tag names it; untagged, it is a commit hash, which the installer
+cannot order against another version (it asks before it replaces one).
+
+1. Commit everything. `make release` refuses a dirty tree (`ALLOW_DIRTY=1` makes a test build from one).
+2. `make test lint`, then `make release release-check`. A test build with a version that orders:
+   `make release release-check VERSION=v0.5.98` (the same `VERSION=` for both targets); `DIST=<absolute path>`
+   writes it elsewhere than `dist/`.
+3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOADS/<name>.nex`, then start it from the
+   Browser.
+4. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
+   same version, but an annotated one records who tagged and when.
+5. `.github/workflows/release.yml` runs on the tag: it builds with `RELEASE_TAG` set (it refuses a version that is
+   not the tag), checks the file, and makes a **draft** GitHub release with the files of `dist/` and `SUPPORTED.md`
+   as its notes. Read the draft, then publish it.
+
+CI's `package` job builds and checks the release on every push and keeps `dist/` as an artifact.
 
 ## The owner's setup
 
@@ -99,6 +121,8 @@ before resetting. Without it, a launcher that was idle when the Next reset can l
 - "CPU left paused" means a push failed half-way: `nxdev reset`, then `make welcome`.
 
 **nextboxd does not attach:**
+- A release's nextboxd may be running (started by an installed app): `ssh nextpi 'ps -o pid,args | grep [n]extboxd'`.
+  The dev service then refuses to start (`/run/nextboxd.lock`); `make run-pi` stops the release's daemon first.
 - Read `/var/log/nextboxd.log`.
 - "player lock busy": another program holds `/run/nextpi-player.lock`.
 - No `attached` line: the app is not publishing a mailbox. Check that NR 0x7F names a page with `SLNX`.

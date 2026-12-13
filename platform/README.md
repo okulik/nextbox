@@ -91,3 +91,44 @@ to the engine. Modules use ops 0x10 and up.
 The platform defines **transports**: the event ring, the command ring, the state block, bulk pages. A module defines
 **what its commands mean**. A module-defined command set rides the command ring and reaches the engine through its
 `command` hook (above). The platform never learns a module's parameter ids.
+
+## Releases: one installer per module
+
+A module's release is one Next file, an **installer**: the module's Next app with a payload after its last bank
+(`proto/nbpl.h`, the source of truth for every layout, state, code and time below):
+
+- a 128-byte header `NBPL`: the firmware id, the version, the lengths, the CRC-32 of the app part and the SHA-256 of
+  nextboxd;
+- the **Pi loader** (`tools/nxdev/nbboot.py`, stdlib Python), minified and zlib-compressed to at most 4,000 bytes;
+- **nextboxd** built with the module's engines only, stripped, as xz.
+
+Run from the Next's card, the app (`next/common/nbboot.c`, `nbboot_next.c`, `uart.c`; one step a frame, so the UI
+runs meanwhile) types one line on the Pi's console. The line's stage 1 reads the loader from a boot page over SPI and
+runs it. The loader pulls nextboxd through a ring of pages, checks its SHA-256, installs it in
+`/opt/nextbox/release/<fwid>/` (`nextboxd-<fwid>-<version>` and `current`), saves it to the Pi's card (`sync`, or
+AlpineNext's `nextpi-admin_persist` in its RO overlay mode) and starts it as a plain process. Then the app copies its
+own file to the module's installed name. A later start of that file runs the loader again, which finds the binary
+installed (its hash is checked every time) and only starts it. Nothing of the platform starts at the Pi's boot.
+
+Before any write, the app compares its payload header with the installed file's: the same header is a start, a
+missing file an install, and a download older than the installed version (or of an unknown order) asks first.
+`proto/nbver.c` and `nbpack.vercmp` order the versions (`vX.Y.Z`, optionally `-N-gHASH` and `-dirty`).
+
+**One nextboxd per Pi:** nextboxd holds `/run/nextboxd.lock` while it runs (`--lock`), the loader stops another
+release's daemon, and `make run-pi` stops any release daemon before it starts the dev service.
+
+A module names its release in its `module.mk` (`mk/release.mk`):
+
+| Variable | Meaning |
+|----------|---------|
+| `NB_RELEASE_APP` | the app target; its NEX is `$(BUILD)/next/<app>.nex` |
+| `NB_RELEASE_NAME` | the release file, `dist/<name>.nex` |
+| `NB_FWID` | the firmware id in the payload header (`[A-Za-z0-9_]{1,8}`), as in the mailbox |
+| `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
+| `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
+
+`make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
+tree with its submodules); `make release-check` verifies it again; `make release-broken` makes a copy whose nextboxd
+arrives damaged, for testing the failure screen. The version is `git describe --tags --always --dirty` (a lightweight
+or an annotated tag), the same string in the app (`$(BUILD)/gen/nb_release.h`), nextboxd and the payload; set
+`VERSION=` to override it. Release versions are tags `vX.Y.Z`. How to make one: `docs/devloop.md`.
