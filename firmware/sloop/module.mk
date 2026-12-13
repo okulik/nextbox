@@ -3,8 +3,9 @@
 # the fm1 engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (fm1-test,
 # and the Python tests in tools/tests), and bench-pi (SLOOP's regress on the Pi). Paths are relative to the root,
 # except what goes to platform/pi/Makefile (NB_ENGINE_*), which runs in its own dir.
-# NB_FWID: the firmware id (the payload header of the release, the NXB1/NXC1 file headers, the app's mb_open and
-# nbb_probe through nb_release.h) and the engine name (--engine fm1, nextboxd-fm1, fm1_engine in nb_engines_fm1.c).
+# NB_FWID: the firmware id (the payload header of the release, the app's mb_open and nbb_probe through nb_release.h)
+# and the engine name (--engine fm1, nextboxd-fm1, fm1_engine in nb_engines_fm1.c). The NXB1/NXC1 file headers carry
+# the same id, written as a literal in pi/src/sloop_files.c; test_fm1_files checks it is fm1.
 NB_FWID   := fm1
 SLOOP_MOD := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 SLOOP     := $(SLOOP_MOD)/third_party/sloop-fm1
@@ -23,6 +24,9 @@ SMOKE_ARGS ?= --d2 0x60
 
 # lint-docs (platform/mk/lint.mk): the module's guides. ui-inventory.md and mockups/ are records and stay as made.
 DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/docs/next-memory.md $(SLOOP_MOD)/tools/fonts/README.md
+# and the module's old names: the wire magic, the make targets and the host tests.
+DOCMETA_FORBID += --forbid-re '(?i)\bslnx' --forbid-re '(?i)\bsloop-(test|next|next-test|golden-song|bench-cross|font-force)\b' \
+  --forbid-re '(?i)\btest_sloop_'
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)

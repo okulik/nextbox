@@ -42,11 +42,12 @@ lint-spdx: lint-image
 	  $(addprefix --area ,$(SPDX_AREAS))
 
 # Docs (tools/lint/docmeta.py): the guides say how things are, with no plan or task names, no history and no old
-# names. The platform's docs here; the root and the modules add theirs to DOCMETA_FILES.
+# names. The platform's docs here; the root and the modules add theirs to DOCMETA_FILES, and their old names to
+# DOCMETA_FORBID (--forbid-re PATTERN words, as BOUNDARY_FORBID).
 DOCMETA_FILES += $(NB_PLATFORM)/README.md $(wildcard $(NB_PLATFORM)/docs/*.md)
 
 lint-docs: lint-image
-	$(LINT_RUN) python3 $(LINT_DIR)/docmeta.py $(DOCMETA_FILES)
+	$(LINT_RUN) python3 $(LINT_DIR)/docmeta.py $(DOCMETA_FORBID) $(DOCMETA_FILES)
 
 # Boundary (tools/lint/boundary.py): the platform must not reach a module. A top-level Makefile sets
 # BOUNDARY_FORBID (--forbid STR and --forbid-re PATTERN words); standalone there is nothing to forbid and check-standalone covers it.

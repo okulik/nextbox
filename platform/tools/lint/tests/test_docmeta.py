@@ -2,10 +2,15 @@
 import contextlib
 import io
 import os
+import re
 import tempfile
 import unittest
 
 from docmeta import faults, main
+
+# The caller's old names, as a module would pass them with --forbid-re (here the platform's own test id).
+FORBID = [r"(?i)\btestfw-(test|next)\b", r"(?i)\btest_testfw_"]
+EXTRA = [re.compile(x) for x in FORBID]
 
 
 class DocmetaTests(unittest.TestCase):
@@ -27,17 +32,16 @@ class DocmetaTests(unittest.TestCase):
             "since plan 4",
             "since v0.5",
             "tasks 3 and 4",
-            "the SLNX v4 mailbox",
-            "the slnx.h header",
-            "run make sloop-test",
-            "make sloop-next-test",
-            "make sloop-golden-song",
-            "make sloop-bench-cross",
-            "make sloop-font-force",
-            "the host test test_sloop_files",
         ):
             with self.subTest(line=line):
                 self.assertTrue(faults(line), line)
+
+    def test_forbid_re_flags_the_callers_names(self):
+        for line in ("run make testfw-test", "make TESTFW-NEXT", "the host test test_testfw_files"):
+            with self.subTest(line=line):
+                self.assertEqual(faults(line), [], line)
+                self.assertTrue(faults(line, EXTRA), line)
+        self.assertEqual(faults("make testfw-bench", EXTRA), [])
 
     def test_clean_lines(self):
         for line in (
@@ -49,12 +53,13 @@ class DocmetaTests(unittest.TestCase):
             "tested on the KS3",
             "make fm1-test runs test_fm1_files",
             "the NBNX v5 mailbox",
-            "SLOOP on the Next",
+            "TESTFW on the Next",
+            "since 2 s with no key",
             "rows 0-31",
             "the planner",
         ):
             with self.subTest(line=line):
-                self.assertEqual(faults(line), [], line)
+                self.assertEqual(faults(line, EXTRA), [], line)
 
     def test_case_sensitive_checkpoint_names(self):
         self.assertEqual(faults("t8 is lower case"), [])
@@ -76,6 +81,19 @@ class DocmetaTests(unittest.TestCase):
             self.assertIn(bad + ":4: ", text)
             self.assertIn("no longer", text)
             self.assertNotIn(good, text)
+
+    def test_main_forbid_re(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "old.md")
+            with open(path, "w") as f:
+                f.write("# Old\n\nRun make TestFW-test.\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main([path]), 0)
+                self.assertEqual(main(["--forbid-re", FORBID[0], "--forbid-re", FORBID[1], path]), 1)
+                self.assertEqual(main(["--forbid-re", "(", path]), 2)
+            self.assertIn(path + ":3: " + FORBID[0], out.getvalue())
+            self.assertIn("bad --forbid-re", out.getvalue())
 
     def test_main_missing_file(self):
         out = io.StringIO()
