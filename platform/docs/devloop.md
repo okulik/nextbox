@@ -71,11 +71,13 @@ version either, so installs over or under that build ask too. Tag releases `vX.Y
    writes it elsewhere than `dist/`.
 3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex`, then start it from the
    Browser.
-4. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
+4. Push the branch first (`git push origin <branch>`) and wait for CI: its `package` job must be green before you
+   tag that commit.
+5. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
    same version, but an annotated one records who tagged and when.
-5. `.github/workflows/release.yml` runs on the tag: it builds with `RELEASE_TAG` set (it refuses a version that is
-   not the tag), checks the file, and makes a **draft** GitHub release with the files of `dist/` and `SUPPORTED.md`
-   as its notes. Read the draft, then publish it.
+6. `.github/workflows/release.yml` runs on the tag (one run per tag at a time): `make test` first, then it builds
+   with `RELEASE_TAG` set (it refuses a version that is not the tag), checks the file, and makes a **draft** GitHub
+   release with the files of `dist/` and `SUPPORTED.md` as its notes. Read the draft, then publish it.
 
 CI's `package` job builds and checks the release on every push and keeps `dist/` as an artifact.
 
