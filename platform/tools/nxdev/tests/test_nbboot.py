@@ -2,7 +2,8 @@
 """Tests of the Pi loader nbboot.py and the payload format nbpl.h.
 
 In process: a FakeSpi over FakeNext, with a Next model (NextModel, on FakeNext.on_sram_write) that feeds the ring as
-the app does; tmp and proc are temp folders (proc/<pid>/exe symlinks); popen, kill and the clock are fakes.
+the app does; the install folder (home), tmp and proc are temp folders (proc/<pid>/exe symlinks), mounts a temp file;
+popen, call (the persist), sync, kill and the clock are fakes.
 Through the stage-1 line: sh runs NBB_LINE_A + address + NBB_LINE_B with a fake spidev module that serves a pickled
 FakeNext (stage1_env, run_line). Helpers here are reused by test_nbpack (T3).
 """
@@ -10,6 +11,7 @@ import ast
 import contextlib
 import fcntl
 import hashlib
+import inspect
 import lzma
 import os
 import pickle
@@ -17,6 +19,7 @@ import random
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -42,38 +45,66 @@ XZ_FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict
 EXPECTED = {
     "NBPL_MAGIC": "NBPL", "NBPL_H_FMT": 4, "NBPL_FMT": 1, "NBPL_H_COMP": 5, "NBPL_COMP_XZ": 1, "NBPL_COMP_GZ": 2,
     "NBPL_H_FWID": 8, "NBPL_H_VER": 16, "NBPL_VER_LEN": 32, "NBPL_H_S2LEN": 48, "NBPL_S2_MAX": 4000,
-    "NBPL_H_ZLEN": 52, "NBPL_H_BINLEN": 56, "NBPL_H_SHA": 64, "NBPL_HDR": 128,
+    "NBPL_H_ZLEN": 52, "NBPL_H_BINLEN": 56, "NBPL_H_APPCRC": 60, "NBPL_H_SHA": 64, "NBPL_HDR": 128,
     "NBB_MAGIC": "NBBT", "NBB_S2": 4, "NBB_S1_READ": 4005, "NBB_HDR": 0x1000, "NBB_RING_N": 0x1080,
     "NBB_RING": 0x1081, "NBB_RING_MAX": 8, "NBB_RING_WANT": 4, "NBB_FILLED": 0x1090, "NBB_CHUNKS": 0x1091,
-    "NBB_TAKEN": 0x10A0, "NBB_STATE": 0x10A1, "NBB_ERR": 0x10A2, "NBB_CHUNK": 8192, "NBB_PAGE0": 0x040000,
+    "NBB_TAKEN": 0x10A0, "NBB_STATE": 0x10A1, "NBB_ERR": 0x10A2, "NBB_RO": 0x10A3, "NBB_CHUNK": 8192,
+    "NBB_PAGE0": 0x040000,
     "NBB_ST_RUN": 1, "NBB_ST_NEED": 2, "NBB_ST_HAVE": 3, "NBB_ST_UNPACK": 4, "NBB_ST_START": 5, "NBB_ST_DONE": 6,
+    "NBB_ST_SAVE": 7,
     "NBB_E_PY": 1, "NBB_E_NOLZMA": 2, "NBB_E_OLD": 3, "NBB_E_SPI": 4, "NBB_E_STALL": 5, "NBB_E_DAMAGED": 6,
-    "NBB_E_START": 7, "NBB_E_TMP": 8, "NBB_E_FORMAT": 9, "NBB_E_SHELL": 127,
+    "NBB_E_START": 7, "NBB_E_WRITE": 8, "NBB_E_FORMAT": 9, "NBB_E_PERSIST": 10, "NBB_E_SHELL": 127,
     "NBB_E_NOUART": 101, "NBB_E_SPIOFF": 102, "NBB_E_NOMEM": 103, "NBB_E_FILE": 104, "NBB_E_NOREPLY": 105,
     "NBB_E_NOATTACH": 106, "NBB_E_NSTALL": 107,
-    "NBB_T_PROMPT_S": 2, "NBB_T_RETRY_S": 2, "NBB_T_SILENT_S": 60, "NBB_T_REPLY_S": 90, "NBB_T_ATTACH_S": 10,
+    "NBB_T_PROMPT_S": 2, "NBB_T_RETRY_S": 2, "NBB_T_SILENT_S": 120, "NBB_T_REPLY_S": 90, "NBB_T_ATTACH_S": 10,
     "NBB_T_NSTALL_S": 15, "NBB_T_PSTALL_S": 10, "NBB_T_ALIVE_S": 1, "NBB_T_KILL_S": 3,
     "NBB_SPI_HZ": 2000000, "NBB_XFER_MAX": 4096,
+    "NBB_RELEASE_DIR": "/opt/nextbox/release", "NBB_PERSIST": "/opt/nextpi/bin/nextpi-admin_persist",
+    "NBB_PERSIST_DELETES": "/run/nextpi-persist-deletes",
     "NBB_NEXTSPI": "/opt/nextpi/bin/nextspi", "NBB_SPI_LOCK": "/run/nextspi.lock",
     "NBB_DEV_EXE": "/opt/nextbox/nextboxd", "NBB_DAEMON_LOCK": "/run/nextboxd.lock",
 }
+# The names nbpl.h must no longer define.
+GONE = ("NBB_E_TMP",)
 
 # nbboot.py's module constants and the nbpl.h names they equal.
 PY_NAMES = {
-    "HDR": "NBB_HDR", "RING_N": "NBB_RING_N", "RING": "NBB_RING", "FILLED": "NBB_FILLED", "CHUNKS": "NBB_CHUNKS",
-    "TAKEN": "NBB_TAKEN", "STATE": "NBB_STATE", "ERR": "NBB_ERR", "CHUNK": "NBB_CHUNK", "S2_MAX": "NBPL_S2_MAX",
+    "H_FMT": "NBPL_H_FMT", "H_COMP": "NBPL_H_COMP", "H_FWID": "NBPL_H_FWID", "H_VER": "NBPL_H_VER",
+    "H_ZLEN": "NBPL_H_ZLEN", "H_SHA": "NBPL_H_SHA", "COMP_GZ": "NBPL_COMP_GZ", "COMP_XZ": "NBPL_COMP_XZ",
+    "FMT": "NBPL_FMT", "HDR_LEN": "NBPL_HDR", "VER_LEN": "NBPL_VER_LEN",
+    "HDR": "NBB_HDR", "RING_N": "NBB_RING_N", "RING": "NBB_RING", "RING_MAX": "NBB_RING_MAX", "FILLED": "NBB_FILLED",
+    "CHUNKS": "NBB_CHUNKS", "TAKEN": "NBB_TAKEN", "STATE": "NBB_STATE", "ERR": "NBB_ERR", "RO": "NBB_RO",
+    "CHUNK": "NBB_CHUNK", "PAGE0": "NBB_PAGE0", "S2_MAX": "NBPL_S2_MAX", "SPI_HZ": "NBB_SPI_HZ",
+    "XFER_MAX": "NBB_XFER_MAX", "T_PSTALL": "NBB_T_PSTALL_S", "T_ALIVE": "NBB_T_ALIVE_S", "T_KILL": "NBB_T_KILL_S",
     "ST_RUN": "NBB_ST_RUN", "ST_NEED": "NBB_ST_NEED", "ST_HAVE": "NBB_ST_HAVE", "ST_UNPACK": "NBB_ST_UNPACK",
-    "ST_START": "NBB_ST_START", "ST_DONE": "NBB_ST_DONE",
+    "ST_START": "NBB_ST_START", "ST_DONE": "NBB_ST_DONE", "ST_SAVE": "NBB_ST_SAVE",
     "E_PY": "NBB_E_PY", "E_NOLZMA": "NBB_E_NOLZMA", "E_OLD": "NBB_E_OLD", "E_SPI": "NBB_E_SPI",
-    "E_STALL": "NBB_E_STALL", "E_DAMAGED": "NBB_E_DAMAGED", "E_START": "NBB_E_START", "E_TMP": "NBB_E_TMP",
-    "E_FORMAT": "NBB_E_FORMAT",
+    "E_STALL": "NBB_E_STALL", "E_DAMAGED": "NBB_E_DAMAGED", "E_START": "NBB_E_START", "E_WRITE": "NBB_E_WRITE",
+    "E_FORMAT": "NBB_E_FORMAT", "E_PERSIST": "NBB_E_PERSIST",
 }
 
 # The line of the Global Constraints, as the shell receives it.
-LINE = ('(test -x /opt/nextpi/bin/nextspi||exit 3;exec python3 -c "import spidev,fcntl;s=spidev.SpiDev();'
+LINE = ('(test -x /opt/nextpi/bin/nextspi||exit 3;exec python3 -c "import spidev,fcntl,zlib;s=spidev.SpiDev();'
         's.open(0,0);s.mode=0;B=<ADDR>;l=open(\\"/run/nextspi.lock\\",\\"w\\");fcntl.flock(l,2);'
         'd=bytes(s.xfer2([167,B>>16,B>>8&255,B&255,15,165]+[0]*4006,2000000))[7:];fcntl.flock(l,8);'
-        'd[:4]==b\\"NBBT\\" or exit(4);exec(d[4:d.index(0,4)],dict(B=B,s=s,__name__=\\"__main__\\"))");echo NB-E$?')
+        'd[:4]==b\\"NBBT\\" or exit(4);exec(zlib.decompress(d[4:]),dict(B=B,s=s,__name__=\\"__main__\\"))");'
+        'echo NB-E$?')
+
+# /proc/mounts: the owner's Pi (RW mode), and AlpineNext's RO overlay mode as nextpi-admin_persist tests it.
+MOUNTS_RW = """\
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+/dev/mmcblk0p2 / ext4 rw,relatime 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,size=87620k,nr_inodes=819200,mode=755 0 0
+/dev/mmcblk0p1 /boot vfat ro,relatime,fmask=0022,dmask=0022 0 0
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime 0 0
+"""
+MOUNTS_RO = """\
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+/dev/mmcblk0p2 /media/root-ro ext4 ro,relatime 0 0
+tmpfs /media/root-rw tmpfs rw,relatime 0 0
+overlay / overlay rw,relatime,lowerdir=/media/root-ro,upperdir=/media/root-rw/root,workdir=/media/root-rw/work 0 0
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime 0 0
+"""
 
 
 def nbpl():
@@ -91,8 +122,14 @@ def nbpl():
     return out
 
 
-def make_payload(binary, fwid=FWID, ver=VER, comp=1, fmt=1, sha=None, loader=b"", z=None):
-    """(header, compressed): a payload header made from nbpl.h's offsets, and the compressed binary."""
+def pack_loader(text):
+    """The loader as the payload and the boot page carry it: zlib, level 9, of the (minified) text."""
+    return zlib.compress(text.encode() if isinstance(text, str) else text, 9)
+
+
+def make_payload(binary, fwid=FWID, ver=VER, comp=1, fmt=1, sha=None, loader=b"", z=None, appcrc=0):
+    """(header, compressed): a payload header made from nbpl.h's offsets, and the compressed binary. `loader` is the
+    compressed loader (pack_loader)."""
     c = nbpl()
     if z is None:
         if comp == 2:
@@ -111,6 +148,7 @@ def make_payload(binary, fwid=FWID, ver=VER, comp=1, fmt=1, sha=None, loader=b""
     h[c["NBPL_H_S2LEN"]:c["NBPL_H_S2LEN"] + 2] = len(loader).to_bytes(2, "little")
     h[c["NBPL_H_ZLEN"]:c["NBPL_H_ZLEN"] + 4] = len(z).to_bytes(4, "little")
     h[c["NBPL_H_BINLEN"]:c["NBPL_H_BINLEN"] + 4] = len(binary).to_bytes(4, "little")
+    h[c["NBPL_H_APPCRC"]:c["NBPL_H_APPCRC"] + 4] = appcrc.to_bytes(4, "little")
     h[c["NBPL_H_SHA"]:c["NBPL_H_SHA"] + 32] = sha or hashlib.sha256(binary).digest()
     return bytes(h), z
 
@@ -123,20 +161,24 @@ def test_binary(n=45000, seed=1):
 test_binary.__test__ = False
 
 
+def current_line(ver, binary, fwid=FWID):
+    """The `current` file of an install: the version, the SHA-256 in hex, the file name, a newline."""
+    return "%s %s nextboxd-%s-%s\n" % (ver, hashlib.sha256(binary).hexdigest(), fwid, ver)
+
+
 class NextModel:
-    """The app's side of the boot page: stages it (the header copy, the ring, CHUNKS, the loader, NBBT last), then
-    puts chunk i into ring page i mod N while FILLED - TAKEN < N, once STATE says 2 and each time TAKEN moves.
-    `stop`: no chunk after that many. Records every STATE value written. Picklable (stage1_env)."""
+    """The app's side of the boot page: stages it (the compressed loader, the header copy, the ring, CHUNKS, NBBT
+    last), then puts chunk i into ring page i mod N while FILLED - TAKEN < N, once STATE says 2 and each time TAKEN
+    moves. `stop`: no chunk after that many. Records every STATE value written. Picklable (stage1_env)."""
 
     def __init__(self, fake, hdr, z, loader=b"", base=BASE, ring=RING, stop=None, magic=b"NBBT"):
         self.fake, self.base, self.z, self.ring, self.stop = fake, base, z, list(ring), stop
         self.chunks = -(-len(z) // 8192)
         self.filled = 0
         self.states = []
-        self.ring_reads = 0
         s, b = fake.sram, base
         s[b:b + 0x2000] = bytes(0x2000)
-        s[b + 4:b + 4 + len(loader) + 1] = loader + b"\0"
+        s[b + 4:b + 4 + len(loader)] = loader
         s[b + 0x1000:b + 0x1080] = hdr
         s[b + 0x1080] = len(self.ring)
         s[b + 0x1081:b + 0x1081 + len(self.ring)] = bytes(self.ring)
@@ -202,15 +244,22 @@ class FakeProc:
         return self.rc
 
 
+PERSIST = ("/fake/nextpi-admin_persist", "--yes")
+
+
 class LoaderCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
+        self.home = os.path.join(self.dir, "release")
         self.tmp = os.path.join(self.dir, "tmp")
         self.proc = os.path.join(self.dir, "proc")
         os.mkdir(self.tmp)
         os.mkdir(self.proc)
         os.mkdir(os.path.join(self.proc, "sys"))                # not a pid
+        self.mounts = os.path.join(self.dir, "mounts")
+        self.set_mounts(MOUNTS_RW)
+        self.deletes = os.path.join(self.dir, "persist-deletes")
         self.lock = os.path.join(self.dir, "nextspi.lock")
         self.dev = os.path.join(self.dir, "opt", "nextboxd")
         self.fake = FakeNext()
@@ -218,20 +267,50 @@ class LoaderCase(unittest.TestCase):
         self.spi = FakeSpi(self.fake, self.lock)
         self.clock = FakeClock()
         self.popens = []
+        self.calls = []
+        self.syncs = 0
+        self.call_rc = 0
         self.kills = []
         self.stubborn = set()
         self.rc = None
         self.bin = test_binary()
-        self.path = os.path.join(self.tmp, "nextboxd-%s-%s" % (FWID, VER))
+        self.folder = os.path.join(self.home, FWID)
+        self.name = "nextboxd-%s-%s" % (FWID, VER)
+        self.path = os.path.join(self.folder, self.name)
+        self.current = os.path.join(self.folder, "current")
+
+    def set_mounts(self, text):
+        with open(self.mounts, "w") as f:
+            f.write(text)
 
     def stage(self, fwid=FWID, ver=VER, comp=1, fmt=1, sha=None, z=None, **kw):
         hdr, self.z = make_payload(self.bin, fwid, ver, comp, fmt, sha, z=z)
         self.model = NextModel(self.fake, hdr, self.z, **kw)
         return self.model
 
+    def install(self, ver=VER, binary=None, line=None, fwid=FWID):
+        """An earlier install in the folder: the binary and `current` (line: its text, default the right one)."""
+        binary = self.bin if binary is None else binary
+        folder = os.path.join(self.home, fwid)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "nextboxd-%s-%s" % (fwid, ver))
+        with open(path, "wb") as f:
+            f.write(binary)
+        os.chmod(path, 0o755)
+        with open(os.path.join(folder, "current"), "w") as f:
+            f.write(current_line(ver, binary, fwid) if line is None else line)
+        return path
+
     def popen(self, args, **kw):
         self.popens.append((args, kw))
         return FakeProc(self.rc)
+
+    def call(self, args, **kw):
+        self.calls.append((list(args), kw, self.listing(), self.read_current()))
+        return self.call_rc
+
+    def sync(self):
+        self.syncs += 1
 
     def kill(self, pid, sig):
         self.kills.append((pid, sig, self.clock()))
@@ -243,8 +322,9 @@ class LoaderCase(unittest.TestCase):
         os.symlink(exe, os.path.join(self.proc, str(pid), "exe"))
 
     def run_loader(self, **kw):
-        args = dict(tmp=self.tmp, proc=self.proc, dev_exe=self.dev, lock=self.lock, popen=self.popen,
-                    clock=self.clock, sleep=self.clock.sleep, kill=self.kill)
+        args = dict(home=self.home, tmp=self.tmp, proc=self.proc, mounts=self.mounts, dev_exe=self.dev,
+                    lock=self.lock, persist=PERSIST, deletes=self.deletes, popen=self.popen, call=self.call,
+                    sync=self.sync, clock=self.clock, sleep=self.clock.sleep, kill=self.kill)
         args.update(kw)
         return nbboot.run(self.spi, BASE, **args)
 
@@ -265,8 +345,39 @@ class LoaderCase(unittest.TestCase):
         self.assertEqual(kw["stderr"], subprocess.STDOUT)
         self.assertEqual(kw["stdout"].name, os.path.join(self.tmp, "nextboxd-%s.log" % FWID))
 
-    def left_in_tmp(self):
-        return sorted(os.listdir(self.tmp))
+    def assert_installed(self):
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), self.bin)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o755)
+        self.assertEqual(self.read_current(), current_line(VER, self.bin))
+        self.assertEqual(self.listing(), sorted(["current", self.name]))
+
+    def listing(self):
+        return sorted(os.listdir(self.folder)) if os.path.isdir(self.folder) else []
+
+    def read_current(self):
+        with contextlib.suppress(OSError), open(self.current) as f:
+            return f.read()
+
+    def record_fs(self):
+        """Records os.fsync (the file's inode, its size, a folder or not) and os.replace (the source's inode, the
+        target's name), in order, while the real calls go on."""
+        events = []
+        real_fsync, real_replace = os.fsync, os.replace
+
+        def fsync(fd):
+            st = os.fstat(fd)
+            events.append(("fsync", st.st_ino, st.st_size, stat.S_ISDIR(st.st_mode)))
+            real_fsync(fd)
+
+        def replace(src, dst, *a, **kw):
+            events.append(("replace", os.stat(src).st_ino, os.path.basename(dst)))
+            real_replace(src, dst, *a, **kw)
+        for name, f in (("fsync", fsync), ("replace", replace)):
+            p = mock.patch.object(os, name, f)
+            p.start()
+            self.addCleanup(p.stop)
+        return events
 
 
 class TestFormat(unittest.TestCase):
@@ -274,13 +385,23 @@ class TestFormat(unittest.TestCase):
         c = nbpl()
         for name, want in EXPECTED.items():
             self.assertEqual(c.get(name), want, name)
+        for name in GONE:
+            self.assertNotIn(name, c)
         for py, cname in PY_NAMES.items():
             self.assertEqual(getattr(nbboot, py), c[cname], py)
         self.assertEqual(c["NBPL_H_FWID"] + 8, c["NBPL_H_VER"])          # SLNX_FWID_LEN
         self.assertEqual(c["NBB_S2"] + c["NBPL_S2_MAX"] + 1, c["NBB_S1_READ"])
         self.assertLessEqual(c["NBB_S1_READ"] + 7, c["NBB_XFER_MAX"])
-        self.assertEqual(nbboot.run.__defaults__[:4],
-                         ("/tmp", "/proc", c["NBB_DEV_EXE"], c["NBB_SPI_LOCK"]))
+        self.assertEqual(c["NBB_ERR"] + 1, c["NBB_RO"])
+        p = {k: v.default for k, v in inspect.signature(nbboot.run).parameters.items()}
+        self.assertEqual(p["home"], c["NBB_RELEASE_DIR"])
+        self.assertEqual((p["tmp"], p["proc"], p["mounts"]), ("/tmp", "/proc", "/proc/mounts"))
+        self.assertEqual(p["dev_exe"], c["NBB_DEV_EXE"])
+        self.assertEqual(p["lock"], c["NBB_SPI_LOCK"])
+        self.assertEqual(p["persist"], (c["NBB_PERSIST"], "--yes"))
+        self.assertEqual(p["deletes"], c["NBB_PERSIST_DELETES"])
+        self.assertEqual((p["popen"], p["call"], p["sync"], p["kill"]),
+                         (subprocess.Popen, subprocess.call, os.sync, os.kill))
 
     def test_nbpl_h_has_no_apostrophe(self):
         with open(NBPL_H, "rb") as f:
@@ -295,59 +416,253 @@ class TestFormat(unittest.TestCase):
         self.assertEqual(LINE.count(c["NBB_NEXTSPI"]), 1)
         self.assertEqual(LINE.count(c["NBB_SPI_LOCK"]), 1)
 
+    def test_zlib_ignores_the_zeros_after_the_loader(self):
+        # stage 1 decompresses d[4:]: the compressed loader, then the rest of the 4,001 bytes, zeros
+        text = b"x = 1\n" * 50
+        z = pack_loader(text)
+        self.assertEqual(zlib.decompress((z + bytes(4001))[:4001]), text)
+
 
 class TestLoader(LoaderCase):
-    def test_fresh_transfer_writes_binary_and_starts(self):
+    def test_fresh_install_writes_binary_and_current(self):
         m = self.stage()
         self.assertGreater(m.chunks, len(RING))                    # the ring wraps
         self.assertEqual(self.run_loader(), 0)
-        with open(self.path, "rb") as f:
-            self.assertEqual(f.read(), self.bin)
-        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o755)
-        self.assertEqual(m.states, [1, 2, 4, 5, 6])
+        self.assert_installed()
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
         self.assertEqual(self.sram(0x10A1), 6)
         self.assertEqual(self.sram(0x10A2), 0)
         self.assertEqual(self.sram(0x10A0), m.chunks)
         self.assert_started()
-        self.assertEqual(self.left_in_tmp(), sorted([os.path.basename(self.path), "nextboxd-%s.log" % FWID]))
+        self.assertEqual(os.listdir(self.tmp), ["nextboxd-%s.log" % FWID])
 
     def test_gzip_payload(self):
         self.stage(comp=2)
         self.assertEqual(self.run_loader(), 0)
-        with open(self.path, "rb") as f:
-            self.assertEqual(f.read(), self.bin)
+        self.assert_installed()
 
     def test_ring_of_one(self):
         m = self.stage(ring=[101])
         self.assertEqual(self.run_loader(), 0)
         self.assertEqual(m.filled, m.chunks)
-        with open(self.path, "rb") as f:
-            self.assertEqual(f.read(), self.bin)
+        self.assert_installed()
 
-    def test_skip_when_binary_matches(self):
-        with open(self.path, "wb") as f:
-            f.write(self.bin)
-        os.chmod(self.path, 0o755)
+    def test_installed_and_current_just_starts(self):
+        self.install()
+        before = {n: os.stat(os.path.join(self.folder, n)).st_mtime_ns for n in self.listing()}
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
         self.assertEqual(self.ring_reads(), [])
         self.assertEqual(m.filled, 0)
         self.assertEqual(m.states, [1, 3, 5, 6])
+        self.assertEqual({n: os.stat(os.path.join(self.folder, n)).st_mtime_ns for n in self.listing()}, before)
+        self.assertEqual((self.syncs, self.calls), (0, []))
         self.assert_started()
 
-    def test_present_with_wrong_hash_is_replaced(self):
-        with open(self.path, "wb") as f:
-            f.write(b"stale")
+    def test_binary_then_current_fsynced(self):
+        ev = self.record_fs()
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        replaces = [e for e in ev if e[0] == "replace"]
+        self.assertEqual([e[2] for e in replaces], [self.name, "current"])
+        for (_, ino, name), size in zip(replaces, (len(self.bin), len(current_line(VER, self.bin))), strict=True):
+            i = ev.index(("replace", ino, name))
+            self.assertIn(("fsync", ino, size, False), ev[:i], name)         # the whole file, before its rename
+            folder = os.stat(self.folder).st_ino
+            self.assertIn(("fsync", folder, mock.ANY, True), ev[i:], name)    # the folder, after it
+        self.assert_installed()
+
+    def test_current_written_last(self):
+        ev = self.record_fs()
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        names = [e[2] for e in ev if e[0] == "replace"]
+        self.assertEqual(names[-1], "current")
+        self.assertLess(names.index(self.name), names.index("current"))
+
+    def test_binary_write_failure_leaves_no_current(self):
+        real = os.replace
+
+        def replace(src, dst, *a, **kw):
+            if os.path.basename(dst) == self.name:
+                raise OSError(28, "No space left on device")
+            real(src, dst, *a, **kw)
+        self.stage()
+        with mock.patch.object(os, "replace", replace):
+            self.assertEqual(self.run_loader(), 8)
+        self.assertEqual(self.listing(), [])                       # no current, no .part
+        self.assertEqual(self.sram(0x10A2), 8)
+        self.assertEqual(self.popens, [])
+
+    def test_half_written_never_started(self):
+        self.install(binary=self.bin[:20000], line=current_line(VER, self.bin))    # current right, the bytes cut
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
-        self.assertIn(2, m.states)
-        with open(self.path, "rb") as f:
-            self.assertEqual(f.read(), self.bin)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])                         # sent again
+        self.assert_installed()
+        self.assert_started()
+
+    def test_current_names_missing_file(self):
+        os.makedirs(self.folder)
+        with open(self.current, "w") as f:
+            f.write(current_line(VER, self.bin))
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assert_installed()
+        self.assert_started()
+
+    def test_current_of_another_version_or_hash(self):
+        for name, line in (("version", current_line("v0.0.1", self.bin)),
+                           ("hash", current_line(VER, b"another build")),
+                           ("empty", ""), ("no newline", current_line(VER, self.bin)[:-1])):
+            with self.subTest(name):
+                shutil.rmtree(self.home, True)
+                self.install(line=line)
+                m = self.stage()
+                self.assertEqual(self.run_loader(), 0)
+                self.assertEqual(m.states[:2], [1, 2])
+                self.assert_installed()
+
+    def test_binary_without_current_is_sent(self):
+        self.install()
+        os.unlink(self.current)
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assert_installed()
+
+    def test_stray_part_ignored(self):
+        self.install()
+        for n in (self.name + ".part", "current.part"):
+            with open(os.path.join(self.folder, n), "wb") as f:
+                f.write(b"half")
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(m.states, [1, 3, 5, 6])
+        self.assert_started()
+        os.unlink(self.current)                                    # the next install removes them
+        self.popens = []
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assert_installed()
+
+    def test_upgrade_replaces_and_removes_old(self):
+        old = self.install("v1.0.0", b"version A")
+        self.running(70, old)
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual([k[:2] for k in self.kills], [(70, signal.SIGTERM)])
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assertFalse(os.path.exists(old))
+        self.assert_installed()
+        self.assert_started()
+
+    def test_old_binaries_of_this_fwid_removed(self):
+        other = self.install("v9", b"other firmware", fwid="otherfw")
+        os.makedirs(self.folder)
+        for v in ("v0.1", "v0.2.part"):
+            with open(os.path.join(self.folder, "nextboxd-%s-%s" % (FWID, v)), "wb") as f:
+                f.write(b"x")
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assert_installed()
+        self.assertTrue(os.path.exists(other))                        # another firmware's install stays
+
+    def test_rw_mode_syncs_without_persist(self):
+        self.install("v1.0.0", b"version A")
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(self.syncs, 1)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.sram(0x10A3), 0)
+        self.assertFalse(os.path.exists(self.deletes))
+        self.assert_installed()
+
+    def test_ro_mode_runs_persist_and_stages_deletes(self):
+        self.set_mounts(MOUNTS_RO)
+        old = self.install("v1.0.0", b"version A")
+        m = self.stage()
+        self.fake.sram[BASE + 0x10A3] = 0
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(len(self.calls), 1)
+        args, kw, listing, cur = self.calls[0]
+        self.assertEqual(args, list(PERSIST))
+        for k in ("stdin", "stdout", "stderr"):
+            self.assertEqual(kw[k], subprocess.DEVNULL, k)               # the console carries only NB-E
+        self.assertEqual(listing, sorted(["current", self.name]))        # persisted after the install and removal
+        self.assertEqual(cur, current_line(VER, self.bin))
+        with open(self.deletes) as f:
+            self.assertEqual(f.read(), old + "\n")
+        self.assertEqual(self.syncs, 0)
+        self.assertEqual(self.sram(0x10A3), 1)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assert_installed()
+        self.assert_started()
+
+    def test_ro_mode_appends_to_existing_deletes(self):
+        self.set_mounts(MOUNTS_RO)
+        with open(self.deletes, "w") as f:
+            f.write("/usr/lib/other\n")
+        old = self.install("v1.0.0", b"version A")
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        with open(self.deletes) as f:
+            self.assertEqual(f.read(), "/usr/lib/other\n" + old + "\n")
+
+    def test_ro_mode_detection(self):
+        cases = {
+            "overlay without root-ro": (MOUNTS_RO.replace("/media/root-ro ext4", "/media/other ext4"), 0),
+            "root-ro with an ext4 root": (MOUNTS_RW + "/dev/mmcblk0p2 /media/root-ro ext4 ro 0 0\n", 0),
+            "first / mount decides": ("rootfs / rootfs rw 0 0\n" + MOUNTS_RO, 0),
+            "ro": (MOUNTS_RO, 1),
+        }
+        for name, (text, ro) in cases.items():
+            with self.subTest(name):
+                shutil.rmtree(self.home, True)
+                self.calls, self.syncs = [], 0
+                self.set_mounts(text)
+                self.stage()
+                self.assertEqual(self.run_loader(), 0)
+                self.assertEqual(self.sram(0x10A3), ro)
+                self.assertEqual((len(self.calls), self.syncs), (ro, 1 - ro))
+        with self.subTest("no mounts file"):
+            shutil.rmtree(self.home, True)
+            self.calls, self.syncs = [], 0
+            self.stage()
+            self.assertEqual(self.run_loader(mounts=os.path.join(self.dir, "missing")), 0)
+            self.assertEqual((self.sram(0x10A3), len(self.calls), self.syncs), (0, 0, 1))
+
+    def test_persist_failure_returns_10_and_starts(self):
+        self.set_mounts(MOUNTS_RO)
+        self.call_rc = 1
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 10)
+        self.assertEqual(self.sram(0x10A2), 10)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assertEqual(self.sram(0x10A1), 6)
+        self.assert_installed()
+        self.assert_started()
+
+    def test_persist_missing_returns_10(self):
+        self.set_mounts(MOUNTS_RO)
+
+        def call(*a, **kw):
+            raise FileNotFoundError(2, "No such file or directory")
+        self.stage()
+        self.assertEqual(self.run_loader(call=call), 10)
+        self.assert_started()
+
+    def test_persist_failure_then_start_failure_is_7(self):
+        self.set_mounts(MOUNTS_RO)
+        self.call_rc, self.rc = 1, 1
+        self.stage()
+        self.assertEqual(self.run_loader(), 7)
 
     def test_hash_mismatch_exit_6_and_no_binary(self):
         self.stage(sha=bytes(32))
         self.assertEqual(self.run_loader(), 6)
-        self.assertEqual(self.left_in_tmp(), [])
+        self.assertEqual(self.listing(), [])
         self.assertEqual(self.sram(0x10A2), 6)
         self.assertEqual(self.popens, [])
 
@@ -357,51 +672,52 @@ class TestLoader(LoaderCase):
         bad[len(bad) // 2] ^= 0x55
         self.stage(z=bytes(bad))
         self.assertEqual(self.run_loader(), 6)
-        self.assertEqual(self.left_in_tmp(), [])
+        self.assertEqual(self.listing(), [])
         self.assertEqual(self.popens, [])
 
     def test_truncated_stream_exit_6(self):
         _, z = make_payload(self.bin)
         self.stage(z=z[:-100])
         self.assertEqual(self.run_loader(), 6)
-        self.assertEqual(self.left_in_tmp(), [])
+        self.assertEqual(self.listing(), [])
 
-    def test_partial_never_renamed(self):
-        self.stage(stop=3)
+    def test_stall_exit_5_nothing_written(self):
+        m = self.stage(stop=3)
         t0 = self.clock()
         self.assertEqual(self.run_loader(), 5)
-        self.assertFalse(os.path.exists(self.path))
-        self.assertEqual(self.left_in_tmp(), [])
         self.assertGreaterEqual(self.clock() - t0, 10)
-
-    def test_stall_exit_5(self):
-        m = self.stage(stop=3)
-        self.assertEqual(self.run_loader(), 5)
         self.assertEqual(self.sram(0x10A0), 3)
         self.assertEqual(self.sram(0x10A2), 5)
         self.assertEqual(m.states, [1, 2])
+        self.assertEqual(self.listing(), [])
         self.assertEqual(self.popens, [])
 
     def test_ours_running_by_hash_only(self):
-        with open(self.path, "wb") as f:
-            f.write(self.bin)
-        os.chmod(self.path, 0o755)
+        self.install()
         self.running(77, self.path)
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)                  # this path, this hash: left running
         self.assertEqual(self.popens, [])
         self.assertEqual(self.kills, [])
         self.assertEqual(self.ring_reads(), [])
-        self.assertEqual(m.states, [1, 6])
-        with open(self.path, "wb") as f:                        # the same path, another hash
-            f.write(b"another build")
+        self.assertEqual(m.states, [1, 3, 6])
+        self.install(binary=b"another build")                   # the same path, another hash
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
         self.assertEqual([k[:2] for k in self.kills], [(77, signal.SIGTERM)])
-        self.assertEqual(m.states, [1, 2, 4, 5, 6])
-        with open(self.path, "rb") as f:
-            self.assertEqual(f.read(), self.bin)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assert_installed()
         self.assert_started()
+
+    def test_ours_running_without_current_is_installed_not_started(self):
+        self.install()
+        os.unlink(self.current)
+        self.running(77, self.path)
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(m.states, [1, 2, 4, 7, 6])
+        self.assertEqual((self.kills, self.popens), ([], []))
+        self.assert_installed()
 
     def test_dev_service_left_alone(self):
         self.running(55, self.dev)
@@ -409,11 +725,30 @@ class TestLoader(LoaderCase):
         self.assertEqual(self.run_loader(), 0)
         self.assertEqual(self.kills, [])
         self.assertEqual(self.popens, [])
-        self.assertEqual(self.ring_reads(), [])
-        self.assertEqual(m.states, [1, 6])
+        self.assertEqual(m.states, [1, 2, 4, 7, 6])             # installed, not started
         self.assertEqual(self.sram(0x10A1), 6)
+        self.assert_installed()
 
-    def test_older_release_killed_and_removed(self):
+    def test_dev_service_and_installed(self):
+        self.install()
+        self.running(55, self.dev)
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(m.states, [1, 3, 6])
+        self.assertEqual((self.kills, self.popens), ([], []))
+
+    def test_other_release_dir_daemon_killed(self):
+        other = self.install("v9", b"other firmware", fwid="otherfw")
+        self.running(89, other)
+        self.running(90, "/usr/bin/python3")
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual([k[:2] for k in self.kills], [(89, signal.SIGTERM)])
+        self.assertTrue(os.path.exists(other))                  # stopped, its install kept
+        self.assertTrue(os.path.isdir(os.path.join(self.proc, "90")))
+        self.assert_started()
+
+    def test_tmp_daemon_of_old_model_killed(self):
         old = os.path.join(self.tmp, "nextboxd-%s-old" % FWID)
         other = os.path.join(self.tmp, "nextboxd-otherfw-9")
         for p in (old, other):
@@ -421,7 +756,6 @@ class TestLoader(LoaderCase):
                 f.write(b"old")
         self.running(88, old)
         self.running(89, other)
-        self.running(90, "/usr/bin/python3")
         self.stubborn.add(88)
         self.stage()
         self.assertEqual(self.run_loader(), 0)
@@ -431,21 +765,36 @@ class TestLoader(LoaderCase):
         t_kill = [t for p, s, t in self.kills if p == 88 and s == signal.SIGKILL][0]
         self.assertGreaterEqual(t_kill - t_term, 3)
         self.assertLess(t_kill - t_term, 3.5)
-        self.assertFalse(os.path.exists(old))
+        self.assertFalse(os.path.exists(old))                   # the earlier model's /tmp files go
         self.assertFalse(os.path.exists(other))
-        self.assertTrue(os.path.isdir(os.path.join(self.proc, "90")))
+        self.assert_installed()
         self.assert_started()
 
-    def test_old_binaries_of_this_fwid_removed(self):
-        keep = os.path.join(self.tmp, "nextboxd-otherfw-1")
-        gone = [os.path.join(self.tmp, "nextboxd-%s-%s" % (FWID, v)) for v in ("v0.1", "v0.2.part")]
-        for p in gone + [keep]:
-            with open(p, "wb") as f:
-                f.write(b"x")
-        self.stage()
+    def test_deleted_exe_forms(self):
+        # readlink of /proc/<pid>/exe gives "<path> (deleted)" once the file is gone or replaced
+        self.install()
+        self.running(55, self.dev + " (deleted)")               # the dev service: still left alone
+        self.running(60, self.path + " (deleted)")              # not the installed file: stopped
+        self.running(61, os.path.join(self.tmp, "nextboxd-%s-v0 (deleted)" % FWID))
+        self.running(62, os.path.join(self.home, "otherfw", "nextboxd-otherfw-v1 (deleted)"))
+        m = self.stage()
         self.assertEqual(self.run_loader(), 0)
-        self.assertEqual(self.left_in_tmp(), sorted([os.path.basename(self.path), os.path.basename(keep),
-                                                     "nextboxd-%s.log" % FWID]))
+        self.assertEqual(sorted(k[:2] for k in self.kills),
+                         [(60, signal.SIGTERM), (61, signal.SIGTERM), (62, signal.SIGTERM)])
+        self.assertEqual(m.states, [1, 3, 6])
+        self.assertEqual(self.popens, [])
+
+    def test_ours_deleted_is_stopped_and_started_again(self):
+        # the kernel opens a deleted exe's running inode: here a file at the "(deleted)" name with the right hash
+        self.install()
+        shutil.copy(self.path, self.path + " (deleted)")
+        self.addCleanup(os.unlink, self.path + " (deleted)")
+        self.running(60, self.path + " (deleted)")
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual([k[:2] for k in self.kills], [(60, signal.SIGTERM)])
+        self.assertEqual(m.states, [1, 3, 5, 6])
+        self.assert_started()
 
     def test_start_failure_exit_7(self):
         self.rc = 1
@@ -463,14 +812,52 @@ class TestLoader(LoaderCase):
                     raise exc
                 self.assertEqual(self.run_loader(popen=popen), code)
 
-    def test_tmp_unwritable_exit_8(self):
+    def test_log_unwritable_exit_7(self):
         self.stage()
-        self.assertEqual(self.run_loader(tmp=os.path.join(self.dir, "missing")), 8)
+        self.assertEqual(self.run_loader(tmp=os.path.join(self.dir, "missing")), 7)
         self.assertEqual(self.popens, [])
 
+    def test_install_folder_unwritable_exit_8(self):
+        with open(os.path.join(self.dir, "afile"), "w") as f:
+            f.write("x")
+        m = self.stage()
+        self.assertEqual(self.run_loader(home=os.path.join(self.dir, "afile", "release")), 8)
+        self.assertEqual(self.ring_reads(), [])                 # found before the transfer
+        self.assertEqual(m.states, [1])
+        self.assertEqual(self.sram(0x10A2), 8)
+        self.assertEqual(self.popens, [])
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes anywhere")
+    def test_install_folder_read_only_exit_8(self):
+        os.makedirs(self.folder)
+        os.chmod(self.folder, 0o555)
+        self.addCleanup(os.chmod, self.folder, 0o755)
+        self.stage()
+        self.assertEqual(self.run_loader(), 8)
+        self.assertEqual(self.ring_reads(), [])
+        self.assertEqual(self.popens, [])
+
+    def test_fwid_charset_exit_9(self):
+        cases = {"dash": "a-b", "dot": "a.b", "slash": "../x", "space": "a b", "empty": "", "high": b"\xe9t\xe9",
+                 "nul inside": b"ab\0cd"}
+        for name, fwid in cases.items():
+            with self.subTest(name):
+                m = self.stage(fwid=fwid)
+                self.assertEqual(self.run_loader(), 9)
+                self.assertEqual(m.states, [1])
+                self.assertEqual(self.sram(0x10A2), 9)
+        with self.subTest("8 characters"):
+            self.folder = os.path.join(self.home, "Ab3_5678")
+            self.name = "nextboxd-Ab3_5678-%s" % VER
+            self.path = os.path.join(self.folder, self.name)
+            self.stage(fwid="Ab3_5678")
+            self.assertEqual(self.run_loader(), 0)
+            self.assertTrue(os.path.exists(self.path))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "x")))
+
     def test_unknown_format_exit_9(self):
-        cases = {"fmt": dict(fmt=2), "comp": dict(comp=3), "fwid": dict(fwid="../x"), "fwid dash": dict(fwid="a-b"),
-                 "empty fwid": dict(fwid=""), "version": dict(ver="1/2"), "empty version": dict(ver="")}
+        cases = {"fmt": dict(fmt=2), "comp": dict(comp=3), "version": dict(ver="1/2"), "version space": dict(ver="1 2"),
+                 "empty version": dict(ver="")}
         for name, kw in cases.items():
             with self.subTest(name):
                 m = self.stage(**kw)
@@ -481,11 +868,13 @@ class TestLoader(LoaderCase):
             self.stage()
             self.fake.sram[BASE + 0x1000] = ord("X")
             self.assertEqual(self.run_loader(), 9)
-        with self.subTest("ring"):
-            self.stage()
-            self.fake.sram[BASE + 0x1080] = 0
-            self.assertEqual(self.run_loader(), 9)
+        for n in (0, 9):
+            with self.subTest(ring=n):
+                self.stage()
+                self.fake.sram[BASE + 0x1080] = n
+                self.assertEqual(self.run_loader(), 9)
         self.assertEqual(self.popens, [])
+        self.assertFalse(os.path.exists(self.home))
 
     def test_no_lzma_exit_2(self):
         self.running(88, os.path.join(self.tmp, "nextboxd-%s-old" % FWID))
@@ -505,9 +894,48 @@ class TestLoader(LoaderCase):
             return real(tx, speed)
         self.spi.xfer2 = xfer2
         self.assertEqual(self.run_loader(), 1)
-        self.assertEqual(self.left_in_tmp(), [])               # the .part removed
+        self.assertEqual(self.listing(), [])
         self.assertEqual(self.sram(0x10A2), 1)
         self.assertEqual(self.popens, [])
+        with open(self.lock, "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)        # the lock was let go
+
+    def test_part_removed_even_when_err_cannot_be_written(self):
+        # an unmapped error while the .part is on the card, and the SPI gone too: each cleanup step has its guard
+        real_fsync, real_xfer = os.fsync, self.spi.xfer2
+        broken = []
+
+        def fsync(fd):
+            if not stat.S_ISDIR(os.fstat(fd).st_mode) and os.fstat(fd).st_size == len(self.bin):
+                self.assertTrue(os.path.exists(self.path + ".part"))
+                broken.append(1)
+                raise RuntimeError("card gone")
+            real_fsync(fd)
+
+        def xfer2(tx, speed):
+            if broken:
+                raise RuntimeError("SPI gone")
+            return real_xfer(tx, speed)
+        self.spi.xfer2 = xfer2
+        self.stage()
+        with mock.patch.object(os, "fsync", fsync):
+            self.assertEqual(self.run_loader(), 1)
+        self.assertEqual(broken, [1])
+        self.assertEqual(self.listing(), [])
+
+    def test_current_part_removed_on_failure(self):
+        real = os.replace
+
+        def replace(src, dst, *a, **kw):
+            if os.path.basename(dst) == "current":
+                self.assertTrue(os.path.exists(src))
+                raise OSError(30, "Read-only file system")
+            real(src, dst, *a, **kw)
+        self.stage()
+        with mock.patch.object(os, "replace", replace):
+            self.assertEqual(self.run_loader(), 8)
+        self.assertNotIn("current.part", self.listing())
+        self.assertNotIn("current", self.listing())
 
     def test_every_transaction_locked_at_2mhz(self):
         self.stage()
@@ -583,10 +1011,17 @@ def run_line(d, fake, nextspi=None, lock=None, base=BASE):
         return r, pickle.load(f)
 
 
-def loader_for_line(src, tmp, proc, lock):
-    """The loader text with run()'s default tmp, proc and lock replaced (each found exactly once, in either quote)."""
-    for old, new in (("/tmp", tmp), ("/proc", proc), ("/run/nextspi.lock", lock)):
-        n = 0
+# run()'s defaults that loader_for_line may replace, by keyword.
+LINE_DEFAULTS = {"home": "/opt/nextbox/release", "tmp": "/tmp", "proc": "/proc", "mounts": "/proc/mounts",
+                 "lock": "/run/nextspi.lock", "persist": "/opt/nextpi/bin/nextpi-admin_persist",
+                 "deletes": "/run/nextpi-persist-deletes"}
+
+
+def loader_for_line(src, **paths):
+    """The loader text with run()'s default paths replaced (LINE_DEFAULTS' keywords; each default found exactly
+    once, in either quote)."""
+    for key, new in paths.items():
+        old, n = LINE_DEFAULTS[key], 0
         for q in "\"'":
             n += src.count(q + old + q)
             src = src.replace(q + old + q, q + new + q)
@@ -606,32 +1041,39 @@ def quick_minify(src):
 
 
 def fresh_via_line(test, src):
-    """test_nbboot's fresh transfer through the stage-1 line, the loader given as minified text (at most 4,000
-    bytes). The binary is a shell script that writes its pid and sleeps, so the start check passes; it is
-    stopped after. Returns the CompletedProcess."""
+    """test_nbboot's fresh install through the stage-1 line, the loader given as minified text (compressed here to
+    at most 4,000 bytes). The install folder, tmp, proc, mounts (RW mode), the persist and its list are under a temp
+    folder. The binary is a shell script that writes its pid and sleeps, so the start check passes; it is stopped
+    after. Returns the CompletedProcess."""
     d = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
     test.addCleanup(shutil.rmtree, d, True)
-    tmp, proc, lock = (os.path.join(d, x) for x in ("tmp", "proc", "l"))
-    os.mkdir(tmp)
-    os.mkdir(proc)
+    paths = {k: os.path.join(d, k) for k in ("home", "tmp", "proc", "mounts", "lock", "persist", "deletes")}
+    os.mkdir(paths["tmp"])
+    os.mkdir(paths["proc"])
+    with open(paths["mounts"], "w") as f:
+        f.write(MOUNTS_RW)
     pidf = os.path.join(d, "pid")
     binary = ("#!/bin/sh\necho $$ >%s\nexec sleep 5\n#%s\n" % (pidf, test_binary(20000).hex())).encode()
-    loader = loader_for_line(src, tmp, proc, lock).encode()
+    loader = pack_loader(loader_for_line(src, **paths))
     test.assertLessEqual(len(loader), 4000)
     fake = FakeNext()
     fake.frames = None
     hdr, z = make_payload(binary, loader=loader)
     m = NextModel(fake, hdr, z, loader=loader)
-    r, after = run_line(d, fake, nextspi="/bin/sh", lock=lock)
+    r, after = run_line(d, fake, nextspi="/bin/sh", lock=paths["lock"])
     if os.path.exists(pidf):
         with open(pidf) as f, contextlib.suppress(OSError, ValueError):
             os.kill(int(f.read()), signal.SIGTERM)
     test.assertTrue(r.stdout.endswith("NB-E0\n"), r.stdout + r.stderr)
-    with open(os.path.join(tmp, "nextboxd-%s-%s" % (FWID, VER)), "rb") as f:
+    folder = os.path.join(paths["home"], FWID)
+    with open(os.path.join(folder, "nextboxd-%s-%s" % (FWID, VER)), "rb") as f:
         test.assertEqual(f.read(), binary)
+    with open(os.path.join(folder, "current")) as f:
+        test.assertEqual(f.read(), current_line(VER, binary))
+    test.assertFalse(os.path.exists(paths["persist"]) or os.path.exists(paths["deletes"]))
     test.assertGreater(m.chunks, 1)
     test.assertEqual(after.sram[BASE + 0x10A1], 6)
-    test.assertEqual(after.on_sram_write.states, [1, 2, 4, 5, 6])
+    test.assertEqual(after.on_sram_write.states, [1, 2, 4, 7, 5, 6])
     test.assertEqual(after.on_sram_write.filled, m.chunks)
     return r
 
@@ -643,6 +1085,7 @@ class TestStage1(unittest.TestCase):
         self.lock = os.path.join(self.dir, "nextspi.lock")
 
     def boot(self, loader, magic=b"NBBT"):
+        """A FakeNext with a boot page holding `loader` (already compressed) and no payload."""
         fake = FakeNext()
         fake.frames = None
         NextModel(fake, bytes(128), b"", loader=loader, magic=magic)
@@ -650,32 +1093,56 @@ class TestStage1(unittest.TestCase):
 
     def test_stage1_line_runs_loader(self):
         marker = os.path.join(self.dir, "marker")
-        loader = ('open(%r,"w").write("%%d %%s %%s" %% (B, type(s).__name__, __name__))' % marker).encode()
-        r, _ = run_line(self.dir, self.boot(loader), nextspi="/bin/sh", lock=self.lock)
+        text = 'open(%r,"w").write("%%d %%s %%s" %% (B, type(s).__name__, __name__))' % marker
+        r, _ = run_line(self.dir, self.boot(pack_loader(text)), nextspi="/bin/sh", lock=self.lock)
         self.assertTrue(r.stdout.endswith("NB-E0\n"), r.stdout + r.stderr)
         with open(marker) as f:
             self.assertEqual(f.read(), "%d SpiDev __main__" % BASE)
 
+    def test_stage1_line_runs_a_4000_byte_loader(self):
+        marker = os.path.join(self.dir, "marker")
+        head, noise = 'open(%r,"w").write("ok")\n#' % marker, random.Random(2).randbytes(4000).hex()
+        lo, hi = 0, len(noise)
+        while lo < hi:                                         # the longest comment that still fits
+            mid = (lo + hi + 1) // 2
+            if len(pack_loader(head + noise[:mid] + "\n")) <= 4000:
+                lo = mid
+            else:
+                hi = mid - 1
+        loader = pack_loader(head + noise[:lo] + "\n")
+        self.assertGreaterEqual(len(loader), 3995)
+        r, _ = run_line(self.dir, self.boot(loader), nextspi="/bin/sh", lock=self.lock)
+        self.assertTrue(r.stdout.endswith("NB-E0\n"), r.stdout + r.stderr)
+        self.assertTrue(os.path.exists(marker))
+
     def test_stage1_loader_exit_code_reaches_the_reply(self):
-        r, _ = run_line(self.dir, self.boot(b"raise SystemExit(7)"), nextspi="/bin/sh", lock=self.lock)
-        self.assertTrue(r.stdout.endswith("NB-E7\n"), r.stdout + r.stderr)
+        for code in (7, 10):
+            with self.subTest(code=code):
+                r, _ = run_line(self.dir, self.boot(pack_loader("raise SystemExit(%d)" % code)), nextspi="/bin/sh",
+                                lock=self.lock)
+                self.assertTrue(r.stdout.endswith("NB-E%d\n" % code), r.stdout + r.stderr)
+
+    def test_stage1_not_zlib_exit_1(self):
+        r, _ = run_line(self.dir, self.boot(b"pass"), nextspi="/bin/sh", lock=self.lock)
+        self.assertTrue(r.stdout.endswith("NB-E1\n"), r.stdout + r.stderr)
 
     @unittest.skipIf(os.path.exists("/opt/nextpi/bin/nextspi"), "this host has nextspi")
     def test_stage1_line_exit_3_without_nextspi(self):
-        r, _ = run_line(self.dir, self.boot(b"pass"), lock=self.lock)
+        r, _ = run_line(self.dir, self.boot(pack_loader("pass")), lock=self.lock)
         self.assertTrue(r.stdout.endswith("NB-E3\n"), r.stdout + r.stderr)
 
     def test_stage1_bad_magic_exit_4(self):
-        r, _ = run_line(self.dir, self.boot(b"pass", magic=b"NBBX"), nextspi="/bin/sh", lock=self.lock)
+        r, _ = run_line(self.dir, self.boot(pack_loader("pass"), magic=b"NBBX"), nextspi="/bin/sh", lock=self.lock)
         self.assertTrue(r.stdout.endswith("NB-E4\n"), r.stdout + r.stderr)
 
-    def test_minified_loader_fits(self):
+    def test_loader_compressed_fits(self):
         with open(NBBOOT_PY) as f:
-            self.assertLessEqual(len(quick_minify(f.read()).encode()), nbpl()["NBPL_S2_MAX"])
+            self.assertLessEqual(len(pack_loader(quick_minify(f.read()))), nbpl()["NBPL_S2_MAX"])
 
     def test_stage1_line_runs_nbboot(self):
         with open(NBBOOT_PY) as f:
             fresh_via_line(self, quick_minify(f.read()))
+
 
 if __name__ == "__main__":
     unittest.main()
