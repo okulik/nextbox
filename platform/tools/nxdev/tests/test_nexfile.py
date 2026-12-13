@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: MIT
+import contextlib
+import io
 import os
+import tempfile
 import unittest
 
 import nexfile
@@ -8,7 +11,7 @@ FIX = os.path.join(os.path.dirname(__file__), "fixtures", "hello.nex")
 
 
 def make_nex(banks, version=b"V1.2", flags=0, pc=0x8000, sp=0x5AFF, border=3,
-             entry=0, palette=None, screen_len=0, core=(3, 1, 5)):
+             entry=0, palette=None, screen_len=0, core=(3, 1, 5), handle=0xBBAA):
     """Build a NEX image. banks: list of bank numbers present (data = bank number byte)."""
     h = bytearray(512)
     h[0:4] = b"Next"
@@ -25,7 +28,7 @@ def make_nex(banks, version=b"V1.2", flags=0, pc=0x8000, sp=0x5AFF, border=3,
     h[135:138] = bytes(core)
     h[138] = 0x77  # hires colour: must not be mistaken for entry/core
     h[139] = entry
-    h[140:142] = b"\xAA\xBB"  # file handle address
+    h[140:142] = handle.to_bytes(2, "little")  # file handle address
     out = bytes(h)
     if palette is not None:
         out += palette
@@ -91,6 +94,45 @@ class TestNexFile(unittest.TestCase):
         n = nexfile.NexFile.parse(make_nex([5], flags=0x82, screen_len=6912))
         self.assertIsNone(n.palette)
         self.assertEqual(n.banks[0][1], bytes([5]) * 16384)
+
+    def test_file_handle_addr(self):
+        n = nexfile.NexFile.parse(make_nex([5, 2], handle=0x5C80))
+        self.assertEqual(n.file_handle_addr, 0x5C80)
+        self.assertEqual(nexfile.NexFile.parse(make_nex([5], handle=0)).file_handle_addr, 0)
+
+    def test_payload_offset_after_banks(self):
+        n = nexfile.NexFile.parse(make_nex([5, 2, 0, 30]))
+        self.assertEqual(n.flags, 0)
+        self.assertEqual(n.payload_offset, 512 + 4 * 16384)
+
+    def test_payload_offset_with_palette(self):
+        pal = bytes(range(256)) * 2
+        n = nexfile.NexFile.parse(make_nex([5, 2], flags=0x01, palette=pal, screen_len=49152))
+        self.assertEqual(n.flags, 0x01)
+        self.assertEqual(n.payload_offset, 512 + 512 + 49152 + 2 * 16384)
+        n = nexfile.NexFile.parse(make_nex([5], flags=0x82, screen_len=6912))
+        self.assertEqual(n.payload_offset, 512 + 6912 + 16384)
+
+    def test_trailing_bytes_ignored(self):
+        raw = make_nex([5, 2, 0, 30])
+        n = nexfile.NexFile.parse(raw + b"NBSPIKE-PAYLOAD-" + bytes(range(256)) * 4)
+        self.assertEqual([b for b, _ in n.banks], [5, 2, 0, 30])
+        self.assertEqual(n.banks[-1][1], bytes([30]) * 16384)
+        self.assertEqual(n.payload_offset, len(raw))
+
+    def test_main_prints_the_fields(self):
+        raw = make_nex([5, 2, 0, 30], handle=0x5C80)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.nex")
+            with open(path, "wb") as f:
+                f.write(raw + b"NBSPIKE-PAYLOAD-")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(nexfile.main([path]), 0)
+        text = out.getvalue()
+        for want in ("version V1.2", "banks 5 2 0 30", "flags 0x00", "file_handle_addr 0x5C80",
+                     "payload_offset %d" % len(raw), "size %d" % (len(raw) + 16)):
+            self.assertIn(want, text)
 
     def test_truncated_banks(self):
         with self.assertRaises(ValueError):

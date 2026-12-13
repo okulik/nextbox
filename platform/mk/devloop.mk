@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
+        nxdev-deploy run-next install-launcher sd-put dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -94,6 +94,20 @@ install-launcher:
 	  echo "$$f.nex installed and verified in $(DEVDIR)"; done'
 	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
 	@echo "start $(DEVDIR)/nbdev.nex on the Next (Browser), then: make run-next APP=hello"
+
+# sd-put FILE=build/next/x.nex DEST=C:/NEXTBOX/x.nex: put one file on the Next's card through spiserve, as
+# install-launcher does: DEST's folder made (an error, e.g. that it is there already, is ignored), the file put, read
+# back and compared, then spiserve stopped (QUIT=0 leaves it running). spiserve must already run on the Next.
+sd-put:
+	@test -n "$(FILE)" && test -n "$(DEST)" || { echo 'usage: make sd-put FILE=<path> DEST=C:/NEXTBOX/<name> [QUIT=0]'; exit 2; }
+	@test -f "$(FILE)" || { echo "sd-put: no file $(FILE)"; exit 1; }
+	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
+	scp -q "$(FILE)" nextpi:/tmp/sd-put.bin
+	-ssh nextpi '$(NEXTSPI) fs mkdir "$(patsubst %/,%,$(dir $(DEST)))"'
+	ssh nextpi 'set -e; $(NEXTSPI) fs put /tmp/sd-put.bin "$(DEST)"; rm -f /tmp/sd-put.chk; \
+	  $(NEXTSPI) fs get "$(DEST)" /tmp/sd-put.chk; cmp /tmp/sd-put.bin /tmp/sd-put.chk; \
+	  rm -f /tmp/sd-put.bin /tmp/sd-put.chk; echo "$(DEST) put and verified"'
+	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
 
 # DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
 # with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code

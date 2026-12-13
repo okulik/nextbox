@@ -10,7 +10,9 @@ Header layout (offsets), per z88dk's `struct nex_hdr` in src/appmake/zx-util.c
   139 entry bank (V1.2), 140..141 file handle addr (V1.2), 142 exp bus (V1.3).
 
 Only the fields nxdev needs are exposed. Palette and loading-screen blocks are
-skipped correctly so the bank offsets are right.
+skipped correctly so the bank offsets are right. Bytes after the last bank (a
+payload the NEX loader does not read) are ignored; payload_offset is where they
+start.
 """
 
 BANK_SIZE = 16384
@@ -45,6 +47,9 @@ class NexFile:
         self.entry_bank = 0
         self.palette = None
         self.core_min = (0, 0, 0)
+        self.flags = 0             # loading screen flags (byte 10)
+        self.file_handle_addr = 0  # where the loader writes the open file handle (bytes 140-141), 0 = closed
+        self.payload_offset = 0    # the end of the last bank: where the NEX loader stops reading
 
     @classmethod
     def parse(cls, data):
@@ -58,13 +63,14 @@ class NexFile:
         n.header = data[:HEADER_SIZE]
         n.version = ver
         n.ram_required = data[8]
-        flags = data[10]
+        flags = n.flags = data[10]
         n.border = data[11]
         n.sp = int.from_bytes(data[12:14], "little")
         n.pc = int.from_bytes(data[14:16], "little")
         present = [b for b in range(112) if data[18 + b]]
         n.core_min = (data[135], data[136], data[137])
         n.entry_bank = data[139]
+        n.file_handle_addr = int.from_bytes(data[140:142], "little")
 
         off = HEADER_SIZE
         if flags:
@@ -81,4 +87,27 @@ class NexFile:
                     raise ValueError("NEX file truncated in bank %d" % b)
                 n.banks.append((b, chunk))
                 off += BANK_SIZE
+        n.payload_offset = off
         return n
+
+
+def main(argv=None):
+    """Print the fields of each NEX file named: python3 nexfile.py <file.nex>..."""
+    import sys
+    paths = sys.argv[1:] if argv is None else argv
+    if not paths:
+        print("usage: nexfile.py <file.nex>...", file=sys.stderr)
+        return 2
+    for path in paths:
+        with open(path, "rb") as f:
+            data = f.read()
+        n = NexFile.parse(data)
+        print("%s: version %s, banks %s, pc 0x%04X, sp 0x%04X, entry bank %d, flags 0x%02X, "
+              "file_handle_addr 0x%04X, payload_offset %d, size %d"
+              % (path, n.version, " ".join(str(b) for b, _ in n.banks), n.pc, n.sp, n.entry_bank, n.flags,
+                 n.file_handle_addr, n.payload_offset, len(data)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
