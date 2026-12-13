@@ -34,7 +34,8 @@ NB_IMAGE := nextbox/pi-build:3.23
 # only takes the variables above.
 ifdef NB_TOP
 
-VERSION := $(shell git describe --always --dirty 2>/dev/null || echo unknown)
+# --tags: a lightweight tag (git tag v0.6.0) names the release as an annotated one does (git tag -a).
+VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
 
 # The release header of the Next app: the version (VERSION, the one this make run also gives nextboxd as
 # NEXTBOXD_VERSION and the payload: release.mk), in capitals for the screen, and the installed file the module names
