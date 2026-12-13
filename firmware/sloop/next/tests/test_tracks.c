@@ -311,6 +311,23 @@ static void test_dial_art(void)
     CHECK(host_ch[LY_DIAL_Y + 2][LY_DIAL_X(0) + 2] == 0 && host_ch[LY_DIAL_Y + 2][LY_DIAL_X(0) + 3] == 0);
 }
 
+/* tracks_prep (main, before the launch: the heartbeat must move across the first full draw) lays out the rings
+ * once; a later first full draw over another screen, whatever the dial tile definitions hold then, draws the
+ * dials as test_dial_art */
+static void test_prep_first(void)
+{
+    sl_view_t v = fresh();
+
+    scr_init();
+    tracks_prep();
+    memset(host_tdef, 0x55, sizeof host_tdef);      /* what the install screen and the rest leave there */
+    memset(&app_dials, 0, sizeof app_dials);
+    tracks_draw(&v, SLD_ALL, 1);
+    CHECK(dial_px(0, ART_FULL) == 0);
+    CHECK(dial_px(0, ART_DIM) > 150 && dial_px(0, ART_DIM) < 400);
+    CHECK(dial_px(0, ART_WHITE) > 20);
+}
+
 /* A dial redrawn step by step (only the pixels that change) ends as a dial drawn from scratch at the last value */
 static void test_dial_incremental(void)
 {
@@ -437,6 +454,7 @@ static void test_song_name_and_corner(void)
 
 int main(void)
 {
+    RUN(test_prep_first);             /* first: the ring layout is done once per run */
     RUN(test_names);
     RUN(test_values);
     RUN(test_steps);

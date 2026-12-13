@@ -90,6 +90,7 @@ int mb_tick(mailbox_t *m, uint64_t now_us, mb_event_t *out, int max);
 
 mb_state_t  mb_state(const mailbox_t *m);
 int         mb_page(const mailbox_t *m);           /* attached page, -1 when idle */
+int         mb_dev(const mailbox_t *m);            /* the attached app's FLAGS has DEV (a dev build) */
 const char *mb_reason(const mailbox_t *m);         /* why it last detached or refused a page ("" if never) */
 uint32_t    mb_z80_dropped(const mailbox_t *m);    /* events the Z80 dropped (ring full) since the attach */
 uint32_t    mb_link_errors(const mailbox_t *m, int *first, int *last);   /* count; first/last error codes */

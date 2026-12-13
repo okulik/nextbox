@@ -50,6 +50,14 @@
  * keeps them; SLC_SOLO sets them, from the GLO layer later). The state block says which track the engine has
  * selected; once no SELECT has been in flight for SEL_WAIT frames, the app takes that track if it differs, so the
  * two cannot disagree for long.
+ * The launch of a release (launch.h, spec 7): the NEX handle (_z_fd_nex, which the NEX loader writes) decides release
+ * or dev before mb_open (launch_mode, bank 35); a release takes its boot and ring pages before kbd_start, into the
+ * launch block (mb_alloc_page is called from here: IDE_BANK pages RAM 7 into slot 6 while it runs); after files_start
+ * launch_choose says start, install or ask. An install or the question block on the install screen (lframe each
+ * frame, the heartbeat moving) until it ends; then TRACKS. A start shows TRACKS at once, and lframe each frame takes a
+ * step and says what the status bar shows: NO PI or nothing as before, or the text of the launch (LV.status, in the
+ * launch block in bank 5). ENTER (ACT_REC) goes to launch_enter: the retry of the launch while the app is not
+ * connected, else SLC_REC.
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #include <arch/zxn.h>
 #include <z80.h>
@@ -88,6 +96,7 @@
 #include "vals.h"
 #include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
 #include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
+#include "launch.h"              /* the launch of a release: banks 35 and 36 */
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -101,15 +110,19 @@
 #define SEL_NONE    0xFF
 
 static const char FWID[] = "sloop";
-static const char NOPI[] = "NO PI: NEXTBOXD NOT RUNNING";
 static const char NOTYET[] = "NOT YET";
 static const char DRUMTRK[] = "DRUM TRACK";   /* ENV, LFO, SEL, ARP on the drum track (row 175) */
 
+/* The NEX loader writes the handle of the open NEX file here: appmake puts the address of __z_fd_nex into the NEX
+ * header (bytes 140-141, mapcheck checks the symbol). 0xFF: pushed by nxdev push, no file (launch.h) */
+uint8_t _z_fd_nex = 0xFF;
+
 /* Public: the map names them, for a look through pidbg */
+uint16_t app_launch_ms;           /* kbd_ticks at the first attach (launch.h) */
 uint8_t app_page;
 uint16_t app_frames;
 al_t app_link;                    /* the link (applink.h): pi_ok, have, nopi, the view sent, the slot seqs */
-uint8_t app_nopi;                 /* the NO PI message is on the key-help line */
+uint8_t app_nopi;                 /* NO PI (1) or a text of the launch (2..254, launch.h) is on the key-help line */
 sl_view_t app_view;               /* the last state */
 vals_t app_vals;                  /* the values of the screen shown (vals.h): the frame and what is pending */
 dials_t app_dials;                /* the TRACKS dials, the sound and the tempo: what is pending */
@@ -235,7 +248,10 @@ static void act(act_t a, uint8_t rep)
      * toggle would close the take; SLR_TOGGLE is ignored then): the REC screen shows then (rec_follow, before the
      * keys) and rec_key takes them first. */
     case ACT_PLAY:        send(SLC_TRANSPORT, TOGGLE); break;
-    case ACT_REC:         send(SLC_REC, b); break;                              /* b[0] SLR_TOGGLE */
+    case ACT_REC:                                       /* SLC_REC SLR_TOGGLE; not connected: the retry of the */
+        screen_bank(SB_LAUNCH);                         /* launch (launch.h) */
+        launch_enter();
+        break;
     case ACT_UNDO:
     case ACT_REDO:        b[0] = a.k == ACT_REDO; send(SLC_UNDO, b); break;   /* on every screen */
     case ACT_OCT_DN:      keys_octave(-1); break;
@@ -531,6 +547,19 @@ static void draw(sl_diff_t diff, uint8_t full)
     }
 }
 
+/* A frame of the launch (launch.h): bank 35, then bank 36 with what it returned, which it returns */
+static uint8_t lframe(uint8_t filebusy) __z88dk_fastcall
+{
+    uint8_t r;
+
+    screen_bank(SB_LAUNCH);
+    r = launch_frame(filebusy);
+    screen_bank(SB_LSCREEN);
+    lscreen_frame(r);
+    return r;
+}
+
+/* The next frame, and APP_HB moved (nextboxd attaches to a live app only) */
 static void frame_wait(void)
 {
     static uint8_t t0;
@@ -538,19 +567,26 @@ static void frame_wait(void)
     while ((uint8_t)(*(volatile uint8_t *)&kbd_ticks - t0) < FRAME_TICKS)
         ;
     t0 = *(volatile uint8_t *)&kbd_ticks;
+    app_frames++;
+    MB[SLNX_OFF_APP_HB] = (uint8_t)app_frames;
+    MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
 }
 
 int main(void)
 {
-    uint8_t nopi, full;
+    uint8_t nopi, full, n;
     sl_diff_t diff;
 
+    screen_bank(SB_LAUNCH);
+    n = launch_mode(_z_fd_nex);  /* release or dev; esx_mmu0 and esx_mmu1 are 0xFF (the ROM) until files_start */
     app_page = mb_open(FWID);
     if (app_page == 0xFF) {
         z80_outp(0xFE, 2);       /* red border: NextZXOS gave no page */
         for (;;)
             ;
     }
+    while (n)                    /* a release: its boot page and ring pages, before the OPEN list */
+        LV.page[--n] = mb_alloc_page();
     app_list_page = mb_alloc_page();   /* the OPEN list (open.h): none, and OPEN says NO MEMORY */
     if (app_list_page == 0xFF)
         app_list_page = 0;
@@ -574,16 +610,20 @@ int main(void)
     screen_bank(SB_LMAP);
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
+    screen_bank(SB_TRACKS);
+    tracks_prep();               /* the dial rings, before APP_HB moves (tracks.h): not in the first full draw */
     screen_bank(SB_FILES);
     files_start();               /* the temp files recovered, SETTINGS.CFG read (files.h) */
+    screen_bank(SB_LAUNCH);
+    if (launch_choose() >= LAUNCH_INSTALL)
+        do                       /* the install screen: it blocks */
+            frame_wait();
+        while (lframe(0) == LAUNCH_SHOWN);
     mouse_init();                /* the pointer hidden until the mouse moves (mouse.h) */
     draw(0, 1);
 
     for (;;) {
         frame_wait();
-        app_frames++;
-        MB[SLNX_OFF_APP_HB] = (uint8_t)app_frames;
-        MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
         full = 0;
         diff = read_state(&full);
         if (diff & SLD_REC) {         /* the REC screens follow the state; SLC_VIEW at the switch */
@@ -598,7 +638,7 @@ int main(void)
             help(app_msg);
         }
         screen_bank(SB_FILES);        /* the file job, a step a frame (files.h), after the state, before the keys */
-        files_frame();
+        n = files_frame();
         fsay();
         if (files_held.k != ACT_NONE) {   /* the play key held during the job, now that it ended */
             act(files_held, 0);
@@ -608,10 +648,10 @@ int main(void)
         switched();                   /* a track from the state: NOTES and DRUMS follow it */
         keys();
         mouse();
-        nopi = app_link.nopi;
-        if (nopi != app_nopi) {
+        nopi = lframe(n);             /* a step of the launch, no esxDOS call during a file job; NO PI (1), nothing */
+        if (nopi != app_nopi) {       /* (0), or a text of the launch in LV.status (2..254, a new one each change) */
             app_nopi = nopi;
-            screens_status(nopi ? NOPI : 0);   /* to every screen, shown or not */
+            screens_status(nopi ? LV.status : 0);   /* to every screen, shown or not */
         }
         draw(diff, full);
         send_select();

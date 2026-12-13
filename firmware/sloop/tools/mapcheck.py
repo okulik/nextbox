@@ -6,13 +6,16 @@
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
-- The screen banks BANK_24..BANK_27 and BANK_29..BANK_34 (MMU slots 6-7; bank 28 is the shared page): each section
-  at most 16,384 bytes, but BANK_31 and BANK_32 at most 8,192 (code, rodata and their variables): MMU slot 7 is their
-  data window (the file area, the list page), so only slot 6 holds them; BANK_33 at most 13,568, up to the buffers
-  of the page screens at 0xF500 in its second page (pages_ram.asm); and BANK_34 at most 15,360, up to the buffers of
-  HOME at 0xFC00 in its second page (home_ram.asm): pg_fetch maps the second bulk page into slot 6 for its copy, so
-  slot 7 stays the bank while the screen runs (plan 5b tasks 5 and 6). --limit BANK=BYTES sets another limit for
-  one of those four, up to 16,384.
+- The screen banks BANK_24..BANK_27 and BANK_29..BANK_36 (MMU slots 6-7; bank 28 is the shared page): each section
+  at most 16,384 bytes, but BANK_31, BANK_32 and BANK_35 at most 8,192 (code, rodata and their variables): MMU slot 7
+  is their data window (the file area, the list page, the boot and ring pages of the launch), so only slot 6 holds
+  them; BANK_36 (the install screen and the texts of the launch) at most 8,192 too; BANK_33 at most 13,568, up to
+  the buffers of the page screens at 0xF500 in its second page (pages_ram.asm); and BANK_34 at most 15,360, up to the
+  buffers of HOME at 0xFC00 in its second page (home_ram.asm): pg_fetch maps the second bulk page into slot 6 for its
+  copy, so slot 7 stays the bank while the screen runs (plan 5b tasks 5 and 6). --limit BANK=BYTES sets another
+  limit for one of those six, up to 16,384.
+- __z_fd_nex (main.c _z_fd_nex) is in the map: appmake writes its address into the NEX header (bytes 140-141) only
+  then, and the NEX loader writes the handle of the open file there (spec row 208).
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
 
@@ -23,9 +26,9 @@ import sys
 
 RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
-BANKS = (24, 25, 26, 27, 29, 30, 31, 32, 33, 34)
+BANKS = (24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36)
 BANK_SIZE = 16384
-LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000}   # the others BANK_SIZE
+LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000, 35: 8192, 36: 8192}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
 # "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"
@@ -66,6 +69,9 @@ def check(syms, limits=None):
         out.append(f"BANK_{b}: {size} bytes, {limit - size} free")
         if size > limit:
             err.append(f"BANK_{b}: {size} bytes is over {limit}")
+    fd = need("__z_fd_nex")
+    if fd is not None:
+        out.append(f"__z_fd_nex at 0x{fd:04X} (the NEX header names it at bytes 140-141)")
     head, tail = need(f"__PAGE_{PAGE}_head"), need(f"__PAGE_{PAGE}_tail")
     if head is not None and tail is not None:
         # the values carry the page in bits 16 and up (0x380A00: page 56, 0x0A00)

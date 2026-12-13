@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
+        nxdev-deploy run-next install-launcher sd-put dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -18,7 +18,20 @@ TESTENG ?= 0
 nb-deploy-check:
 	@$(if $(and $(filter testeng,$(NB_VARIANT)),$(filter-out 1,$(TESTENG))),$(error refusing to deploy nextboxd-testeng as the Pi daemon; use the root Makefile, or TESTENG=1))true
 
+# One nextboxd per Pi: a release's nextboxd (installed in /opt/nextbox/release/<fwid>/, or an older one started
+# from /tmp) holds /run/nextboxd.lock, so the dev loop stops it first: SIGTERM, up to 3 s, then SIGKILL. The exe link
+# names the process, so the dev daemon (/opt/nextbox/nextboxd) and the release folder itself are left alone.
+define NB_STOP_RELEASE
+pids=; for p in /proc/[0-9]*; do e=$$(readlink $$p/exe 2>/dev/null); \
+case "$$e" in /opt/nextbox/release/*/nextboxd-*|/tmp/nextboxd-*) pids="$$pids $$(basename $$p)";; esac; done; \
+if [ -n "$$pids" ]; then echo "stop-release: stopping nextboxd$$pids"; kill $$pids 2>/dev/null; n=0; \
+while [ $$n -lt 3 ]; do alive=; for q in $$pids; do kill -0 $$q 2>/dev/null && alive=1; done; \
+[ -z "$$alive" ] && break; sleep 1; n=$$((n+1)); done; \
+for q in $$pids; do kill -0 $$q 2>/dev/null && kill -KILL $$q; done; else echo "stop-release: no release nextboxd running"; fi; true
+endef
+
 run-pi: nb-deploy-check pi
+	ssh nextpi '$(NB_STOP_RELEASE)'
 	ssh nextpi 'date -s @$(shell date +%s) >/dev/null && mkdir -p /opt/nextbox'
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/nextbox/nextboxd
 	rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/nextbox/nxdev/
@@ -44,6 +57,7 @@ pi-gdbserver-install:
 	BUILD=$(BUILD) IMAGE=$(NB_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
 
 pi-deploy-debug: nb-deploy-check pi
+	ssh nextpi '$(NB_STOP_RELEASE)'
 	ssh nextpi 'mkdir -p /opt/nextbox; rc-service nextboxd stop >/dev/null 2>&1; true'
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/nextbox/nextboxd
 
@@ -94,6 +108,20 @@ install-launcher:
 	  echo "$$f.nex installed and verified in $(DEVDIR)"; done'
 	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
 	@echo "start $(DEVDIR)/nbdev.nex on the Next (Browser), then: make run-next APP=hello"
+
+# sd-put FILE=build/next/x.nex DEST=C:/NEXTBOX/x.nex: put one file on the Next's card through spiserve, as
+# install-launcher does: DEST's folder made (an error, e.g. that it is there already, is ignored), the file put, read
+# back and compared, then spiserve stopped (QUIT=0 leaves it running). spiserve must already run on the Next.
+sd-put:
+	@test -n "$(FILE)" && test -n "$(DEST)" || { echo 'usage: make sd-put FILE=<path> DEST=C:/NEXTBOX/<name> [QUIT=0]'; exit 2; }
+	@test -f "$(FILE)" || { echo "sd-put: no file $(FILE)"; exit 1; }
+	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
+	scp -q "$(FILE)" nextpi:/tmp/sd-put.bin
+	-ssh nextpi '$(NEXTSPI) fs mkdir "$(patsubst %/,%,$(dir $(DEST)))"'
+	ssh nextpi 'set -e; $(NEXTSPI) fs put /tmp/sd-put.bin "$(DEST)"; rm -f /tmp/sd-put.chk; \
+	  $(NEXTSPI) fs get "$(DEST)" /tmp/sd-put.chk; cmp /tmp/sd-put.bin /tmp/sd-put.chk; \
+	  rm -f /tmp/sd-put.bin /tmp/sd-put.chk; echo "$(DEST) put and verified"'
+	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
 
 # DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
 # with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code

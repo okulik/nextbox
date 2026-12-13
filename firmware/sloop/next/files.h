@@ -18,7 +18,7 @@
  *     song in the settings after the load, as a failed load keeps the old song;
  *   - the settings save: the same with SLF_MAKE_CFG, ~SETTING.TMP and SETTINGS.CFG, the Pi image followed by the
  *     OPTS, NAME and CRC chunks of the Next (the CRC over the whole file before it); SLF_CFG_SAVED. None starts
- *     while OPEN is on screen (its rename would move the folder places of OPEN's rows): the one files.c starts by
+ *     while OPEN is on screen (its rename would move the folder places of the rows of OPEN): the one files.c starts by
  *     itself waits, and that of a job is left to it. It waits too for 10 frames with no key (a play key that
  *     cancelled it reaches the state first). After a failure it starts again by itself only when the settings do
  *     not name the song (after 10 s with no key), otherwise after the next attach or save;
@@ -118,8 +118,8 @@ extern files_tm_t files_tm;
 /* Once, after scr_init, SB_FILES mapped: esx_call set up, the temp files recovered, SETTINGS.CFG read */
 void files_start(void);
 /* One step of the job, once per frame (main: after the state, before the keys); the autosave, the settings file and
- * coming back start here */
-void files_frame(void);
+ * coming back start here. 1 while a job runs (the launch, launch.h, makes no esxDOS call then), else 0 */
+uint8_t files_frame(void);
 /* Starts job with its arg: FR_*. Refused: STOP FIRST (playing, recording, REC armed, the count-in, a free take),
  * NO PI, BUSY (a job runs, or a come-back is pending after an attach), NO MEMORY (no file page, or no list page for
  * FJ_OPEN and FJ_DELETE), NAME? (FJ_SAVEAS). SAVE AS never scans for a SONG-nnn: it brings its own name. */

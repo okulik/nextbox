@@ -420,7 +420,19 @@ $(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)
 NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
-sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h
+# The release (platform/mk/release.mk): `make release` packs nextbox-sloop with nextboxd-sloop as
+# dist/nextbox-sloop.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
+# each module names its own). A release is built with every dev hook off: release-check cannot see one in the app
+# bytes, so these flags are the guard. nb_release.h (platform/mk/pi.mk: the version, NB_INSTALL_NEX) is made before the
+# app.
+NB_RELEASE_APP       := nextbox-sloop
+NB_RELEASE_NAME      := nextbox-sloop
+NB_FWID              := sloop
+NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
+NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
+nextbox-sloop: $(NB_RELEASE_H)
+
+sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
 	$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += sloop-next-test
 
@@ -429,6 +441,6 @@ LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/ne
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
   $(SLOOP_MOD)/next/screentab.c $(SLOOP_MOD)/next/notes.c \
   $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c $(SLOOP_MOD)/next/pages.c \
-  $(SLOOP_MOD)/next/home.c \
+  $(SLOOP_MOD)/next/home.c $(SLOOP_MOD)/next/launch.c $(SLOOP_MOD)/next/lscreen.c \
   $(wildcard $(SLOOP_MOD)/next/tests/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common

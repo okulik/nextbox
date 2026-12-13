@@ -1,0 +1,44 @@
+# What this release was tested on
+
+Nextbox SLOOP (`nextbox-sloop.nex`) was tested on the setup below, and on nothing else. Other versions may work; this
+list says only what was checked. How to install it: the Install section of the
+[README](https://github.com/okulik/nextbox#install).
+
+| Part | Tested version |
+|---|---|
+| ZX Spectrum Next | KS3 (board issue 5) |
+| Next core | 3.03.03 |
+| NextZXOS | 2.10a (System/Next 26.11a) |
+| Raspberry Pi accelerator | Pi Zero Rev 1.3, at 1 GHz |
+| AlpineNext (the Pi's system) | 0.5.9, its root file system read-write |
+
+The app checks only what it needs, when it starts: AlpineNext's `nextspi` tool, Python with `spidev` and `lzma` on
+the Pi, and the Pi SPI link of the core. The NEX header names no minimum core, since an older core with the Pi SPI
+link may work; if the link is missing, the app says `THE PI SPI LINK IS OFF`.
+
+AlpineNext's read-only overlay mode was tested only in the host tests of the Pi loader, not on a Pi.
+
+## Checking the AlpineNext version
+
+On the Pi's console (or over SSH, if you have set it up), run:
+
+```
+/opt/nextpi/bin/nextpi-admin_version
+```
+
+It prints the AlpineNext version installed on the Pi's card, for example `0.5.9`. If `/opt/nextpi/bin/nextspi` is missing, AlpineNext is
+older than Nextbox needs, and the app says `ALPINENEXT IS TOO OLD`.
+
+## What the install writes
+
+Running `nextbox-sloop.nex` once installs two things:
+
+- on the Next's card, a copy of itself as `C:/NEXTBOX/NEXTBOX.NEX`, which you start from then on;
+- on the Pi's own card, nextboxd (the sound engine) in `/opt/nextbox/release/sloop/`: the program
+  `nextboxd-sloop-<version>` and a file `current` that names it.
+
+The Pi's copy survives a power-off. nextboxd never starts when the Pi boots: only the app starts it. Its log is
+`/tmp/nextboxd-sloop.log` on the Pi (in RAM, new at each start).
+
+If AlpineNext runs in its read-only overlay mode, the install saves the folder to the card through AlpineNext's own
+`nextpi-admin_persist`, which also saves any other change waiting in the overlay at that moment.

@@ -157,7 +157,7 @@ static uint8_t ring_angle(int16_t X, int16_t Y)
 
 /* Once: the ring pixels, sorted by pseudo-angle (an insertion sort, as each one is found). The pseudo-angles are
  * needed only here, so they go into the tile definitions of dial 0 for the while (plan 4 T9: 255 resident bytes
- * back): tracks_draw calls this after the clear, while no cell shows a dial tile, and the first dial_art of each
+ * back): tracks_prep calls this before any dial shows (main, after scr_init), and the first dial_art of each
  * dial clears all of its definitions. */
 static void ring_init(void)
 {
@@ -694,16 +694,21 @@ static void draw_file(const sl_view_t *v)
     scr_tiles_diff(LY_CNR_X, LY_CNR_Y, (const uint8_t *)files_cnr, sizeof files_cnr, PAL_WHITE);
 }
 
+void tracks_prep(void)
+{
+    if (!c_init) {
+        ring_init();
+        c_init = 1;
+    }
+}
+
 void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
 {
     uint8_t k;
 
     if (full) {
         draw_static();
-        if (!c_init) {
-            ring_init();                         /* the ring layout, once: after the clear (it borrows dial 0) */
-            c_init = 1;
-        }
+        tracks_prep();                           /* main did it already (tracks.h) */
         c_sel = c_solo = c_play = c_click = c_dsel = c_rec = NONE;
         c_bpm = -1;
         c_hpos = -2;

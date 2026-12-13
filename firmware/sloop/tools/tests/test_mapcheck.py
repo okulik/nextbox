@@ -26,6 +26,9 @@ __BANK_31_size                  = $1000 ; const, public, def, , BANK_31,
 __BANK_32_size                  = $0400 ; const, public, def, , BANK_32,
 __BANK_33_size                  = $1800 ; const, public, def, , BANK_33,
 __BANK_34_size                  = $1400 ; const, public, def, , BANK_34,
+__BANK_35_size                  = $1C00 ; const, public, def, , BANK_35,
+__BANK_36_size                  = $0C00 ; const, public, def, , BANK_36,
+__z_fd_nex                      = $BC8C ; addr, public, , main_c, data_compiler, main.c:120
 __BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,
 __PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
 __PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
@@ -138,6 +141,36 @@ class MapcheckTest(unittest.TestCase):
         rc, out, err = run(MAP.replace(size + "$1400", size + "$2000"), "--limit", "34=8192")
         self.assertEqual(rc, 0, err)
         self.assertIn("BANK_34: 8192 bytes, 0 free", out)
+
+    def test_bank35_limit(self):
+        """Bank 35 (SB_LAUNCH: launch.c with nbboot.c, uart.c, nbboot_next.c, nbver.c and nbb, plan 6 task 6) holds
+        at most 8,192 bytes: MMU slot 7 is the window of nbboot_next.c onto the boot and ring pages, so only slot 6
+        holds it; bank 36 (SB_LSCREEN: the texts and the install screen) at most 8,192 as well."""
+        rc, out, err = run(MAP)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_35: 7168 bytes, 1024 free", out)
+        self.assertIn("BANK_36: 3072 bytes, 5120 free", out)
+        for b, old in ((35, "$1C00"), (36, "$0C00")):
+            size = "__BANK_%d_size                  = " % b
+            rc, out, err = run(MAP.replace(size + old, size + "$2000"))   # 8,192 bytes: at the limit
+            self.assertEqual(rc, 0, err)
+            self.assertIn("BANK_%d: 8192 bytes, 0 free" % b, out)
+            rc, _, err = run(MAP.replace(size + old, size + "$2001"))
+            self.assertEqual(rc, 1)
+            self.assertIn("BANK_%d: 8193 bytes is over 8192" % b, err)
+            rc, _, err = run(MAP.replace("__BANK_%d_size" % b, "__BANK_97_size"))
+            self.assertEqual(rc, 1)
+            self.assertIn("__BANK_%d_size is not in the map" % b, err)
+
+    def test_fd_nex(self):
+        """__z_fd_nex (main.c _z_fd_nex) must be in the map: appmake writes its address into the NEX header (bytes
+        140-141) only then, and the NEX loader writes the handle of the open file there (spec row 208)."""
+        rc, out, err = run(MAP)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("__z_fd_nex at 0xBC8C", out)
+        rc, _, err = run("\n".join(line for line in MAP.splitlines() if "__z_fd_nex" not in line))
+        self.assertEqual(rc, 1)
+        self.assertIn("__z_fd_nex is not in the map", err)
 
     def test_limit_option(self):
         """--limit BANK=BYTES sets another limit for one of the banks with their own (31, 32, 33, 34); the others

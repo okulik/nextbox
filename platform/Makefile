@@ -9,7 +9,7 @@ NB_TOP      := 1
 .PHONY: all test clean
 all: nextboxd-host
 
-include mk/pi.mk mk/next.mk mk/devloop.mk mk/lint.mk
+include mk/pi.mk mk/next.mk mk/devloop.mk mk/release.mk mk/lint.mk
 
 test: pi-test next-test nxdev-test lint-test
 

@@ -7,12 +7,13 @@
 
 #define NB_DAEMON "nextboxd"
 #define NB_STATS_SOCK "/run/" NB_DAEMON ".sock"
+#define NB_LOCK_PATH "/run/" NB_DAEMON ".lock"
 
 #ifndef NEXTBOXD_VERSION
 #define NEXTBOXD_VERSION "unknown"
 #endif
 
-typedef struct { const char *dev, *sock, *link; unsigned period, periods; long seconds; uint32_t spi_hz;
+typedef struct { const char *dev, *sock, *link, *lock; unsigned period, periods; long seconds; uint32_t spi_hz;
                  int demo, attach_demo; const engine_t *eng; } nb_opts_t;
 
 /* 0: run; 1: printed --version or --help, exit 0; 2: bad usage, reported on stderr, exit 2 */

@@ -43,6 +43,8 @@ typedef char esx_fbusy_is_bit1[(ESX_FBUSY == 0x02) ? 1 : -1];
 #define ESX_F_CLOSE   0x9B   /* A = handle (file or directory) */
 #define ESX_F_READ    0x9D   /* A = handle, IX = address, BC = length; BC = bytes read (EOF is not an error) */
 #define ESX_F_WRITE   0x9E   /* A = handle, IX = address, BC = length; BC = bytes written */
+#define ESX_F_SEEK    0x9F   /* A = handle, BCDE = offset, IXL = ESX_SEEK_SET; BCDE = the new position */
+#define ESX_F_FGETPOS 0xA0   /* A = handle; BCDE = the position (BC the high word) */
 #define ESX_F_FSTAT   0xA1   /* A = handle, IX = 11-byte buffer */
 #define ESX_F_OPENDIR 0xA3   /* A = drive, IX = folder, B = mode; A = handle */
 #define ESX_F_READDIR 0xA4   /* A = handle, IX = buffer; A = entries returned (0 at the end) */
@@ -59,6 +61,8 @@ typedef char esx_fbusy_is_bit1[(ESX_FBUSY == 0x02) ? 1 : -1];
 #define ESX_MODE_OPEN_CREAT   0x08
 #define ESX_MODE_CREAT_NOEXIST 0x04
 #define ESX_MODE_CREAT_TRUNC  0x0C
+/* F_SEEK modes (IXL): from the start; 1 and 2 (forward, back from the position) are not used */
+#define ESX_SEEK_SET          0x00
 /* F_OPENDIR: F_READDIR returns long names only: attributes (1), the name and its NUL (up to 261), time (2),
  * date (2), size (4) */
 #define ESX_DIR_LFN           0x10

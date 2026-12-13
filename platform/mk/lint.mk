@@ -3,16 +3,16 @@
 # top-level makefiles (root, platform/Makefile); the top dir is mounted at /src, so paths are relative to it.
 # Python and JSON: the files git tracks under the top dir. C: the platform's sources plus what modules add to
 # LINT_C_SRC and LINT_C_INC (after their NB_ENGINE_DEPS, e.g. generated headers, are made).
-LINT_IMAGE  := nextbox/lint:2
+LINT_IMAGE  := nextbox/lint:3
 LINT_DOCKER := $(NB_PLATFORM)/docker/lint.Dockerfile
 LINT_DIR    := $(NB_PLATFORM)/tools/lint
 # Run as the caller, not root, and without ruff's cache, so the container leaves no root-owned files in the tree
 # (which an unprivileged rm -rf, e.g. standalone.sh's trap on a Linux runner, could not remove).
 LINT_RUN    := docker run --rm --user $(shell id -u):$(shell id -g) -e RUFF_NO_CACHE=true -v $(CURDIR):/src -w /src $(LINT_IMAGE)
 
-.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-test check-standalone
+.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-test lint-gha check-standalone
 
-lint: lint-py lint-sh lint-json lint-spdx lint-boundary lint-c
+lint: lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-gha
 
 lint-image:
 	@docker image inspect $(LINT_IMAGE) >/dev/null 2>&1 || \
@@ -27,6 +27,10 @@ lint-sh: lint-image
 
 lint-json: lint-image
 	git ls-files '*.json' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py
+
+# GitHub Actions workflows (actionlint, which runs shellcheck on the run steps too).
+lint-gha: lint-image
+	$(LINT_RUN) actionlint .github/workflows/*.yml
 
 # SPDX (tools/lint/spdx.py): each tracked source file carries the licence of its area. Standalone, everything is
 # MIT. A top-level Makefile sets SPDX_DEFAULT and SPDX_AREAS (DIR=ID words) before including this file, and
@@ -51,7 +55,7 @@ check-standalone:
 	$(LINT_DIR)/standalone.sh
 
 LINT_C_SRC := $(wildcard $(NB_PLATFORM)/pi/src/*.c $(NB_PLATFORM)/pi/tests/*.c $(NB_PLATFORM)/next/tests/*.c) \
-  $(NB_PLATFORM)/next/common/evring.c
+  $(NB_PLATFORM)/next/common/evring.c $(NB_PLATFORM)/next/common/uart.c $(NB_PLATFORM)/next/common/nbboot.c
 LINT_C_INC := -I $(NB_PLATFORM)/pi/src -I $(NB_PLATFORM)/proto
 
 .SECONDEXPANSION:

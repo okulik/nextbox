@@ -3,6 +3,7 @@
  * second bulk page (host_bulk1: bulk slot 4 at its start, where pg_fetch reads the image). The image of HOME is made
  * here as the Pi makes it (pi/src/sloop_page.c hm_card_image): four cards SCREEN, AUDIO, SEQ, SYSTEM. */
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include "t.h"
 #include "scr_host.h"
@@ -16,6 +17,7 @@
 #include "../cards.h"
 #include "../theme.h"
 #include "nextbox_logo.h"
+#include "nb_release.h"
 #define HM_TLOGO (256 - NB_LOGO_NT)              /* home.c: the logo ends at tile 255 */
 
 /* What kbd.asm owns on the Next (keys.c: the key modes) */
@@ -555,10 +557,27 @@ static void test_about_text_order(void)
         CHECK(line_is(2, 30, "1 OR BREAK BACK", PAL_G3));
         for (y = 0; y < SCR_H; y++) {
             CHECK(strstr(host_row(y), "SPECTRUM") == 0);  /* the line the owner dropped at O2 */
-            if (y == 2 || y == 5 || (y >= 9 && y <= 11) || y == 13 || y == 16 || (y >= 18 && y < 30) || y == 31)
+            if (y == 2 || y == 5 || y == 9 || y == 11 || y == 13 || y == 16 || (y >= 18 && y < 30) || y == 31)
                 CHECK(line_is(0, y, "", PAL_WHITE));
         }
     }
+}
+
+/* ABOUT row 10, the names column, dim: VERSION and the version of this build in capitals (nb_release.h, the one
+ * nextboxd and the payload get), cut at 40 characters */
+static void test_about_shows_version(void)
+{
+    char want[64];
+
+    snprintf(want, sizeof want, "VERSION %s", NB_VERSION_UC);
+    want[40] = 0;
+    fresh_view();
+    app_screen = SCREEN_ABOUT;
+    clear();
+    draw(1);
+    CHECK(line_is(AB_NAME_X, 10, want, PAL_G3));
+    CHECK(strlen(NB_VERSION_UC) > 0 && strspn(NB_VERSION_UC, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") ==
+          strlen(NB_VERSION_UC));
 }
 
 /* The logo: 12 x 6 cells from (AB_LOGO_X, AB_LOGO_Y), cell i the tile HM_TLOGO + NB_LOGO_MAP[i], each of the unique
@@ -800,6 +819,7 @@ int main(void)
     RUN(test_row_step_sends_page_cmd);
     RUN(test_about_opens_and_returns);
     RUN(test_about_text_order);
+    RUN(test_about_shows_version);
     RUN(test_logo_tiles_placed);
     RUN(test_about_tiles);
     RUN(test_switch_shows_no_wrong_glyph);

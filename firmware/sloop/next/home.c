@@ -27,6 +27,7 @@
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_page.h"
 #include "nextbox_logo.h"
+#include "nb_release.h"           /* NB_VERSION_UC: the version on ABOUT (spec row 218) */
 /* + t, t = 0..NB_LOGO_NT - 1: the different tiles of the logo, the last of the range (from nextbox_logo.h, so here
  * and in tests/test_home.c, not in home.h) */
 #define HM_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))
@@ -76,12 +77,15 @@ static uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
 #define AB_HI  0
 #define AB_AMB 1
 #define AB_DIM 2
-#define AB_N   7
+#define AB_N   8
+#define AB_VER_Y 10               /* VERSION and the version of this build (nb_release.h), cut at AB_VER_N characters */
+#define AB_VER_N 40
 typedef struct { uint8_t y, x, role; const char *s; } ab_line_t;
 static const ab_line_t AB_LINES[AB_N] = {
     { 6, AB_NAME_X, AB_HI, "BY OREST KULIK" },
     { 7, AB_NAME_X, AB_AMB, "GITHUB.COM/OKULIK/NEXTBOX" },
     { 8, AB_NAME_X, AB_HI, "GPL-3.0, NO WARRANTY" },
+    { AB_VER_Y, AB_NAME_X, AB_DIM, "VERSION " NB_VERSION_UC },
     { 14, AB_TEXT_X, AB_HI, "BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89" },
     { 15, AB_TEXT_X, AB_AMB, "GITHUB.COM/ISOD89/SLOOP-FM1" },
     { 17, AB_TEXT_X, AB_DIM, "SLOOP IS BASED ON FELUCCA BY LEO KUROSHITA, HUGELTON INSTRUMENTS" },
@@ -348,7 +352,7 @@ static void about_row(uint8_t y)
         for (i = 0; i < AB_N; i++, p++)
             if (p->y == y) {
                 pen(p->x, p->role == AB_HI ? PAL_G4 : p->role == AB_AMB ? TH_TITLE(S.theme) : PAL_G3);
-                str(p->s, SCR_W - 1);   /* text cuts it at the edge */
+                str(p->s, y == AB_VER_Y ? AB_VER_N : SCR_W - 1);   /* text cuts it at the edge */
             }
     }
 }

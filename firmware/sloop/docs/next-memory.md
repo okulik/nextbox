@@ -34,11 +34,13 @@ The SLOOP app since plan 3 task 10 (banked screens, below):
 | 0x1000-0x1FFF | 0 | 56 | the four **pattern copies**, 1,024 bytes each (`shared.h` `PAT(k)`) |
 | 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | **SLNX mailbox** (`MB` = 0x2000). It hides the upper half of the ROM. |
 | 0x4000-0x53FF | 2 | 10 (bank 5) | **tilemap**: 80 x 32 cells x 2 bytes (tile, attribute) = 5,120 bytes |
-| 0x5400-0x5FFF | 2 | 10 (bank 5) | **stack** (3 KB, SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 vector table at 0x5800-0x5900 inside it |
+| 0x5400-0x547F | 2 | 10 (bank 5) | **the launch block** `LV` (`launch.h` `lv_t`, plan 6 task 6): what bank 35 shows and bank 36 draws |
+| 0x5480-0x560F | 2 | 10 (bank 5) | **`nbb`**, the state of the launch (`nbboot.h`, 400 bytes; `launch.c`: `nbb` is the `nbb_t` at `NBB_ADDR`) |
+| 0x5610-0x5FFF | 2 | 10 (bank 5) | **stack** (SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 vector table at 0x5800-0x5900 inside it |
 | 0x6000-0x7FFF | 3 | 11 (bank 5) | **tile definitions**: 256 tiles x 32 bytes (4 bits per pixel) = 8 KB |
 | 0x8000-0xBEFF | 4, 5 | 4, 5 (bank 2) | **resident**: app code, rodata, data, BSS (z88dk ORG 0x8000); the build fails past 0xBF00 |
 | 0xBF00-0xBFFF | 5 | 5 (bank 2) | 256 bytes of margin |
-| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 and 29 (`screens.h`) |
+| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 and 29..36 (`screens.h`) |
 
 Before task 10 (plan 2) slots 6 and 7 held bank 0, the app continued there up to 0xFDFC, and the IM2 jump and
 table were at 0xFDFD and 0xFE00-0xFF00; slot 0 kept the ROM.
@@ -125,7 +127,10 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 
 ## The stack
 
-- `REGISTER_SP = 0x6000` (`#pragma output` in the app), so the stack area is 0x5400-0x5FFF.
+- `REGISTER_SP = 0x6000` (`#pragma output` in the app). The stack grows down from 0x6000 through the free space to the
+  IM2 table (0x5800-0x5900) and the IM2 jump (0x5757); under them, since plan 6 task 6, are `nbb` (0x5480-0x560F)
+  and the launch block `LV` (0x5400-0x547F), then the tilemap (up to 0x53FF). So the room of the stack proper is
+  0x5901-0x5FFF, about 1.8 KB.
 - That is below 0xC000, as the NextZXOS IDE_BANK call in `mb_open` requires: +3DOS pages RAM 7 into
   0xC000-0xFFFF while it runs.
 - Until then the area is the BASIC workspace, which nothing uses again. The few bytes `mb_open` pushes stay in
@@ -140,17 +145,21 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - **Fallback:** if a NextZXOS version does touch that area, go back to `REGISTER_SP = 0xBFE0`, as the platform
   apps use. The app's code, data and BSS must then end below about 0xBE00, leaving room for the stack below
   0xBFE0, so the app gets 16 KB instead of 32 KB.
-- **The stack and the tilemap touch, and neither is guarded by hardware.**
-  - A stack overflow runs down into the last rows of the tilemap (0x53FF and below). It is not harmless: the next
-    redraw of those rows overwrites live stack frames, return addresses included, and the app crashes. Keep the
-    stack shallow (measured: about 260 bytes after STEPS, plan 3 T13).
+- **Nothing guards the stack in hardware.**
+  - A stack overflow runs first into the IM2 table (0x5800-0x5900) and the IM2 jump (0x5757): the next keyboard
+    interrupt then jumps through a return address, and the app crashes. Past them it would overwrite `nbb`
+    (0x5480-0x560F) and the launch block `LV` (0x5400-0x547F), then the last rows of the tilemap (0x53FF and below),
+    whose next redraw would overwrite live stack frames. Keep the stack shallow (measured: about 260 bytes after
+    STEPS, plan 3 T13, against about 1.8 KB to the IM2 table).
   - The other way round, a cell written past row 31 would land in the stack. `scr_tile`, which every drawing call
     goes through, ignores any cell outside 80 x 32 (T14; `tests/test_scr.c` checks the same clip in `scr_host.c`).
 - This leaves 0x8000-0xBEFF resident to the app, and the screen banks in the window at 0xC000 (plan 3 task 10).
   A stack at the old 0xBFE0 would leave no margin under the window.
 - The IM2 jump (0x5757) and table (0x5800-0x5900) are in this area too, since task 10: they are far below the
   measured depth (the lowest stack write was 0x5EFB, after STEPS), and the paint of the spike covered
-  0x5400-0x5EFF.
+  0x5400-0x5EFF. `nbb` and `LV` (plan 6 task 6) are under the IM2 jump; `launch.c` checks at build time that
+  `NBB_ADDR + NBB_RAM` stays at or under it (`LV_END`, which must be kbd.asm's jump for `KBD_IM2_I`) and `launch.h`
+  that `LV` ends at or before `NBB_ADDR`.
 
 ## The app area and free memory
 
@@ -781,8 +790,9 @@ needs moved to a shared page.
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
   section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), `BANK_33` over 13,568 (its
-  buffers at 0xF500, plan 5b task 5), `BANK_34` over 15,360 (its buffers at 0xFC00, plan 5b task 6; `--limit
-  BANK=BYTES` sets another for one of the four), or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
+  buffers at 0xF500, plan 5b task 5), `BANK_34` over 15,360 (its buffers at 0xFC00, plan 5b task 6), `BANK_35` or
+  `BANK_36` over 8,192 (plan 6 task 6; `--limit BANK=BYTES` sets another for one of the six), `PAGE_56` is not at
+  org 0x0000 or ends past 0x0FFF, or the map has no `__z_fd_nex` (the NEX header names it, spec row 208).
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
@@ -950,6 +960,93 @@ needs moved to a shared page.
   - S and B drawn by hand (task 13 fix round 2): OR read S as 6 and B as 8 (`OR_HAND`).
   - **unscii-8 (owner, 2026-12-07)**: at the 13F comparison the owner chose C over A, B and D, with unscii's own
     6 x 6 square at code 127 as the DELETE ring fill. `FONT_METHOD` defaults to `unscii` (task 13G).
+
+## The launch of a release (plan 6 task 6)
+
+The app launches a release itself (spec 7, rows 227-244; `launch.h`): the platform part `nbboot.c` (plan 6 task 5)
+and the side of SLOOP, in two banks of their own and the bank 5 area under the IM2 jump.
+
+- **Bank 35 (`SB_LAUNCH`)**: `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c` and `proto/nbver.c` included at
+  its end, at most 8,192 bytes (mapcheck): `nbboot_next.c` maps the boot and ring pages into slot 7, so only slot 6
+  holds the bank. **7,706 bytes, 486 free** (`launch.c` itself about 900; `nbb_pages` compiled out, `NBB_NO_PAGES`).
+  It calls resident code only: `esx_call`, `kbd_ui_pop`, `nr_read`, `nr_write16`, `cr_send` and the library
+  `__divuint_callee`, `memcmp`, `memset`, `strlen`, which SLOOP links already (checked from the listing and the map).
+- **Bank 36 (`SB_LSCREEN`)**: `lscreen.c`, the texts of spec 7 and the install screen, at most 8,192 bytes (mapcheck,
+  as bank 35). **3,565 bytes, 4,627 free.** It calls `scr_fill`, `scr_text` and `scr_tfill` only.
+- **The launch block and `nbb` in bank 5.** The two banks never call each other; main calls bank 35 (`launch_frame`),
+  then bank 36 (`lscreen_frame`) with what it returned (`main.c` `lframe`). They meet in `LV` at 0x5400 (`lv_t`, 116
+  bytes: the bytes of `nbb` a screen shows, the frames left of the NB-E10 warning, the two versions of the question, the status text, the pages main took),
+  which no bank swap hides. `nbb` itself (400 bytes) is at 0x5480-0x560F (`launch.c` defines `nbb` as the `nbb_t` at `NBB_ADDR`, so
+  `NBB_ADDR` in `launch.h` is its only address), not in bank 35:
+  - bank 35 held 7,870 bytes of code with `nbb` banked: with `nbb` in it, 8,270 was over its 8,192 (`nbb` at a
+    fixed address at the end of slot 6 would have left 7,792 for the code); at the fixed address the code is 7,706;
+  - a banked `nbb` does not link: zsdcc reaches its fields by splitting the address into bytes (`(_nbb+267) / 256`),
+    which z80asm refuses for a bank address (the trap above). A fixed 16-bit address avoids it.
+  Bank 5 from 0x5400 to the IM2 jump at 0x5757 was free: the tilemap ends at 0x53FF and the stack, measured at most
+  about 260 bytes deep from 0x6000 (0x5EFB), would have to run through the IM2 table (0x5800-0x5900) first. It is
+  not zero at the start (the NEX loader leaves bank 5 as it was): `launch_mode` clears `LV` and `nbb`. Both are at
+  0x4000 or above, as `esx_call` wants for the registers (`nbb.r`) and the buffers.
+- **The Z80 CRC of `nbboot_next.c`** took the high byte of its table addresses as `sym / 256` too; it now loads them
+  whole and adds the index with the Z80N `ADD HL,A`: **301 T-states a byte** (323 before), checked against zlib under
+  z88dk-ticks (`123456789`, and 4 KB fed in three pieces with an empty one).
+- **`mb_alloc_page` stays resident-called.** The IDE_BANK call behind it pages RAM 7 into 0xC000 while it runs, so a
+  bank in slots 6 and 7 must not call it. Main takes the boot page and the four ring pages after `mb_open` straight
+  into `LV.page`, and `launch_choose` hands them to `nbb`.
+- **Resident: 201 -> 145 bytes free (56 used by task 6; with task 5's 12, 68 of the plan's 80).** Per symbol against
+  ef76df6: `main` +44 (`launch_mode`, the pages into `LV.page`, `launch_choose` and the install loop, `lframe` in the
+  main loop for the status bar), `lframe` +23, `frame_wait` +20 (the heartbeat, which `main` lost, so the install
+  loop moves it too), `app_launch_ms` +2, `__z_fd_nex` +1, `act` -6 (ENTER is `launch_enter`, which sends `SLC_REC`
+  itself once connected), the NO PI text -28 (bank 36 now).
+- **`__z_fd_nex`** (`main.c` `_z_fd_nex`, 0xFF in the build) at 0xB690; the NEX header names it at bytes 140-141
+  (read back with `nexfile`). The NEX holds banks 2 and 24 to 36: 229,888 bytes; the release 607,012.
+- `BANK_34` 6,547 -> 6,647 (the version on ABOUT); `BANK_31` 8,135 -> 8,150, 42 free (`files_frame` says whether a
+  job runs).
+- **The dial rings before the launch (KS3, step 7.2).** The first full draw of TRACKS ran `ring_init` (`tracks.c`),
+  over 255 ms (`app_full_ms` stopped at 255, against 82 for the later full draws). After an install nextboxd is already
+  attached when TRACKS first draws, and APP_HB did not move for that draw and the frame after it, so nextboxd
+  detached on the heartbeat (400-500 ms) and attached again 0.34 s later. `tracks_prep` now lays the rings out from
+  `main` after `scr_init`, before `launch_choose` and the first `frame_wait`, while nothing can be attached; the first
+  full draw calls it too and then does nothing (`test_prep_first`). Resident 145 -> 137 free, `BANK_24` 84 -> 82.
+- **NR 0x7F waits for the launch (KS3, step 7.6).** A running release nextboxd attached to the app while the question
+  was up (the question loop moves APP_HB, and mb_open had published NR 0x7F). For the install screen `launch_choose`
+  now writes NR 0x7F = 0xFF (`nbb_hw_nr7f`, bank 35): it is published again at NB-E0 or NB-E10 (`nbboot.c`, as
+  before) or by BREAK on a failure (TRACKS without the Pi), never on KEEP. A start and the dev path keep what mb_open
+  wrote, so a running nextboxd links at once (`test_nr7f_published_when_decided`). `BANK_35` +19 bytes; resident
+  unchanged.
+- **The KS3 run of plan 6 task 6, step 7 (2026-12-13, the app at ea02a5d; `build/t6-step7`).** Times are frames of
+  the app (`app_frames`, 20 ms) and `app_launch_ms` (kbd_ticks at the first attach) read over pidbg by a read-only
+  probe:
+  - 7.2 install (no nextboxd on the Pi): COPY 4 -> 100 % in 12.2 s (about 42 ms frames: an 8 KB write or read back
+    each frame), the line 382 bytes, `app_launch_ms` 5,489, `current` and the binary written, NEXTBOX.NEX ea02a5d.
+  - 7.3 start, ours running: linked at frame 9, `app_launch_ms` 991, nothing typed on the console.
+  - 7.4 start, none running: CHECK, the line typed in about 12 frames, STATE 1 61 frames after it, STARTING NEXTBOXD,
+    linked at frame 91, `app_launch_ms` 2,625, no SEND.
+  - 7.5 repair (the binary removed): SEND 0 -> 100 % in 2.73 s over 79 frames (about 35 ms each: one 8 KB esxDOS read
+    of a chunk in a frame), SAVE, START, linked at frame 188, `app_launch_ms` 4,568; the binary back with its SHA-256.
+    Only `current` removed: the loader rewrites it from the binary (STATE 3, no SEND).
+  - 7.6 old.nex v0.0.1 over ea02a5d: the question, ask NBV_UNKNOWN; ENTER installed v0.0.1. mid.nex v0.0.2 over
+    v0.0.1: no question, installed. old.nex under v0.0.2: IT IS OLDER (NBV_LOWER); BREAK, NOTHING CHANGED, the soft
+    reset; the Pi folder identical before and after, and the next start found NEXTBOX.NEX v0.0.2, no question.
+    With the release daemon running (and attached), CHECK took about 7.5 s from the line to STATE 1, against 1.2 s
+    with none: STATE 1 is the loader first write, so the time is stage 1 (python3, then stage 2 read and inflated)
+    on the one-core Pi Zero while the attached nextboxd renders at SCHED_FIFO (75 % of the CPU at O2). With NR 0x7F
+    taken back the running daemon stays idle (NR 0x7F read every 250 ms), so this wait should go back to about 1 s.
+  - 7.7 dev (`make run-next` without the hook, run-pi stopped the release v0.0.2 daemon): `ui OFF`, attached, `make
+    smoke` OK (216 events, 0 xruns, 0 link errors, key to DAC 8.65 ms at most).
+  - Full draws 81-82 ms, `app_draw_max` 37 after linking. The first full draw of TRACKS read 255 (the ring layout,
+    above).
+- **Confirmed on the KS3 with the ca02265 release (2026-12-13, logs `build/t6-step7/c1-*` to `c3-*`).** v0.0.2 started
+  so its release nextboxd ran; then the ca02265 app with C:/DEV/nextbox-sloop.nex: the question (NBV_UNKNOWN) stayed
+  up about 6.5 minutes and the running nextboxd never attached (NR 0x7F 0xFF). ENTER: the line typed 0.25 s after
+  CHECK began, STATE 1 1.3 s after the line (7.5 s before 0c441a8), SEND 2.9 s, then SAVE, START, ATTACH, COPY,
+  INSTALLED; `app_launch_ms` 13,446. ENTER on INSTALLED: TRACKS, linked, the first full draw 83 ms (255 before
+  75feaa6) and no heartbeat detach in the Pi log; `current` names ca02265 with the dist SHA-256. Back on the dev loop
+  (run-pi stopped the release daemon, a dev push at ca02265): attached, `make smoke` OK (216 events, 0 xruns, 0 link
+  errors, key to DAC 8.65 ms at most).
+- mapcheck (0c441a8): resident 137 free (0x8000-0xBE77), `BANK_24` 82, `BANK_35` 467 free of 8,192.
+- mapcheck (task 6 commit): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
+  375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 42, `BANK_32` 564, `BANK_33` 1,959 free of 13,568,
+  `BANK_34` 8,713 free of 15,360, `BANK_35` 486 free of 8,192, `BANK_36` 4,627 free of 8,192.
 
 ## Open items
 

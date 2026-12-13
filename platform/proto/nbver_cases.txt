@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# The version order (proto/nbver.h nbv_cmp, tools/nxdev/nbpack.py vercmp): one case a line, <download> <installed>
+# <answer>, the answer lower, same, higher or unknown. "" is the empty version; # starts a comment. Read by
+# next/tests/test_nbver.c and tools/nxdev/tests/test_nbpack.py.
+#
+# A version parses as vX.Y.Z, optionally -N-gHASH (N commits after the tag, HASH lowercase hex) and/or -dirty; its
+# order key is (X, Y, Z, N), N 0 when absent; -dirty and the hash do not order. Each number is at most 65535.
+# Anything else does not parse, and a version that does not parse makes the order unknown.
+v0.6.0 v0.6.0 same
+v0.6.1 v0.6.0 higher
+v0.6.0 v0.6.1 lower
+v0.6.0-3-gabc1234 v0.6.0 higher
+v0.6.0 v0.6.0-3-gabc1234 lower
+v0.6.0-dirty v0.6.0 same
+v0.6.0-3-gabc1234-dirty v0.6.0-2-gdef5678 higher
+v0.10.0 v0.9.9 higher
+40818b8 v0.6.0 unknown
+v0.6.0 40818b8-dirty unknown
+v0.6 v0.6.0 unknown
+"" v0.6.0 unknown
+# more of the same rule
+v0.6.0 "" unknown
+"" "" unknown
+v0.9.9 v0.10.0 lower
+v1.0.0 v0.99.99 higher
+v0.6.0-3-gabc1234 v0.6.0-3-gdef5678 same
+v0.6.0-3-gabc1234-dirty v0.6.0-3-gabc1234 same
+v0.6.0-10-gabc1234 v0.6.0-9-gabc1234 higher
+v0.6.1 v0.6.0-99-gabc1234 higher
+v0.6.0-dirty v0.6.0-dirty same
+v65535.65535.65535-65535-gf v65535.65535.65535-65535-gf same
+v0.0.65536 v0.6.0 unknown
+v0.6.0 v0.0.65536 unknown
+v00.06.000 v0.6.0 same
+V0.6.0 v0.6.0 unknown
+0.6.0 v0.6.0 unknown
+v0.6.0.1 v0.6.0 unknown
+v0.6.0- v0.6.0 unknown
+v0.6.0-3 v0.6.0 unknown
+v0.6.0-3-g v0.6.0 unknown
+v0.6.0-3-gABC1234 v0.6.0 unknown
+v0.6.0-3-gxyz v0.6.0 unknown
+v0.6.0-dirty-3-gabc1234 v0.6.0 unknown
+v0.6.0-dirty-dirty v0.6.0 unknown
+v0.6.0-broken v0.6.0 unknown
+v0.6.0-rc1 v0.6.0 unknown
+v.6.0 v0.6.0 unknown
+v0..6.0 v0.6.0 unknown
+v-1.6.0 v0.6.0 unknown
+a689e86-dirty a689e86-dirty unknown

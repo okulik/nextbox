@@ -64,6 +64,7 @@ struct mailbox {
     } slot[SLNX_BULK_SLOTS];
     /* file area */
     uint8_t fpage[SLNX_FILE_PAGES];     /* FILE0..FILE2 as read at the attach */
+    uint8_t dev;                        /* FLAGS has DEV, as of the attach */
     uint8_t fbusy;                      /* FLAGS has FBUSY, as of the last header check */
     struct {                            /* put */
         uint8_t img[SLNX_FILE_MAX];
@@ -125,6 +126,7 @@ void mb_close(mailbox_t *m) { free(m); }
 
 mb_state_t  mb_state(const mailbox_t *m) { return m->st; }
 int         mb_page(const mailbox_t *m) { return m->st == MB_ATTACHED ? m->page : -1; }
+int         mb_dev(const mailbox_t *m) { return m->dev; }
 const char *mb_reason(const mailbox_t *m) { return m->reason; }
 uint32_t    mb_z80_dropped(const mailbox_t *m) { return m->dropped; }
 uint32_t    mb_bad(const mailbox_t *m) { return m->bad; }
@@ -313,6 +315,7 @@ static int idle_tick(mailbox_t *m, uint64_t now)
     m->fput.stage = FP_IDLE; m->fput.done = 0;
     m->ftake.stage = FT_IDLE;
     m->fbusy = h[SLNX_OFF_FLAGS] & SLNX_FLAG_FBUSY;
+    m->dev = (h[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV) != 0;
     m->reset_prev = (st & PIDBG_ST_HAD_RESET) != 0;
     m->app_hb = hb; m->hb_seen_us = now; m->last_check_us = now;
     m->next_check_us = now + MB_CHECK_US;
