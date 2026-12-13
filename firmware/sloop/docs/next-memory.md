@@ -1007,6 +1007,35 @@ and the side of SLOOP, in two banks of their own and the bank 5 area under the I
   detached on the heartbeat (400-500 ms) and attached again 0.34 s later. `tracks_prep` now lays the rings out from
   `main` after `scr_init`, before `launch_choose` and the first `frame_wait`, while nothing can be attached; the first
   full draw calls it too and then does nothing (`test_prep_first`). Resident 145 -> 137 free, `BANK_24` 84 -> 82.
+- **NR 0x7F waits for the launch (KS3, step 7.6).** A running release nextboxd attached to the app while the question
+  was up (the question loop moves APP_HB, and mb_open had published NR 0x7F). For the install screen `launch_choose`
+  now writes NR 0x7F = 0xFF (`nbb_hw_nr7f`, bank 35): it is published again at NB-E0 or NB-E10 (`nbboot.c`, as
+  before) or by BREAK on a failure (TRACKS without the Pi), never on KEEP. A start and the dev path keep what mb_open
+  wrote, so a running nextboxd links at once (`test_nr7f_published_when_decided`). `BANK_35` +19 bytes; resident
+  unchanged.
+- **The KS3 run of plan 6 task 6, step 7 (2026-12-13, the app at ea02a5d; `build/t6-step7`).** Times are frames of
+  the app (`app_frames`, 20 ms) and `app_launch_ms` (kbd_ticks at the first attach) read over pidbg by a read-only
+  probe:
+  - 7.2 install (no nextboxd on the Pi): COPY 4 -> 100 % in 12.2 s (about 42 ms frames: an 8 KB write or read back
+    each frame), the line 382 bytes, `app_launch_ms` 5,489, `current` and the binary written, NEXTBOX.NEX ea02a5d.
+  - 7.3 start, ours running: linked at frame 9, `app_launch_ms` 991, nothing typed on the console.
+  - 7.4 start, none running: CHECK, the line typed in about 12 frames, STATE 1 61 frames after it, STARTING NEXTBOXD,
+    linked at frame 91, `app_launch_ms` 2,625, no SEND.
+  - 7.5 repair (the binary removed): SEND 0 -> 100 % in 2.73 s over 79 frames (about 35 ms each: one 8 KB esxDOS read
+    of a chunk in a frame), SAVE, START, linked at frame 188, `app_launch_ms` 4,568; the binary back with its SHA-256.
+    Only `current` removed: the loader rewrites it from the binary (STATE 3, no SEND).
+  - 7.6 old.nex v0.0.1 over ea02a5d: the question, ask NBV_UNKNOWN; ENTER installed v0.0.1. mid.nex v0.0.2 over
+    v0.0.1: no question, installed. old.nex under v0.0.2: IT IS OLDER (NBV_LOWER); BREAK, NOTHING CHANGED, the soft
+    reset; the Pi folder identical before and after, and the next start found NEXTBOX.NEX v0.0.2, no question.
+    With the release daemon running (and attached), CHECK took about 7.5 s from the line to STATE 1, against 1.2 s
+    with none: STATE 1 is the loader first write, so the time is stage 1 (python3, then stage 2 read and inflated)
+    on the one-core Pi Zero while the attached nextboxd renders at SCHED_FIFO (75 % of the CPU at O2). With NR 0x7F
+    taken back the running daemon stays idle (NR 0x7F read every 250 ms), so this wait should go back to about 1 s.
+  - 7.7 dev (`make run-next` without the hook, run-pi stopped the release v0.0.2 daemon): `ui OFF`, attached, `make
+    smoke` OK (216 events, 0 xruns, 0 link errors, key to DAC 8.65 ms at most).
+  - Full draws 81-82 ms, `app_draw_max` 37 after linking. The first full draw of TRACKS read 255 (the ring layout,
+    above).
+- mapcheck (0c441a8): resident 137 free (0x8000-0xBE77), `BANK_24` 82, `BANK_35` 467 free of 8,192.
 - mapcheck (task 6 commit): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
   375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 42, `BANK_32` 564, `BANK_33` 1,959 free of 13,568,
   `BANK_34` 8,713 free of 15,360, `BANK_35` 486 free of 8,192, `BANK_36` 4,627 free of 8,192.
