@@ -37,8 +37,8 @@ tilespike: $(OUT)/tilespike.nex
 # 5a (lpunch.c, lroll.c, lkey.c, lmix.c, and keybed.c) to 30 (with the variables of savel.c and song.c, song_ram.asm), files.c to 31 (with its variables, files_ram.asm, and the platform farea.c, which it
 # includes: only the file job uses it), open.c and saveas.c to 32 (with the variables of open.c, open_ram.asm), pages.c to
 # 33 (with its image and variables, pages_ram.asm), home.c to 34 (HOME, ABOUT and the logo, with its image and variables,
-# home_ram.asm); names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56, bank 28),
-# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy) and esx.asm (esx_call: files.c,
+# home_ram.asm); names.c, shared.c, applink.c and vals.c to the shared page (PAGE_56, bank 28),
+# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy), hold.c and esx.asm (esx_call: files.c,
 # open.c and saveas.c call it from two banks) stay resident. The IM2 table
 # moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00),
 # since slot 7 is now the screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each

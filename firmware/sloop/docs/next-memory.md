@@ -31,20 +31,29 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
   `LV_END`, which is the IM2 jump of `kbd.asm` for `KBD_IM2_I` 0x58). `launch_mode` clears both at the start: the
   NEX loader leaves bank 5 as it was.
 - **The stack** has 0x5900-0x5FFF, about 1.8 KB, under the IM2 table. The deepest write measured was 0x5EFB (about
-  260 bytes from 0x6000). Nothing guards it in hardware: an overflow runs into the IM2 table and jump (the next
+  260 bytes from 0x6000), with TRACKS, the cards, REC and STEPS drawn; NOTES, DRUMS, ERASE and the screens of banks
+  30-36 were not measured. The bytes `mb_open` and `mb_alloc_page` push stay in 0x5F00-0x5FFF, which relies on
+  NextZXOS IDE_BANK leaving that area alone (it does on the KS3); otherwise `REGISTER_SP` would go back to 0xBFE0 and
+  the resident area would have to end below about 0xBE00. Nothing guards it in hardware: an overflow runs into the IM2 table and jump (the next
   interrupt crashes the app), then `nbb`, `LV` and the last tilemap rows. The stack stays below 0xC000, as the
   NextZXOS IDE_BANK call in `mb_open` requires (+3DOS pages RAM 7 into 0xC000-0xFFFF while it runs).
 - **The IM2 table** is at 0x5800 because the app builds with `-DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58` (both flags:
   with the C flag alone `kbd.asm` keeps 0xFE). The map shows `IM2_TABLE` = 0x5800 and `IM2_JP` = 0x5757.
 - **A cell past row 31 would land in the stack.** `scr_tile`, which every drawing call goes through, ignores any
   cell outside 80 x 32, and `scr_glyphs` never defines a tile past 255 (tile 256 would be 0x8000).
-- **The shared page** is mapped by `shared_map` (`screens.c`, resident: the page cannot map itself) right after
-  `kbd_start`. An NMI with RAM in slot 0 jumps to 0x0066, into the name tables of `names.c`: an NMI is fatal, as
-  it was with the ROM, whose handler needs the system variables the app overwrites.
-- **The NEX** holds banks 2 and 24 to 36 (229,888 bytes). More 8 KB pages come from the NextZXOS allocator
-  (`mb_alloc_page`, `pages.h` rules) after `mb_open` and before `kbd_start`: the list page of OPEN, and the boot
-  page and four ring pages of a release's launch. `pg_ok` refuses any page that a bank of the NEX header uses, and
-  `nxdev push` refuses a NEX with a bank over the dev page.
+- **The shared page** is at org 0x0000 (`#pragma output CRT_ORG_PAGE_56 = 0x380000` in `main.c`; z88dk defaults to
+  0xC000) and is mapped by `shared_map` (`screens.c`, resident: the page cannot map itself) right after
+  `kbd_start`. An NMI with RAM in slot 0 jumps to 0x0066, into the name tables of `names.c`: an NMI is fatal (the
+  ROM's handler would need the system variables the app overwrites).
+- **The mailbox is in slot 1**: every app file builds with `-DMB_SLOT=1` (`next/Makefile`). `mailbox.h` defaults to
+  slot 3 (0x6000), which bank 5 needs here for the tile definitions.
+- **The NEX** holds banks 2 and 24 to 36 (229,888 bytes). `nxdev push` refuses a NEX with a bank over the dev page.
+- **The pages from NextZXOS.** `mb_open` takes the mailbox page (published in NR 0x7F), the two bulk pages
+  (`mb_bulk[2]`, 8 slots of 2 KB) and the three NBNX v5 file pages (`mb_file[3]`, `NBNX_FILE_PAGES`). Main then takes
+  a release launch's five pages into `LV.page` and the OPEN list page (`app_list_page`, 0 when there is none: OPEN
+  says NO MEMORY), all before `kbd_start`. Every page goes through `pg_ok`, which refuses a page that a bank of the
+  NEX uses: a release reads the bank table of its own NEX (`mb_nex_banks`), the dev loop the launcher's copy
+  (`pg_dev_banks`).
 
 NR values the app leaves set:
 
@@ -56,7 +65,8 @@ NR values the app leaves set:
   full (0, 159, 0, 255).
 - NR 0x68 bit 7 set: the ULA off. Its pixel memory (0x4000-0x57FF) is the tilemap and its attributes
   (0x5800-0x5AFF) are in the stack area, so it cannot stay on.
-- NR 0x07 = 0x03: 28 MHz. Interrupts: `kbd_start` sets NR 0xC0 = 0x0C, NR 0xC4 = 0x80, NR 0xC5 = 0x01 and I = 0x58;
+- NR 0x07 = 0x03: 28 MHz. Interrupts: `kbd_start` clears NR 0xC0 but bit 3 and NR 0xC4 bits 0-1 (read back 0x0C and 0x80), sets NR 0x68 bit 4,
+  NR 0xC5 = 0x01 and I = 0x58;
   CTC 0 runs at 1,003 ticks a second (`kbd_ticks`).
 - The mouse pointer sets NR 0x15 = 0x03 and NR 0x4B = 0xE3 (below).
 
@@ -126,13 +136,16 @@ The tight parts are the resident area, the shared page, and banks 24, 26, 30, 31
 
 **The limits:**
 
-- Banks 31, 32, 35 and 36 hold at most 8,192 bytes, so only slot 6 holds them: slot 7 is their data window, a file
-  page for `files.c`, the list page for `open.c`, the boot and ring pages for `nbboot_next.c`.
+- Banks 31, 32 and 35 hold at most 8,192 bytes, so only slot 6 holds them: slot 7 is their data window, a file
+  page for `files.c`, the list page for `open.c`, the boot and ring pages for `nbboot_next.c`. `mapcheck` holds bank 36
+  to 8,192 as well.
+- The list page of OPEN holds an index of 2 bytes a record (510 for `OPEN_MAX` 255), then the records of 9 bytes and the
+  name: 156 names of 40 characters or 255 of 21 fill it (`open.h` `OL_*`).
 - Banks 33 and 34 run past 8 KB: their code can reach their buffers in the second page of the bank (slot 7), at
-  0xF500 (the image `pages_img`, the old image, the line, the graph columns, the tall glyph cache) and at 0xFC00
+  0xF500 (the image `pages_img`, the image drawn (`pages_old`), the line, the graph columns, the tall glyph cache) and at 0xFC00
   (HOME's image and line). `pg_fetch` (`applink.c`, assembly) copies the page image from the second bulk page, which
   it maps into slot 6 for the copy, so nothing else maps slot 7 while those screens run.
-- Bank 36 calls only `scr_fill`, `scr_text`, `scr_tfill` and the other resident `scr_*`, and `nr_write16`.
+- Bank 36 calls only `scr_fill`, `scr_text`, `scr_tfill` and the other resident `scr_*`, `nr_write16` and the library `memset`.
 
 **Variables in a bank.** The `*_ram.asm` files put a struct's bytes in the section of the bank (`SECTION BANK_n`,
 `defs`); a typedef in the C file fails the build when the struct outgrows them. They are zero when the NEX loads
@@ -146,6 +159,9 @@ mapped.
   only resident code and the page call stays resident (`hold.c`, `bulk.c`). Data a bank hands to resident code must
   stay valid while that bank is mapped. Bank 35 (`launch_*`) and bank 36 (`lscreen_*`) meet in `LV`, which main reads
   and passes between them (`main.c` `lframe`).
+- Code that maps a page into slot 6 is resident or in the shared page, never in a bank: `al_slots` (`applink.c`) maps a
+  bulk page for the pattern copy, and `pg_fetch` the second bulk page for the page and HOME images, then the first
+  page of the screen bank back. This is why `applink.c` is in the shared page.
 - `mb_alloc_page` and the IDE_BANK call behind it are resident-called only: they page RAM 7 into 0xC000, so a bank in
   slots 6 and 7 must not call them. Main takes the boot page and the ring pages straight into `LV.page`.
 - **No apostrophes** in a z88dk source or in any header it includes (`nextbox_logo.h` and `nb_release.h` too): the
@@ -182,7 +198,8 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
 - **96-162: the art** of `scr.c` (`TL_*`, `TL_COUNT` 163): the block and half block, the playhead, the quarter rings
   and `RING_OFF`, the white frame corners and edges, the rule, the lights, the step cells (6 x 11 pixels over two
   rows, `TL_STEP_*` and `TL_STEP_*_LO`), the level bars (`TL_BAR_ON/G3/OFF`, `TL_BAR_P(n)` filled n pixels of 8),
-  the frame top on a rule row, and `TL_SOLID` + i (colour index i over the whole cell, 124-138).
+  the frame top on a rule row, and `TL_SOLID` + i (colour index i over the whole cell, 124-138). REC redefines tiles 102-109 (`TL_RING_*`, which
+  no screen draws as rings) as its red frame and rule (`rec.c` `TR_FRAME`) on each full draw.
 - **163-255: the screen's own.** Each screen defines them as it likes (`scr_tiledef`, `scr_glyphs`), on each full draw:
 
   | Screen | Tiles |
@@ -192,8 +209,13 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
   | NOTES, PATTERN (`notes.h` `NT_*`) | 163 to 253: empty and line cells, the shapes top and bottom, the beat shapes, the playhead cap, the transport, the card box, the rules and bars |
   | SAVE pages (`cards.c`) | 163 the box with the frame (8), 172 the transport (2), 174 the box without (8) |
   | page screens (`pages.h` `PG_T*`) | 163 the G3 box, 169 the G2 box, 175 the white frame, 181 the transport, 183 the levels (8), 191 the keys (2), 196-255 the tall glyph pairs (30) |
-  | HOME, ABOUT (`home.h` `HM_T*`) | 163 the knob bar and the quarter cells (up to 15), 179 the medium glyphs of the tab line (20 pairs), 164 the letters of NEXTBOX at 2 x on ABOUT |
+  | HOME (`home.h` `HM_T*`) | 163 the knob bar and the quarter cells (up to 15), 179 the medium glyphs of the tab line (20 pairs) to 218 |
+  | ABOUT (`home.h`) | 164-187 NEXTBOX at 2 x (`HM_TNAME`, 6 kinds of 4), 219-255 the logo (`HM_TLOGO` = 256 - `NB_LOGO_NT`) |
   | the install screens (`lscreen.c`) | 164-187 the letters of NEXTBOX at 2 x (`LS_TNAME`, 6 kinds of 4), 219-255 the logo (`LS_TLOGO` = 256 - `NB_LOGO_NT`, 37 tiles of 5 colours) |
+
+  A switch between HOME and ABOUT is a full draw: the rows first with the shared cells as spaces, then the tiles, then
+  the rows again. Build guards keep the tiles under 256: `ab_tiles_fit` (`home.c`), `ls_tiles_fit` (`lscreen.c`),
+  `NT_END` (`notes.h`) and `SCR_GLYPHS_FIT` (`scr.h`).
 
   The tiles of the dial rings are placed only after their rings are drawn, so a screen that defined those numbers
   before shows no stray glyphs. The logo is `$(GEN)/nextbox_logo.h` (`tools/gen_logo.py` from
@@ -234,7 +256,8 @@ index 0 its background and index 1 its ink. The table (`SCR_STYLES_M2`, loaded b
 - **Dials**: a 270-degree ring in 16 tiles per dial (6 x 3 cells but the two at the bottom middle). Each ring pixel
   gets a pseudo-angle once (the diamond angle, no trigonometry), sorted, so a value change recolours only the pixels
   between the old and the new value; the pointer stops at radius 24, inside the ring (28), and is redrawn in black to
-  erase it. The layout is made once by `tracks_prep` from `main`, before the first frame wait.
+  erase it. `ring_init` keeps `ring_pos` (255 bytes) in the definitions of dial 0 (`TL_DIAL(0)`, 188-203) while it runs, and the
+  first `dial_art` of each dial clears them. The layout is made once by `tracks_prep` from `main`, before the first frame wait.
 
 ## The mouse pointer
 
@@ -271,8 +294,10 @@ The app keeps its heartbeat moving every frame (20 ms of `kbd_ticks`), and nextb
 so no draw or call may take near that. Measured on the KS3 (`app_full_ms`, `app_draw_ms`, 28 MHz, z88dk-ticks for the
 T-states):
 
-- Full draws: TRACKS 79-91 ms (2.42 M T-states), REC 58-60 ms, the layer screens 35-47 ms,
-  the page screens 57-85 ms (ENV 63, FX 85, GLO 75), HOME 47-50 ms, ABOUT 43 ms. The largest partial draw measured is
+- Full draws: TRACKS 79-91 ms (2.42 M T-states), REC 58-60 ms, PUNCH, ROLL, KEY and MIX
+  35-47 ms, the page screens 61-93 ms (most 61-80), the SAVE pages 46-47 ms, HOME 47-50 ms, ABOUT 43 ms. From
+  z88dk-ticks only (26.6 T-states a microsecond, the TRACKS rate, to 19.9, the slowest REC rate): STEPS 1.47 M
+  (55-74 ms), NOTES 2.14 M (80-107 ms; 1.61 M stopped with an empty copy). The largest partial draw measured is
   56 ms (TRACKS just after REC closed a take); a step of a value 6-27 ms; an idle frame about 0.013 M T-states.
 - The ring layout of TRACKS (`ring_init`) takes over 250 ms, so `tracks_prep` does it before the launch and the first
   frame wait, while no nextboxd can be attached; the first full draw then costs the same as the rest.

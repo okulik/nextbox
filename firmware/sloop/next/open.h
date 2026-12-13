@@ -66,7 +66,7 @@ extern uint8_t app_list_page;     /* main.c: the page, 0 none */
 
 #define OPEN_DIR_BATCH    8       /* folder entries read a step (a frame) */
 #define OPEN_SORT_BATCH   12      /* records sorted in a step: the worst step measured with z88dk-ticks is in
-                                     firmware/sloop/docs/next-memory.md (plan 4 task 13) */
+                                     firmware/sloop/docs/next-memory.md */
 #define OPEN_HELP_FRAMES  75      /* a message shows 1.5 s */
 #define OPEN_AGAIN_FRAMES 150     /* ENTER AGAIN, DELETE AGAIN wait 3 s for the second key */
 

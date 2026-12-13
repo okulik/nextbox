@@ -6,7 +6,7 @@
  * (applink.h al_slots). This file keeps the Z80 parts: the mailbox reads, the mapping, the frame wait, and the
  * dispatch of the keys into the screens; the link logic is applink.c (host-tested).
  *
- * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5400-0x5FFF, the
+ * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5900-0x5FFF, the
  * IM2 table at 0x5800). mb_open, then kbd_start, then shared_map (the shared page over the ROM in slot 0: shared.h),
  * then scr_init; no ROM call after that. The screens run in banks seen through slots 6 and 7 (screens.h): main
  * calls a screen through its row of screen_tab, whose bank screen_map maps first, the screen shown last in each
