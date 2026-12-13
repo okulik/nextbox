@@ -34,11 +34,13 @@ The SLOOP app since plan 3 task 10 (banked screens, below):
 | 0x1000-0x1FFF | 0 | 56 | the four **pattern copies**, 1,024 bytes each (`shared.h` `PAT(k)`) |
 | 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | **SLNX mailbox** (`MB` = 0x2000). It hides the upper half of the ROM. |
 | 0x4000-0x53FF | 2 | 10 (bank 5) | **tilemap**: 80 x 32 cells x 2 bytes (tile, attribute) = 5,120 bytes |
-| 0x5400-0x5FFF | 2 | 10 (bank 5) | **stack** (3 KB, SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 vector table at 0x5800-0x5900 inside it |
+| 0x5400-0x547F | 2 | 10 (bank 5) | **the launch block** `LV` (`launch.h` `lv_t`, plan 6 task 6): what bank 35 shows and bank 36 draws |
+| 0x5480-0x560F | 2 | 10 (bank 5) | **`nbb`**, the state of the launch (`nbboot.h`, 400 bytes, `launch_ram.asm`) |
+| 0x5610-0x5FFF | 2 | 10 (bank 5) | **stack** (SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 vector table at 0x5800-0x5900 inside it |
 | 0x6000-0x7FFF | 3 | 11 (bank 5) | **tile definitions**: 256 tiles x 32 bytes (4 bits per pixel) = 8 KB |
 | 0x8000-0xBEFF | 4, 5 | 4, 5 (bank 2) | **resident**: app code, rodata, data, BSS (z88dk ORG 0x8000); the build fails past 0xBF00 |
 | 0xBF00-0xBFFF | 5 | 5 (bank 2) | 256 bytes of margin |
-| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 and 29 (`screens.h`) |
+| 0xC000-0xFFFF | 6, 7 | 2 n, 2 n + 1 (bank n) | **screen window**: the bank of the screen being called, n = 24..27 and 29..36 (`screens.h`) |
 
 Before task 10 (plan 2) slots 6 and 7 held bank 0, the app continued there up to 0xFDFC, and the IM2 jump and
 table were at 0xFDFD and 0xFE00-0xFF00; slot 0 kept the ROM.
@@ -781,8 +783,9 @@ needs moved to a shared page.
 - **`mapcheck.py`** (`tools/`), run by the app make rule after the link, prints the free bytes of each part and
   fails the build (removing the NEX) when `__BSS_END_tail` is over 0xBF00, a `BANK_24..27`, `BANK_29` or `BANK_30`
   section is over 16,384 bytes, `BANK_31` or `BANK_32` over 8,192 (plan 4 task 9), `BANK_33` over 13,568 (its
-  buffers at 0xF500, plan 5b task 5), `BANK_34` over 15,360 (its buffers at 0xFC00, plan 5b task 6; `--limit
-  BANK=BYTES` sets another for one of the four), or `PAGE_56` is not at org 0x0000 or ends past 0x0FFF.
+  buffers at 0xF500, plan 5b task 5), `BANK_34` over 15,360 (its buffers at 0xFC00, plan 5b task 6), `BANK_35` or
+  `BANK_36` over 8,192 (plan 6 task 6; `--limit BANK=BYTES` sets another for one of the six), `PAGE_56` is not at
+  org 0x0000 or ends past 0x0FFF, or the map has no `__z_fd_nex` (the NEX header names it, spec row 208).
 - **A zsdcc and z80asm trap**: in a bank, the symbols carry the page in their upper bits (`_tracks_draw` =
   0x30D85A: page 0x30, 0xD85A). A 16-bit load truncates that silently and correctly, but sdcc sometimes takes the
   high byte of an address as `sym / 256`, which is then out of the byte range and z80asm warns (the build fails on
@@ -950,6 +953,49 @@ needs moved to a shared page.
   - S and B drawn by hand (task 13 fix round 2): OR read S as 6 and B as 8 (`OR_HAND`).
   - **unscii-8 (owner, 2026-12-07)**: at the 13F comparison the owner chose C over A, B and D, with unscii's own
     6 x 6 square at code 127 as the DELETE ring fill. `FONT_METHOD` defaults to `unscii` (task 13G).
+
+## The launch of a release (plan 6 task 6)
+
+The app launches a release itself (spec 7, rows 227-244; `launch.h`): the platform part `nbboot.c` (plan 6 task 5)
+and the side of SLOOP, in two banks of their own and the bank 5 area under the IM2 jump.
+
+- **Bank 35 (`SB_LAUNCH`)**: `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c` and `proto/nbver.c` included at
+  its end, at most 8,192 bytes (mapcheck): `nbboot_next.c` maps the boot and ring pages into slot 7, so only slot 6
+  holds the bank. **7,870 bytes, 322 free** (`launch.c` itself about 900; `nbb_pages` compiled out, `NBB_NO_PAGES`).
+  It calls resident code only: `esx_call`, `kbd_ui_pop`, `nr_read`, `nr_write16`, `cr_send` and the library
+  `__divuint_callee`, `memcmp`, `memset`, `strlen`, which SLOOP links already (checked from the listing and the map).
+- **Bank 36 (`SB_LSCREEN`)**: `lscreen.c`, the texts of spec 7 and the install screen, at most 8,192 bytes (mapcheck,
+  as bank 35). **3,467 bytes, 4,725 free.** It calls `scr_fill`, `scr_text` and `scr_tfill` only.
+- **The launch block and `nbb` in bank 5.** The two banks never call each other; main calls bank 35 (`launch_frame`),
+  then bank 36 (`lscreen_frame`) with what it returned (`main.c` `lframe`). They meet in `LV` at 0x5400 (`lv_t`, 115
+  bytes: the bytes of `nbb` a screen shows, the two versions of the question, the status text, the pages main took),
+  which no bank swap hides. `nbb` itself (400 bytes) is at 0x5480-0x560F, not in bank 35:
+  - bank 35 holds 7,870 bytes of code: with `nbb` in it, 8,270 is over its 8,192 (`nbb` at a fixed address at the
+    end of slot 6 would leave 7,792 for the code, under 7,870 too);
+  - a banked `nbb` does not link: zsdcc reaches its fields by splitting the address into bytes (`(_nbb+267) / 256`),
+    which z80asm refuses for a bank address (the trap above). A fixed 16-bit address avoids it.
+  Bank 5 from 0x5400 to the IM2 jump at 0x5757 was free: the tilemap ends at 0x53FF and the stack, measured at most
+  about 260 bytes deep from 0x6000 (0x5EFB), would have to run through the IM2 table (0x5800-0x5900) first. It is
+  not zero at the start (the NEX loader leaves bank 5 as it was): `launch_mode` clears `LV` and `nbb`. Both are at
+  0x4000 or above, as `esx_call` wants for the registers (`nbb.r`) and the buffers.
+- **The Z80 CRC of `nbboot_next.c`** took the high byte of its table addresses as `sym / 256` too; it now loads them
+  whole and adds the index with the Z80N `ADD HL,A`: **301 T-states a byte** (323 before), checked against zlib under
+  z88dk-ticks (`123456789`, and 4 KB fed in three pieces with an empty one).
+- **`mb_alloc_page` stays resident-called.** The IDE_BANK call behind it pages RAM 7 into 0xC000 while it runs, so a
+  bank in slots 6 and 7 must not call it. Main takes the boot page and the four ring pages after `mb_open` straight
+  into `LV.page`, and `launch_choose` hands them to `nbb`.
+- **Resident: 201 -> 145 bytes free (56 used by task 6; with task 5's 12, 68 of the plan's 80).** Per symbol against
+  ef76df6: `main` +44 (`launch_mode`, the pages into `LV.page`, `launch_choose` and the install loop, `lframe` in the
+  main loop for the status bar), `lframe` +23, `frame_wait` +20 (the heartbeat, which `main` lost, so the install
+  loop moves it too), `app_launch_ms` +2, `__z_fd_nex` +1, `act` -6 (ENTER is `launch_enter`, which sends `SLC_REC`
+  itself once connected), the NO PI text -28 (bank 36 now).
+- **`__z_fd_nex`** (`main.c` `_z_fd_nex`, 0xFF in the build) at 0xB690; the NEX header names it at bytes 140-141
+  (read back with `nexfile`). The NEX holds banks 2 and 24 to 36: 229,888 bytes; the release 607,012.
+- `BANK_34` 6,547 -> 6,647 (the version on ABOUT); `BANK_31` 8,135 -> 8,150, 42 free (`files_frame` says whether a
+  job runs).
+- mapcheck (this build): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
+  375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 42, `BANK_32` 564, `BANK_33` 1,959 free of 13,568,
+  `BANK_34` 8,713 free of 15,360, `BANK_35` 322 free of 8,192, `BANK_36` 4,725 free of 8,192.
 
 ## Open items
 

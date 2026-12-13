@@ -1,0 +1,257 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* launch: see launch.h. Bank 35 (SB_LAUNCH): this file, and at its end the platform launch (nbboot.c, uart.c,
+ * nbboot_next.c, proto/nbver.c), as files.c includes farea.c; their state nbb is in bank 5 (launch_ram.asm). The
+ * static names here start l_ and L_, apart from those of the files included (nbs_, NBS_, nbb_, UART_). This code
+ * calls resident code only (esx_call through nbboot_next.c, kbd_ui_pop, nr_write, cr_send) and writes the launch
+ * block LV in bank 5; it never maps a bank, so it calls no screens_status and no mb_alloc_page (main does both).
+ * No apostrophes in this file (z88dk pragma pre-pass). */
+#ifdef __SDCC
+#pragma codeseg BANK_35
+#pragma constseg BANK_35
+#endif
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "launch.h"
+#include "nbboot.h"
+#include "kbd.h"
+#include "mailbox.h"
+#include "../../../platform/next/common/pages.h"   /* pg_banks (pages.h here is the page screens) */
+#include "keys.h"                 /* KC_ENTER, KC_BREAK, KC_REL */
+#include "applink.h"
+#include "cmdring.h"              /* cr_send: ENTER is SLC_REC when connected */
+#include "../proto/sloop_cmd.h"   /* SLC_REC */
+#include "nb_release.h"           /* NB_INSTALL_NEX */
+#include "../../../platform/proto/slnx.h"
+#ifdef __SDCC
+#include "sloop_launch.h"         /* LAUNCH_DEVFILE (the Makefile): a path, or not defined */
+#else
+lv_t launch_lv;
+extern uint8_t host_mb[];         /* MB on the host (the test) */
+extern uint8_t pg_banks[PG_NEX_BANKS];
+#endif
+
+extern al_t app_link;             /* main.c */
+extern uint8_t app_page;
+
+typedef char l_modes[LAUNCH_START == NBB_M_START && LAUNCH_INSTALL == NBB_M_INSTALL && LAUNCH_ASK == NBB_M_ASK &&
+                     LAUNCH_REL == 1 + NBB_RING_WANT ? 1 : -1];
+/* LV.mode .. LV.ro are the bytes of nbb from mode on, in its order: one copy */
+#define L_NB 7
+typedef char l_fields[offsetof(nbb_t, ro) - offsetof(nbb_t, mode) == L_NB - 1 ? 1 : -1];
+
+static const char L_FWID[] = "sloop";
+static const char L_INST[] = NB_INSTALL_NEX;
+static const uint8_t L_REC[5] = { 0, 0, 0, 0, 0 };   /* SLC_REC SLR_TOGGLE */
+#ifdef LAUNCH_DEVFILE
+static const char L_DEV[] = LAUNCH_DEVFILE;
+#endif
+
+/* kbd_ticks whole (the ISR may move it between its two bytes) */
+static uint16_t l_ticks(void)
+{
+    uint16_t t;
+
+    do
+        t = kbd_ticks;
+    while (t != kbd_ticks);
+    return t;
+}
+
+/* app_launch_ms at the first attach */
+static void l_attached(uint8_t yes)
+{
+    if (yes && !app_launch_ms)
+        app_launch_ms = l_ticks();
+}
+
+/* The bytes of nbb the screens show into LV: on a change the install screen draws again and the status text has a
+ * new tag */
+static void l_put(void)
+{
+    if (!memcmp(&LV.mode, &nbb.mode, L_NB))
+        return;
+    memcpy(&LV.mode, &nbb.mode, L_NB);
+    LV.dirty = 1;
+    if (++LV.tag < 2 || LV.tag == LAUNCH_SHOWN)
+        LV.tag = 2;
+}
+
+/* The launch from the console step; with no boot or ring page it fails at once (NBB_E_NOMEM). In NBB_M_NONE (the
+ * own file could not be read) nbb_begin does nothing: the failure stays. */
+static void l_begin(void)
+{
+    if (nbb.boot == 0xFF || !nbb.nring) {
+        nbb.err = NBB_E_NOMEM;
+        nbb.step = NBB_S_FAIL;
+        return;
+    }
+    nbb_begin();
+}
+
+/* The first press this frame of ENTER or BREAK, or of any key with any; 0xFF none. The ring is emptied. */
+static uint8_t l_key(uint8_t any)
+{
+    uint8_t k, got = 0xFF;
+
+    while ((k = kbd_ui_pop()) != 0xFF)
+        if (got == 0xFF && !(k & KC_REL) && (any || k == KC_ENTER || k == KC_BREAK))
+            got = k;
+    return got;
+}
+
+uint8_t launch_mode(uint8_t fd) __z88dk_fastcall
+{
+    uint8_t e;
+
+    memset(&LV, 0, sizeof LV);
+    memset(&nbb, 0, sizeof nbb);      /* bank 5 holds what the NEX loader left there */
+    nbb.boot = 0xFF;
+#ifdef LAUNCH_DEVFILE
+    if (fd == 0xFF && nbb_hw_open(L_DEV, ESX_MODE_READ | ESX_MODE_OPEN_EXIST, &fd))
+        fd = 0xFF;                    /* no such file: dev */
+#endif
+    if (fd == 0xFF)
+        return LAUNCH_DEV;
+    e = nbb_probe(fd, L_FWID, pg_banks);
+    if (e != NBB_E_FILE)
+        mb_nex_banks = pg_banks;      /* the NEX header was read: mb_open avoids its banks, NR 0x7F is no dev page */
+    if (e == NBB_DEV)
+        return LAUNCH_DEV;
+    LV.ui = LV_START;
+    if (e != NBB_REL) {               /* NBB_E_FILE: the install screen shows it */
+        LV.ui = LV_INSTALL;
+        nbb.err = e;
+        nbb.step = NBB_S_FAIL;
+    }
+    return LAUNCH_REL;
+}
+
+uint8_t launch_choose(void)
+{
+    uint8_t m = LAUNCH_INSTALL, i = LAUNCH_REL, p;
+
+    if (LV.ui == LV_OFF)
+        return LAUNCH_NONE;
+    while (i--) {                     /* the pages main took: the first the boot page, then the ring */
+        p = LV.page[i];
+        if (p == 0xFF)
+            continue;
+        if (nbb.boot == 0xFF)
+            nbb.boot = p;
+        else
+            nbb.ring[nbb.nring++] = p;
+    }
+    MB[SLNX_OFF_FLAGS] &= (uint8_t)~SLNX_FLAG_DEV;   /* launched from its payload (spec row 216) */
+    nbb.mb = app_page;
+    if (LV.ui == LV_START) {          /* else the file error of launch_mode */
+        m = nbb_choose(L_INST);
+        if (m == NBB_M_ASK) {
+            LV.ui = LV_ASK;
+            LV.ask = nbb.ask;
+            memcpy(LV.dl, nbb.hdr + NBPL_H_VER, LV_VER);
+            memcpy(LV.inst, nbb.inst + NBPL_H_VER, LV_VER);
+        } else {
+            if (m != NBB_M_START)
+                LV.ui = LV_INSTALL;
+            l_begin();
+        }
+    }
+    if (m != LAUNCH_START) {          /* the install screen: no notes while it shows */
+        kbd_flags &= (uint8_t)~KBD_F_NOTES;
+        LV.full = 1;
+    }
+    l_put();
+    return m;
+}
+
+uint8_t launch_install_frame(void)
+{
+    uint8_t k = l_key(LV.ui == LV_KEPT), r = LAUNCH_BUSY;
+
+    if (LV.ui == LV_KEPT) {
+        if (k != 0xFF) {
+            nr_write(0x02, 0x01);     /* the soft reset to NextZXOS: on the Next this does not return */
+            r = LAUNCH_RESET;
+        }
+    } else if (LV.ui == LV_ASK) {
+        if (k != 0xFF) {
+            nbb_answer(k == KC_ENTER);   /* BREAK: NBB_M_KEEP, nothing begins and nothing is written */
+            LV.ui = LV_KEPT;
+            if (k == KC_ENTER) {
+                LV.ui = LV_INSTALL;
+                if (nbb.boot == 0xFF || !nbb.nring)
+                    l_begin();        /* no page: NBB_E_NOMEM before any step */
+            }
+            LV.dirty = 1;
+        }
+    } else if (nbb.step == NBB_S_FAIL) {
+        if (k == KC_ENTER) {
+            l_begin();
+        } else if (k == KC_BREAK) {
+            LV.ui = LV_OFF;           /* without the Pi: NO PI, ENTER is REC */
+            r = LAUNCH_GO_ON;
+        }
+    } else if (nbb.step == NBB_S_DONE) {
+        if (k == KC_ENTER) {
+            nbb.mode = NBB_M_START;   /* installed: a retry later is a start of the installed pair */
+            LV.ui = LV_START;
+            r = LAUNCH_DONE;
+        }
+    } else {
+        nbb_frame(0);
+    }
+    l_attached(nbb.step == NBB_S_COPY || nbb.step == NBB_S_DONE);
+    l_put();
+    if (r)
+        kbd_flags |= KBD_F_NOTES;
+    return r;
+}
+
+uint8_t launch_bg(uint8_t filebusy)
+{
+    l_attached(app_link.pi_ok);
+    if (LV.ui != LV_START)
+        return app_link.nopi;
+    if (app_link.pi_ok) {             /* connected: ours, or the dev service that ran already */
+        LV.ui = LV_LINKED;
+        return app_link.nopi;
+    }
+    if (nbb.step < NBB_S_DONE)
+        nbb_frame(filebusy);
+    l_put();
+    return LV.tag;
+}
+
+uint8_t launch_frame(uint8_t filebusy) __z88dk_fastcall
+{
+    uint8_t r;
+
+    if (LV.ui == LV_OFF || LV.ui >= LV_START)
+        return launch_bg(filebusy);
+    r = launch_install_frame();
+    return r == LAUNCH_BUSY ? LAUNCH_SHOWN : r;
+}
+
+uint8_t launch_enter(void)
+{
+    if (LV.ui == LV_OFF || app_link.pi_ok) {
+        if (app_link.linked)          /* as main.c send: no command before nextboxd attached once */
+            cr_send(SLC_REC, L_REC);
+        return 0;
+    }
+    if (LV.ui == LV_LINKED || nbb.step == NBB_S_FAIL) {
+        LV.ui = LV_START;
+        l_begin();
+    }
+    return 1;
+}
+
+#ifdef __SDCC
+/* The platform launch, in this bank too */
+#include "../../../platform/next/common/uart.c"
+#define NBB_NO_PAGES              /* main takes the pages (launch.h): no nbb_pages */
+#include "../../../platform/next/common/nbboot.c"
+#include "../../../platform/next/common/nbboot_next.c"
+#include "../../../platform/proto/nbver.c"
+#endif

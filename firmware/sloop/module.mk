@@ -432,7 +432,7 @@ NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
 nextbox-sloop: $(NB_RELEASE_H)
 
-sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h
+sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
 	$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += sloop-next-test
 
@@ -441,6 +441,6 @@ LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/ne
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
   $(SLOOP_MOD)/next/screentab.c $(SLOOP_MOD)/next/notes.c \
   $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c $(SLOOP_MOD)/next/pages.c \
-  $(SLOOP_MOD)/next/home.c \
+  $(SLOOP_MOD)/next/home.c $(SLOOP_MOD)/next/launch.c $(SLOOP_MOD)/next/lscreen.c \
   $(wildcard $(SLOOP_MOD)/next/tests/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common

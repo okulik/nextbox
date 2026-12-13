@@ -37,6 +37,10 @@
                            * bulk page into slot 6 for its copy */
 #define SB_HOME   34      /* home.c (HOME, ABOUT and the logo of plan 5b task 6) with its image (home_ram.asm): code
                            * up to its buffers at 0xFC00 in the second page (mapcheck), as bank 33 */
+#define SB_LAUNCH 35      /* launch.c (the launch of a release, launch.h) with nbboot.c and the platform files it
+                           * includes (their state nbb is in bank 5: launch_ram.asm). At most 8 KB (mapcheck): slot 7
+                           * is its window onto the boot and ring pages */
+#define SB_LSCREEN 36     /* lscreen.c (the texts of the launch and the install screen). At most 8 KB (mapcheck) */
 
 /* Maps 16 KB bank into the window: NR 0x56 = 2 bank, NR 0x57 = 2 bank + 1 (nextreg instructions, so the ISR may
  * run at any point). screen_cur is the bank it mapped last: main.c app_file maps the caller bank back from it. */

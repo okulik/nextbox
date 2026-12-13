@@ -54,7 +54,7 @@ static uint32_t nbs_le32(const uint8_t *p)
 /* ---- CRC-32 ---- */
 
 /* The byte table T[x] = LO[x & 15] ^ HI[x >> 4] (the CRC is linear), each 32-bit entry as its 4 bytes, low first.
- * nbb_crc is this C on the host and a Z80 loop on the Next (nbboot_next.c, 323 T-states a byte; zsdcc made 748 of
+ * nbb_crc is this C on the host and a Z80 loop on the Next (nbboot_next.c, 301 T-states a byte; zsdcc made 748 of
  * this C, 930 of a 32-bit form), both on these tables. */
 const uint8_t nbb_crc_lo[64] = {
     0x00, 0x00, 0x00, 0x00, 0x96, 0x30, 0x07, 0x77, 0x2C, 0x61, 0x0E, 0xEE, 0xBA, 0x51, 0x09, 0x99,
@@ -134,6 +134,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
     return NBB_REL;
 }
 
+#ifndef NBB_NO_PAGES
 uint8_t nbb_pages(void)
 {
     uint8_t p;
@@ -146,6 +147,7 @@ uint8_t nbb_pages(void)
         B.ring[B.nring++] = p;
     return B.nring ? 0 : NBB_E_NOMEM;
 }
+#endif
 
 uint8_t nbb_choose(const char *installed)
 {

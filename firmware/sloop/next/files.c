@@ -996,7 +996,7 @@ void files_start(void)
     }
 }
 
-void files_frame(void)
+static void frame(void)
 {
     const sl_view_t *v = &app_view;
     uint16_t t;
@@ -1043,6 +1043,12 @@ void files_frame(void)
     else if (F.name[0] && app_screen != SCREEN_OPEN && F.idle >= (F.cfgfail ? RETRY_FRAMES : BACK_FRAMES) &&
              (!F.named || (!F.cfgfail && SL_CFG_UNSAVED(v))))
         start_job(J_ACFG, PR_CFG);
+}
+
+uint8_t files_frame(void)
+{
+    frame();
+    return F.job != 0;
 }
 
 /* (A banked address kept in a local makes z80asm warn on its high byte: the message goes straight to say) */

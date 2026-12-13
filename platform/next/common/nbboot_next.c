@@ -117,7 +117,7 @@ uint32_t nbb_hw_crc(uint32_t c, uint8_t page, uint16_t off, uint16_t n)
  * The CRC bytes c0 to c3 in E, D, C, B; p in HL and n in BC of the alternate set (the keyboard interrupt saves AF, BC,
  * DE, HL and runs only zsdcc code, which never uses the alternate set). A byte: x = c0 ^ *p; then c0 = c1, c1 = c2,
  * c2 = c3, c3 = 0, each xor the bytes of nbb_crc_lo at (x & 15) x 4 and of nbb_crc_hi at (x >> 4) x 4. Checked against
- * zlib.crc32 under z88dk-ticks: 323 T-states a byte. */
+ * zlib.crc32 under z88dk-ticks: 301 T-states a byte (the table entries through ADD HL,A, Z80N). */
 uint32_t nbb_crc(uint32_t c, const uint8_t *p, uint16_t n) __naked
 {
     (void)c;
@@ -164,21 +164,15 @@ nbb_crc_loop:
     and 0xF0
     rrca
     rrca
-    add a, +((_nbb_crc_hi) & 0xFF)
-    ld l, a
-    ld a, +((_nbb_crc_hi) / 256)
-    adc a, 0
-    ld h, a
+    ld hl, _nbb_crc_hi              ; whole: z80asm refuses a bank address split into bytes
+    add hl, a                       ; (Z80N)
     push hl                         ; the entry of nbb_crc_hi
     ld a, e
     and 0x0F
     add a, a
     add a, a
-    add a, +((_nbb_crc_lo) & 0xFF)
-    ld l, a
-    ld a, +((_nbb_crc_lo) / 256)
-    adc a, 0
-    ld h, a
+    ld hl, _nbb_crc_lo
+    add hl, a
     ld a, (hl)
     xor d
     ld e, a                         ; c0 = c1 ^ lo

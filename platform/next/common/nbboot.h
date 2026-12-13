@@ -6,9 +6,10 @@
  * Next and the test fakes on the host. The layouts, states, codes and times are proto/nbpl.h.
  * No apostrophes in this file (z88dk pragma pre-pass).
  *
- * One launch, one state: nbb (below), the way files.c keeps files_ram. On the Next the app reserves it in the bank of
- * the launch (NBB_RAM bytes, an asm defs as files_ram.asm: zsdcc puts C data in the resident memory only), outside
- * MMU slot 7; on the host nbboot.c defines it.
+ * One launch, one state: nbb (below). On the Next the app gives it NBB_RAM bytes in an asm file (zsdcc puts C data in
+ * the resident memory only) at a fixed 16-bit address outside MMU slot 7, at 0x4000 or above: a bank address does
+ * not do, as zsdcc splits the address of nbb into bytes and z80asm refuses that for a bank address. On the host
+ * nbboot.c defines it.
  *
  * The order in the app:
  *   nbb_probe (before mb_open) -> mb_open -> nbb_pages (before kbd_start) -> kbd_start ... files_start ->
@@ -142,7 +143,10 @@ extern nbb_t nbb;
 uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks);
 
 /* Before kbd_start: the boot page, then up to NBB_RING_WANT ring pages, through mb_alloc_page. 0, or NBB_E_NOMEM
- * (no boot page, or no ring page). */
+ * (no boot page, or no ring page). Only from code outside MMU slots 6 and 7: the NextZXOS IDE_BANK call behind
+ * mb_alloc_page pages RAM 7 into 0xC000 while it runs. An app whose launch runs in a bank there takes the pages from
+ * its resident code, puts them into nbb.boot, nbb.ring and nbb.nring itself, and builds nbboot.c with NBB_NO_PAGES
+ * (no nbb_pages). */
 uint8_t nbb_pages(void);
 
 /* After files_start. Opens installed (kept in nbb.installed: it must stay), reads its NEX header and its payload
@@ -170,7 +174,7 @@ uint16_t nbb_line(char *dst, uint16_t max, uint32_t addr);
 
 /* CRC-32 of crc32.h (fed as crc32_update is: start with CRC32_INIT, end with crc32_final), a byte a step with two
  * 16-entry tables (nbb_crc_lo, nbb_crc_hi: 4 bytes an entry, low first). C in nbboot.c on the host, a Z80 loop in
- * nbboot_next.c on the Next (323 T-states a byte, 11.5 us at 28 MHz: NBB_CRC_STEP takes 24 ms). */
+ * nbboot_next.c on the Next (301 T-states a byte, 10.8 us at 28 MHz: NBB_CRC_STEP takes 22 ms). */
 uint32_t nbb_crc(uint32_t c, const uint8_t *p, uint16_t n);
 extern const uint8_t nbb_crc_lo[64], nbb_crc_hi[64];
 

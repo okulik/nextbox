@@ -1,0 +1,662 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of launch.c (bank 35: the launch of a release, the side of SLOOP) and lscreen.c (bank 36: the texts of
+ * spec 7 and the install screen), through the host screen (scr_host.c), each frame as main.c lframe makes it
+ * (launch_frame, then lscreen_frame with its value; the status bar LV.status while that is not 0). The platform part,
+ * nbboot.c, has its own test with a fake console, Pi and card (platform/next/tests/test_nbboot.c); here it is a
+ * double of its API: nbb itself, and nbb_probe, nbb_choose, nbb_answer, nbb_begin and nbb_frame counting their calls,
+ * which the tests answer by setting the fields of nbb as nbboot.c would. The keys come through a fake UI ring
+ * (kbd_ui_pop), the commands through a cr_send that counts SLC_REC. */
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "t.h"
+#include "scr_host.h"
+#include "kbd.h"
+#include "nbboot.h"
+#include "mailbox.h"
+#include "pages.h"
+#include "nb_release.h"
+#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbver.h"
+#include "../../proto/sloop_cmd.h"
+#include "../keys.h"
+#include "../applink.h"
+#include "../launch.h"
+
+/* ---- what main.c, kbd.asm, mailbox.c and pages_next.c own on the Next ---- */
+
+uint8_t host_mb[8192];
+uint8_t kbd_flags = KBD_F_NOTES;
+volatile uint16_t kbd_ticks;
+al_t app_link;
+uint8_t app_page = 77;
+uint16_t app_launch_ms;
+uint8_t pg_banks[PG_NEX_BANKS];
+const uint8_t *mb_nex_banks;
+static uint16_t nr_last = 0xFFFF;
+static int recs, cmds;
+
+uint8_t cr_send(uint8_t op, const uint8_t *a5)
+{
+    cmds++;
+    if (op == SLC_REC && a5[0] == 0)              /* SLR_TOGGLE */
+        recs++;
+    return 1;
+}
+
+void nr_write16(uint16_t reg_val)
+{
+    nr_last = reg_val;
+}
+
+static uint8_t ring[32];
+static int ring_n, ring_i;
+
+uint8_t kbd_ui_pop(void)
+{
+    return ring_i < ring_n ? ring[ring_i++] : 0xFF;
+}
+
+static void keys(int n, ...)
+{
+    va_list ap;
+
+    va_start(ap, n);
+    ring_n = ring_i = 0;
+    while (n--)
+        ring[ring_n++] = (uint8_t)va_arg(ap, int);
+    va_end(ap);
+}
+
+/* ---- the double of nbboot.c ---- */
+
+nbb_t nbb;
+static int probes, chooses, begins, frames, answer = -1;
+static uint8_t probe_ret, choose_ret, frame_fb;
+static const char *chosen;
+static char dl_ver[NBPL_VER_LEN + 1], inst_ver[NBPL_VER_LEN + 1];   /* the versions in the two payload headers */
+static int8_t ask_why;
+
+uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
+{
+    probes++;
+    nbb.fd = fd;
+    memcpy(nbb.hdr + NBPL_H_VER, dl_ver, NBPL_VER_LEN);
+    CHECK(!strcmp(fwid, "sloop"));
+    if (banks)
+        banks[0] = 0x42;              /* the table read: launch_mode points mb_nex_banks at it */
+    return probe_ret;
+}
+
+uint8_t nbb_choose(const char *installed)
+{
+    chooses++;
+    chosen = installed;
+    memcpy(nbb.inst + NBPL_H_VER, inst_ver, NBPL_VER_LEN);   /* zeros: not a release */
+    nbb.ask = ask_why;
+    nbb.mode = choose_ret;
+    return choose_ret;
+}
+
+void nbb_begin(void)
+{
+    if (nbb.mode != NBB_M_START && nbb.mode != NBB_M_INSTALL)
+        return;
+    begins++;
+    nbb.step = NBB_S_WAIT;
+    nbb.err = nbb.warn = nbb.pct = nbb.secs = nbb.ro = 0;
+}
+
+void nbb_answer(uint8_t install)
+{
+    answer = install;
+    if (nbb.mode != NBB_M_ASK)
+        return;
+    nbb.mode = install ? NBB_M_INSTALL : NBB_M_KEEP;
+    nbb_begin();
+}
+
+uint8_t nbb_frame(uint8_t filebusy)
+{
+    frames++;
+    frame_fb = filebusy;
+    return nbb.step == NBB_S_DONE ? NBB_OK : nbb.step == NBB_S_FAIL ? NBB_FAIL : NBB_BUSY;
+}
+
+/* ---- helpers ---- */
+
+static void clear(void)
+{
+    memset(host_ch, 0, sizeof host_ch);
+    memset(host_pal, 0, sizeof host_pal);
+    host_cells = 0;
+}
+
+static void fresh(void)
+{
+    memset(&nbb, 0xA5, sizeof nbb);                 /* bank 5 as the NEX loader left it: launch_mode clears both */
+    memset(&LV, 0xA5, sizeof LV);
+    memset(&app_link, 0, sizeof app_link);
+    memset(host_mb, 0, sizeof host_mb);
+    memset(pg_banks, 0, sizeof pg_banks);
+    mb_nex_banks = 0;
+    probes = chooses = begins = frames = recs = cmds = 0;
+    answer = -1;
+    probe_ret = NBB_REL;
+    choose_ret = NBB_M_START;
+    chosen = 0;
+    memset(dl_ver, 0, sizeof dl_ver);
+    memset(inst_ver, 0, sizeof inst_ver);
+    ask_why = 0;
+    kbd_flags = KBD_F_NOTES;
+    kbd_ticks = 0;
+    app_launch_ms = 0;
+    nr_last = 0xFFFF;
+    ring_n = ring_i = 0;
+    host_mb[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* as mb_open leaves it */
+    clear();
+}
+
+/* The pages main takes after launch_mode, n of them (the others 0xFF: NextZXOS had none), as main.c does: the
+ * first into LV.page[LAUNCH_REL - 1] */
+static void pages(int n)
+{
+    int i;
+
+    for (i = 0; i < LAUNCH_REL; i++)
+        LV.page[LAUNCH_REL - 1 - i] = i < n ? (uint8_t)(100 + i) : 0xFF;
+}
+
+/* A release through launch_mode and its pages, then launch_choose with mode m */
+static uint8_t release(uint8_t m)
+{
+    fresh();
+    choose_ret = m;
+    CHECK(launch_mode(3) == LAUNCH_REL);
+    pages(LAUNCH_REL);
+    return launch_choose();
+}
+
+/* The text of row y from x, the trailing spaces cut */
+static const char *rowtext(uint8_t y)
+{
+    static char b[SCR_W + 1];
+    int n;
+
+    memcpy(b, host_row(y), SCR_W);
+    b[SCR_W] = 0;
+    for (n = SCR_W; n > 0 && b[n - 1] == ' '; n--)
+        b[n - 1] = 0;
+    return b;
+}
+
+/* 1 when some row of the screen reads s (from its first non-space cell) */
+static int shows(const char *s)
+{
+    uint8_t y;
+    const char *r;
+
+    for (y = 0; y < SCR_H; y++) {
+        r = rowtext(y);
+        while (*r == ' ')
+            r++;
+        if (!strcmp(r, s))
+            return 1;
+    }
+    return 0;
+}
+
+/* 1 when some row of the screen holds s */
+static int has(const char *s)
+{
+    uint8_t y;
+
+    for (y = 0; y < SCR_H; y++)
+        if (strstr(rowtext(y), s))
+            return 1;
+    return 0;
+}
+
+/* A frame of main.c lframe: its value */
+static uint8_t lframe(uint8_t filebusy)
+{
+    uint8_t r = launch_frame(filebusy);
+
+    lscreen_frame(r);
+    return r;
+}
+
+/* A frame of the install screen: LAUNCH_BUSY while it stays (lframe LAUNCH_SHOWN), else its end */
+static uint8_t iframe(void)
+{
+    uint8_t r = lframe(0);
+
+    return r == LAUNCH_SHOWN ? LAUNCH_BUSY : r;
+}
+
+/* A frame of the main loop: what the status bar shows (main.c: LV.status while lframe is not 0) */
+static const char *bg(uint8_t filebusy)
+{
+    return lframe(filebusy) ? LV.status : 0;
+}
+
+/* ---- the tests ---- */
+
+/* A pushed app (no handle) is dev: nothing read from a file, no pages, no launch; a NEX without a payload of this
+ * firmware is dev too, its bank table kept for mb_open; a release takes its pages */
+static void test_pushed_release_is_dev(void)
+{
+    fresh();
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV);
+    CHECK(probes == 0 && mb_nex_banks == 0);
+    CHECK(launch_choose() == LAUNCH_NONE);
+    CHECK(chooses == 0 && begins == 0);
+    CHECK(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV);     /* still the dev flag of mb_open */
+    CHECK(kbd_flags & KBD_F_NOTES);
+    CHECK(lframe(0) == 0 && frames == 0);            /* the status bar as before: app_link.nopi */
+    app_link.nopi = 1;
+    CHECK(lframe(0) == 1);
+    CHECK(!strcmp(bg(0), "NO PI: NEXTBOXD NOT RUNNING"));
+    app_link.nopi = 0;
+    CHECK(bg(0) == 0);
+    CHECK(launch_enter() == 0 && recs == 0);            /* ENTER is REC: none before nextboxd attached once */
+    app_link.linked = 1;
+    CHECK(launch_enter() == 0 && recs == 1);
+    CHECK(host_cells == 0);
+
+    fresh();
+    probe_ret = NBB_DEV;                                /* a dev build loaded by NextZXOS */
+    CHECK(launch_mode(4) == LAUNCH_DEV && probes == 1 && nbb.fd == 4);
+    CHECK(mb_nex_banks == pg_banks && pg_banks[0] == 0x42);
+    CHECK(launch_choose() == LAUNCH_NONE && chooses == 0);
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    CHECK(launch_frame(0) != LAUNCH_SHOWN && host_cells == 0);   /* no install screen */
+    CHECK(mb_nex_banks == pg_banks && nbb.fd == 3);
+    CHECK(nbb.boot == 100 && nbb.nring == 4 && nbb.ring[0] == 101 && nbb.ring[3] == 104);
+    CHECK(chooses == 1 && !strcmp(chosen, NB_INSTALL_NEX) && !strcmp(chosen, "C:/NEXTBOX/NEXTBOX.NEX"));
+    CHECK(nbb.mb == 77);                                /* the mailbox page, for NR 0x7F after NB-E0 */
+    CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));  /* a release: not launched as dev */
+}
+
+/* A start shows TRACKS at once: no install screen, the notes on, the launch begun and run a step a frame in the
+ * background, never during a file job's esxDOS call (filebusy passed on) */
+static void test_start_shows_tracks_first(void)
+{
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    CHECK(begins == 1 && nbb.step == NBB_S_WAIT);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    lscreen_draw();                                     /* nothing of the install screen */
+    CHECK(host_cells == 0);
+    CHECK(lframe(1) >= 2 && frames == 1 && frame_fb == 1);
+    CHECK(lframe(0) >= 2 && frames == 2 && frame_fb == 0);
+    CHECK(host_cells == 0);
+}
+
+/* The status bar while the start runs: spec 7, the status column; 0 (as before) once connected */
+static void test_status_texts(void)
+{
+    uint8_t t;
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbb.secs = 42;
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 42 S"));
+    t = lframe(0);
+    CHECK(t == lframe(0));                           /* nothing changed: the same tag, no new draw */
+    nbb.secs = 43;
+    CHECK(lframe(0) != t);
+    nbb.step = NBB_S_CHECK;
+    CHECK(!strcmp(bg(0), "PI: CHECKING THE PI"));
+    nbb.step = NBB_S_SEND;
+    nbb.pct = 45;
+    CHECK(!strcmp(bg(0), "PI: SENDING NEXTBOXD 45 %"));   /* a repair */
+    nbb.step = NBB_S_SAVE;
+    CHECK(!strcmp(bg(0), "PI: SAVING ON THE PI CARD"));
+    nbb.step = NBB_S_START;
+    CHECK(!strcmp(bg(0), "PI: STARTING NEXTBOXD"));
+    nbb.step = NBB_S_ATTACH;
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR NEXTBOXD"));
+    nbb.step = NBB_S_DONE;                              /* attached; the link sees it this frame or the next */
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR NEXTBOXD"));
+    app_link.pi_ok = 1;
+    kbd_ticks = 3456;
+    CHECK(lframe(0) == 0 && bg(0) == 0);
+    CHECK(app_launch_ms == 3456);
+    kbd_ticks = 9999;
+    app_link.pi_ok = 0;                                 /* nextboxd went away later: NO PI as before */
+    app_link.nopi = 1;
+    CHECK(lframe(0) == 1 && app_launch_ms == 3456);
+    {
+        static const struct { uint8_t code; const char *s; } F[] = {
+            { NBB_E_NOUART, "PI: NO ANSWER" }, { NBB_E_SPIOFF, "PI: SPI LINK OFF" },
+            { NBB_E_NOMEM, "PI: NO MEMORY" }, { NBB_E_FILE, "PI: FILE ERROR" },
+            { NBB_E_NOREPLY, "PI: STOPPED ANSWERING" }, { NBB_E_NOATTACH, "PI: NEXTBOXD DOES NOT ANSWER" },
+            { NBB_E_NSTALL, "PI: TRANSFER STOPPED" }, { NBB_E_PY, "PI: LOADER FAILED E1" },
+            { NBB_E_NOLZMA, "PI: NO PYTHON" }, { NBB_E_OLD, "PI: ALPINENEXT TOO OLD" },
+            { NBB_E_SPI, "PI: CANNOT READ THE NEXT" }, { NBB_E_STALL, "PI: TRANSFER STOPPED" },
+            { NBB_E_DAMAGED, "PI: NEXTBOXD DAMAGED" }, { NBB_E_START, "PI: NEXTBOXD DID NOT START" },
+            { NBB_E_WRITE, "PI: CANNOT WRITE ITS CARD" }, { NBB_E_FORMAT, "PI: UNKNOWN FILE" },
+            { NBB_E_PERSIST, "PI: NOT SAVED ON THE PI CARD" }, { 42, "PI: LOADER FAILED E42" },
+            { 255, "PI: LOADER FAILED E255" },
+        };
+        char want[64];
+        unsigned i;
+
+        for (i = 0; i < sizeof F / sizeof F[0]; i++) {
+            CHECK(release(NBB_M_START) == LAUNCH_START);
+            nbb.step = NBB_S_FAIL;
+            nbb.err = F[i].code;
+            snprintf(want, sizeof want, "%s   ENTER RETRY", F[i].s);
+            CHECK(!strcmp(bg(0), want));
+            if (strcmp(bg(0), want))
+                printf("  code %u: %s\n", F[i].code, bg(0));
+            CHECK(frames == 0);                         /* failed: no step until ENTER */
+            CHECK(strlen(want) < LV_STATUS);
+        }
+    }
+}
+
+/* ENTER while not connected: the retry from the console step after a failure (and after a connection was lost);
+ * while the start runs it is taken and does nothing */
+static void test_enter_retries_when_not_connected(void)
+{
+    CHECK(release(NBB_M_START) == LAUNCH_START && begins == 1);
+    app_link.linked = 1;                                /* attached once, the link lost since */
+    CHECK(launch_enter() == 1 && begins == 1 && recs == 0);   /* running: nothing, no REC */
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOUART;
+    lframe(0);
+    CHECK(launch_enter() == 1 && begins == 2 && nbb.step == NBB_S_WAIT);
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 0 S"));
+    nbb.step = NBB_S_DONE;
+    app_link.pi_ok = 1;
+    lframe(0);                                       /* connected */
+    app_link.pi_ok = 0;                                 /* and lost again */
+    CHECK(launch_enter() == 1 && begins == 3 && nbb.step == NBB_S_WAIT);
+    CHECK(lframe(0) >= 2 && frames > 0);             /* the launch text again */
+}
+
+/* ENTER while connected is REC as before; and in dev */
+static void test_enter_is_rec_when_connected(void)
+{
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    app_link.pi_ok = app_link.linked = 1;               /* the dev service or ours already ran */
+    CHECK(launch_enter() == 0 && begins == 1 && recs == 1 && cmds == 1);
+    CHECK(lframe(0) == 0 && frames == 0);               /* connected: no more steps */
+    CHECK(launch_enter() == 0 && recs == 2);
+    fresh();
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV);
+    app_link.linked = 1;
+    CHECK(launch_choose() == LAUNCH_NONE && launch_enter() == 0 && recs == 1);
+    app_link.linked = 0;                                /* not attached yet: nothing goes (main.c send) */
+    CHECK(launch_enter() == 0 && recs == 1);
+}
+
+/* The install screen while it runs: NEXTBOX SLOOP and the version, INSTALLING and the step; the RO line only in
+ * the RO overlay mode during STATE 7; the notes off while it shows */
+static void test_install_step_texts(void)
+{
+    char ver[64];
+    static const struct { uint8_t step, pct, secs; const char *s; } S[] = {
+        { NBB_S_WAIT, 0, 42, "WAITING FOR THE PI 42 S" },
+        { NBB_S_CHECK, 0, 0, "CHECKING THE PI" },
+        { NBB_S_SEND, 45, 0, "SENDING NEXTBOXD 45 %" },
+        { NBB_S_SEND, 100, 0, "SENDING NEXTBOXD 100 %" },
+        { NBB_S_SAVE, 0, 0, "SAVING ON THE PI CARD" },
+        { NBB_S_START, 0, 0, "STARTING NEXTBOXD" },
+        { NBB_S_ATTACH, 0, 0, "WAITING FOR NEXTBOXD" },
+        { NBB_S_COPY, 40, 0, "COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %" },
+    };
+    unsigned i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    CHECK(begins == 1 && !(kbd_flags & KBD_F_NOTES));
+    CHECK(iframe() == LAUNCH_BUSY && frames == 1 && frame_fb == 0);
+    snprintf(ver, sizeof ver, "NEXTBOX SLOOP   %s", NB_VERSION_UC);
+    CHECK(shows(ver));
+    CHECK(shows("INSTALLING") && shows("WAITING FOR THE PI 0 S"));
+    for (i = 0; i < sizeof S / sizeof S[0]; i++) {
+        nbb.step = S[i].step;
+        nbb.pct = S[i].pct;
+        nbb.secs = S[i].secs;
+        CHECK(iframe() == LAUNCH_BUSY);
+        CHECK(shows("INSTALLING") && shows(S[i].s));
+        if (!shows(S[i].s))
+            printf("  step %u: %s\n", S[i].step, S[i].s);
+        CHECK(!has("ALPINENEXT SAVES"));
+        CHECK(!has("ENTER"));
+    }
+    nbb.step = NBB_S_SAVE;
+    nbb.ro = 1;                                         /* the Pi in RO overlay mode, STATE 7 */
+    iframe();
+    CHECK(shows("SAVING ON THE PI CARD") && shows("ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD"));
+    nbb.step = NBB_S_START;                             /* past STATE 7: the line goes */
+    iframe();
+    CHECK(!has("ALPINENEXT SAVES"));
+    clear();
+    iframe();                                           /* nothing changed: nothing drawn */
+    CHECK(host_cells == 0);
+    CHECK(!(kbd_flags & KBD_F_NOTES));
+}
+
+/* A failure on the install screen: both lines of spec 7 for each code, and ENTER TRY AGAIN, BREAK GO ON */
+static void test_install_failure_texts(void)
+{
+    static const struct { uint8_t code; const char *a, *b; } F[] = {
+        { NBB_E_NOUART, "THE PI DOES NOT ANSWER", "IS THE PI FITTED, WITH ALPINENEXT ON ITS CARD?" },
+        { NBB_E_SPIOFF, "THE PI SPI LINK IS OFF", "THIS CORE MAY HAVE NO PI SPI LINK: SEE SUPPORTED.MD" },
+        { NBB_E_NOMEM, "NOT ENOUGH MEMORY", "NEXTZXOS HAS NO 8K PAGE FREE" },
+        { NBB_E_FILE, "CANNOT READ OR WRITE THE .NEX FILE", "COPY THE DOWNLOAD TO THE CARD AGAIN" },
+        { NBB_E_NOREPLY, "THE PI STOPPED ANSWERING", 0 },
+        { NBB_E_NOATTACH, "NEXTBOXD DOES NOT ANSWER", "ITS LOG: /TMP/NEXTBOXD-SLOOP.LOG ON THE PI" },
+        { NBB_E_NSTALL, "THE TRANSFER STOPPED", 0 },
+        { NBB_E_PY, "THE PI LOADER FAILED (E1)", 0 },
+        { NBB_E_NOLZMA, "THE PI HAS NO PYTHON WITH SPIDEV AND LZMA", 0 },
+        { NBB_E_OLD, "ALPINENEXT IS TOO OLD", "NEXTBOX NEEDS ALPINENEXT 0.5.9 OR NEWER" },
+        { NBB_E_SPI, "THE PI CANNOT READ THE NEXT OVER SPI", 0 },
+        { NBB_E_STALL, "THE TRANSFER STOPPED", 0 },
+        { NBB_E_DAMAGED, "NEXTBOXD ARRIVED DAMAGED", "IF IT HAPPENS AGAIN, COPY THE DOWNLOAD AGAIN" },
+        { NBB_E_START, "NEXTBOXD DID NOT START", "ITS LOG: /TMP/NEXTBOXD-SLOOP.LOG ON THE PI" },
+        { NBB_E_WRITE, "THE PI CANNOT WRITE ITS CARD", 0 },
+        { NBB_E_FORMAT, "THE PI LOADER DOES NOT KNOW THIS FILE", 0 },
+        { 42, "THE PI LOADER FAILED (E42)", 0 },
+        { 200, "THE PI LOADER FAILED (E200)", 0 },
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof F / sizeof F[0]; i++) {
+        CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+        iframe();
+        nbb.step = NBB_S_FAIL;
+        nbb.err = F[i].code;
+        CHECK(iframe() == LAUNCH_BUSY);
+        CHECK(shows(F[i].a) && (!F[i].b || shows(F[i].b)));
+        if (!shows(F[i].a))
+            printf("  code %u: %s\n", F[i].code, F[i].a);
+        CHECK(shows("ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
+        CHECK(!has("INSTALLING") && !has("WAITING FOR"));
+        CHECK(frames == 1);                             /* failed: no more steps */
+    }
+    /* no boot page from NextZXOS: NOT ENOUGH MEMORY before any step, again on ENTER */
+    fresh();
+    choose_ret = NBB_M_INSTALL;
+    CHECK(launch_mode(3) == LAUNCH_REL);
+    pages(0);
+    CHECK(launch_choose() == LAUNCH_INSTALL && begins == 0);
+    iframe();
+    CHECK(shows("NOT ENOUGH MEMORY") && frames == 0);
+    keys(1, KC_ENTER);
+    iframe();
+    CHECK(shows("NOT ENOUGH MEMORY") && begins == 0);
+    /* its own NEX unreadable (nbb_probe: NBB_E_FILE): a release whose failure shows, the bank table not used */
+    fresh();
+    probe_ret = NBB_E_FILE;
+    CHECK(launch_mode(3) == LAUNCH_REL && mb_nex_banks == 0);
+    pages(LAUNCH_REL);
+    CHECK(launch_choose() == LAUNCH_INSTALL && chooses == 0 && begins == 0);
+    iframe();
+    CHECK(shows("CANNOT READ OR WRITE THE .NEX FILE") && shows("ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
+    CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));
+}
+
+/* INSTALLED: FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX, ENTER GO ON; ENTER goes on to TRACKS, connected, the notes on;
+ * a later ENTER while connected is REC */
+static void test_install_enter_goes_on(void)
+{
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    kbd_ticks = 1234;
+    nbb.step = NBB_S_DONE;
+    nbb.pct = 100;
+    CHECK(iframe() == LAUNCH_BUSY);
+    CHECK(shows("INSTALLED") && shows("FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX") && shows("ENTER GO ON"));
+    CHECK(!has("ALPINENEXT COULD NOT"));
+    CHECK(app_launch_ms == 1234);                       /* the attach, before the copy (here at once) */
+    keys(3, KC_BREAK, KC_SPACE, KC_ENTER | KC_REL);     /* BREAK, other keys and releases do nothing here */
+    CHECK(iframe() == LAUNCH_BUSY && (kbd_flags & KBD_F_NOTES) == 0);
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_DONE);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    app_link.pi_ok = 1;
+    CHECK(lframe(0) == 0 && launch_enter() == 0);
+    app_link.pi_ok = 0;                                 /* later lost: ENTER starts the installed one */
+    CHECK(launch_enter() == 1 && nbb.mode == NBB_M_START && nbb.step == NBB_S_WAIT);
+    /* the Pi did not persist (RO mode, code 10): installed, nextboxd runs until the Pi restarts */
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    nbb.step = NBB_S_DONE;
+    nbb.warn = NBB_E_PERSIST;
+    iframe();
+    CHECK(shows("INSTALLED") && shows("ALPINENEXT COULD NOT SAVE TO ITS CARD") &&
+          shows("NEXTBOXD RUNS UNTIL THE PI RESTARTS"));
+}
+
+/* BREAK on a failure: TRACKS without the Pi (NO PI as before, ENTER is REC); ENTER tries again from the console */
+static void test_install_break_goes_on_without_pi(void)
+{
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOUART;
+    iframe();
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_BUSY && begins == 2 && nbb.step == NBB_S_WAIT);
+    CHECK(shows("INSTALLING") && !has("TRY AGAIN"));
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOATTACH;
+    iframe();
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON);
+    CHECK(kbd_flags & KBD_F_NOTES);
+    app_link.nopi = 1;
+    CHECK(lframe(0) == 1 && launch_enter() == 0);
+}
+
+/* The question (row 244): both versions in capitals, cut at 24 characters, and the reason */
+static void test_ask_texts(void)
+{
+    static const char *dl = "v0.6.0-12-gabcdef1-dirty-and-on";   /* 31 characters: cut at 24 */
+    char inst_l[] = "v0.7.1";
+
+    fresh();
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, dl, strlen(dl));
+    memcpy(inst_ver, inst_l, strlen(inst_l));
+    ask_why = NBV_LOWER;
+    CHECK(launch_mode(3) == LAUNCH_REL);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK && begins == 0 && !(kbd_flags & KBD_F_NOTES));
+    CHECK(iframe() == LAUNCH_BUSY && frames == 0);      /* nothing runs until the answer */
+    CHECK(shows("C:/NEXTBOX/NEXTBOX.NEX HAS V0.7.1"));
+    CHECK(shows("THIS FILE IS V0.6.0-12-GABCDEF1-DIRTY"));
+    CHECK(shows("IT IS OLDER") && !has("ORDER"));
+    CHECK(shows("ENTER INSTALL V0.6.0-12-GABCDEF1-DIRTY   BREAK KEEP V0.7.1"));
+    CHECK(!has("INSTALLING"));
+
+    fresh();
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, "v0.6.0", 6);
+    memcpy(inst_ver, "8fdef97-dirty", 13);
+    ask_why = NBV_UNKNOWN;
+    launch_mode(3);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+    CHECK(shows("C:/NEXTBOX/NEXTBOX.NEX HAS 8FDEF97-DIRTY") && shows("THIS FILE IS V0.6.0"));
+    CHECK(shows("THEIR ORDER IS UNKNOWN") && !has("OLDER"));
+    CHECK(shows("ENTER INSTALL V0.6.0   BREAK KEEP 8FDEF97-DIRTY"));
+
+    /* the installed file is no release (its header copy all zeros) */
+    fresh();
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, "v0.6.0", 6);
+    ask_why = NBV_UNKNOWN;
+    launch_mode(3);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+    CHECK(shows("C:/NEXTBOX/NEXTBOX.NEX HAS NO VERSION") && shows("THEIR ORDER IS UNKNOWN"));
+    CHECK(shows("ENTER INSTALL V0.6.0   BREAK KEEP IT"));
+}
+
+static void ask(void)
+{
+    fresh();
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, "v0.6.0", 6);
+    memcpy(inst_ver, "v0.7.0", 6);
+    ask_why = NBV_LOWER;
+    launch_mode(3);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+}
+
+/* ENTER on the question: nbb_answer(1), the install begins on the same screen */
+static void test_ask_enter_installs(void)
+{
+    ask();
+    keys(2, KC_SPACE, KC_1);                            /* other keys: nothing */
+    CHECK(iframe() == LAUNCH_BUSY && answer == -1 && begins == 0);
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_BUSY);
+    CHECK(answer == 1 && nbb.mode == NBB_M_INSTALL && begins == 1);
+    CHECK(shows("INSTALLING") && shows("WAITING FOR THE PI 0 S") && !has("OLDER"));
+    CHECK(iframe() == LAUNCH_BUSY && frames >= 1);
+}
+
+/* BREAK on the question: nbb_answer(0), nothing begins or runs (nothing is written to either card), NOTHING
+ * CHANGED; its release does nothing; the next key soft-resets the Next (NR 0x02 = 1) */
+static void test_ask_break_writes_nothing(void)
+{
+    ask();
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_BUSY);
+    CHECK(answer == 0 && nbb.mode == NBB_M_KEEP && begins == 0 && frames == 0);
+    CHECK(shows("NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX") && shows("ANY KEY RESTARTS THE NEXT"));
+    CHECK(!has("ENTER INSTALL") && !has("OLDER"));
+    keys(1, KC_BREAK | KC_REL);
+    CHECK(iframe() == LAUNCH_BUSY && nr_last == 0xFFFF);
+    CHECK(iframe() == LAUNCH_BUSY && frames == 0);
+    keys(1, KC_Q);
+    CHECK(iframe() == LAUNCH_RESET);
+    CHECK(nr_last == (1 << 8 | 0x02));                  /* NR 0x02 = 1: on the Next it never returns */
+    CHECK(frames == 0 && begins == 0);
+}
+
+int main(void)
+{
+    RUN(test_pushed_release_is_dev);
+    RUN(test_start_shows_tracks_first);
+    RUN(test_status_texts);
+    RUN(test_enter_retries_when_not_connected);
+    RUN(test_enter_is_rec_when_connected);
+    RUN(test_install_step_texts);
+    RUN(test_install_failure_texts);
+    RUN(test_install_enter_goes_on);
+    RUN(test_install_break_goes_on_without_pi);
+    RUN(test_ask_texts);
+    RUN(test_ask_enter_installs);
+    RUN(test_ask_break_writes_nothing);
+    T_DONE();
+}
