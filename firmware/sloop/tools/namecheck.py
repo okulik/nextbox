@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Fail when an artefact names the module: release-check runs this (no "sloop" in an artefact).
 
-    namecheck.py [--names FILE...] [--strings FILE...]
+    namecheck.py [--need-names] [--names FILE...] [--strings FILE...]
+--need-names: no file under --names is a fault (a release always has files; an empty list checks nothing).
 --names: a base name holding "sloop" (any case) is a fault (NAME: <file>).
 --strings: a printable string (a run of at least 4 bytes in 0x20-0x7E) holding "slnx", or "sloop" unless it
 is one of ALLOWED (ABOUT's credit lines), is a fault (STRING: <file>: <text>).
+Only ASCII runs are scanned (UTF-16 or NUL-split text is not).
 Exit 0, or 1 with one line a fault."""
 import argparse
 import os
@@ -38,6 +40,7 @@ def check(names, blobs) -> list[str]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--need-names", action="store_true")
     ap.add_argument("--names", nargs="*", default=[])
     ap.add_argument("--strings", nargs="*", default=[])
     a = ap.parse_args(argv)
@@ -46,6 +49,8 @@ def main(argv=None) -> int:
         with open(p, "rb") as f:
             blobs[p] = f.read()
     faults = check(a.names, blobs)
+    if a.need_names and not a.names:
+        faults.append("NAMES: none given, nothing was name-checked")
     for line in faults:
         print(line)
     if not faults:

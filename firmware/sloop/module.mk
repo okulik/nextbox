@@ -21,6 +21,9 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 # velocity of a note (100 = layer 4, which the engine ignores) the loop would play nothing.
 SMOKE_ARGS ?= --d2 0x60
 
+# lint-docs (platform/mk/lint.mk): the module's guides. ui-inventory.md and mockups/ are records and stay as made.
+DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/tools/fonts/README.md
+
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
@@ -433,7 +436,7 @@ NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
 # No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file).
-NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --names $(wildcard $(DIST)/* $(DIST)-test/*) \
+NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
   --strings $(BUILD)/next/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
 nextbox: $(NB_RELEASE_H)
 

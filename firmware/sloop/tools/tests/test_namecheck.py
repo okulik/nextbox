@@ -52,6 +52,18 @@ class NamecheckTest(unittest.TestCase):
             self.assertEqual(namecheck.main(["--names", p]), 0)
             self.assertEqual(namecheck.main(["--strings", p]), 1)
 
+    def test_need_names_fails_when_empty(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.bin")
+            with open(p, "wb") as f:
+                f.write(b"abcd")
+            self.assertEqual(namecheck.main(["--strings", p]), 0)
+            self.assertEqual(namecheck.main(["--need-names", "--strings", p]), 1)
+            self.assertEqual(namecheck.main(["--need-names", "--names", "--strings", p]), 1)
+            self.assertEqual(namecheck.main(["--need-names", "--names", p, "--strings", p]), 0)
+
     def test_short_runs_ignored(self):
         self.assertEqual(namecheck.strings(b"ab\0abcd\x01xyz\0hello"), ["abcd", "hello"])
 
