@@ -9,7 +9,7 @@
 #define PG_OFF_HEADER 0x200   /* the launcher copy of the NEX header in its dev page (launcher/nbdev.c) */
 #define PG_NEX_BANK_OFF 18
 
-static uint8_t pg_banks[PG_NEX_BANKS];
+uint8_t pg_banks[PG_NEX_BANKS];
 
 const uint8_t *pg_dev_banks(uint8_t dev)
 {

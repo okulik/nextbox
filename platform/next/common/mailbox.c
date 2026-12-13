@@ -33,6 +33,7 @@ uint8_t mb_file[3] = {0xFF, 0xFF, 0xFF};
 uint16_t mb_session;
 static uint8_t mb_dev = 0xFF;
 static const uint8_t *mb_banks;
+const uint8_t *mb_nex_banks;
 
 /* the Z80 R register: it moves with every instruction, so it differs from run to run */
 static uint8_t mb_rreg(void) __naked
@@ -84,8 +85,11 @@ uint8_t mb_open(const char *fwid)
     unsigned int k;
     uint16_t s;
 
-    mb_dev = nr_read(NR_USER_7F);
-    mb_banks = pg_dev_banks(mb_dev);
+    mb_banks = mb_nex_banks;          /* a release: the table of its own file, no dev page (mb_dev stays 0xFF) */
+    if (!mb_banks) {
+        mb_dev = nr_read(NR_USER_7F);
+        mb_banks = pg_dev_banks(mb_dev);
+    }
     mb_iy_sysvars();
     p = mb_alloc();
     if (p == 0xFF)

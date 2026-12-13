@@ -33,6 +33,10 @@ extern uint8_t  mb_bulk[2];    /* the two bulk pages (0xFF = none) */
  * the magic. */
 extern uint8_t  mb_file[3];    /* the three file pages (0xFF = none) */
 extern uint16_t mb_session;    /* the session id in the header */
+/* The bank table of the NEX the app was loaded from (PG_NEX_BANKS bytes), when it read it from its own file (a
+ * release, nbboot.h nbb_probe): set before mb_open, which then avoids those banks and treats NR 0x7F as no dev page
+ * (no launcher page holds a header). NULL by default: the table comes from the dev page of NR 0x7F. */
+extern const uint8_t *mb_nex_banks;
 /* Clears the magic and NR 0x7F (nextboxd detaches: "magic"). The page stays allocated: callers reset next. */
 void    mb_close(void);
 

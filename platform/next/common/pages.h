@@ -19,6 +19,9 @@ uint8_t pg_ok(uint8_t p, uint8_t dev, const uint8_t *banks);
  * start with the bytes N e x t); copied to a static buffer. NULL when dev is 0xFF or the header is not there. MMU slot 3 is
  * mapped briefly and put back. Use nr_read, not ZXN_READ_REG (see kbd.h). */
 const uint8_t *pg_dev_banks(uint8_t dev);
+/* (pages_next.c) The buffer pg_dev_banks fills. A release fills it from its own NEX header instead (nbboot.h
+ * nbb_probe) and points mb_nex_banks (mailbox.h) at it. */
+extern uint8_t pg_banks[PG_NEX_BANKS];
 #endif
 
 #endif

@@ -116,11 +116,23 @@ $(BUILD)/host/test_nbver: tests/test_nbver.c ../proto/nbver.c ../proto/nbver.h .
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -DNBVER_CASES='"$(abspath ../proto/nbver_cases.txt)"' -o $@ tests/test_nbver.c
 
+# The Pi console reader and the launch of a release (uart.c, nbboot.c) through fakes of the console, the Pi loader
+# and the card.
+$(BUILD)/host/test_uart: tests/test_uart.c common/uart.c common/uart.h ../pi/tests/t.h
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_uart.c
+
+NBBOOT_DEP := common/nbboot.c common/nbboot.h common/uart.c common/uart.h common/esx.h common/mailbox.h \
+  ../proto/nbpl.h ../proto/nbver.c ../proto/nbver.h ../proto/crc32.c ../proto/crc32.h ../pi/tests/t.h
+$(BUILD)/host/test_nbboot: tests/test_nbboot.c $(NBBOOT_DEP)
+	@mkdir -p $(@D)
+	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_nbboot.c
+
 $(BUILD)/host/test_farea: tests/test_farea.c common/farea.c common/farea.h ../proto/slnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_farea.c
 
-test: $(BUILD)/host/test_crc32 $(BUILD)/host/test_nbver $(BUILD)/host/test_farea $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
+test: $(BUILD)/host/test_uart $(BUILD)/host/test_nbboot $(BUILD)/host/test_crc32 $(BUILD)/host/test_nbver $(BUILD)/host/test_farea $(BUILD)/host/test_evring $(BUILD)/host/test_cmdring $(BUILD)/host/test_stread $(BUILD)/host/test_pages $(BUILD)/host/test_bulk
 	$(BUILD)/host/test_evring
 	$(BUILD)/host/test_cmdring
 	$(BUILD)/host/test_stread
@@ -129,6 +141,8 @@ test: $(BUILD)/host/test_crc32 $(BUILD)/host/test_nbver $(BUILD)/host/test_farea
 	$(BUILD)/host/test_crc32
 	$(BUILD)/host/test_nbver
 	$(BUILD)/host/test_farea
+	$(BUILD)/host/test_uart
+	$(BUILD)/host/test_nbboot
 
 clean:
 	rm -rf $(OUT)
