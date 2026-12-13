@@ -22,7 +22,7 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 SMOKE_ARGS ?= --d2 0x60
 
 # lint-docs (platform/mk/lint.mk): the module's guides. ui-inventory.md and mockups/ are records and stay as made.
-DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/tools/fonts/README.md
+DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/docs/next-memory.md $(SLOOP_MOD)/tools/fonts/README.md
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
