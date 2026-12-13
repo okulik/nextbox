@@ -8,13 +8,14 @@
 #   NB_FWID               the firmware id in the payload header ([A-Za-z0-9_]{1,8})
 #   NB_RELEASE_MAKEFLAGS  variables the app is built with for a release (dev hooks off)
 #   NB_INSTALL_NEX        the installed file on the Next card (the app reads it from nb_release.h: pi.mk)
+#   NB_RELEASE_CHECKS     extra commands release-check runs last (empty by default)
 #
 # make release         refuses a dirty tree (git status --porcelain, submodules included) unless ALLOW_DIRTY=1, and
 #                      with RELEASE_TAG set a VERSION that differs; builds nextboxd (make pi) and the app with this
 #                      run's VERSION; writes $(DIST)/<name>.nex (verified as it is packed), <name>.nex.sha256,
 #                      nextbox-<version>-source.tar.gz (tools/srcarchive.py: under nextbox-<version>/) and
 #                      SUPPORTED.md.
-# make release-check   verifies $(DIST)/<name>.nex for VERSION and NB_FWID, and its .sha256.
+# make release-check   verifies $(DIST)/<name>.nex for VERSION and NB_FWID, and its .sha256, then runs NB_RELEASE_CHECKS.
 # make release-broken  $(DIST)-test/<name>-broken.nex: version <VERSION>-broken, one byte of the xz stream flipped
 #                      after the header is made (the install failure screen: the Pi finds it damaged).
 DIST         ?= $(CURDIR)/dist
@@ -57,6 +58,7 @@ release-check:
 	$(NB_RELEASE_NEEDS)
 	$(NBPACK) verify $(NB_RELEASE_NEX) --version '$(VERSION)' --fwid '$(NB_FWID)'
 	cd $(DIST) && $(SHA256SUM) -c $(NB_RELEASE_NAME).nex.sha256
+	$(NB_RELEASE_CHECKS)
 
 release-broken:
 	$(NB_RELEASE_NEEDS)

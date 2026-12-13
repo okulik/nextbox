@@ -432,6 +432,9 @@ NB_RELEASE_APP       := nextbox
 NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
+# No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file).
+NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --names $(wildcard $(DIST)/* $(DIST)-test/*) \
+  --strings $(BUILD)/next/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
 nextbox: $(NB_RELEASE_H)
 
 fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
