@@ -15,6 +15,9 @@ SPDX_AREAS   := $(NB_PLATFORM)=MIT
 # The platform must not reach the modules or SLOOP's upstream (lint-boundary).
 BOUNDARY_FORBID := --forbid firmware/ --forbid third_party/ --forbid-re '\b(from|import)\s+firmware\.[A-Za-z_]'
 
+# The root's docs, checked by lint-docs (the platform's and the modules' add theirs).
+DOCMETA_FILES := README.md SUPPORTED.md LICENSING.md
+
 include $(NB_PLATFORM)/mk/pi.mk $(NB_PLATFORM)/mk/next.mk $(NB_PLATFORM)/mk/devloop.mk $(NB_PLATFORM)/mk/release.mk \
   $(NB_PLATFORM)/mk/lint.mk
 include $(wildcard firmware/*/module.mk)
