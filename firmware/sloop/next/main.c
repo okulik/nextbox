@@ -97,6 +97,7 @@
 #include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
 #include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
 #include "launch.h"              /* the launch of a release: banks 35 and 36 */
+#include "nb_release.h"          /* NB_FWID: the firmware id of mb_open */
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -109,7 +110,7 @@
 #define SEL_WAIT    25            /* frames (500 ms) the state may lag behind a SLC_SELECT */
 #define SEL_NONE    0xFF
 
-static const char FWID[] = "sloop";
+static const char FWID[] = NB_FWID;
 static const char NOTYET[] = "NOT YET";
 static const char DRUMTRK[] = "DRUM TRACK";   /* ENV, LFO, SEL, ARP on the drum track (row 175) */
 

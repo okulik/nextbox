@@ -127,7 +127,7 @@ static uint64_t make_layout_body(void)
     CHECK(off == n);
     CHECK(img[8] == 1 && img[9] == 0x05);                        /* fmt 1, mask: A and C */
     CHECK(img[10] == (SLA_VERSION & 0xFF) && img[11] == SLA_VERSION >> 8);
-    CHECK(!memcmp(img + 12, "sloop\0\0\0", 8) && rd32(img + 20) == 0);
+    CHECK(!memcmp(img + 12, "fm1\0\0\0\0\0", 8) && rd32(img + 20) == 0);
     CHECK(!memcmp(img + 24 + 8, core_song(), NXB_SONG_LEN));
     CHECK(rd32(img + n - 4) == crc_of(img, n - 12u));
     return fresh_ok();
@@ -341,7 +341,7 @@ static uint64_t cfg_body(void)
     }
     CHECK(off == n);
     CHECK(img[8] == 1 && img[9] == 0 && img[10] == (SLA_VERSION & 0xFF) && img[11] == SLA_VERSION >> 8);
-    CHECK(!memcmp(img + 12, "sloop\0\0\0", 8));
+    CHECK(!memcmp(img + 12, "fm1\0\0\0\0\0", 8));
 
     cfg_clear();
     CHECK(!core_user_used(5) && core_fav(0) == 0xFFFF);

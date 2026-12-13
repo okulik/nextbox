@@ -63,7 +63,7 @@ static void nxb(const char *name, uint8_t m)
     b[9] = m;
     b[10] = 0x00;
     b[11] = 0x04;
-    memcpy(b + 12, "sloop", 5);
+    memcpy(b + 12, "fm1", 3);
     snprintf(p, sizeof p, DIR "%s", name);
     esx_fake_put(p, b, sizeof b);
 }

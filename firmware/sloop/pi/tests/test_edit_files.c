@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Milestone 4 on the Pi engine: the file jobs (SLC_FILE through the file_poll and file_taken hooks), user sounds
  * (SLC_USER), favourites (SLC_FAV), the change and settings counters, the fresh flag, and --dump-dir. Through the
- * engine table (sloop_engine: command, state, file_poll, file_taken, detached), the test playing the daemon. Each test
+ * engine table (fm1_engine: command, state, file_poll, file_taken, detached), the test playing the daemon. Each test
  * runs in a fresh process: SLOOP keeps global state. */
 #include <stdint.h>
 #include <stdio.h>
@@ -26,8 +26,8 @@
 uint8_t *preview_buffer(void);
 void     preview_step(uint32_t k, uint32_t i);
 
-extern const engine_t sloop_engine;
-static const engine_t *const engines[] = { &sloop_engine, NULL };
+extern const engine_t fm1_engine;
+static const engine_t *const engines[] = { &fm1_engine, NULL };
 static nb_opts_t g_o;
 
 #define FRESH_OK 0x600dULL
@@ -42,7 +42,7 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
     unsigned sum = NBNX_CMD_SUM_SEED;
     for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
     c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
-    return sloop_engine.command(c);
+    return fm1_engine.command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
 #define HI(v) ((uint8_t)((uint16_t)(int16_t)(v) >> 8))
@@ -61,7 +61,7 @@ static const uint8_t *st(void)
 {
     uint8_t ver = 0;
     memset(g_s, 0xEE, SLS_LEN);
-    CHECK(sloop_engine.state(g_s, SLS_LEN, &ver) == SLS_LEN);
+    CHECK(fm1_engine.state(g_s, SLS_LEN, &ver) == SLS_LEN);
     CHECK(ver == SLS_VER);
     return g_s;
 }
@@ -69,7 +69,7 @@ static uint16_t u16(const uint8_t *b, int off) { return (uint16_t)(b[off] | b[of
 static uint16_t chg(void) { return u16(st(), SLS_CHG); }
 static uint16_t cfg_chg(void) { return u16(st(), SLS_CFG_CHG); }
 static int fresh(void) { return (st()[SLS_SONG] & SLS_G_FRESH) != 0; }
-static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) sloop_engine.render(b); }
+static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) fm1_engine.render(b); }
 /* 240 BPM: a bar is one second */
 static void bars(double n) { blocks((int)(n * 44100.0 / CORE_FRAMES)); }
 static void play(int on) { CHECK(slc(SLC_TRANSPORT, on ? SLC_TR_PLAY : SLC_TR_STOP, 0, 0, 0, 0) == OK); blocks(2); }
@@ -91,15 +91,15 @@ static void put_step(uint32_t k, uint32_t i, uint8_t note)
 static void erase_key(uint8_t p, int down)
 {
     uint8_t e[4] = { down ? NBNX_EV_ON : NBNX_EV_OFF, p, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
-    sloop_engine.event(e);
+    fm1_engine.event(e);
     blocks(1);
 }
 /* the engine as nextboxd starts it (no option): a new project; the new project's stop taken by the first blocks */
 static void setup_args(const char *args)
 {
     CHECK(parse_with(engines, args, &g_o) == 0);
-    CHECK(sloop_engine.init() == 0);
-    CHECK(sloop_engine.attach_setup() == 0);
+    CHECK(fm1_engine.init() == 0);
+    CHECK(fm1_engine.attach_setup() == 0);
     blocks(2);
     CHECK(slc(SLC_GLOBAL, SL_G_BPM, SLC_MODE_SET, LO(240), HI(240), 0) == OK);   /* (a change: counted) */
 }
@@ -112,7 +112,7 @@ static uint8_t g_kind;
 static int poll(void)
 {
     g_len = 0; g_kind = 0;
-    return sloop_engine.file_poll(g_buf, NBNX_FILE_MAX, &g_len, &g_kind);
+    return fm1_engine.file_poll(g_buf, NBNX_FILE_MAX, &g_len, &g_kind);
 }
 static uint8_t job(void) { return st()[SLS_JOB]; }
 static uint8_t res(void) { return st()[SLS_JOB_RES]; }
@@ -140,7 +140,7 @@ static uint8_t take(uint8_t op, const uint8_t *img, uint16_t len, uint8_t kind, 
     CHECK(job() == SLS_J_TAKING);
     CHECK(poll() == NB_FILE_TAKE);
     CHECK(job() == SLS_J_TAKING);
-    sloop_engine.file_taken(img, ok ? len : 0, kind, ok);
+    fm1_engine.file_taken(img, ok ? len : 0, kind, ok);
     blocks(2);                                  /* (a load stops the transport: taken by the next block) */
     CHECK(job() == SLS_J_TAKEN && st()[SLS_JOB_KIND] == (op == SLF_TAKE_SONG ? SLF_K_SONG : SLF_K_CFG));
     CHECK(poll() == NB_FILE_NONE);
@@ -390,33 +390,33 @@ static uint64_t detach_resets_job_body(void)
     setup();
     uint16_t n = nxb_make(img, sizeof img);
     CHECK(FILEOP(SLF_MAKE_SONG) == OK && poll() == NB_FILE_SEND);
-    sloop_engine.detached();                    /* the send cut */
+    fm1_engine.detached();                    /* the send cut */
     CHECK(job() == SLS_J_IDLE);
     CHECK(poll() == NB_FILE_NONE && job() == SLS_J_IDLE);   /* (the next attach) not MADE */
     CHECK(FILEOP(SLF_MAKE_SONG) == OK);         /* asked, not yet sent: a detach drops it too */
-    sloop_engine.detached();
+    fm1_engine.detached();
     CHECK(job() == SLS_J_IDLE && poll() == NB_FILE_NONE);
     /* a take cut: its file_taken (ok 0) just before the detached hook */
     CHECK(FILEOP(SLF_TAKE_SONG) == OK && poll() == NB_FILE_TAKE);
-    sloop_engine.file_taken(NULL, 0, 0, 0);
-    sloop_engine.detached();
+    fm1_engine.file_taken(NULL, 0, 0, 0);
+    fm1_engine.detached();
     CHECK(job() == SLS_J_TAKEN && res() == SLF_R_BAD);   /* (ended before the detach: its result stays) */
     /* a take cut, its file_taken after the detached hook: ignored */
     CHECK(FILEOP(SLF_TAKE_SONG) == OK && poll() == NB_FILE_TAKE);
-    sloop_engine.detached();
+    fm1_engine.detached();
     CHECK(job() == SLS_J_IDLE);
-    sloop_engine.file_taken(NULL, 0, 0, 0);
+    fm1_engine.file_taken(NULL, 0, 0, 0);
     CHECK(job() == SLS_J_IDLE);
     /* ... or on the next attach, after a new TAKE was asked but before its poll: ignored, the new take goes on */
     CHECK(FILEOP(SLF_TAKE_SONG) == OK && poll() == NB_FILE_TAKE);
-    sloop_engine.detached();
+    fm1_engine.detached();
     CHECK(FILEOP(SLF_TAKE_SONG) == OK);
-    sloop_engine.file_taken(NULL, 0, 0, 0);
+    fm1_engine.file_taken(NULL, 0, 0, 0);
     CHECK(job() == SLS_J_TAKING);
     CHECK(poll() == NB_FILE_TAKE);
-    sloop_engine.file_taken(img, n, SLF_K_SONG, 1);
+    fm1_engine.file_taken(img, n, SLF_K_SONG, 1);
     CHECK(job() == SLS_J_TAKEN && res() == SLF_R_OK);
-    sloop_engine.file_taken(img, n, SLF_K_SONG, 1);   /* (a second result for one take: ignored) */
+    fm1_engine.file_taken(img, n, SLF_K_SONG, 1);   /* (a second result for one take: ignored) */
     CHECK(job() == SLS_J_TAKEN && res() == SLF_R_OK);
     return fresh_ok();
 }
@@ -426,7 +426,7 @@ static void test_detach_resets_job(void) { CHECK_FRESH(detach_resets_job_body); 
 static uint64_t fresh_until_first_change_body(void)
 {
     CHECK(parse_with(engines, "", &g_o) == 0);
-    CHECK(sloop_engine.init() == 0 && sloop_engine.attach_setup() == 0);
+    CHECK(fm1_engine.init() == 0 && fm1_engine.attach_setup() == 0);
     blocks(2);
     CHECK(fresh() && chg() == 0 && cfg_chg() == 0);
     CHECK(slc(SLC_SELECT, 2, 0, 0, 0, 0) == OK && VIEW(SLV_CARDS, 0) == OK && fresh());
@@ -437,10 +437,10 @@ static uint64_t fresh_until_first_change_body(void)
     CHECK(FILEOP(SLF_MAKE_SONG) == BAD && FILEOP(SLF_MAKE_CFG) == BAD && job() == SLS_J_IDLE);
     CHECK(poll() == NB_FILE_NONE && fresh());
     CHECK(FILEOP(SLF_TAKE_CFG) == OK && job() == SLS_J_TAKING);   /* a take is the come-back: allowed */
-    sloop_engine.detached();                    /* (ends the take asked) */
+    fm1_engine.detached();                    /* (ends the take asked) */
     CHECK(job() == SLS_J_IDLE && fresh());
     CHECK(SAVED(SLF_SAVED, 0) == OK && fresh());
-    sloop_engine.detached();
+    fm1_engine.detached();
     CHECK(fresh());
     CHECK(slc(SLC_PARAM, 0, SL_P_LEVEL, SLC_MODE_ADD, 1, 0) == OK);
     CHECK(!fresh() && chg() == 1);
@@ -451,7 +451,7 @@ static void test_fresh_until_first_change(void) { CHECK_FRESH(fresh_until_first_
 static uint64_t fresh_settings_change_body(void)
 {
     CHECK(parse_with(engines, "", &g_o) == 0);
-    CHECK(sloop_engine.init() == 0);
+    CHECK(fm1_engine.init() == 0);
     CHECK(fresh());
     CHECK(slc(SLC_FAV, 1, 0, 0, 0, 0) == OK);
     CHECK(!fresh() && chg() == 0 && cfg_chg() == 1);
@@ -463,7 +463,7 @@ static uint64_t fresh_cleared_by_take_body(void)
 {
     static uint8_t img[NXB_MAX];
     CHECK(parse_with(engines, "", &g_o) == 0);
-    CHECK(sloop_engine.init() == 0);
+    CHECK(fm1_engine.init() == 0);
     blocks(2);
     uint16_t n = nxb_make(img, sizeof img);
     CHECK(fresh());
@@ -481,7 +481,7 @@ static uint64_t fresh_cleared_by_cfg_take_body(void)
 {
     static uint8_t img[NXC_LEN];
     CHECK(parse_with(engines, "", &g_o) == 0);
-    CHECK(sloop_engine.init() == 0);
+    CHECK(fm1_engine.init() == 0);
     CHECK(cfg_make(img, sizeof img) == NXC_LEN && fresh());
     CHECK(take(SLF_TAKE_CFG, img, NXC_LEN, SLF_K_CFG, 1) == SLF_R_OK);
     const uint8_t *s = st();
@@ -609,7 +609,7 @@ static uint64_t dump_dir_body(void)
 }
 static void test_dump_dir(void)
 {
-    snprintf(g_dir, sizeof g_dir, "/tmp/sloop-dump-XXXXXX");
+    snprintf(g_dir, sizeof g_dir, "/tmp/nextbox-dump-XXXXXX");
     CHECK(mkdtemp(g_dir) != NULL);
     CHECK_FRESH(dump_dir_body);
     char cmd[128];
@@ -637,7 +637,7 @@ static void test_dump_dir_demo_refused(void) { CHECK_FRESH(dump_dir_demo_refused
 
 static void test_hooks(void)
 {
-    CHECK(sloop_engine.file_poll != NULL && sloop_engine.file_taken != NULL && sloop_engine.detached != NULL);
+    CHECK(fm1_engine.file_poll != NULL && fm1_engine.file_taken != NULL && fm1_engine.detached != NULL);
 }
 
 int main(void)

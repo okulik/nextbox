@@ -83,7 +83,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
     probes++;
     nbb.fd = fd;
     memcpy(nbb.hdr + NBPL_H_VER, dl_ver, NBPL_VER_LEN);
-    CHECK(!strcmp(fwid, "sloop"));
+    CHECK(!strcmp(fwid, NB_FWID) && !strcmp(NB_FWID, "fm1"));
     if (banks && probe_ret != NBB_NOBANKS)
         banks[0] = 0x42;              /* the table read: launch_mode points mb_nex_banks at it */
     return probe_ret;

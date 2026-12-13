@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* SLOOP's file images (spec 10.5): the song (.nxb) and the settings the Pi keeps. A chunk is a 4-letter tag, a u32 LE
  * length, then the bytes.
- *   .nxb, in this order: NXB1 (16: fmt 1, mask (bit s: section s present), appver u16 LE, fwid "sloop" NUL-padded to
+ *   .nxb, in this order: NXB1 (16: fmt 1, mask (bit s: section s present), appver u16 LE, fwid "fm1" NUL-padded to
  *   8, 4 zero bytes), SONG (36: SLOOP's arr_config_t), LOOP (3,816: proj_capture of the working loop), SECA..SECD
  *   (3,816 each: proj_slot[s], only the used ones), CRC  (4: CRC-32 of every byte before it).
  *   The settings: NXC1 (16, as NXB1 with mask 0), UPB0 and UPB1 (SLOOP's user-preset banks, upreset.c up_bank_t),

@@ -50,7 +50,7 @@ static uint32_t f_header(uint8_t *b, const char *tag, uint8_t mask)   /* NXB1 / 
     h[1] = mask;
     h[2] = (uint8_t)(SLA_VERSION & 0xFF);
     h[3] = (uint8_t)(SLA_VERSION >> 8);
-    memcpy(h + 4, "sloop", 5);                          /* fwid, NUL-padded to 8; then 4 zero bytes */
+    memcpy(h + 4, "fm1", 3);                            /* fwid, NUL-padded to 8; then 4 zero bytes */
     return f_chunk(b, tag, h, sizeof h);
 }
 /* the header of an image: NXB_OK, NXB_BAD (not tag first, 16 long), NXB_NEWER (fmt > 1) */

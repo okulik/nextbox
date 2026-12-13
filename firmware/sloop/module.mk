@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP module, included by the root Makefile after the platform's fragments (platform/mk/*.mk): registers
-# the sloop engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (fm1-test,
+# the fm1 engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (fm1-test,
 # and the Python tests in tools/tests), and bench-pi (SLOOP's regress on the Pi). Paths are relative to the root,
 # except what goes to platform/pi/Makefile (NB_ENGINE_*), which runs in its own dir.
+# NB_FWID: the firmware id (the payload header of the release, the NXB1/NXC1 file headers, the app's mb_open and
+# nbb_probe through nb_release.h) and the engine name (--engine fm1, nextboxd-fm1, fm1_engine in nb_engines_fm1.c).
+NB_FWID   := fm1
 SLOOP_MOD := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 SLOOP     := $(SLOOP_MOD)/third_party/sloop-fm1
 SLOOP_SRC := $(SLOOP_MOD)/pi/src
@@ -40,7 +43,7 @@ $(SLOOP_HEADERS):
 # built with -w, as a separate object: they are upstream code we don't change. Our C (the adapter, demo) builds
 # with the daemon, with -Werror. proto/ holds the headers the engine shares with the Next app (the command set and
 # the state block); the platform's proto/ has nbnx.h.
-NB_ENGINES       += sloop
+NB_ENGINES       += $(NB_FWID)
 NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c)
 NB_ENGINE_OBJ    += $(BUILD)/$(NB_ARCH)/sloop_core.o
 NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC)) -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
@@ -224,7 +227,7 @@ SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c 
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
 $(HOSTDIR)/test_fm1_opts: $(SLOOP_T)/test_fm1_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
   $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
-  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
+  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP) $(NB_RELEASE_H)
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_fm1_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
 	  -lm -lpthread
@@ -305,7 +308,7 @@ SLOOP_TESTS := test_core test_demo test_fm1_opts test_fm1_cmd test_edit_rec test
 # After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
 fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 	@for t in $(SLOOP_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
-	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine sloop --demo --device null --seconds 1 --sock nextboxd-demo.sock \
+	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine $(NB_FWID) --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
 
 # Spike 1a. bench-pi: cross-build in the container, copy to /tmp/bench on the Pi, run test_core, and start
@@ -420,14 +423,13 @@ $(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)
 NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
-# The release (platform/mk/release.mk): `make release` packs nextbox-sloop with nextboxd-sloop as
+# The release (platform/mk/release.mk): `make release` packs nextbox-sloop with nextboxd-fm1 as
 # dist/nextbox-sloop.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
 # each module names its own). A release is built with every dev hook off: release-check cannot see one in the app
-# bytes, so these flags are the guard. nb_release.h (platform/mk/pi.mk: the version, NB_INSTALL_NEX) is made before the
+# bytes, so these flags are the guard. nb_release.h (platform/mk/pi.mk: the version, NB_INSTALL_NEX, NB_FWID) is made before the
 # app.
 NB_RELEASE_APP       := nextbox-sloop
 NB_RELEASE_NAME      := nextbox-sloop
-NB_FWID              := sloop
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
 nextbox-sloop: $(NB_RELEASE_H)

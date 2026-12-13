@@ -14,7 +14,7 @@
 #include "sloop_core.h"
 #include "sloop_engine_cmd.h"
 
-extern const engine_t sloop_engine;
+extern const engine_t fm1_engine;
 
 /* SLOOP firmware/host/preview.c: a preview_step / preview_locks write reads its transfer buffer */
 uint8_t *preview_buffer(void);
@@ -27,7 +27,7 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 #define CHECK_FRESH(body) do { fresh_base = t_fail; CHECK(in_fresh_process(body) == FRESH_OK); } while (0)
 
 static void blocks(int n) { int16_t b[CORE_FRAMES * 2]; while (n-- > 0) core_render(b); }
-static void setup(void) { CHECK(sloop_engine.init() == 0); }
+static void setup(void) { CHECK(fm1_engine.init() == 0); }
 
 static uint64_t image_len_body(void)
 {
@@ -117,13 +117,13 @@ static uint64_t bulk_slots_body(void)
     ver = 0;
     CHECK(sloop_bulk(0, buf, sizeof buf, &ver) == SLP_IMAGE_LEN && ver == SLP_VER);
     CHECK(sloop_bulk(3, buf, sizeof buf, &ver) == SLP_IMAGE_LEN && buf[SLP_TRACK] == 3);
-    CHECK(sloop_engine.bulk_dirty && sloop_engine.bulk && sloop_engine.detached);
+    CHECK(fm1_engine.bulk_dirty && fm1_engine.bulk && fm1_engine.detached);
     return fresh_ok();
 }
 static void test_bulk_slots(void) { CHECK_FRESH(bulk_slots_body); }
 
 static uint64_t fresh_digest_body(void) { core_init(); core_new_project(); return core_state_digest(); }
-static uint64_t init_digest_body(void) { return sloop_engine.init() == 0 ? core_state_digest() : 0; }
+static uint64_t init_digest_body(void) { return fm1_engine.init() == 0 ? core_state_digest() : 0; }
 static void test_init_is_new_project(void)
 {
     uint64_t a = in_fresh_process(fresh_digest_body), b = in_fresh_process(init_digest_body);
@@ -136,7 +136,7 @@ static uint64_t detached_body(void)
     core_play(1);
     blocks(4);
     CHECK(core_playing());
-    sloop_engine.detached();
+    fm1_engine.detached();
     blocks(2);
     CHECK(!core_playing());
     return fresh_ok();
