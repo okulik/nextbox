@@ -26,7 +26,7 @@ On the Pi's console (or over SSH, if you have set it up), run:
 /opt/nextpi/bin/nextpi-admin_version
 ```
 
-It prints the AlpineNext version installed on the Pi's card. If `/opt/nextpi/bin/nextspi` is missing, AlpineNext is
+It prints the AlpineNext version installed on the Pi's card, for example `0.5.9`. If `/opt/nextpi/bin/nextspi` is missing, AlpineNext is
 older than Nextbox needs, and the app says `ALPINENEXT IS TOO OLD`.
 
 ## What the install writes

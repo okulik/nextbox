@@ -37,7 +37,7 @@ folder you downloaded to:
 Both should print `nextbox-sloop.nex: OK`. On Windows, run `Get-FileHash nextbox-sloop.nex` in PowerShell and
 compare the hash with the one in `nextbox-sloop.nex.sha256`.
 
-**2. Copy** `nextbox-sloop.nex` to the Next's SD card, into any folder (for example `C:/DOWNLOADS/`).
+**2. Copy** `nextbox-sloop.nex` to the Next's SD card, into any folder (for example `C:/DOWNLOAD/`).
 
 **3. Start it once from the Browser.** The file is an installer. It puts the app on the Next's card and nextboxd, the
 program that makes the sound, on the Pi's own card. Its screen shows each step:
@@ -47,7 +47,8 @@ program that makes the sound, on the Pi's own card. Its screen shows each step:
 - `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %`;
 - `INSTALLED` and `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`. Press ENTER, and you can play.
 
-The install takes about 13 to 30 seconds, depending on how far the Pi has started up. Do not switch off while it
+The install takes about 18 seconds with the Pi already running, and about 23 seconds right after you switch the
+Next on (it waits for the Pi to start up first). Do not switch off while it
 runs; if you do, start the download again. If a step fails, the screen says why (see "If something goes wrong"
 below): ENTER tries again, BREAK goes on without the Pi (and without sound).
 
@@ -56,8 +57,8 @@ Pi, the status bar says what it is doing:
 - `PI: WAITING FOR ALPINENEXT 12 S` while the Pi starts up;
 - `PI: CHECKING THE PI`, `PI: STARTING NEXTBOXD`, `PI: WAITING FOR NEXTBOXD`.
 
-With the Pi already running it connects in 1 to 3 seconds. Just after you switch the Next on, it connects once
-AlpineNext has started. The keys work while it waits, and the sound comes once it is connected. If connecting fails,
+With the Pi already running it connects in about a second. Right after you switch the Next on it connects once
+AlpineNext has started, about 15 seconds. The keys work while it waits, and the sound comes once it is connected. If connecting fails,
 the status bar says why, followed by `ENTER RETRY`: press ENTER to try again.
 
 You can delete the download after the install, or keep it.
@@ -92,8 +93,9 @@ The install screen shows the first text; a start shows the second in the status 
 | `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press ENTER to try again. If it happens again, download the file again, check its SHA-256 and copy it again. |
 | `CANNOT READ OR WRITE THE .NEX FILE` (`PI: FILE ERROR`) | Copy the download to the card again, and check that the card has room (the app takes about 600 KB). |
 | `THE PI CANNOT WRITE ITS CARD` (`PI: CANNOT WRITE ITS CARD`) | The Pi's card is full or read-only. |
-| `NEXTBOXD DID NOT START`, `NEXTBOXD DOES NOT ANSWER` | Press ENTER to try again. nextboxd's log is `/tmp/nextboxd-sloop.log` on the Pi, until the Pi is switched off. |
-| `THE PI STOPPED ANSWERING`, `THE TRANSFER STOPPED`, `THE PI CANNOT READ THE NEXT OVER SPI`, `THE PI LOADER FAILED (E1)` | Press ENTER to try again. If it keeps failing, switch the Next off and on, and start again. |
+| `NEXTBOXD DID NOT START` (`PI: NEXTBOXD DID NOT START`), `NEXTBOXD DOES NOT ANSWER` (`PI: NEXTBOXD DOES NOT ANSWER`) | Press ENTER to try again. nextboxd's log is `/tmp/nextboxd-sloop.log` on the Pi, until the Pi is switched off. |
+| `THE PI STOPPED ANSWERING` (`PI: STOPPED ANSWERING`), `THE TRANSFER STOPPED` (`PI: TRANSFER STOPPED`), `THE PI CANNOT READ THE NEXT OVER SPI` (`PI: CANNOT READ THE NEXT`), `THE PI LOADER FAILED (E1)` (`PI: LOADER FAILED E1`, or another number) | Press ENTER to try again. If it keeps failing, switch the Next off and on, and start again. |
+| `THE PI LOADER DOES NOT KNOW THIS FILE` (`PI: UNKNOWN FILE`) | The file is not a Nextbox release this loader knows. Download it again; if it still happens, use a matching release. |
 | `NOT ENOUGH MEMORY` (`PI: NO MEMORY`) | Switch the Next off and on, and start the app before anything else. |
 | `ALPINENEXT COULD NOT SAVE TO ITS CARD` (`PI: NOT SAVED ON THE PI CARD`) | Only in AlpineNext's read-only mode. The app works until the Pi is switched off; the next start sends nextboxd again. |
 
@@ -205,7 +207,7 @@ So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 6
 
 ## What SLOOP on the Next does today
 
-Milestones 2, 3, 4 (song and files), 5a (the performance layers) and 5b (the sound pages) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+Milestones 2, 3, 4 (song and files), 5a (the performance layers), 5b (the sound pages) and 6 (the release: one file that installs itself, see Install) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.

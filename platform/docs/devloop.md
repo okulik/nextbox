@@ -61,13 +61,15 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
 
 The release of a module is one installer, `dist/<name>.nex` (the platform's README, "Releases"). The version comes
 from `git describe --tags --always --dirty`, so a tag names it; untagged, it is a commit hash, which the installer
-cannot order against another version (it asks before it replaces one).
+cannot order against another version (it asks before it replaces one). `git describe` takes the nearest tag of
+any name: a tag that is not `vX.Y.Z` (say `test1`) becomes the base (`test1-3-gabc1234`), which does not parse as a
+version either, so installs over or under that build ask too. Tag releases `vX.Y.Z` only.
 
 1. Commit everything. `make release` refuses a dirty tree (`ALLOW_DIRTY=1` makes a test build from one).
 2. `make test lint`, then `make release release-check`. A test build with a version that orders:
    `make release release-check VERSION=v0.5.98` (the same `VERSION=` for both targets); `DIST=<absolute path>`
    writes it elsewhere than `dist/`.
-3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOADS/<name>.nex`, then start it from the
+3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex`, then start it from the
    Browser.
 4. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
    same version, but an annotated one records who tagged and when.

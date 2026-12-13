@@ -6,7 +6,7 @@ Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). B
 four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps (STEPS),
 NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
 ROLL, KEY and MIX (milestone 5a), and the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, HOME and ABOUT
-(milestone 5b); milestones 2 to 5b are done and accepted on the hardware. Milestone 6 makes the release: one
+(milestone 5b); milestones 2 to 6 are done and accepted on the hardware. Milestone 6 is the release: one
 installer, `nextbox-sloop.nex`, for a stock AlpineNext (below, and the root README's Install section for users).
 Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
 
