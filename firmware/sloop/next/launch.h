@@ -35,7 +35,8 @@
  * NR 0x7F (the page nextboxd finds the mailbox by): mb_open publishes it, and nextboxd attaches once APP_HB moves
  * (first in frame_wait, after launch_choose). For the install screen launch_choose takes it back (0xFF), so no running
  * nextboxd attaches while the question is up or before the install reaches its own attach point: nbboot.c writes it
- * again at NB-E0 or NB-E10; BREAK on a failure (TRACKS without the Pi) writes it too; KEEP never does (KS3 step 7.6).
+ * again at NB-E0 or NB-E10; BREAK on a failure (TRACKS without the Pi) writes it too once the loader ran (nbb.st not
+ * 0: it stops a nextboxd of another version), else not, as one may still run; KEEP never does (KS3 step 7.6).
  * A start and the dev path keep what mb_open wrote: a running nextboxd links at once. */
 #ifndef SLOOP_LAUNCH_H
 #define SLOOP_LAUNCH_H

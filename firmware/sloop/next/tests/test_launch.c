@@ -790,7 +790,8 @@ static void test_ask_break_writes_nothing(void)
 /* Nothing attaches before the launch decides (KS3 step 7.6: a running release nextboxd attached while the question
  * was up): a release that shows the install screen takes NR 0x7F back (0xFF) in launch_choose, before APP_HB first
  * moves. The install publishes it again at NB-E0 or NB-E10 (nbboot.c, as before); the question and KEEP never; a
- * start and the dev path keep what mb_open wrote; BREAK on a failure (TRACKS without the Pi) publishes it. */
+ * start and the dev path keep what mb_open wrote; BREAK on a failure (TRACKS without the Pi) publishes it once the
+ * loader ran (it stops a nextboxd of another version), else not. */
 static void test_nr7f_published_when_decided(void)
 {
     fresh();                                            /* dev: mb_open publishes, nothing taken back */
@@ -822,18 +823,45 @@ static void test_nr7f_published_when_decided(void)
     keys(1, KC_ENTER);
     iframe();
     CHECK(nbb.mode == NBB_M_INSTALL && nr7f_n == 1 && nr7f == 0xFF);
-    nbb.step = NBB_S_FAIL;                              /* a failure, then BREAK: TRACKS, attachable */
-    nbb.err = NBB_E_NOUART;
+    nbb.step = NBB_S_FAIL;                              /* a failure after the loader ran, then BREAK: TRACKS, */
+    nbb.err = NBB_E_NOATTACH;                           /* attachable (the loader stopped any other nextboxd) */
+    nbb.st = NBB_ST_DONE;
     iframe();
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
-    fresh();                                            /* the own NEX unreadable: the same, BREAK publishes */
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* a failure as soon as the loader ran (STATE 1): the same */
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_FORMAT;
+    nbb.st = NBB_ST_RUN;
+    iframe();
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
+    {
+        /* before the loader ran (no STATE seen): a release nextboxd of another version may still run, so BREAK
+         * leaves NR 0x7F at 0xFF: TRACKS without the Pi, nothing attaches */
+        static const uint8_t E[] = { NBB_E_NOUART, NBB_E_SPIOFF, NBB_E_NOMEM, NBB_E_FILE, NBB_E_NOREPLY };
+        unsigned i;
+
+        for (i = 0; i < sizeof E; i++) {
+            CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+            nbb.step = NBB_S_FAIL;
+            nbb.err = E[i];
+            nbb.st = 0;
+            iframe();
+            keys(1, KC_BREAK);
+            CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 1 && nr7f == 0xFF);
+            CHECK(LV.ui == LV_OFF && (kbd_flags & KBD_F_NOTES));
+            app_link.nopi = 1;
+            CHECK(lframe(0) == 1 && launch_enter() == 0);   /* NO PI, ENTER is REC */
+        }
+    }
+    fresh();                                            /* the own NEX unreadable: the same, nothing attaches */
     probe_ret = NBB_E_FILE;
     CHECK(launch_mode(3) == LAUNCH_REL);
     pages(LAUNCH_REL);
     CHECK(launch_choose() == LAUNCH_INSTALL && nr7f_n == 1 && nr7f == 0xFF);
     keys(1, KC_BREAK);
-    CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
+    CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 1 && nr7f == 0xFF);
 }
 
 int main(void)

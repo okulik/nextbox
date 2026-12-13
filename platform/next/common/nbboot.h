@@ -130,7 +130,7 @@ typedef struct {
     uint16_t zlast;           /* the bytes of the last chunk */
     uint8_t  ri;              /* the ring page of the next chunk */
     uint8_t  taken8;          /* TAKEN as read last */
-    uint8_t  st;              /* STATE as read last */
+    uint8_t  st;              /* STATE as read last: 0 until the loader runs (nbb_begin clears it) */
     uint16_t hb;              /* the Pi heartbeat at NB-E */
     uint16_t k, kn, klast;    /* the copy: the chunk, the chunks of the own file, the bytes of its last */
     uint16_t n;               /* the bytes in ring page 0 */

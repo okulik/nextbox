@@ -211,7 +211,8 @@ uint8_t launch_install_frame(void)
             l_begin();
         } else if (k == KC_BREAK) {
             LV.ui = LV_OFF;           /* without the Pi: NO PI, ENTER is REC */
-            nbb_hw_nr7f(app_page);    /* attachable again, as a start */
+            if (nbb.st)               /* attachable again, as a start, once the loader ran: it stopped any nextboxd */
+                nbb_hw_nr7f(app_page);   /* of another version; before that (101 to 104) one may run: none attaches */
             r = LAUNCH_GO_ON;
         }
     } else if (nbb.step == NBB_S_DONE) {
