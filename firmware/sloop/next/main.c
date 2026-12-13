@@ -610,6 +610,8 @@ int main(void)
     screen_bank(SB_LMAP);
     keys_apply_track(0);         /* interrupts are on from here: it brings them back as they were */
     scr_init();
+    screen_bank(SB_TRACKS);
+    tracks_prep();               /* the dial rings, before APP_HB moves (tracks.h): not in the first full draw */
     screen_bank(SB_FILES);
     files_start();               /* the temp files recovered, SETTINGS.CFG read (files.h) */
     screen_bank(SB_LAUNCH);

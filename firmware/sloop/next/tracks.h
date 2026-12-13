@@ -28,6 +28,12 @@
  * (screens.h), no adapter: this bank has the fewest bytes free. */
 void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full);
 
+/* The ring layout of the dials, once (a few hundred ms at 28 MHz): main calls it after scr_init, before the launch
+ * and before APP_HB first moves, so no full draw stalls the heartbeat once nextboxd is attached (the install screen
+ * attaches it before TRACKS first draws). It borrows the tile definitions of dial 0, which no cell shows until the
+ * first dial_art clears them; the first full draw calls it too, and then it does nothing. */
+void tracks_prep(void);
+
 /* The key-help line shows msg (NOT YET) for 1.5 s, then goes back to the status or the default help. */
 void tracks_help(const char *msg);
 

@@ -1001,7 +1001,13 @@ and the side of SLOOP, in two banks of their own and the bank 5 area under the I
   (read back with `nexfile`). The NEX holds banks 2 and 24 to 36: 229,888 bytes; the release 607,012.
 - `BANK_34` 6,547 -> 6,647 (the version on ABOUT); `BANK_31` 8,135 -> 8,150, 42 free (`files_frame` says whether a
   job runs).
-- mapcheck (this build): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
+- **The dial rings before the launch (KS3, step 7.2).** The first full draw of TRACKS ran `ring_init` (`tracks.c`),
+  over 255 ms (`app_full_ms` stopped at 255, against 82 for the later full draws). After an install nextboxd is already
+  attached when TRACKS first draws, and APP_HB did not move for that draw and the frame after it, so nextboxd
+  detached on the heartbeat (400-500 ms) and attached again 0.34 s later. `tracks_prep` now lays the rings out from
+  `main` after `scr_init`, before `launch_choose` and the first `frame_wait`, while nothing can be attached; the first
+  full draw calls it too and then does nothing (`test_prep_first`). Resident 145 -> 137 free, `BANK_24` 84 -> 82.
+- mapcheck (task 6 commit): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
   375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 42, `BANK_32` 564, `BANK_33` 1,959 free of 13,568,
   `BANK_34` 8,713 free of 15,360, `BANK_35` 486 free of 8,192, `BANK_36` 4,627 free of 8,192.
 
