@@ -17,7 +17,7 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 
 .PHONY: gen fm1-test bench-pi bench-pi-fetch fm1-bench-cross fm1-next fm1-font-force
 
-# make smoke (platform/mk/devloop.mk): the sloop engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
+# make smoke (platform/mk/devloop.mk): the fm1 engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
 # SLK_*, plan 5a), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
 # velocity of a note (100 = layer 4, which the engine ignores) the loop would play nothing.
 SMOKE_ARGS ?= --d2 0x60

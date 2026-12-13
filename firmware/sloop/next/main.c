@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* nextbox: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the sloop engine); this app
- * talks to it through the NBNX mailbox (v3): key events on the event ring (the keyboard ISR, kbd.h; their flags
+/* nextbox: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the fm1 engine); this app
+ * talks to it through the NBNX mailbox (v5): key events on the event ring (the keyboard ISR, kbd.h; their flags
  * byte keys.h keys_flags), commands on the
  * command ring (cmdring.h), the state on the state block (stread.h, model.h), the pattern images in the bulk pages
  * (applink.h al_slots). This file keeps the Z80 parts: the mailbox reads, the mapping, the frame wait, and the

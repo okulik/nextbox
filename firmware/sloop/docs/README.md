@@ -73,7 +73,8 @@ release's pages" and "What the draw times limit".
   running service;
 - **a payload:** it compares its payload header with that of `C:/NEXTBOX/NEXTBOX.NEX`. The same header: **a start**.
   No file: **an install**. Another header: an install, but first **the question** when the download is older than
-  the installed version, or when either version is not `vX.Y.Z` (with `-N-gHASH` or `-dirty` at most).
+  the installed version, or when either version is not `vX.Y.Z` (with `-N-gHASH` or `-dirty` at most), or when the installed
+  file is another firmware's or not a release.
 
 **The install screen** (blocking; no notes play). Its header is the one of ABOUT: the Nextbox logo at the top left,
 `NEXTBOX` in letters twice the size beside it, and `VERSION` with the running file's version under that, then a rule

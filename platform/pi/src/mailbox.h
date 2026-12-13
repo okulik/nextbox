@@ -4,7 +4,7 @@
  * calls everything. Time comes from the caller (now_us, monotonic), so the tests can run a fake clock.
  *
  * Idle: every MB_IDLE_US, read NR 0x7F, refuse reserved pages, read the NBNX_HDR_LEN header bytes, check the
- * magic, the version (not 4: refused, reason "version") and the firmware id (FWID all zero, or equal to the
+ * magic, the version (not NBNX_VERSION: refused, reason "version") and the firmware id (FWID all zero, or equal to the
  * fwid given to mb_open, NUL-padded; otherwise refused, reason "firmware", see mb_foreign). A refused page is
  * never written to. Then wait for APP_HB to move between two checks MB_LIVE_US apart: SRAM and NR 0x7F survive
  * a soft reset, so a header left by an app that is gone can still look valid (at start-up too). Attaching reads
