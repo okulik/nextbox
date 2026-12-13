@@ -855,17 +855,21 @@ static void test_probe_read_error_104(void)
     uint8_t banks[PG_NEX_BANKS];
 
     card("v0.6.0", 1, 0, 0);
-    fail_read_at = 0;
-    CHECK(nbb_probe(own_fd, FWID, banks) == NBB_E_FILE);
+    fail_read_at = 0;                    /* the NEX header: no bank table */
+    CHECK(nbb_probe(own_fd, FWID, banks) == NBB_NOBANKS);
     card("v0.6.0", 1, 0, 0);
-    fail_read_at = 1;                    /* the payload header */
+    fail_read_at = 1;                    /* the payload header: the bank table read (mb_open needs it) */
+    memset(banks, 0xEE, sizeof banks);
     CHECK(nbb_probe(own_fd, FWID, banks) == NBB_E_FILE);
+    CHECK(banks[2] == 1 && banks[30] == 1 && banks[3] == 0);
     /* a loader longer than stage 1 reads */
     card("v0.6.0", 1, 0, 0);
     own[own_pay + NBPL_H_S2LEN] = (NBPL_S2_MAX + 1) & 255;
     own[own_pay + NBPL_H_S2LEN + 1] = (NBPL_S2_MAX + 1) >> 8;
     fput(OWN, own, own_len);
+    memset(banks, 0xEE, sizeof banks);
     CHECK(nbb_probe(own_fd, FWID, banks) == NBB_E_FILE);
+    CHECK(banks[2] == 1 && banks[30] == 1 && banks[3] == 0);
 }
 
 /* ---- pages ---- */

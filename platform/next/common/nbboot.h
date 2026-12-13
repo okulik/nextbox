@@ -67,6 +67,7 @@
 /* nbb_probe */
 #define NBB_DEV        0      /* no payload of this firmware: the dev path */
 #define NBB_REL        1      /* a release of this firmware: install or start */
+#define NBB_NOBANKS    2      /* NBB_E_FILE before the bank table was read: banks not valid */
 
 /* nbb.mode */
 #define NBB_M_NONE     0
@@ -141,9 +142,9 @@ extern nbb_t nbb;
 /* Before mb_open. Reads the NEX header of fd: byte 10 (the loading screen flags) and bytes 18-129 (the bank table)
  * into banks (PG_NEX_BANKS bytes); then the payload header at 512 + 16,384 x the banks present into nbb.hdr.
  * NBB_REL; NBB_DEV for flags not 0, no NBPL, another format or another firmware id (fwid, NUL padded to 8);
- * NBB_E_FILE when a read fails, the loader length is not 1 to NBPL_S2_MAX, or the binary length is 0. Sets nbb.fd and
- * nbb.pay. banks holds the bank table only when the header read worked: NBB_REL, NBB_DEV, or NBB_E_FILE from the
- * payload checks; after a failed read (NBB_E_FILE) it is not to be used (the app leaves mb_nex_banks NULL then). */
+ * NBB_NOBANKS when the NEX header read fails; NBB_E_FILE when the payload header read fails, the loader length is not
+ * 1 to NBPL_S2_MAX, or the binary length is 0. Sets nbb.fd and nbb.pay. banks holds the bank table in all but
+ * NBB_NOBANKS, which is NBB_E_FILE with banks not to be used (the app leaves mb_nex_banks NULL then). */
 uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks);
 
 /* Before kbd_start: the boot page, then up to NBB_RING_WANT ring pages, through mb_alloc_page. 0, or NBB_E_NOMEM

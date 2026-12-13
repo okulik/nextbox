@@ -132,7 +132,9 @@ uint8_t launch_mode(uint8_t fd) __z88dk_fastcall
     if (fd == 0xFF)
         return LAUNCH_DEV;
     e = nbb_probe(fd, L_FWID, pg_banks);
-    if (e != NBB_E_FILE)
+    if (e == NBB_NOBANKS)
+        e = NBB_E_FILE;               /* not even the NEX header: no bank table, mb_nex_banks stays NULL */
+    else
         mb_nex_banks = pg_banks;      /* the NEX header was read: mb_open avoids its banks, NR 0x7F is no dev page */
     if (e == NBB_DEV)
         return LAUNCH_DEV;

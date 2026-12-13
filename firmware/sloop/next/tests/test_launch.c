@@ -84,7 +84,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
     nbb.fd = fd;
     memcpy(nbb.hdr + NBPL_H_VER, dl_ver, NBPL_VER_LEN);
     CHECK(!strcmp(fwid, "sloop"));
-    if (banks)
+    if (banks && probe_ret != NBB_NOBANKS)
         banks[0] = 0x42;              /* the table read: launch_mode points mb_nex_banks at it */
     return probe_ret;
 }
@@ -614,9 +614,17 @@ static void test_install_failure_texts(void)
     keys(1, KC_ENTER);
     iframe();
     CHECK(shows("NOT ENOUGH MEMORY") && begins == 0);
-    /* its own NEX unreadable (nbb_probe: NBB_E_FILE): a release whose failure shows, the bank table not used */
+    /* its own NEX unreadable after its bank table (nbb_probe: NBB_E_FILE): the failure shows, the table used */
     fresh();
     probe_ret = NBB_E_FILE;
+    CHECK(launch_mode(3) == LAUNCH_REL && mb_nex_banks == pg_banks && pg_banks[0] == 0x42);
+    pages(LAUNCH_REL);
+    CHECK(launch_choose() == LAUNCH_INSTALL && chooses == 0 && begins == 0);
+    iframe();
+    CHECK(shows("CANNOT READ OR WRITE THE .NEX FILE") && nbb.err == NBB_E_FILE);
+    /* not even its NEX header (NBB_NOBANKS): the same failure, the bank table not used (mb_open takes NR 0x7F) */
+    fresh();
+    probe_ret = NBB_NOBANKS;
     CHECK(launch_mode(3) == LAUNCH_REL && mb_nex_banks == 0);
     pages(LAUNCH_REL);
     CHECK(launch_choose() == LAUNCH_INSTALL && chooses == 0 && begins == 0);

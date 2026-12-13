@@ -91,8 +91,9 @@ uint32_t nbb_crc(uint32_t c, const uint8_t *p, uint16_t n)
 /* ---- the NEX header and the payload header ---- */
 
 /* fd: bytes 10-129 of its NEX header (the loading screen flags at 10, the bank table at 18) into h, the bank table
- * on into banks when not 0, the banks present into *nb; then its payload header into h. 0; 1 a read failed; 2 not a
- * NEX, loading screens before the banks, or no NBPL of format 1 after them */
+ * on into banks when not 0, the banks present into *nb; then its payload header into h. 0; 1 the NEX header read
+ * failed; 3 the payload header read failed; 2 not a NEX, loading screens before the banks, or no NBPL of format 1
+ * after them */
 static uint8_t nbs_payload(uint8_t fd, uint8_t *h, uint8_t *banks, uint8_t *nb)
 {
     uint8_t i;
@@ -108,7 +109,7 @@ static uint8_t nbs_payload(uint8_t fd, uint8_t *h, uint8_t *banks, uint8_t *nb)
     if (got != 8 + PG_NEX_BANKS || h[0])
         return 2;
     if (nbb_hw_seek(fd, ((uint32_t)*nb << 14) + NBS_NEXHDR) || (got = nbb_hw_read(fd, h, NBPL_HDR)) == NBB_HW_ERR)
-        return 1;
+        return 3;
     return got != NBPL_HDR || memcmp(h, NBPL_MAGIC, 4) || h[NBPL_H_FMT] != NBPL_FMT ? 2 : 0;
 }
 
@@ -121,7 +122,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
     e = nbs_payload(fd, B.hdr, banks, &B.nb);
     B.pay = ((uint32_t)B.nb << 14) + NBS_NEXHDR;
     if (e)
-        return e == 1 ? NBB_E_FILE : NBB_DEV;
+        return e == 1 ? NBB_NOBANKS : e == 3 ? NBB_E_FILE : NBB_DEV;
     for (i = 0; i < 8; i++) {           /* the firmware id: fwid, NUL padded */
         c = *fwid ? (uint8_t)*fwid++ : 0;
         if (B.hdr[NBPL_H_FWID + i] != c)
