@@ -178,6 +178,7 @@ uint8_t launch_choose(void)
     if (m != LAUNCH_START) {          /* the install screen: no notes while it shows */
         kbd_flags &= (uint8_t)~KBD_F_NOTES;
         LV.full = 1;
+        nbb_hw_nr7f(0xFF);            /* nothing attaches until NB-E0 (nbboot.c) or BREAK: APP_HB has not moved */
     }
     l_put();
     return m;
@@ -208,6 +209,7 @@ uint8_t launch_install_frame(void)
             l_begin();
         } else if (k == KC_BREAK) {
             LV.ui = LV_OFF;           /* without the Pi: NO PI, ENTER is REC */
+            nbb_hw_nr7f(app_page);    /* attachable again, as a start */
             r = LAUNCH_GO_ON;
         }
     } else if (nbb.step == NBB_S_DONE) {

@@ -117,6 +117,16 @@ void nbb_answer(uint8_t install)
     nbb_begin();
 }
 
+/* NR 0x7F, the page nextboxd finds the mailbox by: mb_open publishes it (nr7f_n 0 then), nbboot.c again at NB-E0 */
+static uint8_t nr7f;
+static int nr7f_n;
+
+void nbb_hw_nr7f(uint8_t page)
+{
+    nr7f = page;
+    nr7f_n++;
+}
+
 uint8_t nbb_frame(uint8_t filebusy)
 {
     frames++;
@@ -153,6 +163,8 @@ static void fresh(void)
     kbd_ticks = 0;
     app_launch_ms = 0;
     nr_last = 0xFFFF;
+    nr7f = 0;
+    nr7f_n = 0;
     ring_n = ring_i = 0;
     host_mb[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* as mb_open leaves it */
     clear();
@@ -684,6 +696,55 @@ static void test_ask_break_writes_nothing(void)
     CHECK(frames == 0 && begins == 0);
 }
 
+/* Nothing attaches before the launch decides (KS3 step 7.6: a running release nextboxd attached while the question
+ * was up): a release that shows the install screen takes NR 0x7F back (0xFF) in launch_choose, before APP_HB first
+ * moves. The install publishes it again at NB-E0 or NB-E10 (nbboot.c, as before); the question and KEEP never; a
+ * start and the dev path keep what mb_open wrote; BREAK on a failure (TRACKS without the Pi) publishes it. */
+static void test_nr7f_published_when_decided(void)
+{
+    fresh();                                            /* dev: mb_open publishes, nothing taken back */
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV && launch_choose() == LAUNCH_NONE);
+    lframe(0);
+    CHECK(nr7f_n == 0);
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* a start: attachable at once (a running one links) */
+    lframe(0);
+    CHECK(nr7f_n == 0);
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* an install: not until its own attach point */
+    CHECK(nr7f_n == 1 && nr7f == 0xFF);
+    iframe();
+    nbb.step = NBB_S_SEND;
+    iframe();
+    CHECK(nr7f_n == 1 && nr7f == 0xFF);
+    nbb.step = NBB_S_DONE;                              /* NB-E0 wrote it (nbboot.c); launch.c writes nothing more */
+    iframe();
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_DONE && nr7f_n == 1);
+    CHECK(release(NBB_M_ASK) == LAUNCH_ASK);            /* the question: not while it is up */
+    CHECK(nr7f_n == 1 && nr7f == 0xFF);
+    iframe();
+    keys(1, KC_BREAK);                                  /* KEEP: never */
+    iframe();
+    keys(1, KC_Q);
+    CHECK(iframe() == LAUNCH_RESET && nr7f_n == 1 && nr7f == 0xFF);
+    CHECK(release(NBB_M_ASK) == LAUNCH_ASK);            /* ENTER: the install, still not before NB-E0 */
+    iframe();
+    keys(1, KC_ENTER);
+    iframe();
+    CHECK(nbb.mode == NBB_M_INSTALL && nr7f_n == 1 && nr7f == 0xFF);
+    nbb.step = NBB_S_FAIL;                              /* a failure, then BREAK: TRACKS, attachable */
+    nbb.err = NBB_E_NOUART;
+    iframe();
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
+    fresh();                                            /* the own NEX unreadable: the same, BREAK publishes */
+    probe_ret = NBB_E_FILE;
+    CHECK(launch_mode(3) == LAUNCH_REL);
+    pages(LAUNCH_REL);
+    CHECK(launch_choose() == LAUNCH_INSTALL && nr7f_n == 1 && nr7f == 0xFF);
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
+}
+
 int main(void)
 {
     RUN(test_pushed_release_is_dev);
@@ -699,5 +760,6 @@ int main(void)
     RUN(test_ask_texts);
     RUN(test_ask_enter_installs);
     RUN(test_ask_break_writes_nothing);
+    RUN(test_nr7f_published_when_decided);
     T_DONE();
 }
