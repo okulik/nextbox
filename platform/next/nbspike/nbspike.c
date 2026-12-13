@@ -9,8 +9,9 @@
  *       F_SEEK to the payload offset and its 16 bytes; 8 reads of 8 KB of the pattern, each timed and checked;
  *       F_CLOSE;
  *   C   the banks: IDE_BANK pages until 0xFF; RESERVED if none of pages 4, 5, 60, 61 (banks 2 and 30: the NEX has
- *       bank 30 through nb_bank30 below) came back, NOT RESERVED otherwise; the count of free pages; every page
- *       freed again (PASS when the frees all worked);
+ *       bank 30 through nb_bank30 below) came back, NOT RESERVED otherwise; the count of free pages and the lowest;
+ *       which of the control pages 58, 59, 62, 63 (not in the NEX) came back, so RESERVED is not just pages
+ *       IDE_BANK never hands out; every page freed again (PASS when the frees all worked);
  *   D   the console, as docs/spikes/uart-launch.md: the Pi UART at 115200 (the prescaler from NR 0x11), CR and a
  *       prompt within 2 s, again every 2 s for 60 s (D0); then LINE1 to LINE7, each answered within 5 s, the
  *       Python one within 15 s. Only the reply lines are kept: the echo (up to the line ending with the end of
@@ -28,7 +29,8 @@
  * Times: CTC 0 at 28 MHz / 256 / 109 (1,003.4 Hz, no interrupt) drives CTC 1-3 as a 24-bit counter of ticks, as in
  * filespike; 1 tick = 0.997 ms, shown as ms. The CPU runs at 28 MHz, as the app. Interrupts stay off: the crt
  * turns them off, IDE_BANK turns them on again, so DI after each call.
- * Sends nothing to the Pi but the lines below. No apostrophes in this file (z88dk pragma pre-pass). */
+ * Sends nothing to the Pi but CR (D0) and the lines below: no Ctrl-C or other control key. Busybox ash may keep
+ * the typed lines in its history (/root/.ash_history). No apostrophes in this file (z88dk pragma pre-pass). */
 #include <arch/zxn.h>
 #include <arch/zxn/esxdos.h>
 #include <intrinsic.h>
@@ -169,9 +171,11 @@ static const uint16_t PRESCALE[8] = { 243, 248, 256, 260, 269, 278, 286, 234 };
 #define T_LINE     5000
 #define T_PYTHON   15000
 #define T_STAGE1   30000
+#define T_TX       20        /* Tx busy for longer: the UART is stuck */
 
 static const char PAYLOAD_MAGIC[] = "NBSPIKE-PAYLOAD-";
-static const uint8_t CHECK_PAGES[4] = { 4, 5, 60, 61 };
+static const uint8_t CHECK_PAGES[4] = { 4, 5, 60, 61 };   /* the pages of the NEX: banks 2 and 30 */
+static const uint8_t CTL_PAGES[4] = { 58, 59, 62, 63 };     /* their neighbours, not in the NEX: the control */
 
 static esx_regs_t r;
 static uint8_t fails;
@@ -179,6 +183,7 @@ static char failed[40];
 static uint8_t banks[PG_NEX_BANKS];
 static uint8_t have_banks;
 static uint8_t console;
+static uint8_t tx_stuck;
 static char num[12];
 
 /* ---- results ---- */
@@ -414,16 +419,21 @@ static uint8_t page_free(uint8_t p)
 
 static void check_banks(void)
 {
-    uint8_t n = 0, p, i, j, back = 0, freed = 0;
+    uint8_t n = 0, p, i, j, back = 0, ctl = 0, freed = 0, low = 0xFF;
 
     while (n < NGOT) {
         p = page_alloc();
         if (p == 0xFF)
             break;
         GOT[n++] = p;
-        for (j = 0; j < sizeof CHECK_PAGES; j++)
+        if (p < low)
+            low = p;
+        for (j = 0; j < sizeof CHECK_PAGES; j++) {
             if (p == CHECK_PAGES[j])
                 back |= (uint8_t)(1 << j);
+            if (p == CTL_PAGES[j])
+                ctl |= (uint8_t)(1 << j);
+        }
     }
     for (i = 0; i < n; i++)
         if (page_free(GOT[i]) == 0)
@@ -433,7 +443,11 @@ static void check_banks(void)
     for (j = 0; j < sizeof CHECK_PAGES; j++)
         if (back & (1 << j))
             printf(" %u", CHECK_PAGES[j]);
-    printf("\n pages %u freed %u\n", n, freed);
+    printf("\n pages %u freed %u low %u\n ctl back:", n, freed, low);
+    for (j = 0; j < sizeof CTL_PAGES; j++)
+        if (ctl & (1 << j))
+            printf(" %u", CTL_PAGES[j]);
+    printf("%s\n", ctl ? "" : " none");
 }
 
 /* ---- D: the console ---- */
@@ -516,10 +530,21 @@ static void rx_poll(void)
         rx_byte(z80_inp(P_UART_RX));
 }
 
+/* One byte; the UART has no Tx buffer, so it waits while Tx is busy (a byte takes 0.09 ms at 115200), at most
+ * T_TX ticks: then tx_stuck is set and nothing more is sent */
 static void tx(uint8_t b)
 {
-    while (z80_inp(P_UART_TX) & UART_TX_BUSY)  /* no Tx buffer: one byte at a time */
+    uint32_t t = clk();
+
+    if (tx_stuck)
+        return;
+    while (z80_inp(P_UART_TX) & UART_TX_BUSY) {
         rx_poll();
+        if (since(t) > T_TX) {
+            tx_stuck = 1;
+            return;
+        }
+    }
     z80_outp(P_UART_TX, b);
 }
 
@@ -559,12 +584,12 @@ static void rx_reset(const char *typed)
     esc = 0;
 }
 
-/* D0: CR until a prompt, every T_PROMPT, T_CONSOLE times; text without a prompt: Ctrl-C and CR, once.
- * The ticks it took, 0xFFFF when there was none. */
+/* D0: CR until a prompt, every T_PROMPT, T_CONSOLE times (nothing else is sent: no Ctrl-C). The ticks it took,
+ * 0xFFFF when there was none. */
 static uint16_t console_wait(void)
 {
     uint32_t t0 = clk(), t;
-    uint8_t tries, ctrl_c = 0;
+    uint8_t tries;
 
     for (tries = 0; tries < T_CONSOLE; tries++) {
         rx_reset("");
@@ -576,10 +601,8 @@ static uint16_t console_wait(void)
             rx_wait(50);         /* the ESC[6n after the prompt */
             return since(t0);
         }
-        if (nrx && !ctrl_c) {    /* something in the foreground */
-            ctrl_c = 1;
-            tx(3);
-        }
+        if (tx_stuck)
+            break;
     }
     return 0xFFFF;
 }
@@ -597,7 +620,7 @@ static uint8_t run_line(const char *s, uint16_t ticks, uint16_t *took)
     while (!prompt && since(t) < ticks)
         rx_poll();
     *took = since(t);
-    if (!prompt)
+    if (!prompt || tx_stuck)
         return 0;
     rx_wait(50);
     return 1;
@@ -631,7 +654,7 @@ static void show(int8_t i, uint8_t answered)
     else if (nreply)
         put_n(REPLY[nreply - 1], 23);
     else
-        printf("%s", answered ? "no reply" : "no prompt");
+        printf("%s", tx_stuck ? "tx stuck" : answered ? "no reply" : "no prompt");
     putchar(10);
 }
 
@@ -659,31 +682,43 @@ static void check_exact(const char *name, const char *s, uint16_t ticks, const c
     show(i, answered);
 }
 
-/* D5: NB-T, the df line (the free KB the third field from the end, the mount point last), the /proc/mounts line */
+/* D5: NB-T, the df line (the free KB the third field from the end, the mount point last: /tmp, or the mount it is
+ * on), the /proc/mounts line of /tmp (none when /tmp is not a mount of its own) */
 static void check_tmp(void)
 {
     uint16_t took;
     uint8_t answered = run_line(LINE5, T_LINE, &took), nf = 0, noexec = 0;
     int8_t i = find("NB-T");
     char *f[8], *p, *df = 0, *mnt = 0;
+    const char *on = "?";
     char dfl[RW + 1];
     uint32_t avail = 0;
+    uint8_t n;
 
     if (i >= 0 && i + 1 < nreply) {
         df = REPLY[i + 1];
         strcpy(dfl, df);
         for (p = strtok(dfl, " "); p && nf < 8; p = strtok(0, " "))
             f[nf++] = p;
-        if (nf >= 4 && strcmp(f[nf - 1], "/tmp") == 0)
+        if (nf >= 4) {              /* /tmp may be its own mount or on another (then df names that one) */
             avail = to_u32(f[nf - 3]);
+            on = f[nf - 1];
+        }
         if (i + 2 < nreply && strstr(REPLY[i + 2], " /tmp ")) {
             mnt = REPLY[i + 2];
             noexec = strstr(mnt, "noexec") != 0;
         }
     }
     result("D5", answered && avail >= 2048 && !noexec);
-    printf("%sK %s\n ", u32s(avail), noexec ? "noexec" : "exec");
-    put_n(df ? df : nreply ? REPLY[nreply - 1] : answered ? "no reply" : "no prompt", 30);
+    printf("%sK on ", u32s(avail));
+    put_n(on, 4);
+    printf(" %s\n ", noexec ? "noexec" : "exec");
+    if (df) {                       /* its end: the free KB, the use and the mount point */
+        n = (uint8_t)strlen(df);
+        put_n(df + (n > 30 ? n - 30 : 0), 30);
+    } else {
+        put_n(nreply ? REPLY[nreply - 1] : answered ? "no reply" : "no prompt", 30);
+    }
     printf("\n ");
     put_n(mnt ? mnt : "no /tmp mount line", 30);
     putchar(10);
@@ -700,7 +735,7 @@ static void check_console(void)
     console = took != 0xFFFF;
     result("D0", console);
     if (!console) {
-        printf("no prompt in 60 s\n");
+        printf("%s\n", tx_stuck ? "tx stuck" : "no prompt in 60 s");
         result("D1-7", 0);
         printf("skipped\n\n\n\n\n\n\n\n");
         return;
@@ -780,11 +815,14 @@ static void check_stage1(void)
         return;
     }
 
-    /* the ring: page k, byte o = o ^ o >> 8 ^ k << 5 ^ 0x5A */
+    /* the ring: page k, byte o = o ^ o >> 8 ^ k << 5 ^ 0x5A, except byte 0 = 0x10 << k. Without that marker every
+     * page sums to 0xF000 (each run of 256 is a permutation) and the sum could not tell the pages apart; with it
+     * the page sums are 0xEFB6, 0xEFA6, 0xF026, 0xF046, and no other choice of 4 of them (a page read twice)
+     * gives their total 0xBFC8 (checked for every multiset) */
     for (i = 0; i < RING_PAGES; i++) {
         ZXN_WRITE_MMU3(pg[1 + i]);
         for (o = 0; o < CHUNK; o++) {
-            v = (uint8_t)(o ^ o >> 8 ^ (uint8_t)(i << 5) ^ 0x5A);
+            v = o ? (uint8_t)(o ^ o >> 8 ^ (uint8_t)(i << 5) ^ 0x5A) : (uint8_t)(0x10 << i);
             WIN[o] = v;
             sum += v;
         }
