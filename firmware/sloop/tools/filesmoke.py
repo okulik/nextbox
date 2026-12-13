@@ -3,7 +3,7 @@
 """make filesmoke: a song saved to the Next's card, a new song, the song opened again from the card, saved again; run on
 the Pi (plan 4 task 16, spec 13 row 110).
 
-Needs nextbox-sloop running on the Next, attached, stopped and on TRACKS (or a screen BREAK leaves), nobody at the
+Needs nextbox running on the Next, attached, stopped and on TRACKS (or a screen BREAK leaves), nobody at the
 keys, and nextboxd started with --dump-dir DIR (NEXTBOXD_ARGS="--dump-dir /tmp/nbdump"): nextboxd then writes every
 song image it makes as DIR/made-N.nxb and every one it takes as DIR/took-N.nxb (engine_sloop.c). filesmoke types keys
 into the app as a person would: with the Z80 paused (pidbg), it appends UI key codes to the app's key ring at
@@ -142,7 +142,7 @@ def tm_jobs_text(tm):
 
 
 def args_from_map(lines):
-    """filesmoke's address arguments from the lines of nextbox-sloop.map. Refuses a map without one of them, or whose
+    """filesmoke's address arguments from the lines of nextbox.map. Refuses a map without one of them, or whose
     key ring is not laid out as kbd.asm has it (head, tail, the drop count, then the ring after them)."""
     sym = {}
     for ln in lines:

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """make perfcheck: the render CPU with punches and rolls running; run on the Pi (plan 5a task 9).
 
-Needs nextbox-sloop running on the Next and attached, nextboxd attached with the demo playing (the Pi has a song to
+Needs nextbox running on the Next and attached, nextboxd attached with the demo playing (the Pi has a song to
 render), nobody at the keys and the mouse (as smoke.py: the tool is a second producer on the event ring and the
 command ring, each write with the Z80 paused). It samples render CPU (period_ns_avg / one 64-frame period) from
 nextboxd's stats socket every 100 ms, as filesmoke.py does, through five phases:

@@ -33,7 +33,7 @@
  * Code 1 and the codes not here: THE PI LOADER FAILED (E<n>), PI: LOADER FAILED E<n>. NBB_E_PERSIST is no failure
  * (nextboxd still runs): its lines show under INSTALLED, and its status text if it ever comes as one. */
 typedef struct { uint8_t code; const char *bar, *a, *b; } ls_fail_t;
-static const char LS_LOG[] = "ITS LOG: /TMP/NEXTBOXD-SLOOP.LOG ON THE PI";
+static const char LS_LOG[] = "ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI";
 static const char LS_NDNA[] = "NEXTBOXD DOES NOT ANSWER";
 static const char LS_NDNS[] = "NEXTBOXD DID NOT START";
 static const char LS_TS[] = "TRANSFER STOPPED";

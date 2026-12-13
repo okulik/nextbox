@@ -15,7 +15,7 @@ from pidbg import PiDbg, page_phys  # noqa: E402
 RING = 0xBDDA                 # kbd_ui_head in page 5 (resident 0xA000-0xBFFF); tail +1, drop +2, the ring from +3
 SIZE = 32
 
-# Lines as z88dk writes them in nextbox-sloop.map
+# Lines as z88dk writes them in nextbox.map
 MAP = """\
 UI_N                            = $0020 ; const, local, , kbd_asm, code_user, kbd.asm:42
 _app_list_page                  = $B7DA ; addr, public, , main_c, bss_compiler, main.c:1002

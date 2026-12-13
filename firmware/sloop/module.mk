@@ -193,7 +193,7 @@ $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SL
 	  $(SLOOP_MOD)/tools/regress_song.c -lm -lpthread
 
 # filesmoke (plan 4 task 16, spec 13 row 110): the milestone 4 save and load through the KS3 card, then the acceptance
-# test on the file the card gave back. Needs nextbox-sloop running on the Next from this build (its map gives
+# test on the file the card gave back. Needs nextbox running on the Next from this build (its map gives
 # tools/filesmoke.py the addresses of the key ring and the app variables), attached, stopped, nobody at the keys, and
 # nextboxd started with --dump-dir /tmp/nbdump (NEXTBOXD_ARGS in /etc/conf.d/nextboxd, for the run only). On the Pi,
 # filesmoke.py stores a pattern into the sections, saves, makes a new song, opens the saved one, saves again, and
@@ -201,10 +201,10 @@ $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SL
 # longest frames and render CPU. Then the image taken (the card's bytes) comes to the Mac and test_fm1_files --accept
 # renders it in a fresh core and in SLOOP's own host build (nxb_render) for FILESMOKE_SECONDS: the same hash.
 FILESMOKE_SECONDS ?= 20
-FILESMOKE_MAP     := $(BUILD)/next/nextbox-sloop.map
+FILESMOKE_MAP     := $(BUILD)/next/nextbox.map
 .PHONY: filesmoke
 filesmoke: $(HOSTDIR)/test_fm1_files $(HOSTDIR)/nxb_render
-	@test -f $(FILESMOKE_MAP) || { echo "filesmoke: no $(FILESMOKE_MAP): make run-next APP=nextbox-sloop first"; exit 1; }
+	@test -f $(FILESMOKE_MAP) || { echo "filesmoke: no $(FILESMOKE_MAP): make run-next APP=nextbox first"; exit 1; }
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/filesmoke.py nextpi:/opt/nextbox/
 	ssh nextpi rm -f /tmp/filesmoke-card.nxb
@@ -212,7 +212,7 @@ filesmoke: $(HOSTDIR)/test_fm1_files $(HOSTDIR)/nxb_render
 	scp -q nextpi:/tmp/filesmoke-card.nxb $(HOSTDIR)/filesmoke-card.nxb
 	$(HOSTDIR)/test_fm1_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
 
-# perfcheck (plan 5a task 9): the render CPU with punches and rolls running, on the KS3. Needs nextbox-sloop on the Next and
+# perfcheck (plan 5a task 9): the render CPU with punches and rolls running, on the KS3. Needs nextbox on the Next and
 # nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
 # and ROLL key events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase
 # averages 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
@@ -414,25 +414,25 @@ $(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
 # The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. fm1-next builds every app; each app is also a
 # target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
 # fm1-next-test: the host tests of the app's portable C (no Docker).
-SLOOP_NEXT_APPS := nextbox-sloop tilespike
+SLOOP_NEXT_APPS := nextbox tilespike
 SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
 .PHONY: $(SLOOP_NEXT_APPS) fm1-next-test
 fm1-next: $(SLOOP_NEXT_APPS)
 $(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
 	$(SLOOP_NEXT_MAKE) $@
-NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
+NB_NEXT_APP_nextbox = $(MAKE) --no-print-directory nextbox
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
-# The release (platform/mk/release.mk): `make release` packs nextbox-sloop with nextboxd-fm1 as
-# dist/nextbox-sloop.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
+# The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
+# dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
 # each module names its own). A release is built with every dev hook off: release-check cannot see one in the app
 # bytes, so these flags are the guard. nb_release.h (platform/mk/pi.mk: the version, NB_INSTALL_NEX, NB_FWID) is made before the
 # app.
-NB_RELEASE_APP       := nextbox-sloop
-NB_RELEASE_NAME      := nextbox-sloop
+NB_RELEASE_APP       := nextbox
+NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
-nextbox-sloop: $(NB_RELEASE_H)
+nextbox: $(NB_RELEASE_H)
 
 fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
 	$(SLOOP_NEXT_MAKE) test
