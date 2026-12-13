@@ -66,7 +66,7 @@ wire magic. `make release-broken` writes `dist-test/nextbox-installer-broken.nex
 `VERSION=` is given; ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a
 release: `platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`),
 `next/lscreen.c` (bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The
-launch of a release".
+release's pages" and "What the draw times limit".
 
 **At start** the app reads the NEX loader's handle (`__z_fd_nex`):
 - **no handle** (pushed by `make run-next`), or a NEX without an `fm1` payload: **dev**, it attaches to the
