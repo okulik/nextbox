@@ -112,14 +112,19 @@ static const uint8_t *const PROG[] = { 0, PR_SAVE, PR_SAVEAS, PR_OPEN, PR_NEW, P
 typedef char slf_order[SLF_MAKE_SONG == 0 && SLF_TAKE_SONG == 1 && SLF_MAKE_CFG == 2 && SLF_TAKE_CFG == 3 &&
                        SLF_CFG_SAVED == SLF_SAVED + 1 && SLF_K_CFG == SLF_K_SONG + 1 ? 1 : -1];
 
+/* The step after a folder made, by the kind (S_DIR1, S_DIR2): F.st + F.kind */
+typedef char st_order[S_DIR1 + SLF_K_SONG == S_DIR2 && S_DIR1 + SLF_K_CFG == S_OPEN && S_DIR2 + SLF_K_SONG == S_OPEN ?
+                      1 : -1];
+
 /* The autosave idle time of OPTS 0..4 in frames: OFF, 10 S, 30 S, 1 MIN, 5 MIN */
 static const uint16_t IDLE[5] = { 0, 500, 1500, 3000, 15000 };
 
-static const char DIR1[] = "C:/NEXTBOX";
-static const char DIR2[] = "C:/NEXTBOX/SLOOP";
-static const char TMP_SONG[] = "C:/NEXTBOX/SLOOP/~SAVING.TMP";
-static const char TMP_CFG[] = "C:/NEXTBOX/SLOOP/~SETTING.TMP";
-static const char PATH_CFG[] = "C:/NEXTBOX/SLOOP/SETTINGS.CFG";
+/* The songs in C:/NEXTBOX/SONGS, the settings in C:/NEXTBOX (fname.h); nothing reads or writes anywhere else */
+static const char DIR1[] = FN_HOME;
+static const char DIR2[] = FN_FOLDER;
+static const char TMP_SONG[] = FN_FOLDER "/~SAVING.TMP";
+static const char TMP_CFG[] = FN_HOME "/~SETTING.TMP";
+static const char PATH_CFG[] = FN_HOME "/SETTINGS.CFG";
 static const char SONG_TPL[] = "SONG-###.NXB";
 
 static const char M_STOP[] = "STOP FIRST";
@@ -720,15 +725,16 @@ static void step(void)
             fail(M_SAVE);
         }
         break;
-    case S_DIR1:
-    case S_DIR2:
+    case S_DIR1:                  /* C:/NEXTBOX: the settings go there */
+    case S_DIR2:                  /* C:/NEXTBOX/SONGS, for a song only (then F.dirs) */
         e = xpath(ESX_F_MKDIR, F.st == S_DIR1 ? DIR1 : DIR2, 0);
         if (e && e != ESX_EEXIST) {
             fail(M_NOCARD);
             break;
         }
-        if (++F.st == S_OPEN)
+        if (F.st == S_DIR2)
             F.dirs = 1;
+        F.st += F.kind;           /* S_DIR1: a song to S_DIR2, the settings to S_OPEN; S_DIR2 to S_OPEN (st_order) */
         break;
     case S_OPEN:
         if ((e = xpath(ESX_F_OPEN, F.tmpp, ESX_MODE_CREAT_TRUNC | ESX_MODE_WRITE)) != 0) {

@@ -18,8 +18,10 @@
 #endif
 
 #define FN_MAX   32                         /* a typed name: 1..32 characters */
-#define FN_DIR   "C:/NEXTBOX/SLOOP/"        /* the folder, ended by its slash */
-#define FN_DIR_N 17
+#define FN_HOME   "C:/NEXTBOX"              /* the settings file and its temp file */
+#define FN_FOLDER FN_HOME "/SONGS"          /* the songs and their temp file */
+#define FN_DIR    FN_FOLDER "/"             /* the folder, ended by its slash */
+#define FN_DIR_N  17
 #define FN_EXT   ".nxb"
 
 /* Character codes (z88dk sources hold no character literals: no apostrophes) */
@@ -61,7 +63,7 @@ FN_UNUSED static uint8_t fn_ok(const char *name)
 #endif
 
 #if !defined(FN_COMPARE_ONLY) && !defined(FN_OK_ONLY)
-/* out = C:/NEXTBOX/SLOOP/ + name + ext */
+/* out = C:/NEXTBOX/SONGS/ + name + ext */
 FN_UNUSED static void fn_path(char *out, const char *name, const char *ext)
 {
     const char *s = FN_DIR;
