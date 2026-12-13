@@ -22,8 +22,8 @@ From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devl
 |---|---|
 | `make gen` | SLOOP's generated tables, the sound bank and the font, in `build/gen` |
 | `make pi` | cross-builds nextboxd for the Pi, with the SLOOP engine |
-| `make nextbox-sloop` | builds the Next app, `nextbox-sloop.nex`, with z88dk in Docker (`make sloop-next` builds every Next app of the module) |
-| `make sloop-next-test` | the host tests of the app's portable C, without Docker |
+| `make nextbox-sloop` | builds the Next app, `nextbox-sloop.nex`, with z88dk in Docker (`make fm1-next` builds every Next app of the module) |
+| `make fm1-next-test` | the host tests of the app's portable C, without Docker |
 | `make test` | all host tests (Pi side, Next side, nxdev, lint, SLOOP's) |
 | `make lint` | ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, C warnings |
 | `make check-standalone` | builds the platform alone, without the modules |
@@ -47,7 +47,7 @@ The Mac is joined to the Pi by the USB gadget link (`ssh nextpi`); see `platform
    OPEN and Enter on the saved song, SAVE again. It checks that the image read back from the card equals the one
    written and that the second save writes it again, and prints the times, the longest frames, render CPU, and what
    files.c timed itself (`files_tm`: each job and the longest esxDOS call, in CTC ticks). Then
-   the card's file comes to the Mac, and `test_sloop_files --accept` plays it for 20 s (`FILESMOKE_SECONDS`) in
+   the card's file comes to the Mac, and `test_fm1_files --accept` plays it for 20 s (`FILESMOKE_SECONDS`) in
    SLOOP's own host build (`nxb_render`) and in a fresh core: the same hash. It ends with `accept OK`. It stores into
    the sections and saves the current song: run it on a song you can lose.
 

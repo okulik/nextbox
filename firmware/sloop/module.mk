@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP module, included by the root Makefile after the platform's fragments (platform/mk/*.mk): registers
-# the sloop engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (sloop-test,
+# the sloop engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (fm1-test,
 # and the Python tests in tools/tests), and bench-pi (SLOOP's regress on the Pi). Paths are relative to the root,
 # except what goes to platform/pi/Makefile (NB_ENGINE_*), which runs in its own dir.
 SLOOP_MOD := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
@@ -11,7 +11,7 @@ SLOOP_PROTO := $(SLOOP_MOD)/proto
 GEN       := $(BUILD)/gen
 SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 
-.PHONY: gen sloop-test bench-pi bench-pi-fetch sloop-bench-cross sloop-next sloop-font-force
+.PHONY: gen fm1-test bench-pi bench-pi-fetch fm1-bench-cross fm1-next fm1-font-force
 
 # make smoke (platform/mk/devloop.mk): the sloop engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
 # SLK_*, plan 5a), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
@@ -45,7 +45,7 @@ NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_eng
 NB_ENGINE_OBJ    += $(BUILD)/$(NB_ARCH)/sloop_core.o
 NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC)) -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 NB_ENGINE_DEPS   += gen
-MODULE_TESTS     += sloop-test
+MODULE_TESTS     += fm1-test
 MODULE_PY_TESTS  += $(SLOOP_MOD)/tools/tests
 SPDX_AREAS       += $(SLOOP_MOD)=GPL-3.0-only
 
@@ -146,11 +146,11 @@ $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/f
 	@mkdir -p $(HOSTDIR)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_song_core.c $(HOSTCORE_LINK) -lm
 
-# test_sloop_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs nxb_render on a
-# song our core made; `test_sloop_files --accept FILE SECONDS` runs it on a file from the card (make filesmoke). Not
+# test_fm1_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs nxb_render on a
+# song our core made; `test_fm1_files --accept FILE SECONDS` runs it on a file from the card (make filesmoke). Not
 # named test_files: the Next app's host test of its files.c (next/Makefile) is $(HOSTDIR)/test_files, and with one name
 # the build that ran last left its binary for both.
-$(HOSTDIR)/test_sloop_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
+$(HOSTDIR)/test_fm1_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
   $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
   $(SLOOP_PROTO)/sloop_page.h $(HOSTDIR)/nxb_render
 	@mkdir -p $(HOSTDIR)
@@ -167,20 +167,20 @@ $(HOSTDIR)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_
 	$(NB_HOSTCC) $(NB_HOSTBASE) -w -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -o $@ \
 	  $(SLOOP_MOD)/tools/nxb_render.c -lm -lpthread
 
-# sloop-golden-song: SLOOP's golden renders (tests/regress.c against tests/golden.txt) with song mode built in, as the
+# fm1-golden-song: SLOOP's golden renders (tests/regress.c against tests/golden.txt) with song mode built in, as the
 # core has it (FELUCCA_ARRANGER 1, project.c, arranger_scene.c: tools/regress_song.c), from the submodule's sources
 # only. Spec 8: every golden still matches with the flag on. The CPU part of regress is not judged here (a copy of the
 # baseline is rewritten, BUDGET_UPDATE=1): only the sounds. Built -ffp-contract=off (NB_HOSTBASE), as the core and
 # bench-pi's regress. About 3 s on the Mac (the build, then 182 renders in 8 jobs, ~1 s). Not part of `make test`:
 # SLOOP's goldens are made on a Mac, and CI's gcc on x86_64 has not been checked against them.
-.PHONY: sloop-golden-song
-sloop-golden-song: $(HOSTDIR)/regress_song
+.PHONY: fm1-golden-song
+fm1-golden-song: $(HOSTDIR)/regress_song
 	cp $(SLOOP)/tests/cpu_baseline.txt $(HOSTDIR)/regress_song_cpu.txt
 	BUDGET_UPDATE=1 $(HOSTDIR)/regress_song $(SLOOP)/tests/golden.txt $(HOSTDIR)/regress_song_cpu.txt \
 	  > $(HOSTDIR)/regress_song.out 2>&1; rc=$$?; grep '^regress: [0-9]* golden renders' $(HOSTDIR)/regress_song.out; \
 	  grep -E '^regress: (GOLDEN|CRASH|HEALTH|NOT DET)|renders not in' $(HOSTDIR)/regress_song.out; \
 	  test $$rc = 0 && grep -q '^regress: [0-9]* golden renders (0 changed, 0 gone)' $(HOSTDIR)/regress_song.out && \
-	  ! grep -q 'renders not in' $(HOSTDIR)/regress_song.out || { echo "sloop-golden-song: FAIL (rc $$rc, \
+	  ! grep -q 'renders not in' $(HOSTDIR)/regress_song.out || { echo "fm1-golden-song: FAIL (rc $$rc, \
 	  $(HOSTDIR)/regress_song.out)"; exit 1; }
 
 $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/regress.c \
@@ -195,19 +195,19 @@ $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SL
 # nextboxd started with --dump-dir /tmp/nbdump (NEXTBOXD_ARGS in /etc/conf.d/nextboxd, for the run only). On the Pi,
 # filesmoke.py stores a pattern into the sections, saves, makes a new song, opens the saved one, saves again, and
 # checks that the image taken is the image made and that the second save made it again; it prints the times, the
-# longest frames and render CPU. Then the image taken (the card's bytes) comes to the Mac and test_sloop_files --accept
+# longest frames and render CPU. Then the image taken (the card's bytes) comes to the Mac and test_fm1_files --accept
 # renders it in a fresh core and in SLOOP's own host build (nxb_render) for FILESMOKE_SECONDS: the same hash.
 FILESMOKE_SECONDS ?= 20
 FILESMOKE_MAP     := $(BUILD)/next/nextbox-sloop.map
 .PHONY: filesmoke
-filesmoke: $(HOSTDIR)/test_sloop_files $(HOSTDIR)/nxb_render
+filesmoke: $(HOSTDIR)/test_fm1_files $(HOSTDIR)/nxb_render
 	@test -f $(FILESMOKE_MAP) || { echo "filesmoke: no $(FILESMOKE_MAP): make run-next APP=nextbox-sloop first"; exit 1; }
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/filesmoke.py nextpi:/opt/nextbox/
 	ssh nextpi rm -f /tmp/filesmoke-card.nxb
 	ssh nextpi python3 /opt/nextbox/filesmoke.py $$(python3 $(SLOOP_MOD)/tools/filesmoke.py --args-from-map $(FILESMOKE_MAP))
 	scp -q nextpi:/tmp/filesmoke-card.nxb $(HOSTDIR)/filesmoke-card.nxb
-	$(HOSTDIR)/test_sloop_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
+	$(HOSTDIR)/test_fm1_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
 
 # perfcheck (plan 5a task 9): the render CPU with punches and rolls running, on the KS3. Needs nextbox-sloop on the Next and
 # nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
@@ -222,17 +222,17 @@ perfcheck:
 
 SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
 SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
-$(HOSTDIR)/test_sloop_opts: $(SLOOP_T)/test_sloop_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
+$(HOSTDIR)/test_fm1_opts: $(SLOOP_T)/test_fm1_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
   $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
   $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_fm1_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
 	  -lm -lpthread
 
-$(HOSTDIR)/test_sloop_cmd: $(SLOOP_T)/test_sloop_cmd.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
+$(HOSTDIR)/test_fm1_cmd: $(SLOOP_T)/test_fm1_cmd.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
 	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_sloop_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
+	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_fm1_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
 
 $(HOSTDIR)/test_edit_rec: $(SLOOP_T)/test_edit_rec.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
   $(SLOOP_SRC)/sloop_core.h
@@ -295,15 +295,15 @@ $(HOSTDIR)/test_edit_files: $(SLOOP_T)/test_edit_files.c $(NB_PT)/t.h $(SLOOP_T)
 	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_files.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
 	  -lm -lpthread
 
-SLOOP_TESTS := test_core test_demo test_sloop_opts test_sloop_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_sloop_files test_edit_files test_page \
+SLOOP_TESTS := test_core test_demo test_fm1_opts test_fm1_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
+  test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_fm1_files test_edit_files test_page \
   test_edit_page test_edit_home
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
 # Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/pi/Makefile).
 # After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
-sloop-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
+fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 	@for t in $(SLOOP_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
 	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine sloop --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
@@ -314,7 +314,7 @@ sloop-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 BENCHDIR := $(BUILD)/bench
 
 bench-pi: gen pi-image
-	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(NB_IMAGE) make sloop-bench-cross
+	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(NB_IMAGE) make fm1-bench-cross
 	ssh nextpi 'mkdir -p /tmp/bench && rm -f /tmp/bench/regress.out'
 	scp $(BENCHDIR)/regress $(BENCHDIR)/test_core $(SLOOP)/tests/golden.txt $(SLOOP)/tests/cpu_baseline.txt nextpi:/tmp/bench/
 	ssh nextpi '/tmp/bench/test_core' | tee $(BENCHDIR)/test_core.out
@@ -330,7 +330,7 @@ bench-pi-fetch:
 BENCHFLAGS := -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
   -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -I$(SLOOP_PROTO) -I$(NB_PLATFORM)/proto
 
-sloop-bench-cross:
+fm1-bench-cross:
 	@mkdir -p $(BENCHDIR)
 	sed 's|j->r\.rel = rel;|j->r.rel = rel; if (getenv("CPU_NS")) printf("regress: cpuns %s %.1f\\n", j->name, j->r.ns);|' \
 	  $(SLOOP)/tests/regress.c > $(BENCHDIR)/regress_ns.c
@@ -378,7 +378,7 @@ SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or orfixed unscii font8x8,$(GEN)
 FONT_HAVE   := $(shell sed -n 's/^.define SL_FONT8_METHOD "\(.*\)"/\1/p' $(GEN)/sloop_font8.h 2>/dev/null)
 
 $(GEN)/sloop_font8.h: $(GEN_FONT) $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)),$(SLOOP_BDF)) \
-  $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),sloop-font-force)
+  $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),fm1-font-force)
 	@mkdir -p $(GEN)
 	python3 $(GEN_FONT) $(word 1,$(FONT_ARGS)) $@ $(wordlist 2,3,$(FONT_ARGS))
 
@@ -398,7 +398,7 @@ $(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
 	@mkdir -p $(GEN)
 	python3 $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt $@ --source font8x8 --name sl_font8_font8x8
 
-sloop-font-force:
+fm1-font-force:
 
 # The logo of Nextbox on ABOUT (home.c): its 96 x 48 pixel version (docs/logo/nextbox-96x48.txt, made from
 # nextbox.svg by tools/raster_logo.py) as its different tiles, the 12 x 6 map of them and its colours
@@ -408,13 +408,13 @@ $(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
 	@mkdir -p $(GEN)
 	python3 $(GEN_LOGO) docs/logo/nextbox-96x48.txt $@
 
-# The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. sloop-next builds every app; each app is also a
+# The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. fm1-next builds every app; each app is also a
 # target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
-# sloop-next-test: the host tests of the app's portable C (no Docker).
+# fm1-next-test: the host tests of the app's portable C (no Docker).
 SLOOP_NEXT_APPS := nextbox-sloop tilespike
 SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
-.PHONY: $(SLOOP_NEXT_APPS) sloop-next-test
-sloop-next: $(SLOOP_NEXT_APPS)
+.PHONY: $(SLOOP_NEXT_APPS) fm1-next-test
+fm1-next: $(SLOOP_NEXT_APPS)
 $(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
 	$(SLOOP_NEXT_MAKE) $@
 NB_NEXT_APP_nextbox-sloop = $(MAKE) --no-print-directory nextbox-sloop
@@ -432,9 +432,9 @@ NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
 nextbox-sloop: $(NB_RELEASE_H)
 
-sloop-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
+fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
 	$(SLOOP_NEXT_MAKE) test
-MODULE_TESTS += sloop-next-test
+MODULE_TESTS += fm1-next-test
 
 # cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers).
 LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/next/dials.c $(SLOOP_MOD)/next/tracks.c \

@@ -298,7 +298,7 @@ class SmokeTest(unittest.TestCase):
         self.assertIn("no attached=", self.out.getvalue())
 
     def test_no_mailbox_at_nr7f_fails(self):
-        self.fake.sram[self.phys:self.phys + 4] = b"SLDV"
+        self.fake.sram[self.phys:self.phys + 4] = b"NBDV"
         rc = self.run_smoke()
         self.assertEqual(rc, 1)
         self.assertIn("no NBNX mailbox", self.out.getvalue())

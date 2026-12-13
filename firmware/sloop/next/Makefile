@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP Next apps (z88dk in Docker, through platform/mk/next.mk) and the host tests of their portable C. Run by
-# the root Makefile (firmware/sloop/module.mk: `make sloop-next`, `make sloop-next-test`, `make run-next
+# the root Makefile (firmware/sloop/module.mk: `make fm1-next`, `make fm1-next-test`, `make run-next
 # APP=nextbox-sloop`), which passes BUILD, NB_MOUNT (the repo root) and GEN (the generated headers). Output goes to
 # $(BUILD)/next like the platform apps, the host tests to $(BUILD)/host.
 #   nextbox-sloop  the SLOOP app (main.c)
@@ -50,7 +50,7 @@ tilespike: $(OUT)/tilespike.nex
 # ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV + LFO, FX, EDIT ANALOG and GLO of the mockups) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
 # builds the app again (nextbox-sloop.canned holds the value it was built with): `make run-next APP=nextbox-sloop
-# PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
+# PAGES_CANNED=1` to run it, a plain `make fm1-next` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
 # screens and their order, gen_canned.py --screens), to time each full draw on the KS3. That build never copies from
 # the Pi.
 # The launch of a release (launch.h, spec 7, plan 6 task 6): launch.c to bank 35, with the platform nbboot.c, uart.c,
@@ -117,7 +117,7 @@ HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
   test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song test_fname \
-  test_files test_open test_saveas test_lpunch test_lmix test_lroll test_lkey test_sloop_pages test_theme test_home \
+  test_files test_open test_saveas test_lpunch test_lmix test_lroll test_lkey test_fm1_pages test_theme test_home \
   test_launch
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
@@ -225,8 +225,8 @@ $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c
 	  shared.c applink.c hold.c tests/scr_host.c $(PNC)/bulk.c tests/esx_fake.c
 
 # pages.c with pg_fetch (applink.c) on the host second bulk page (tests/scr_host.c host_bulk1), bk_copy with its
-# test hook (BK_TEST: a copy the Pi tears). test_sloop_pages: the platform has a test_pages of its own in $(HOST).
-$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h theme.h tiletext.h cards.h keys.h mouse.h $(PNC)/kbd.h \
+# test hook (BK_TEST: a copy the Pi tears). test_fm1_pages: the platform has a test_pages of its own in $(HOST).
+$(HOST)/test_fm1_pages: tests/test_pages.c pages.c pages.h theme.h tiletext.h cards.h keys.h mouse.h $(PNC)/kbd.h \
   ../proto/sloop_page.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DBK_TEST -o $@ tests/test_pages.c pages.c names.c shared.c applink.c hold.c tests/scr_host.c \

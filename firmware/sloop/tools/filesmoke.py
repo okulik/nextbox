@@ -24,7 +24,7 @@ the song name, the file job, OPEN's list) at the addresses of the build's map
   5. SAVE again: one new made-N.nxb.
 Expected: the image taken equals the first one made, byte for byte (the card gave back what was written), and the
 second one made equals the first (load and save change nothing). The image taken, the card's bytes as the app read
-them, is copied to --out for the acceptance test on the Mac (make filesmoke: test_sloop_files --accept).
+them, is copied to --out for the acceptance test on the Mac (make filesmoke: test_fm1_files --accept).
 
 It also prints what it measured: each job's time (from the key to the end of the file job, and SAVING to SAVED as the
 corner shows it), the longest frame while it ran (the app's heartbeat, polled: a frame is 20 ms of kbd_ticks, which

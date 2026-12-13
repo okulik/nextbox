@@ -115,7 +115,7 @@ What it does from the Pi:
 
 Never press D at the Welcome screen.
 
-The launcher counts as up only when NR 0x7F names a page that starts with `SLDV` **and** has state 0. NR 0x7F and
+The launcher counts as up only when NR 0x7F names a page that starts with `NBDV` **and** has state 0. NR 0x7F and
 the old dev page both survive a soft reset, so the magic alone can be stale. `RESET=1` marks the old page stale
 before resetting. Without it, a launcher that was idle when the Next reset can look up already.
 

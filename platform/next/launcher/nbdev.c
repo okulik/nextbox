@@ -16,7 +16,7 @@
  *      byte, sets state 2 and resumes the CPU at the program's entry point.
  *
  * Dev page layout (must match tools/nxdev/push.py):
- *   +0x000 "SLDV"
+ *   +0x000 "NBDV"
  *   +0x004 state: 0 ready, 1 load requested, 2 jumped, 3 parked
  *   +0x005 number of reserved pages (1)
  *   +0x006 reserved page numbers (the dev page)

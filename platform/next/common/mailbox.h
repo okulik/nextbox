@@ -28,7 +28,7 @@ uint8_t mb_open(const char *fwid);
  * page again, and returns with interrupts off, as mb_open does. */
 uint8_t mb_alloc_page(void);
 extern uint8_t  mb_bulk[2];    /* the two bulk pages (0xFF = none) */
-/* Version 4 also allocates three file pages under the same rules, into FILE0-FILE2 (mb_file; 0xFF if NextZXOS has
+/* The mailbox also allocates three file pages under the same rules, into FILE0-FILE2 (mb_file; 0xFF if NextZXOS has
  * none: the app still runs, and its files say NO MEMORY). mb_open clears the file block (F_SEQ 0, F_WHO none) before
  * the magic. */
 extern uint8_t  mb_file[3];    /* the three file pages (0xFF = none) */
