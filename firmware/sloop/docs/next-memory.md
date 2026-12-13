@@ -1035,6 +1035,14 @@ and the side of SLOOP, in two banks of their own and the bank 5 area under the I
     smoke` OK (216 events, 0 xruns, 0 link errors, key to DAC 8.65 ms at most).
   - Full draws 81-82 ms, `app_draw_max` 37 after linking. The first full draw of TRACKS read 255 (the ring layout,
     above).
+- **Confirmed on the KS3 with the ca02265 release (2026-12-13, logs `build/t6-step7/c1-*` to `c3-*`).** v0.0.2 started
+  so its release nextboxd ran; then the ca02265 app with C:/DEV/nextbox-sloop.nex: the question (NBV_UNKNOWN) stayed
+  up about 6.5 minutes and the running nextboxd never attached (NR 0x7F 0xFF). ENTER: the line typed 0.25 s after
+  CHECK began, STATE 1 1.3 s after the line (7.5 s before 0c441a8), SEND 2.9 s, then SAVE, START, ATTACH, COPY,
+  INSTALLED; `app_launch_ms` 13,446. ENTER on INSTALLED: TRACKS, linked, the first full draw 83 ms (255 before
+  75feaa6) and no heartbeat detach in the Pi log; `current` names ca02265 with the dist SHA-256. Back on the dev loop
+  (run-pi stopped the release daemon, a dev push at ca02265): attached, `make smoke` OK (216 events, 0 xruns, 0 link
+  errors, key to DAC 8.65 ms at most).
 - mapcheck (0c441a8): resident 137 free (0x8000-0xBE77), `BANK_24` 82, `BANK_35` 467 free of 8,192.
 - mapcheck (task 6 commit): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
   375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 42, `BANK_32` 564, `BANK_33` 1,959 free of 13,568,
