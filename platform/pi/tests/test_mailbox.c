@@ -160,7 +160,7 @@ static void hk_unsteal(void)
 
 static void fx_init(void)
 {
-    strcpy(lock_path, "/tmp/sloop-spilock-XXXXXX");
+    strcpy(lock_path, "/tmp/nextbox-spilock-XXXXXX");
     int fd = mkstemp(lock_path);
     if (fd >= 0) close(fd);
     spilock_set_path(lock_path);
