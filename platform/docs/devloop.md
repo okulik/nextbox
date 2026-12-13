@@ -25,7 +25,7 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 
 **nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
 - empty: attach mode, waiting for a Next app's mailbox. This is the normal setting;
-- `--demo`: plays the spike 1b load with no Next app;
+- `--demo`: plays the engine's demo load with no Next app;
 - `--preset ANALOG:17`: attach mode, with that sound on track 0.
 
 The audio defaults are 4 periods x 64 frames. nextboxd is **not** in a runlevel: start and stop it by hand.
@@ -53,9 +53,9 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
   closed the Mac sleeps (`caffeinate` cannot stop that), and the USB link drops.
 - **The SPI clock stays at 2 MHz.** At 4 or 8 MHz every read is corrupt on this KS3, and nothing notices: the link
   has no integrity check.
-- **Audio from the Pi comes out of the Next's 3.5 mm jack only,** not the built-in speaker or HDMI. The cause is not
-  known (an open issue).
-- Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without the Pi's keeper agreeing first.
+- **Audio from the Pi** goes into the Next's mixer, so it reaches the 3.5 mm jack, the internal speaker and HDMI,
+  as the Next's own sound does: the path is in the "Sound" section of the root README.
+- Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without agreeing it first with whoever looks after the Pi.
 
 ## Making a release
 

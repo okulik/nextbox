@@ -97,7 +97,7 @@ The platform defines **transports**: the event ring, the command ring, the state
 A module's release is one Next file, an **installer**: the module's Next app with a payload after its last bank
 (`proto/nbpl.h`, the source of truth for every layout, state, code and time below):
 
-- a 128-byte header `NBPL`: the firmware id (`<fwid>`), the version, the lengths, the CRC-32 of the app part and the SHA-256 of
+- a 128-byte header `NBPL`: the firmware id, the version, the lengths, the CRC-32 of the app part and the SHA-256 of
   nextboxd;
 - the **Pi loader** (`tools/nxdev/nbboot.py`, stdlib Python), minified and zlib-compressed to at most 4,000 bytes;
 - **nextboxd** built with the module's engines only, stripped, as xz.

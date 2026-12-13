@@ -7,7 +7,7 @@ This repository holds two things under two licences. Which one applies depends o
 | `platform/` | MIT (`platform/LICENSE`) | The nextbox platform (the Pi daemon, the Next-side apps, the wire protocol, the dev tools) is the author's own code and works with no SLOOP code present. Anyone may reuse it, for example for a different synth firmware. |
 | `firmware/sloop/` | GPL-3.0-only (`firmware/sloop/LICENSE`) | The SLOOP module builds on SLOOP (GPL-3.0), which it links and whose sources it includes. |
 | `firmware/sloop/third_party/` | the upstream project's own licence | A git submodule of [SLOOP](https://github.com/isod89/sloop-fm1). We do not edit it. |
-| everything else (root files, `docs/`) | GPL-3.0-only (`LICENSE`) | Project records and glue. The root `LICENSE` is GPL because what people download, `nextbox-installer.nex` with the SLOOP screens and `nextboxd` with the SLOOP engine, is GPL. GitHub shows the root licence only. |
+| everything else (root files, `docs/`) | GPL-3.0-only (`LICENSE`) | Project records and glue. The root `LICENSE` is GPL because what people download, `nextbox-installer.nex` (the app with the SLOOP screens and `nextboxd` with the SLOOP engine), is GPL. GitHub shows the root licence only. |
 
 `platform/` is MIT, and says so here, in `platform/LICENSE`, and in the `SPDX-License-Identifier` line at the top of
 every source file we own (`MIT` under `platform/`, `GPL-3.0-only` elsewhere). JSON files, Markdown and binary or

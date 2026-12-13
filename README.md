@@ -104,8 +104,7 @@ The install screen shows the first text; a start shows the second in the status 
 
 - **On the Next's card:** `C:/NEXTBOX/NEXTBOX.NEX`, the app. It carries nextboxd too, so if the Pi's copy goes
   missing, the next start puts it back (the status bar shows `PI: SENDING NEXTBOXD 45 %`). Your settings are in
-  `C:/NEXTBOX/SETTINGS.CFG` and your songs in `C:/NEXTBOX/SONGS/`. The app reads nothing else on the card: a folder
-  `C:/NEXTBOX/SLOOP/` from an older version is not read, and you can delete it.
+  `C:/NEXTBOX/SETTINGS.CFG` and your songs in `C:/NEXTBOX/SONGS/`.
 - **On the Pi's card:** in the folder `/opt/nextbox/release/`, nextboxd (`nextboxd-<version>`) and a file `current`
   that names it. The Pi holds one release: an install removes any other `nextboxd-*` there. If AlpineNext runs in
   its read-only overlay mode, the install saves these files to the card with AlpineNext's own
@@ -270,7 +269,7 @@ It builds on [SLOOP](https://github.com/isod89/sloop-fm1) by isod89 and on Feluc
 
 These are the project's history, kept as they were written; the guides above say how things are.
 
-- The design specs and the plans, as the project's history: the design
+- The design specs and the plans: the design
   ([docs/superpowers/specs/2026-11-30-next-sloop-design.md](docs/superpowers/specs/2026-11-30-next-sloop-design.md)),
   the platform split
   ([docs/superpowers/specs/2026-12-02-platform-split-design.md](docs/superpowers/specs/2026-12-02-platform-split-design.md))

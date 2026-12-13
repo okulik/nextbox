@@ -122,7 +122,7 @@ If `ssh nextpi` times out:
   `target remote | ssh nextpi gdbserver - /opt/nextbox/nextboxd $ARGS`.
   The unstripped `build/pi/nextboxd-<variant>` is built with `-g`, which provides symbols and source.
   `platform/tools/pi/gdbinit` holds the shared settings; the Makefile adds the sysroot and
-  `set substitute-path /src <repo>`, since the build ran at `/src` in the container.
+  `set substitute-path /src <repo>`, because the build runs at `/src` in the container.
   The program stops at the first instruction; type `break core_render` and `continue`.
 - **Non-interactive:** `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the
   stop, a backtrace and the source, then kills the program (it stops in `core_render` called from
