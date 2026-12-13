@@ -10,7 +10,7 @@
  * They meet in the launch block LV (lv_t below), at a fixed address in bank 5 (LV_ADDR, 0x5400, under the IM2 jump at
  * 0x5757, docs/next-memory.md), which no bank swap hides: bank 35 copies the few bytes of nbb a screen shows into it,
  * bank 36 reads them and writes the status text there. Main (resident) calls one, then the other (main.c lframe).
- * nbb itself (nbboot.h, NBB_RAM bytes) is in bank 5 too, right after the block (NBB_ADDR, launch_ram.asm): a fixed
+ * nbb itself (nbboot.h, NBB_RAM bytes) is in bank 5 too, right after the block (NBB_ADDR, launch.c): a fixed
  * 16-bit address, outside slot 7, at 0x4000 or above as esx_call wants, costing neither resident nor bank 35 bytes
  * (zsdcc reaches a banked nbb by splitting its address into bytes, which z80asm refuses for a bank address).
  *
@@ -62,6 +62,7 @@
 #define LV_LINKED  5          /* connected once: NO PI as before; ENTER retries the start while not connected */
 
 #define LV_VER     24         /* the characters of a version on screen */
+#define LV_HOLD    150        /* frames (3 s) PI: NOT SAVED ON THE PI CARD stays once connected after NB-E10 */
 #define LV_STATUS  48         /* the status text, with its NUL */
 
 /* The launch block (bank 5): written by bank 35, read by bank 36. The fields from mode to ro are the bytes of nbb_t
@@ -71,6 +72,7 @@ typedef struct {
     uint8_t full;             /* the install screen is drawn whole next (the header too) */
     uint8_t dirty;            /* something shown changed: the install screen draws its lines again */
     uint8_t tag;              /* launch_bg: 2..254, a new value at each change of the status text */
+    uint8_t hold;             /* LV_LINKED: frames the warning of NB-E10 stays in the status bar */
     uint8_t page[LAUNCH_REL]; /* the pages main took (mb_alloc_page, 0xFF none): page[LAUNCH_REL - 1] the boot page,
                                  the others the ring */
     uint8_t mode, step, err, warn, pct, secs, ro;   /* nbb (nbboot.h) */
@@ -81,7 +83,8 @@ typedef struct {
 } lv_t;
 
 #define LV_ADDR  0x5400
-#define NBB_ADDR 0x5480       /* nbb (launch_ram.asm): NBB_RAM bytes, to 0x5610, under the IM2 jump at 0x5757 */
+#define NBB_ADDR 0x5480       /* nbb (launch.c, its only address): NBB_RAM bytes to 0x5610, under LV_END */
+#define LV_END   0x5757       /* the IM2 jump of kbd.asm (KBD_IM2_I 0x58: (0x58 - 1) x 0x101), then its table */
 #ifdef __SDCC
 #define LV (*(lv_t *)LV_ADDR)
 #else
@@ -111,8 +114,9 @@ uint8_t launch_frame(uint8_t filebusy) __z88dk_fastcall;
 uint8_t launch_install_frame(void);
 /* The background start, a frame (main loop; filebusy: a file job runs): app_launch_ms at the first attach; one
  * nbb_frame while not connected and not failed. Returns what the status bar shows: app_link.nopi (0 nothing, 1 NO PI,
- * as before) when there is no launch or it is connected, else LV.tag (2..255: the launch text, a new tag at each
- * change). */
+ * as before) when there is no launch or it is connected, else LV.tag (2..254: the launch text, a new tag at each
+ * change). Connected after NB-E10 (nbb.warn: a repair the Pi did not persist), the tag of PI: NOT SAVED ON THE PI
+ * CARD for LV_HOLD frames first. */
 uint8_t launch_bg(uint8_t filebusy);
 /* ENTER (ACT_REC, after the screen keys): while the launch is on and the app is not connected, the retry from the
  * console step after a failure or once connected before (while it runs, nothing), and 1; else SLC_REC SLR_TOGGLE,

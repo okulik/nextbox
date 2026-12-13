@@ -156,6 +156,8 @@ const char *lscreen_status(uint8_t tag)
         return 0;
     if (tag == 1) {
         ls_cat(d, "NO PI: NEXTBOXD NOT RUNNING");
+    } else if (LV.ui == LV_LINKED && LV.warn) {   /* connected after NB-E10 (launch_bg: for LV_HOLD frames) */
+        ls_cat(ls_cat(d, "PI: "), ls_fail(LV.warn)->bar);
     } else if (LV.step != NBB_S_FAIL) {
         ls_step(d, 1);
     } else {
@@ -246,7 +248,10 @@ void lscreen_draw(void)
             ls_line(LS_Y1, 0, PAL_G4);
         }
         ls_line(LS_Y2, 0, PAL_G4);
-        ls_line(LS_KEYS_Y, "ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI", PAL_G4);
+        if (LV.mode)
+            ls_line(LS_KEYS_Y, "ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI", PAL_G4);
+        else                          /* the own NEX could not be read (launch_mode): nothing to try again */
+            ls_line(LS_KEYS_Y, "BREAK GO ON WITHOUT THE PI", PAL_G4);
         return;
     }
     if (LV.step == NBB_S_DONE) {

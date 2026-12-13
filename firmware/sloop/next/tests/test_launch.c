@@ -357,6 +357,36 @@ static void test_status_texts(void)
     }
 }
 
+/* Connected after NB-E10 (a repair in the RO overlay mode the Pi did not persist; nextboxd runs): the status bar says
+ * PI: NOT SAVED ON THE PI CARD for LV_HOLD frames, once, then as before; a plain start says nothing */
+static void test_start_not_saved_shows_once(void)
+{
+    int i, n = 0;
+    const char *t;
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbb.step = NBB_S_DONE;
+    nbb.warn = NBB_E_PERSIST;
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR NEXTBOXD"));
+    app_link.pi_ok = 1;
+    for (i = 0; i < 2 * LV_HOLD; i++) {
+        t = bg(0);
+        if (t && !strcmp(t, "PI: NOT SAVED ON THE PI CARD"))
+            n++;
+        else
+            CHECK(t == 0);
+    }
+    CHECK(n == LV_HOLD);
+    CHECK(frames == 0 && launch_enter() == 0);          /* connected: ENTER is REC */
+    app_link.pi_ok = 0;                                 /* lost later: ENTER starts again, the warning gone */
+    app_link.nopi = 1;
+    CHECK(launch_enter() == 1 && nbb.step == NBB_S_WAIT && LV.hold == 0);
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* no NB-E10: nothing once connected */
+    nbb.step = NBB_S_DONE;
+    app_link.pi_ok = 1;
+    CHECK(bg(0) == 0);
+}
+
 /* ENTER while not connected: the retry from the console step after a failure (and after a connection was lost);
  * while the start runs it is taken and does nothing */
 static void test_enter_retries_when_not_connected(void)
@@ -496,8 +526,18 @@ static void test_install_failure_texts(void)
     pages(LAUNCH_REL);
     CHECK(launch_choose() == LAUNCH_INSTALL && chooses == 0 && begins == 0);
     iframe();
-    CHECK(shows("CANNOT READ OR WRITE THE .NEX FILE") && shows("ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
+    CHECK(shows("CANNOT READ OR WRITE THE .NEX FILE") && shows("COPY THE DOWNLOAD TO THE CARD AGAIN"));
+    CHECK(shows("BREAK GO ON WITHOUT THE PI") && !has("TRY AGAIN"));   /* nothing to try again: BREAK only */
     CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));
+    clear();
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_BUSY && begins == 0 && frames == 0 && host_cells == 0);   /* ENTER: nothing */
+    CHECK(nbb.step == NBB_S_FAIL && nbb.err == NBB_E_FILE);
+    nbb.boot = 0xFF;                                    /* not even with no boot page (no NOT ENOUGH MEMORY) */
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_BUSY && nbb.err == NBB_E_FILE);
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON);
 }
 
 /* INSTALLED: FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX, ENTER GO ON; ENTER goes on to TRACKS, connected, the notes on;
@@ -649,6 +689,7 @@ int main(void)
     RUN(test_pushed_release_is_dev);
     RUN(test_start_shows_tracks_first);
     RUN(test_status_texts);
+    RUN(test_start_not_saved_shows_once);
     RUN(test_enter_retries_when_not_connected);
     RUN(test_enter_is_rec_when_connected);
     RUN(test_install_step_texts);

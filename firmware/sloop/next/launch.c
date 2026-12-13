@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* launch: see launch.h. Bank 35 (SB_LAUNCH): this file, and at its end the platform launch (nbboot.c, uart.c,
- * nbboot_next.c, proto/nbver.c), as files.c includes farea.c; their state nbb is in bank 5 (launch_ram.asm). The
+ * nbboot_next.c, proto/nbver.c), as files.c includes farea.c; their state nbb is in bank 5 (NBB_ADDR, below). The
  * static names here start l_ and L_, apart from those of the files included (nbs_, NBS_, nbb_, UART_). This code
  * calls resident code only (esx_call through nbboot_next.c, kbd_ui_pop, nr_write, cr_send) and writes the launch
  * block LV in bank 5; it never maps a bank, so it calls no screens_status and no mb_alloc_page (main does both).
@@ -39,6 +39,18 @@ typedef char l_modes[LAUNCH_START == NBB_M_START && LAUNCH_INSTALL == NBB_M_INST
 /* LV.mode .. LV.ro are the bytes of nbb from mode on, in its order: one copy */
 #define L_NB 7
 typedef char l_fields[offsetof(nbb_t, ro) - offsetof(nbb_t, mode) == L_NB - 1 ? 1 : -1];
+/* nbb in bank 5 (launch.h): its address from NBB_ADDR alone, after the block, before the IM2 jump */
+typedef char l_nbb_fits[NBB_ADDR + NBB_RAM <= LV_END ? 1 : -1];   /* sizeof (nbb_t) <= NBB_RAM: nbboot.c */
+#if defined(__SDCC) && defined(KBD_IM2_I)
+typedef char l_im2[(KBD_IM2_I - 1) * 0x101 == LV_END ? 1 : -1];   /* LV_END is the IM2 jump of kbd.asm */
+#endif
+#ifdef __SDCC
+/* nbb is the nbb_t at NBB_ADDR, its only address (launch.h), for this file and the platform files it includes: not
+ * reserved in bank 35, which has no room for it, and a bank address would not do (zsdcc splits the address of nbb
+ * into bytes, which z80asm refuses for a bank address: docs/next-memory.md). Not zero at the start: launch_mode
+ * clears it. (After nbboot.h, whose extern declaration names no address.) */
+#define nbb (*(nbb_t *)NBB_ADDR)
+#endif
 
 static const char L_FWID[] = "sloop";
 static const char L_INST[] = NB_INSTALL_NEX;
@@ -67,14 +79,20 @@ static void l_attached(uint8_t yes)
 
 /* The bytes of nbb the screens show into LV: on a change the install screen draws again and the status text has a
  * new tag */
+/* A new status tag (2..254): the status bar draws its text again */
+static void l_tag(void)
+{
+    if (++LV.tag < 2 || LV.tag == LAUNCH_SHOWN)
+        LV.tag = 2;
+}
+
 static void l_put(void)
 {
     if (!memcmp(&LV.mode, &nbb.mode, L_NB))
         return;
     memcpy(&LV.mode, &nbb.mode, L_NB);
     LV.dirty = 1;
-    if (++LV.tag < 2 || LV.tag == LAUNCH_SHOWN)
-        LV.tag = 2;
+    l_tag();
 }
 
 /* The launch from the console step; with no boot or ring page it fails at once (NBB_E_NOMEM). In NBB_M_NONE (the
@@ -186,7 +204,7 @@ uint8_t launch_install_frame(void)
             LV.dirty = 1;
         }
     } else if (nbb.step == NBB_S_FAIL) {
-        if (k == KC_ENTER) {
+        if (k == KC_ENTER && nbb.mode) {   /* not after the own NEX could not be read (no mode): BREAK only */
             l_begin();
         } else if (k == KC_BREAK) {
             LV.ui = LV_OFF;           /* without the Pi: NO PI, ENTER is REC */
@@ -211,11 +229,19 @@ uint8_t launch_install_frame(void)
 uint8_t launch_bg(uint8_t filebusy)
 {
     l_attached(app_link.pi_ok);
+    if (LV.ui == LV_LINKED && LV.hold) {   /* NB-E10: PI: NOT SAVED ON THE PI CARD for LV_HOLD frames */
+        LV.hold--;
+        return LV.hold ? LV.tag : app_link.nopi;
+    }
     if (LV.ui != LV_START)
         return app_link.nopi;
     if (app_link.pi_ok) {             /* connected: ours, or the dev service that ran already */
         LV.ui = LV_LINKED;
-        return app_link.nopi;
+        if (!nbb.warn)
+            return app_link.nopi;
+        LV.hold = LV_HOLD;            /* the Pi did not persist the repair: say so once, then the bar as before */
+        l_tag();
+        return LV.tag;
     }
     if (nbb.step < NBB_S_DONE)
         nbb_frame(filebusy);
@@ -242,6 +268,7 @@ uint8_t launch_enter(void)
     }
     if (LV.ui == LV_LINKED || nbb.step == NBB_S_FAIL) {
         LV.ui = LV_START;
+        LV.hold = 0;
         l_begin();
     }
     return 1;

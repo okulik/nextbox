@@ -35,7 +35,7 @@ The SLOOP app since plan 3 task 10 (banked screens, below):
 | 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | **SLNX mailbox** (`MB` = 0x2000). It hides the upper half of the ROM. |
 | 0x4000-0x53FF | 2 | 10 (bank 5) | **tilemap**: 80 x 32 cells x 2 bytes (tile, attribute) = 5,120 bytes |
 | 0x5400-0x547F | 2 | 10 (bank 5) | **the launch block** `LV` (`launch.h` `lv_t`, plan 6 task 6): what bank 35 shows and bank 36 draws |
-| 0x5480-0x560F | 2 | 10 (bank 5) | **`nbb`**, the state of the launch (`nbboot.h`, 400 bytes, `launch_ram.asm`) |
+| 0x5480-0x560F | 2 | 10 (bank 5) | **`nbb`**, the state of the launch (`nbboot.h`, 400 bytes; `launch.c`: `nbb` is the `nbb_t` at `NBB_ADDR`) |
 | 0x5610-0x5FFF | 2 | 10 (bank 5) | **stack** (SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 vector table at 0x5800-0x5900 inside it |
 | 0x6000-0x7FFF | 3 | 11 (bank 5) | **tile definitions**: 256 tiles x 32 bytes (4 bits per pixel) = 8 KB |
 | 0x8000-0xBEFF | 4, 5 | 4, 5 (bank 2) | **resident**: app code, rodata, data, BSS (z88dk ORG 0x8000); the build fails past 0xBF00 |
@@ -127,7 +127,10 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 
 ## The stack
 
-- `REGISTER_SP = 0x6000` (`#pragma output` in the app), so the stack area is 0x5400-0x5FFF.
+- `REGISTER_SP = 0x6000` (`#pragma output` in the app). The stack grows down from 0x6000 through the free space to the
+  IM2 table (0x5800-0x5900) and the IM2 jump (0x5757); under them, since plan 6 task 6, are `nbb` (0x5480-0x560F)
+  and the launch block `LV` (0x5400-0x547F), then the tilemap (up to 0x53FF). So the room of the stack proper is
+  0x5901-0x5FFF, about 1.8 KB.
 - That is below 0xC000, as the NextZXOS IDE_BANK call in `mb_open` requires: +3DOS pages RAM 7 into
   0xC000-0xFFFF while it runs.
 - Until then the area is the BASIC workspace, which nothing uses again. The few bytes `mb_open` pushes stay in
@@ -142,17 +145,21 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
 - **Fallback:** if a NextZXOS version does touch that area, go back to `REGISTER_SP = 0xBFE0`, as the platform
   apps use. The app's code, data and BSS must then end below about 0xBE00, leaving room for the stack below
   0xBFE0, so the app gets 16 KB instead of 32 KB.
-- **The stack and the tilemap touch, and neither is guarded by hardware.**
-  - A stack overflow runs down into the last rows of the tilemap (0x53FF and below). It is not harmless: the next
-    redraw of those rows overwrites live stack frames, return addresses included, and the app crashes. Keep the
-    stack shallow (measured: about 260 bytes after STEPS, plan 3 T13).
+- **Nothing guards the stack in hardware.**
+  - A stack overflow runs first into the IM2 table (0x5800-0x5900) and the IM2 jump (0x5757): the next keyboard
+    interrupt then jumps through a return address, and the app crashes. Past them it would overwrite `nbb`
+    (0x5480-0x560F) and the launch block `LV` (0x5400-0x547F), then the last rows of the tilemap (0x53FF and below),
+    whose next redraw would overwrite live stack frames. Keep the stack shallow (measured: about 260 bytes after
+    STEPS, plan 3 T13, against about 1.8 KB to the IM2 table).
   - The other way round, a cell written past row 31 would land in the stack. `scr_tile`, which every drawing call
     goes through, ignores any cell outside 80 x 32 (T14; `tests/test_scr.c` checks the same clip in `scr_host.c`).
 - This leaves 0x8000-0xBEFF resident to the app, and the screen banks in the window at 0xC000 (plan 3 task 10).
   A stack at the old 0xBFE0 would leave no margin under the window.
 - The IM2 jump (0x5757) and table (0x5800-0x5900) are in this area too, since task 10: they are far below the
   measured depth (the lowest stack write was 0x5EFB, after STEPS), and the paint of the spike covered
-  0x5400-0x5EFF.
+  0x5400-0x5EFF. `nbb` and `LV` (plan 6 task 6) are under the IM2 jump; `launch.c` checks at build time that
+  `NBB_ADDR + NBB_RAM` stays at or under it (`LV_END`, which must be kbd.asm's jump for `KBD_IM2_I`) and `launch.h`
+  that `LV` ends at or before `NBB_ADDR`.
 
 ## The app area and free memory
 
@@ -961,17 +968,18 @@ and the side of SLOOP, in two banks of their own and the bank 5 area under the I
 
 - **Bank 35 (`SB_LAUNCH`)**: `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c` and `proto/nbver.c` included at
   its end, at most 8,192 bytes (mapcheck): `nbboot_next.c` maps the boot and ring pages into slot 7, so only slot 6
-  holds the bank. **7,870 bytes, 322 free** (`launch.c` itself about 900; `nbb_pages` compiled out, `NBB_NO_PAGES`).
+  holds the bank. **7,706 bytes, 486 free** (`launch.c` itself about 900; `nbb_pages` compiled out, `NBB_NO_PAGES`).
   It calls resident code only: `esx_call`, `kbd_ui_pop`, `nr_read`, `nr_write16`, `cr_send` and the library
   `__divuint_callee`, `memcmp`, `memset`, `strlen`, which SLOOP links already (checked from the listing and the map).
 - **Bank 36 (`SB_LSCREEN`)**: `lscreen.c`, the texts of spec 7 and the install screen, at most 8,192 bytes (mapcheck,
-  as bank 35). **3,467 bytes, 4,725 free.** It calls `scr_fill`, `scr_text` and `scr_tfill` only.
+  as bank 35). **3,565 bytes, 4,627 free.** It calls `scr_fill`, `scr_text` and `scr_tfill` only.
 - **The launch block and `nbb` in bank 5.** The two banks never call each other; main calls bank 35 (`launch_frame`),
-  then bank 36 (`lscreen_frame`) with what it returned (`main.c` `lframe`). They meet in `LV` at 0x5400 (`lv_t`, 115
-  bytes: the bytes of `nbb` a screen shows, the two versions of the question, the status text, the pages main took),
-  which no bank swap hides. `nbb` itself (400 bytes) is at 0x5480-0x560F, not in bank 35:
-  - bank 35 holds 7,870 bytes of code: with `nbb` in it, 8,270 is over its 8,192 (`nbb` at a fixed address at the
-    end of slot 6 would leave 7,792 for the code, under 7,870 too);
+  then bank 36 (`lscreen_frame`) with what it returned (`main.c` `lframe`). They meet in `LV` at 0x5400 (`lv_t`, 116
+  bytes: the bytes of `nbb` a screen shows, the frames left of the NB-E10 warning, the two versions of the question, the status text, the pages main took),
+  which no bank swap hides. `nbb` itself (400 bytes) is at 0x5480-0x560F (`launch.c` defines `nbb` as the `nbb_t` at `NBB_ADDR`, so
+  `NBB_ADDR` in `launch.h` is its only address), not in bank 35:
+  - bank 35 held 7,870 bytes of code with `nbb` banked: with `nbb` in it, 8,270 was over its 8,192 (`nbb` at a
+    fixed address at the end of slot 6 would have left 7,792 for the code); at the fixed address the code is 7,706;
   - a banked `nbb` does not link: zsdcc reaches its fields by splitting the address into bytes (`(_nbb+267) / 256`),
     which z80asm refuses for a bank address (the trap above). A fixed 16-bit address avoids it.
   Bank 5 from 0x5400 to the IM2 jump at 0x5757 was free: the tilemap ends at 0x53FF and the stack, measured at most
@@ -995,7 +1003,7 @@ and the side of SLOOP, in two banks of their own and the bank 5 area under the I
   job runs).
 - mapcheck (this build): resident 145 free (0x8000-0xBE6F), `PAGE_56` 25, `BANK_24` 84, `BANK_25` 10,508, `BANK_26`
   375, `BANK_27` 4,149, `BANK_29` 4,974, `BANK_30` 154, `BANK_31` 42, `BANK_32` 564, `BANK_33` 1,959 free of 13,568,
-  `BANK_34` 8,713 free of 15,360, `BANK_35` 322 free of 8,192, `BANK_36` 4,725 free of 8,192.
+  `BANK_34` 8,713 free of 15,360, `BANK_35` 486 free of 8,192, `BANK_36` 4,627 free of 8,192.
 
 ## Open items
 
