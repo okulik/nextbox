@@ -108,7 +108,7 @@ typedef char lv_fits[LV_ADDR + sizeof(lv_t) <= NBB_ADDR ? 1 : -1];
  * whenever the NEX header was read (nbboot.h nbb_probe). A file error is LAUNCH_REL with NBB_E_FILE pending: the
  * install screen shows it. */
 uint8_t launch_mode(uint8_t fd) __z88dk_fastcall;
-/* After files_start: LAUNCH_NONE (dev), else the pages of LV.page into nbb, SLNX_FLAG_DEV cleared, nbb.mb set, and
+/* After files_start: LAUNCH_NONE (dev), else the pages of LV.page into nbb, NBNX_FLAG_DEV cleared, nbb.mb set, and
  * nbb_choose: LAUNCH_START (the start begun), LAUNCH_INSTALL (begun; also a failure before it: no boot or ring page,
  * NBB_E_NOMEM, or the file error of launch_mode) or LAUNCH_ASK (nothing begun). For the last two the notes go off
  * and the install screen is drawn whole (lscreen_draw). */

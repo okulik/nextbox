@@ -7,7 +7,7 @@
 #include <string.h>
 #include "t.h"
 #include "fresh.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "engine.h"
 #include "sloop_pattern.h"
 #include "sloop_ids.h"

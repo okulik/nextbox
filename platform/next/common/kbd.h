@@ -26,7 +26,7 @@ extern volatile uint8_t kbd_st[2 * KBD_ROWS];
 
 extern volatile uint16_t kbd_ticks;   /* +1 per interrupt (about 1003 Hz) */
 /* When nonzero, the ISR writes kbd_ticks there each tick, low byte then high byte (mb_open points it at the
- * SLNX_OFF_TICK field of the header). */
+ * NBNX_OFF_TICK field of the header). */
 extern volatile uint8_t *kbd_tick_out;
 extern uint8_t kbd_fe;                /* port 0xFE as the ISR writes it: border in bits 0-2, beeper bit 4 */
 
@@ -41,7 +41,7 @@ extern uint8_t kbd_fe;                /* port 0xFE as the ISR writes it: border 
  * data2 of every event is the flags byte: kbd_ev_d2, owned by the app, with KBD_EV_H0 set while hold key 0 is down
  * and KBD_EV_H1 while hold key 1 is down. A hold key is a key of any row 0..9, kbd_hold[2 * i] its row and
  * kbd_hold[2 * i + 1] its bit (one bit; 0 = no hold key i). It never sends a note; while KBD_F_NOTES is set, each
- * change of it sends SLNX_EV_CTL | kbd_track, 0, data2 (data2 with its new state). Its UI code is pushed as for
+ * change of it sends NBNX_EV_CTL | kbd_track, 0, data2 (data2 with its new state). Its UI code is pushed as for
  * any key. The interrupt follows each hold key from its own changes: change kbd_hold only while its keys are up
  * (best: before kbd_start, which starts with every key up). */
 #define KBD_VEL     100               /* the start value of kbd_ev_d2 (kbd.asm has the same value) */

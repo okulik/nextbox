@@ -1,25 +1,25 @@
 /* SPDX-License-Identifier: MIT */
-/* Host test of next/common/bulk.c, the slot copy rule of the bulk pages (proto/slnx.h). */
+/* Host test of next/common/bulk.c, the slot copy rule of the bulk pages (proto/nbnx.h). */
 #include <stdint.h>
 #include <string.h>
 #define BK_TEST 1
 #include "../../pi/tests/t.h"
 #include "../common/bulk.c"
 
-static uint8_t slot[SLNX_BULK_HDR + 2044];
+static uint8_t slot[NBNX_BULK_HDR + 2044];
 
 static void put(uint8_t seq, uint16_t len, const char *data)
 {
     memset(slot, 0, sizeof slot);
-    slot[SLNX_SLOT_SEQ] = seq;
-    slot[SLNX_SLOT_VER] = 1;
-    slot[SLNX_SLOT_LEN] = (uint8_t)len;
-    slot[SLNX_SLOT_LEN + 1] = (uint8_t)(len >> 8);
+    slot[NBNX_SLOT_SEQ] = seq;
+    slot[NBNX_SLOT_VER] = 1;
+    slot[NBNX_SLOT_LEN] = (uint8_t)len;
+    slot[NBNX_SLOT_LEN + 1] = (uint8_t)(len >> 8);
     if (data)
-        memcpy(slot + SLNX_BULK_HDR, data, strlen(data));
+        memcpy(slot + NBNX_BULK_HDR, data, strlen(data));
 }
 
-static void tear(void) { slot[SLNX_SLOT_SEQ] = 3; }
+static void tear(void) { slot[NBNX_SLOT_SEQ] = 3; }
 
 static void test_bulk_copy_ok(void)
 {

@@ -22,7 +22,7 @@
 #include "farea.h"
 #include "cmdring.h"
 #include "../../../platform/proto/crc32.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "../proto/sloop_cmd.h"
 #ifdef __SDCC
 #include <arch/zxn.h>
@@ -42,7 +42,7 @@ uint8_t files_age;
 #define WAIT_FRAMES 250           /* 5 s for MADE or TAKEN, or for room in the command ring */
 #define BACK_FRAMES 10            /* after an attach: a state from the Pi is in by then */
 #define DIR_BATCH   4             /* folder entries read a frame */
-#define SCRATCH     (SLNX_FILE_MAX - 512)   /* the top of the file area: a folder entry, F_FSTAT (before the reads */
+#define SCRATCH     (NBNX_FILE_MAX - 512)   /* the top of the file area: a folder entry, F_FSTAT (before the reads */
 #define BITS        (SCRATCH + 288)         /* of a load), never while it holds an image. The SONG-nnn used, 1,000 bits */
 #define ESX_ENOSPC  9             /* esxDOS: no space */
 #define MIN_FRAMES  3000          /* a minute at 50 frames per second (files_age) */
@@ -200,7 +200,7 @@ static uint8_t *list_page(void)
 #else
 extern volatile uint8_t files_host_ctl[];
 extern uint8_t files_host_list[];
-extern uint8_t mb_file[SLNX_FILE_PAGES];
+extern uint8_t mb_file[NBNX_FILE_PAGES];
 uint16_t esx_host_ptr(const void *p);
 #define CTL files_host_ctl
 #define XP(p) esx_host_ptr(p)
@@ -443,7 +443,7 @@ static void get(uint16_t off, void *d, uint16_t n)
 /* The bytes of the next read or write: up to the mark, at most CHUNK, never across a page */
 static uint16_t chunk(void)
 {
-    uint16_t n = (F.pos < F.mark ? F.mark : F.len) - F.pos, m = SLNX_FILE_PAGE - (F.pos & (SLNX_FILE_PAGE - 1));
+    uint16_t n = (F.pos < F.mark ? F.mark : F.len) - F.pos, m = NBNX_FILE_PAGE - (F.pos & (NBNX_FILE_PAGE - 1));
 
     if (n > CHUNK)
         n = CHUNK;
@@ -692,7 +692,7 @@ static void step(void)
     switch (F.st) {
     /* ---- a save ---- */
     case S_MAKE:
-        F.seq = CTL[SLNX_OFF_F_SEQ];
+        F.seq = CTL[NBNX_OFF_F_SEQ];
         F.cs = send(SLC_FILE, (uint8_t)((F.kind - SLF_K_SONG) * 2), 0);   /* SLF_MAKE_SONG, SLF_MAKE_CFG */
         if (F.cs)
             F.st = S_MADE;
@@ -702,10 +702,10 @@ static void step(void)
     case S_MADE:
         if (app_view.job == SLS_J_MAKING || cr_done(F.cs, &k))
             F.seen = 1;
-        if (F.seen && app_view.job == SLS_J_MADE && app_view.job_kind == F.kind && CTL[SLNX_OFF_F_SEQ] != F.seq &&
+        if (F.seen && app_view.job == SLS_J_MADE && app_view.job_kind == F.kind && CTL[NBNX_OFF_F_SEQ] != F.seq &&
             fa_ready(&F.len, &F.icrc, &k) && k == F.kind) {
             if (app_view.job_res != SLF_R_OK || !F.len ||   /* the settings get up to 284 bytes after it */
-                F.len > (F.kind == SLF_K_CFG ? SLNX_FILE_MAX - 300 : SLNX_FILE_MAX)) {
+                F.len > (F.kind == SLF_K_CFG ? NBNX_FILE_MAX - 300 : NBNX_FILE_MAX)) {
                 fail(M_SAVE);
                 break;
             }
@@ -810,7 +810,7 @@ static void step(void)
             break;
         }
         n = (uint16_t)(p[7] | p[8] << 8);
-        if (p[9] || p[10] || n > SLNX_FILE_MAX || n < 64) {   /* before any read */
+        if (p[9] || p[10] || n > NBNX_FILE_MAX || n < 64) {   /* before any read */
             fail(M_BAD);
             break;
         }
@@ -981,7 +981,7 @@ void files_start(void)
 #ifdef __SDCC
     esx_mmu0 = SH_PAGE;                             /* the app pages of slots 0 and 1 */
     esx_mmu1 = app_page;
-    esx_flags = &MB[SLNX_OFF_FLAGS];
+    esx_flags = &MB[NBNX_OFF_FLAGS];
 #endif
     recover(TMP_CFG, PATH_CFG);
     if (mem()) {                                    /* SETTINGS.CFG through the file area, all at once: no Pi yet */

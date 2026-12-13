@@ -67,7 +67,7 @@ static int sloop_check_options(int demo)
  * g_dump[tail % DUMP_SLOTS] (to NAME.tmp, then renamed) and moves tail. */
 #define DUMP_SLOTS 4u
 typedef struct {
-    uint8_t img[SLNX_FILE_MAX];
+    uint8_t img[NBNX_FILE_MAX];
     uint16_t len;
     char name[24];
 } dump_t;
@@ -81,7 +81,7 @@ static void dump_put(int took, const uint8_t *buf, uint16_t len, uint8_t kind)
     unsigned t = atomic_load_explicit(&g_dump_tail, memory_order_acquire);
     unsigned k = kind == SLF_K_SONG ? 1u : kind == SLF_K_CFG ? 2u : 0u;
     unsigned n = ++g_dump_n[took][k];
-    if (h - t >= DUMP_SLOTS || len > SLNX_FILE_MAX) {
+    if (h - t >= DUMP_SLOTS || len > NBNX_FILE_MAX) {
         atomic_fetch_add(&g_dump_lost, 1u);
         return;
     }

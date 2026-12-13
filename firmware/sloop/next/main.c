@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* nextbox-sloop: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the sloop engine); this app
- * talks to it through the SLNX mailbox (v3): key events on the event ring (the keyboard ISR, kbd.h; their flags
+ * talks to it through the NBNX mailbox (v3): key events on the event ring (the keyboard ISR, kbd.h; their flags
  * byte keys.h keys_flags), commands on the
  * command ring (cmdring.h), the state on the state block (stread.h, model.h), the pattern images in the bulk pages
  * (applink.h al_slots). This file keeps the Z80 parts: the mailbox reads, the mapping, the frame wait, and the
@@ -67,7 +67,7 @@
 #include "mailbox.h"
 #include "cmdring.h"
 #include "stread.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "../proto/sloop_cmd.h"
 #include "scr.h"
 #include "model.h"
@@ -568,8 +568,8 @@ static void frame_wait(void)
         ;
     t0 = *(volatile uint8_t *)&kbd_ticks;
     app_frames++;
-    MB[SLNX_OFF_APP_HB] = (uint8_t)app_frames;
-    MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
+    MB[NBNX_OFF_APP_HB] = (uint8_t)app_frames;
+    MB[NBNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
 }
 
 int main(void)
@@ -591,10 +591,10 @@ int main(void)
     if (app_list_page == 0xFF)
         app_list_page = 0;
     /* mb_open clears the header, not the state block: a page used before may hold an old state */
-    MB[SLNX_OFF_STATE_SEQ] = 0;
-    MB[SLNX_OFF_STATE_LEN] = 0;
-    MB[SLNX_OFF_STATE_LEN + 1] = 0;
-    MB[SLNX_OFF_STATE_VER] = 0;
+    MB[NBNX_OFF_STATE_SEQ] = 0;
+    MB[NBNX_OFF_STATE_LEN] = 0;
+    MB[NBNX_OFF_STATE_LEN + 1] = 0;
+    MB[NBNX_OFF_STATE_VER] = 0;
     nr_write(0x07, 0x03);        /* 28 MHz */
     kbd_fe = 0;                  /* border black */
     kbd_track = 0;
@@ -631,7 +631,7 @@ int main(void)
             if (rec_follow(app_view.rec))
                 switched();
         }
-        al_frame(&app_link, MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
+        al_frame(&app_link, MB[NBNX_OFF_PI_HB] | (uint16_t)MB[NBNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
         diff |= slots();
         if ((diff & SLD_MSG) && !full && app_view.msg[0]) {   /* a new SLOOP message (not the one of the start) */
             memcpy(app_msg, app_view.msg, sizeof app_msg);

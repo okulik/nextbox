@@ -195,7 +195,7 @@ uint8_t  nbb_hw_spi_on(void);        /* NR 0xA0 bit 1 reads back 1 */
 void     nbb_hw_peek(uint8_t page, uint16_t off, void *dst, uint16_t n);
 void     nbb_hw_poke(uint8_t page, uint16_t off, const void *src, uint16_t n);   /* src 0: zeros */
 uint32_t nbb_hw_crc(uint32_t c, uint8_t page, uint16_t off, uint16_t n);       /* nbb_crc over page bytes */
-uint16_t nbb_hw_pihb(void);          /* SLNX_OFF_PI_HB of the mailbox */
+uint16_t nbb_hw_pihb(void);          /* NBNX_OFF_PI_HB of the mailbox */
 void     nbb_hw_nr7f(uint8_t page);  /* NR 0x7F = page */
 /* The file calls, each one esxDOS call: 0, or the esxDOS error (nbb_hw_pread and nbb_hw_pwrite: 0 only when all n
  * bytes moved; nbb_hw_read: the bytes read, NBB_HW_ERR on an error) */

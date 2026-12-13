@@ -129,7 +129,7 @@ before resetting. Without it, a launcher that was idle when the Next reset can l
   The dev service then refuses to start (`/run/nextboxd.lock`); `make run-pi` stops the release's daemon first.
 - Read `/var/log/nextboxd.log`.
 - "player lock busy": another program holds `/run/nextpi-player.lock`.
-- No `attached` line: the app is not publishing a mailbox. Check that NR 0x7F names a page with `SLNX`.
+- No `attached` line: the app is not publishing a mailbox. Check that NR 0x7F names a page with `NBNX`.
 - `link_errors` above 0: look at the SPI clock.
 
 **The DeZog bridge is still running:** `ssh nextpi "pkill -HUP -f '[n]xdev.py dzrp'"` (quoted exactly like this).

@@ -21,7 +21,7 @@
 #ifndef ESX_H
 #define ESX_H
 #include <stdint.h>
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 typedef struct { uint8_t a; uint16_t bc, de, hl, ix; } esx_regs_t;
 
@@ -31,10 +31,10 @@ typedef struct { uint8_t a; uint16_t bc, de, hl, ix; } esx_regs_t;
 uint8_t esx_call(uint8_t fn, esx_regs_t *r);
 
 extern uint8_t esx_mmu0, esx_mmu1;     /* the pages put back into slots 0 and 1 after the call */
-extern volatile uint8_t *esx_flags;    /* when not 0: ESX_FBUSY is set there during the call (the SLNX FLAGS byte) */
+extern volatile uint8_t *esx_flags;    /* when not 0: ESX_FBUSY is set there during the call (the NBNX FLAGS byte) */
 
 /* FLAGS bit 1, FILE BUSY; esx.asm sets bit 1 (ESX_FBUSY_BIT), so the value is checked here */
-#define ESX_FBUSY SLNX_FLAG_FBUSY
+#define ESX_FBUSY NBNX_FLAG_FBUSY
 typedef char esx_fbusy_is_bit1[(ESX_FBUSY == 0x02) ? 1 : -1];
 
 /* The calls, from the NextZXOS and esxDOS APIs document (24 May 2023), pages 42 and 48-57 */

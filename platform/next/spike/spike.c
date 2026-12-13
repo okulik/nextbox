@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* spike: milestone 1 spikes 1c (latency) and 1d (rollover) on the Next (Task 13).
  *
- * Allocates the SLNX mailbox from NextZXOS (common/mailbox.c), scans the keyboard at 1 kHz on CTC channel 0
+ * Allocates the NBNX mailbox from NextZXOS (common/mailbox.c), scans the keyboard at 1 kHz on CTC channel 0
  * (common/kbd.asm) and pushes the piano keys into the event ring (common/evring.c) for nextboxd, track 0, on every
  * screen. Two screens, EDIT switches:
  *   PLAY:     the attach state (PI_HB moving), the ring, drops, the octave (1 down, 0 up), the notes held.
@@ -21,7 +21,7 @@
 #include "../common/kbd.h"
 #include "../common/mailbox.h"
 #include "../common/evring.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 #pragma output REGISTER_SP = 0xBFE0
 
@@ -234,9 +234,9 @@ static void draw_play(uint16_t app_hb)
     at(0, 4);
     printf("nextboxd %s", pi_hb_age < 25 ? "ATTACHED  " : "waiting   ");
     at(0, 5);
-    printf("pi hb %5u  app hb %5u", mb16(SLNX_OFF_PI_HB), app_hb);
+    printf("pi hb %5u  app hb %5u", mb16(NBNX_OFF_PI_HB), app_hb);
     at(0, 6);
-    printf("head %3u tail %3u drops %3u", MB[SLNX_OFF_EV_HEAD], MB[SLNX_OFF_EV_TAIL], MB[SLNX_OFF_EV_DROP]);
+    printf("head %3u tail %3u drops %3u", MB[NBNX_OFF_EV_HEAD], MB[NBNX_OFF_EV_TAIL], MB[NBNX_OFF_EV_DROP]);
     at(0, 8);
     printf("octave %c%u  Z = note %u  ", oct < 0 ? '-' : '+', oct < 0 ? -oct : oct, kbd_base);
     at(0, 10);
@@ -289,10 +289,10 @@ int main(void)
     for (;;) {
         wait_frame();
         frames++;
-        MB[SLNX_OFF_APP_HB] = (uint8_t)frames;
-        MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(frames >> 8);
+        MB[NBNX_OFF_APP_HB] = (uint8_t)frames;
+        MB[NBNX_OFF_APP_HB + 1] = (uint8_t)(frames >> 8);
 
-        hb = mb16(SLNX_OFF_PI_HB);
+        hb = mb16(NBNX_OFF_PI_HB);
         if (hb != pi_hb_last) {
             pi_hb_last = hb;
             pi_hb_age = 0;

@@ -17,7 +17,7 @@
 #define NBPL_H_COMP     5              /* u8: NBPL_COMP_XZ or NBPL_COMP_GZ */
 #define NBPL_COMP_XZ    1
 #define NBPL_COMP_GZ    2
-#define NBPL_H_FWID     8              /* the firmware id, NUL padded, SLNX_FWID_LEN (8) bytes, [A-Za-z0-9_] */
+#define NBPL_H_FWID     8              /* the firmware id, NUL padded, NBNX_FWID_LEN (8) bytes, [A-Za-z0-9_] */
 #define NBPL_H_VER      16             /* the version, NUL padded, [A-Za-z0-9._-] */
 #define NBPL_VER_LEN    32
 #define NBPL_H_S2LEN    48             /* u16: the compressed loader length */

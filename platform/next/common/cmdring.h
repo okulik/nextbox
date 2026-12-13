@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX command ring, Z80 side (proto/slnx.h): portable C, built by z88dk and by cc for the host test
+/* NBNX command ring, Z80 side (proto/nbnx.h): portable C, built by z88dk and by cc for the host test
  * (next/tests/test_cmdring.c). One producer only. No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef CMDRING_H
 #define CMDRING_H

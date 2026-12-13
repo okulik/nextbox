@@ -23,7 +23,7 @@
 #include "nextreg.h"
 #include "kbd.h"
 #include "mailbox.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "scr.h"
 #include "sloop_font8_or.h"
 #include "sloop_font8_orfixed.h"
@@ -490,8 +490,8 @@ int main(void)
     for (;;) {
         wait_frame();
         ts_frames++;
-        MB[SLNX_OFF_APP_HB] = (uint8_t)ts_frames;
-        MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(ts_frames >> 8);
+        MB[NBNX_OFF_APP_HB] = (uint8_t)ts_frames;
+        MB[NBNX_OFF_APP_HB + 1] = (uint8_t)(ts_frames >> 8);
         while ((k = kbd_ui_pop()) != 0xFF) {
             if (k >= K_1 && k <= K_4)
                 show(k - K_1 + 1);

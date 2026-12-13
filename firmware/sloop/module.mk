@@ -39,7 +39,7 @@ $(SLOOP_HEADERS):
 # The engine. SLOOP's own sources (pulled in by sloop_core.c, which includes SLOOP's firmware/host/preview.c) are
 # built with -w, as a separate object: they are upstream code we don't change. Our C (the adapter, demo) builds
 # with the daemon, with -Werror. proto/ holds the headers the engine shares with the Next app (the command set and
-# the state block); the platform's proto/ has slnx.h.
+# the state block); the platform's proto/ has nbnx.h.
 NB_ENGINES       += sloop
 NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c)
 NB_ENGINE_OBJ    += $(BUILD)/$(NB_ARCH)/sloop_core.o
@@ -56,7 +56,7 @@ SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
 # sloop_files.c (the file images) are included by sloop_core.c, never compiled alone. The files use the platform's
 # CRC-32 (proto/crc32.c): whatever links the core links it too (HOSTCORE_LINK; nextboxd has it already).
 SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_edit.c $(SLOOP_SRC)/sloop_edit.h \
-  $(SLOOP_SRC)/sloop_keys.c $(SLOOP_SRC)/sloop_page.c $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/slnx.h \
+  $(SLOOP_SRC)/sloop_keys.c $(SLOOP_SRC)/sloop_page.c $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/nbnx.h \
   $(SLOOP_SRC)/sloop_files.c $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.h \
   $(SLOOP_PROTO)/sloop_cmd.h $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_HEADERS) $(SLOOP_FW) \
   $(SLOOPFW_DONE)
@@ -124,7 +124,7 @@ NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
   -I$(NB_PLATFORM)/proto
 SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_SRC)/sloop_edit.h $(SLOOP_PROTO)/sloop_cmd.h \
-  $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/slnx.h \
+  $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/nbnx.h \
   $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
 $(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)

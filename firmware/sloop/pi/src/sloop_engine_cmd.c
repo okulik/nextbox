@@ -2,7 +2,7 @@
 /* The SLOOP command set (proto/sloop_cmd.h) and state block (proto/sloop_state.h) on sloop_core, and the file job
  * (SLC_FILE through the engine file hooks). */
 #include <string.h>
-#include "slnx.h"
+#include "nbnx.h"
 #include "engine.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
@@ -61,7 +61,7 @@ static int param_ok(uint32_t k, uint32_t id)
            id == SL_P_SSWING || id == SL_P_SGATE || id == SL_P_TFLT || id == SL_P_SCALE || id == SL_P_ROOT;
 }
 
-static uint8_t rs(int r) { return r < 0 ? SLNX_RS_BADARG : SLNX_RS_OK; }
+static uint8_t rs(int r) { return r < 0 ? NBNX_RS_BADARG : NBNX_RS_OK; }
 
 static int32_t arg16(const uint8_t *a) { return (int16_t)(uint16_t)(a[0] | a[1] << 8); }
 
@@ -75,22 +75,22 @@ static uint32_t wrap(int32_t cur, int32_t d, int32_t n)
 static uint8_t cmd_sound(uint32_t k, uint32_t mode, int32_t v)
 {
     if (k == SLC_DRUMS) {
-        if (mode == SLC_MODE_SET && (v < 0 || v >= SL_NKITS)) return SLNX_RS_BADARG;
+        if (mode == SLC_MODE_SET && (v < 0 || v >= SL_NKITS)) return NBNX_RS_BADARG;
         core_drum_kit(mode == SLC_MODE_SET ? (uint32_t)v : wrap((int32_t)core_drum_kit_get(), v, SL_NKITS));
-        return SLNX_RS_OK;
+        return NBNX_RS_OK;
     }
     uint32_t row, e, p;
     if (mode == SLC_MODE_SET) {
-        if (v < 0 || v >= SLB_N) return SLNX_RS_BADARG;
+        if (v < 0 || v >= SLB_N) return NBNX_RS_BADARG;
         row = (uint32_t)v;
     } else {
         uint16_t cur = sloop_bank_of(core_track_engine(k), core_track_preset(k));
         /* a sound in no row sits between the last row and the first: +1 gives row 0, -1 the last row */
         row = cur != SLS_SOUND_NONE ? wrap(cur, v, SLB_N) : wrap(v > 0 ? -1 : 0, v, SLB_N);
     }
-    if (sloop_bank_resolve(row, &e, &p) < 0) return SLNX_RS_BADARG;
+    if (sloop_bank_resolve(row, &e, &p) < 0) return NBNX_RS_BADARG;
     core_track(k, e, p);
-    return SLNX_RS_OK;
+    return NBNX_RS_OK;
 }
 
 /* an op that changed the song when it was taken (sloop_state.h SLS_CHG) */
@@ -127,11 +127,11 @@ uint8_t sloop_command(const uint8_t cmd[8])
     case SLC_SELECT:   /* a1 ignored: the solos stay (Deviation 4) */
         return rs(edit_select(a[0]));
     case SLC_GLOBAL:
-        if (!global_ok(a[0]) || a[1] > SLC_MODE_ADD) return SLNX_RS_BADARG;
+        if (!global_ok(a[0]) || a[1] > SLC_MODE_ADD) return NBNX_RS_BADARG;
         core_set_global(a[0], arg16(a + 2) + (a[1] == SLC_MODE_ADD ? core_global(a[0]) : 0));
         return changed(0);
     case SLC_PARAM:
-        if (a[0] >= SLC_NTRACKS || !param_ok(a[0], a[1]) || a[2] > SLC_MODE_ADD) return SLNX_RS_BADARG;
+        if (a[0] >= SLC_NTRACKS || !param_ok(a[0], a[1]) || a[2] > SLC_MODE_ADD) return NBNX_RS_BADARG;
         if (a[1] == SL_P_SCALE) {
             /* ported from ui_layers.c:552-556 (the SCALE knob of the scale layer): every synth part, ADD from track
              * 0's, whatever track is named (the drum track keeps its own) */
@@ -142,8 +142,8 @@ uint8_t sloop_command(const uint8_t cmd[8])
         core_set_param(a[0], a[1], arg16(a + 3) + (a[2] == SLC_MODE_ADD ? core_param(a[0], a[1]) : 0));
         return changed(0);
     case SLC_SOUND:
-        if (a[0] >= SLC_NTRACKS || a[1] > SLC_MODE_ADD) return SLNX_RS_BADARG;
-        return changed(cmd_sound(a[0], a[1], arg16(a + 2)) == SLNX_RS_OK ? 0 : -1);
+        if (a[0] >= SLC_NTRACKS || a[1] > SLC_MODE_ADD) return NBNX_RS_BADARG;
+        return changed(cmd_sound(a[0], a[1], arg16(a + 2)) == NBNX_RS_OK ? 0 : -1);
     case SLC_NEW:
         core_new_project();
         return changed(0);
@@ -180,7 +180,7 @@ uint8_t sloop_command(const uint8_t cmd[8])
     case SLC_PAGE:                     /* (core_page_step moves SLS_CHG) */
         return rs(core_page_step(a[0], a[1], (int8_t)a[2]));
     default:                           /* (SLC_ERASE too: retired, the ERASE keys are key events) */
-        return SLNX_RS_BADOP;
+        return NBNX_RS_BADOP;
     }
 }
 
@@ -203,7 +203,7 @@ static struct {
     uint16_t len;               /* the image made, in g_img */
 } g_job;
 static uint8_t g_img[NXB_MAX];  /* (NXB_MAX >= NXC_LEN) */
-_Static_assert(NXB_MAX >= NXC_LEN && NXB_MAX <= SLNX_FILE_MAX, "an image fits g_img and the file area");
+_Static_assert(NXB_MAX >= NXC_LEN && NXB_MAX <= NBNX_FILE_MAX, "an image fits g_img and the file area");
 _Static_assert(SLF_R_OK == NXB_OK && SLF_R_BAD == NXB_BAD && SLF_R_NEWER == NXB_NEWER, "the take results");
 
 static uint8_t cmd_file(const uint8_t *a)
@@ -214,20 +214,20 @@ static uint8_t cmd_file(const uint8_t *a)
         uint16_t c = (uint16_t)(a[1] | a[2] << 8);
         if (op == SLF_SAVED) edit_saved(c);
         else edit_cfg_saved(c);
-        return SLNX_RS_OK;
+        return NBNX_RS_OK;
     }
     if (op > SLF_CFG_SAVED || edit_busy() || g_job.state == SLS_J_MAKING || g_job.state == SLS_J_TAKING)
-        return SLNX_RS_BADARG;
+        return NBNX_RS_BADARG;
     /* A fresh engine has nothing to save: a make that reaches it (sent in the frames after a quick nextboxd restart,
      * before the Next has seen it fresh) is refused, so its empty song or settings never reach a file */
     if (edit_fresh() && (op == SLF_MAKE_SONG || op == SLF_MAKE_CFG))
-        return SLNX_RS_BADARG;
+        return NBNX_RS_BADARG;
     g_job.kind = song ? SLF_K_SONG : SLF_K_CFG;
     g_job.res = SLF_R_OK;
     if (op == SLF_TAKE_SONG || op == SLF_TAKE_CFG) {
         g_job.state = SLS_J_TAKING;
         g_job.pending = FJ_TAKE;
-        return SLNX_RS_OK;
+        return NBNX_RS_OK;
     }
     n = song ? nxb_make(g_img, sizeof g_img) : cfg_make(g_img, sizeof g_img);
     g_job.chg = song ? edit_chg() : edit_cfg_chg();
@@ -235,7 +235,7 @@ static uint8_t cmd_file(const uint8_t *a)
     g_job.state = n ? SLS_J_MAKING : SLS_J_MADE;
     g_job.res = n ? SLF_R_OK : SLF_R_NOROOM;
     g_job.pending = n ? FJ_SEND : FJ_NONE;
-    return SLNX_RS_OK;
+    return NBNX_RS_OK;
 }
 
 int sloop_file_poll(uint8_t *buf, uint16_t max, uint16_t *len, uint8_t *kind)

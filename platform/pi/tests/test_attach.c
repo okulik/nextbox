@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* nextboxd's attach mode end to end, in real time: nextboxd.c built with -DNB_NO_MAIN runs nb_run_attach on a
  * thread over a loopback link, with testeng and the null audio device. A fake app thread plays the Next: it
- * publishes a v4 header in page 50 (bulk pages 60, 61; file pages 70-72), sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
+ * publishes a v5 header in page 50 (bulk pages 60, 61; file pages 70-72), sets NR 0x7F and bumps APP_HB every 20 ms. Each test runs its own
  * nb_run_attach; the daemon's stderr is captured and shown when a test fails. The time bounds are generous.
  * Commands go through the app's command ring (seq from 1 in each test) and come back in REPLY_ST/REPLY_SEQ; the
  * engine's state comes back in the state block. File images go through the file area and testeng's file hooks. */
@@ -17,7 +17,7 @@
 #include "capture.h"
 #include "parse.h"
 #include "../../proto/crc32.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 #include "../src/link.h"
 #include "../src/pidbg.h"
 #include "../src/spilock.h"
@@ -38,7 +38,7 @@ extern _Atomic unsigned testeng_blocks, testeng_cmd_n, testeng_bulk_mask, testen
 extern unsigned testeng_cmd_a0[256], testeng_cmd_blk[256];
 extern _Atomic unsigned testeng_file_ask, testeng_file_polls, testeng_taken_n;
 extern unsigned testeng_taken_len, testeng_taken_kind, testeng_taken_ok, testeng_taken_det;
-extern uint8_t testeng_taken_buf[SLNX_FILE_MAX];
+extern uint8_t testeng_taken_buf[NBNX_FILE_MAX];
 uint8_t testeng_file_byte(unsigned i);
 extern uint8_t testeng_ev[64][4];               /* testev: the events its hook got */
 extern _Atomic unsigned testeng_ev_n;
@@ -72,25 +72,25 @@ static uint64_t now_ms(void)
     return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
 }
 
-/* A v4 header with the given FWID (NULL: generic) and APP_HB = hb; the ring indexes are left as they are. */
+/* A v5 header with the given FWID (NULL: generic) and APP_HB = hb; the ring indexes are left as they are. */
 static void header(const char *fwid, unsigned hb)
 {
     uint8_t *p = pg();
-    p[0] = SLNX_MAGIC0; p[1] = SLNX_MAGIC1; p[2] = SLNX_MAGIC2; p[3] = SLNX_MAGIC3;
-    p[SLNX_OFF_VERSION] = SLNX_VERSION;
-    p[SLNX_OFF_FLAGS] = 0;
-    p[SLNX_OFF_SESSION] = (uint8_t)app_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(app_session >> 8);
-    p[SLNX_OFF_BULK0] = BULK_P0; p[SLNX_OFF_BULK1] = BULK_P1;
-    for (int i = 0; i < SLNX_FILE_PAGES; i++) p[SLNX_OFF_FILE0 + i] = (uint8_t)(FILE_P0 + i);
-    p[SLNX_OFF_FILE1] = app_fpage1;
-    p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
-    memset(p + SLNX_OFF_FWID, 0, SLNX_FWID_LEN);
-    if (fwid) memcpy(p + SLNX_OFF_FWID, fwid, strlen(fwid) < SLNX_FWID_LEN ? strlen(fwid) : SLNX_FWID_LEN);
+    p[0] = NBNX_MAGIC0; p[1] = NBNX_MAGIC1; p[2] = NBNX_MAGIC2; p[3] = NBNX_MAGIC3;
+    p[NBNX_OFF_VERSION] = NBNX_VERSION;
+    p[NBNX_OFF_FLAGS] = 0;
+    p[NBNX_OFF_SESSION] = (uint8_t)app_session; p[NBNX_OFF_SESSION + 1] = (uint8_t)(app_session >> 8);
+    p[NBNX_OFF_BULK0] = BULK_P0; p[NBNX_OFF_BULK1] = BULK_P1;
+    for (int i = 0; i < NBNX_FILE_PAGES; i++) p[NBNX_OFF_FILE0 + i] = (uint8_t)(FILE_P0 + i);
+    p[NBNX_OFF_FILE1] = app_fpage1;
+    p[NBNX_OFF_APP_HB] = (uint8_t)hb; p[NBNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
+    memset(p + NBNX_OFF_FWID, 0, NBNX_FWID_LEN);
+    if (fwid) memcpy(p + NBNX_OFF_FWID, fwid, strlen(fwid) < NBNX_FWID_LEN ? strlen(fwid) : NBNX_FWID_LEN);
 }
 
 static void bump_hb(void)
 {
-    uint8_t *p = pg() + SLNX_OFF_APP_HB;
+    uint8_t *p = pg() + NBNX_OFF_APP_HB;
     unsigned hb = (unsigned)(p[0] | p[1] << 8) + 1;
     p[0] = (uint8_t)hb; p[1] = (uint8_t)(hb >> 8);
 }
@@ -98,30 +98,30 @@ static void bump_hb(void)
 /* The Z80's side of the event ring: write entry `head`, then advance head. */
 static void push_ev_tick(uint8_t st, uint8_t d1, uint8_t d2, uint8_t tick)
 {
-    uint8_t *p = pg(), h = p[SLNX_OFF_EV_HEAD];
-    uint8_t *e = p + SLNX_OFF_EVRING + h * 4;
+    uint8_t *p = pg(), h = p[NBNX_OFF_EV_HEAD];
+    uint8_t *e = p + NBNX_OFF_EVRING + h * 4;
     e[0] = st; e[1] = d1; e[2] = d2; e[3] = tick;
     atomic_thread_fence(memory_order_release);
-    p[SLNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
+    p[NBNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
 }
 static void push_ev(uint8_t st, uint8_t d1, uint8_t d2) { push_ev_tick(st, d1, d2, 0); }
 
 /* The Z80's side of the command ring: entry at CMD_HEAD (seq, op, a0..a4, sum), then advance head. */
 static uint8_t cmd_sum(const uint8_t *e)
 {
-    unsigned s = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) s += e[i];
+    unsigned s = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) s += e[i];
     return (uint8_t)s;
 }
 static uint8_t send_cmd(uint8_t op, uint8_t a0)
 {
-    uint8_t *p = pg(), h = p[SLNX_OFF_CMD_HEAD];
-    uint8_t *e = p + SLNX_OFF_CMDRING + (h & (SLNX_CMD_N - 1)) * SLNX_CMD_LEN;
+    uint8_t *p = pg(), h = p[NBNX_OFF_CMD_HEAD];
+    uint8_t *e = p + NBNX_OFF_CMDRING + (h & (NBNX_CMD_N - 1)) * NBNX_CMD_LEN;
     uint8_t seq = ++app_seq;
     e[0] = seq; e[1] = op; e[2] = a0; e[3] = e[4] = e[5] = e[6] = 0;
     e[7] = cmd_sum(e);
     atomic_thread_fence(memory_order_release);
-    p[SLNX_OFF_CMD_HEAD] = (uint8_t)((h + 1) & (SLNX_CMD_N - 1));
+    p[NBNX_OFF_CMD_HEAD] = (uint8_t)((h + 1) & (NBNX_CMD_N - 1));
     return seq;
 }
 
@@ -131,7 +131,7 @@ static int wait_reply(uint8_t seq, long ms)
     uint64_t t0 = now_ms();
     for (;;) {
         volatile uint8_t *p = pg();
-        if (p[SLNX_OFF_REPLY_SEQ] == seq) { atomic_thread_fence(memory_order_acquire); return p[SLNX_OFF_REPLY_ST]; }
+        if (p[NBNX_OFF_REPLY_SEQ] == seq) { atomic_thread_fence(memory_order_acquire); return p[NBNX_OFF_REPLY_ST]; }
         if ((long)(now_ms() - t0) > ms) return -1;
         usleep(1000);
     }
@@ -144,14 +144,14 @@ static long wait_state(uint8_t c, long ms)
     uint64_t t0 = now_ms();
     for (;;) {
         volatile uint8_t *p = pg();
-        uint8_t s1 = p[SLNX_OFF_STATE_SEQ];
+        uint8_t s1 = p[NBNX_OFF_STATE_SEQ];
         atomic_thread_fence(memory_order_acquire);
-        int ok = !(s1 & 1) && s1 != 0 && p[SLNX_OFF_STATE_LEN] == 4 && p[SLNX_OFF_STATE_LEN + 1] == 0 &&
-                 p[SLNX_OFF_STATE_VER] == 1 && p[SLNX_OFF_STATE] == c && p[SLNX_OFF_STATE + 1] == 0xA5 &&
-                 p[SLNX_OFF_STATE + 2] == 0x5A;
+        int ok = !(s1 & 1) && s1 != 0 && p[NBNX_OFF_STATE_LEN] == 4 && p[NBNX_OFF_STATE_LEN + 1] == 0 &&
+                 p[NBNX_OFF_STATE_VER] == 1 && p[NBNX_OFF_STATE] == c && p[NBNX_OFF_STATE + 1] == 0xA5 &&
+                 p[NBNX_OFF_STATE + 2] == 0x5A;
         atomic_thread_fence(memory_order_acquire);
         long dt = (long)(now_ms() - t0);
-        if (ok && p[SLNX_OFF_STATE_SEQ] == s1) return dt;
+        if (ok && p[NBNX_OFF_STATE_SEQ] == s1) return dt;
         if (dt > ms) return -1;
         usleep(1000);
     }
@@ -258,10 +258,10 @@ static int count(const char *text, const char *what)
 
 static void push_four(void)
 {
-    push_ev(SLNX_EV_ON | 0, 60, 100);
-    push_ev(SLNX_EV_ON | 1, 64, 90);
-    push_ev(SLNX_EV_OFF | 0, 60, 0);
-    push_ev(SLNX_EV_OFF | 1, 64, 0);
+    push_ev(NBNX_EV_ON | 0, 60, 100);
+    push_ev(NBNX_EV_ON | 1, 64, 90);
+    push_ev(NBNX_EV_OFF | 0, 60, 0);
+    push_ev(NBNX_EV_OFF | 1, 64, 0);
 }
 
 static void test_attach_and_events(void)
@@ -279,12 +279,12 @@ static void test_attach_and_events(void)
 }
 
 /* An engine with the event hook gets every event as its 4 bytes (status, d1, d2, tick), in ring order, the
- * hold key event (SLNX_EV_CTL) and a key number (data1 bit 7) included, and the daemon decodes no note for it. */
+ * hold key event (NBNX_EV_CTL) and a key number (data1 bit 7) included, and the daemon decodes no note for it. */
 static void test_event_hook_gets_raw_events(void)
 {
     static const uint8_t want[5][4] = {
-        { SLNX_EV_ON | 1, 60, 0x6C, 7 }, { SLNX_EV_CTL | 1, 0, 0x7C, 8 }, { SLNX_EV_OFF | 1, 60, 0x74, 9 },
-        { SLNX_EV_ON | 2, 0x85, 0xC1, 10 }, { SLNX_EV_CTL | 2, 0, 0xC1, 11 },
+        { NBNX_EV_ON | 1, 60, 0x6C, 7 }, { NBNX_EV_CTL | 1, 0, 0x7C, 8 }, { NBNX_EV_OFF | 1, 60, 0x74, 9 },
+        { NBNX_EV_ON | 2, 0x85, 0xC1, 10 }, { NBNX_EV_CTL | 2, 0, 0xC1, 11 },
     };
     start_extra = "--engine testev";
     atomic_store(&testeng_ev_n, 0);
@@ -300,16 +300,16 @@ static void test_event_hook_gets_raw_events(void)
     start_extra = "";
 }
 
-/* With no hook the daemon decodes the notes as before: the note on and off reach note, SLNX_EV_CTL is ignored. */
+/* With no hook the daemon decodes the notes as before: the note on and off reach note, NBNX_EV_CTL is ignored. */
 static void test_no_hook_keeps_note_decode(void)
 {
     atomic_store(&testeng_ev_n, 0);
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     unsigned notes = testeng_notes;
-    push_ev(SLNX_EV_CTL | 0, 0, 0x6C);
-    push_ev(SLNX_EV_ON | 0, 60, 0x6C);
-    push_ev(SLNX_EV_OFF | 0, 60, 0x64);
+    push_ev(NBNX_EV_CTL | 0, 0, 0x6C);
+    push_ev(NBNX_EV_ON | 0, 60, 0x6C);
+    push_ev(NBNX_EV_OFF | 0, 60, 0x64);
     CHECK(wait_events(2, 200) >= 0);
     usleep(20000);
     CHECK(nb_stats()->events == 2);
@@ -345,8 +345,8 @@ static void test_reattach(void)
 {
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
-    push_ev(SLNX_EV_ON | 2, 48, 80);
-    push_ev(SLNX_EV_OFF | 2, 48, 0);
+    push_ev(NBNX_EV_ON | 2, 48, 80);
+    push_ev(NBNX_EV_OFF | 2, 48, 0);
     CHECK(wait_events(2, 200) >= 0);
     atomic_store(&app_bump, 0);
     CHECK(wait_attached(0, 700) >= 0);
@@ -357,8 +357,8 @@ static void test_reattach(void)
     CHECK(wait_attached(1, 1000) >= 0);
     usleep(100000);
     CHECK(nb_stats()->events == 2);
-    push_ev(SLNX_EV_ON | 3, 36, 70);
-    push_ev(SLNX_EV_OFF | 3, 36, 0);
+    push_ev(NBNX_EV_ON | 3, 36, 70);
+    push_ev(NBNX_EV_OFF | 3, 36, 0);
     CHECK(wait_events(4, 200) >= 0);
     const char *log = finish();
     CHECK(count(log, "attached page=50") == 2);
@@ -370,9 +370,9 @@ static void test_ping_reply(void)
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     uint64_t t0 = now_ms();
-    uint8_t seq = send_cmd(SLNX_OP_PING, 0);
+    uint8_t seq = send_cmd(NBNX_OP_PING, 0);
     CHECK(seq == 1);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_OK);
     CHECK(now_ms() - t0 <= 50);
     CHECK(wait_cmds(1, 50) >= 0);
     finish();
@@ -386,7 +386,7 @@ static void test_engine_command(void)
     uint8_t seq = send_cmd(0x10, 9);
     CHECK(wait_state(9, 100) >= 0);
     CHECK(now_ms() - t0 <= 100);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_OK);
     CHECK(nb_stats()->state_writes >= 1);
     finish();
 }
@@ -396,9 +396,9 @@ static void test_badop_badarg(void)
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     uint8_t seq = send_cmd(0x33, 1);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_BADOP);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_BADOP);
     seq = send_cmd(0x10, 0xFF);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_BADARG);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_BADARG);
     CHECK(wait_cmds(2, 50) >= 0);
     finish();
 }
@@ -407,8 +407,8 @@ static void test_fwid_matches_engine(void)
 {
     start("testeng");
     CHECK(wait_attached(1, 1000) >= 0);
-    uint8_t seq = send_cmd(SLNX_OP_PING, 0);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    uint8_t seq = send_cmd(NBNX_OP_PING, 0);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_OK);
     const char *log = finish();
     CHECK(count(log, "attached page=50") == 1);
     CHECK(count(log, "refused page=") == 0);
@@ -422,7 +422,7 @@ static void test_old_attach_commands_dropped(void)
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     uint8_t seq = send_cmd(0x10, 3);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_OK);
     CHECK(atomic_load(&testeng_counter) == 3);
     atomic_store(&testeng_hold, 1);
     uint64_t t0 = now_ms();
@@ -441,7 +441,7 @@ static void test_old_attach_commands_dropped(void)
     CHECK(wait_attached(1, 500) >= 0);
     CHECK(atomic_load(&testeng_counter) == 3);  /* the queued a0 = 7 was not applied */
     seq = send_cmd(0x10, 11);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_OK);
     CHECK(wait_state(11, 100) >= 0);
     const char *log = finish();
     CHECK(count(log, "detached (heartbeat)") == 1);
@@ -461,7 +461,7 @@ static void test_attach_demo_ticks(void)
     CHECK(atomic_load(&testeng_demo_inits) == 1);
     CHECK(atomic_load(&testeng_demo_ticks) > 0);
     uint8_t seq = send_cmd(0x10, 9);
-    CHECK(wait_reply(seq, 50) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 50) == NBNX_RS_OK);
     CHECK(wait_state(9, 100) >= 0);
     unsigned notes = testeng_notes;
     push_ev(0x90, 60, 100);
@@ -484,7 +484,7 @@ static void test_attach_demo_ticks(void)
 
 
 /* ---- Plan 3: bulk, detach hook, command cap, re-attach ---- */
-static volatile uint8_t *slot_at(int k) { return sram + PIDBG_PAGE_PHYS(k < 4 ? BULK_P0 : BULK_P1) + (k & 3) * SLNX_BULK_SLOT; }
+static volatile uint8_t *slot_at(int k) { return sram + PIDBG_PAGE_PHYS(k < 4 ? BULK_P0 : BULK_P1) + (k & 3) * NBNX_BULK_SLOT; }
 
 /* Poll until every slot holds a complete image of testeng (seq even and == seq, len 16, ver 3, data[0] == slot,
  * data[1] == counter c); at most `ms`. Returns the ms it took, or -1. */
@@ -534,7 +534,7 @@ static void test_reattach_same_session_applies_once(void)
     stall(0x1234, queue3);
     usleep(400000);                             /* the mailbox attaches again while the audio thread is parked */
     atomic_store(&testeng_hold, 0);
-    CHECK(wait_reply(app_seq, 1000) == SLNX_RS_OK);
+    CHECK(wait_reply(app_seq, 1000) == NBNX_RS_OK);
     usleep(150000);
     CHECK(atomic_load(&testeng_cmd_n) == 4);
     CHECK(testeng_cmd_a0[0] == 20 && testeng_cmd_a0[1] == 21 && testeng_cmd_a0[2] == 22 && testeng_cmd_a0[3] == 23);
@@ -560,7 +560,7 @@ static void test_new_session_drops(void)
     usleep(300000);
     CHECK(atomic_load(&testeng_cmd_n) == 0);
     uint8_t seq = send_cmd(0x10, 30);           /* the new app works */
-    CHECK(wait_reply(seq, 200) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 200) == NBNX_RS_OK);
     CHECK(atomic_load(&testeng_cmd_n) == 1 && testeng_cmd_a0[0] == 30);
     finish();
 }
@@ -574,7 +574,7 @@ static void test_state_rewritten_after_reattach_daemon(void)
     CHECK(wait_state(5, 200) >= 0);
     atomic_store(&app_bump, 0);
     usleep(750000);
-    memset(pg() + SLNX_OFF_STATE, 0, 4);        /* the page loses the state data (len and seq stay) */
+    memset(pg() + NBNX_OFF_STATE, 0, 4);        /* the page loses the state data (len and seq stay) */
     app_session = 0x1234;
     header(NULL, 1000);
     atomic_store(&app_bump, 1);
@@ -591,7 +591,7 @@ static void test_stale_reply_ignored(void)
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     uint8_t seq = send_cmd(0x10, 3);
-    CHECK(wait_reply(seq, 100) == SLNX_RS_OK);  /* the page's REPLY_SEQ = 1, REPLY_ST = OK: the old answer */
+    CHECK(wait_reply(seq, 100) == NBNX_RS_OK);  /* the page's REPLY_SEQ = 1, REPLY_ST = OK: the old answer */
     atomic_store(&testeng_hold, 1);
     uint64_t t0 = now_ms();
     while (!atomic_load(&testeng_held) && now_ms() - t0 < 200) usleep(1000);
@@ -600,18 +600,18 @@ static void test_stale_reply_ignored(void)
     CHECK(wait_cmds(2, 100) >= 0);
     atomic_store(&app_bump, 0);
     usleep(750000);
-    pg()[SLNX_OFF_REPLY_SEQ] = 0xEE; pg()[SLNX_OFF_REPLY_ST] = 0xEE;   /* the new app's clean reply area */
+    pg()[NBNX_OFF_REPLY_SEQ] = 0xEE; pg()[NBNX_OFF_REPLY_ST] = 0xEE;   /* the new app's clean reply area */
     app_session = 0x4321;
     header(NULL, 1000);
     atomic_store(&app_bump, 1);
     usleep(400000);
     atomic_store(&testeng_hold, 0);             /* the audio thread goes on: seq 2 is not applied or answered */
     usleep(300000);
-    CHECK(pg()[SLNX_OFF_REPLY_SEQ] == 0xEE && pg()[SLNX_OFF_REPLY_ST] == 0xEE);
+    CHECK(pg()[NBNX_OFF_REPLY_SEQ] == 0xEE && pg()[NBNX_OFF_REPLY_ST] == 0xEE);
     CHECK(atomic_load(&testeng_counter) == 3);
     app_seq = 0xF0;
     seq = send_cmd(0x10, 4);
-    CHECK(wait_reply(seq, 200) == SLNX_RS_OK);
+    CHECK(wait_reply(seq, 200) == NBNX_RS_OK);
     finish();
 }
 
@@ -695,9 +695,9 @@ static void test_command_cap(void)
 }
 
 /* ---- Plan 4: the file area and the engine's file hooks ---- */
-static volatile uint8_t *farea(unsigned i) { return sram + PIDBG_PAGE_PHYS(FILE_P0 + i / SLNX_FILE_PAGE) + i % SLNX_FILE_PAGE; }
-static uint8_t timg[SLNX_FILE_MAX];             /* the fake Next's image */
-static void fill_timg(void) { for (unsigned i = 0; i < SLNX_FILE_MAX; i++) timg[i] = (uint8_t)((i * 13u + 5u) ^ (i >> 8)); }
+static volatile uint8_t *farea(unsigned i) { return sram + PIDBG_PAGE_PHYS(FILE_P0 + i / NBNX_FILE_PAGE) + i % NBNX_FILE_PAGE; }
+static uint8_t timg[NBNX_FILE_MAX];             /* the fake Next's image */
+static void fill_timg(void) { for (unsigned i = 0; i < NBNX_FILE_MAX; i++) timg[i] = (uint8_t)((i * 13u + 5u) ^ (i >> 8)); }
 static uint32_t crc_of(const uint8_t *b, unsigned n)
 {
     uint32_t c = CRC32_INIT;
@@ -710,17 +710,17 @@ static uint32_t crc_of(const uint8_t *b, unsigned n)
 static void next_put_image(unsigned len, uint8_t kind, uint32_t crc_xor)
 {
     volatile uint8_t *p = pg();
-    uint8_t odd = (uint8_t)(p[SLNX_OFF_F_SEQ] | 1u), even = (uint8_t)(odd + 1u);
+    uint8_t odd = (uint8_t)(p[NBNX_OFF_F_SEQ] | 1u), even = (uint8_t)(odd + 1u);
     if (!even) even = 2;
-    p[SLNX_OFF_F_SEQ] = odd;
+    p[NBNX_OFF_F_SEQ] = odd;
     atomic_thread_fence(memory_order_release);
     for (unsigned i = 0; i < len; i++) *farea(i) = timg[i];
     uint32_t crc = crc_of(timg, len) ^ crc_xor;
-    p[SLNX_OFF_F_WHO] = SLNX_FW_NEXT; p[SLNX_OFF_F_KIND] = kind;
-    p[SLNX_OFF_F_LEN] = (uint8_t)len; p[SLNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
-    for (int i = 0; i < 4; i++) p[SLNX_OFF_F_CRC + i] = (uint8_t)(crc >> (8 * i));
+    p[NBNX_OFF_F_WHO] = NBNX_FW_NEXT; p[NBNX_OFF_F_KIND] = kind;
+    p[NBNX_OFF_F_LEN] = (uint8_t)len; p[NBNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
+    for (int i = 0; i < 4; i++) p[NBNX_OFF_F_CRC + i] = (uint8_t)(crc >> (8 * i));
     atomic_thread_fence(memory_order_release);
-    p[SLNX_OFF_F_SEQ] = even;
+    p[NBNX_OFF_F_SEQ] = even;
 }
 
 /* Poll until v reads want, at most `ms`; returns the ms it took, or -1. */
@@ -755,22 +755,22 @@ static void test_engine_image_reaches_area(void)
     uint64_t t0 = now_ms();
     for (;;) {
         unsigned polls = atomic_load(&testeng_file_polls);
-        uint8_t seq = p[SLNX_OFF_F_SEQ];
+        uint8_t seq = p[NBNX_OFF_F_SEQ];
         atomic_thread_fence(memory_order_acquire);
-        if (seq && !(seq & 1) && p[SLNX_OFF_F_WHO] == SLNX_FW_PI) break;
+        if (seq && !(seq & 1) && p[NBNX_OFF_F_WHO] == NBNX_FW_PI) break;
         if (polls != c1) early = 1;
         if (now_ms() - t0 > 1000) break;
         usleep(1000);
     }
     CHECK(early == 0);
-    CHECK(p[SLNX_OFF_F_SEQ] == 2 && p[SLNX_OFF_F_WHO] == SLNX_FW_PI && p[SLNX_OFF_F_KIND] == TESTENG_FILE_KIND);
-    CHECK((p[SLNX_OFF_F_LEN] | p[SLNX_OFF_F_LEN + 1] << 8) == TESTENG_FILE_LEN);
+    CHECK(p[NBNX_OFF_F_SEQ] == 2 && p[NBNX_OFF_F_WHO] == NBNX_FW_PI && p[NBNX_OFF_F_KIND] == TESTENG_FILE_KIND);
+    CHECK((p[NBNX_OFF_F_LEN] | p[NBNX_OFF_F_LEN + 1] << 8) == TESTENG_FILE_LEN);
     static uint8_t want[TESTENG_FILE_LEN];
     int same = 1;
     for (unsigned i = 0; i < TESTENG_FILE_LEN; i++) { want[i] = testeng_file_byte(i); same &= *farea(i) == want[i]; }
     CHECK(same);
-    uint32_t crc = (uint32_t)p[SLNX_OFF_F_CRC] | (uint32_t)p[SLNX_OFF_F_CRC + 1] << 8 |
-                   (uint32_t)p[SLNX_OFF_F_CRC + 2] << 16 | (uint32_t)p[SLNX_OFF_F_CRC + 3] << 24;
+    uint32_t crc = (uint32_t)p[NBNX_OFF_F_CRC] | (uint32_t)p[NBNX_OFF_F_CRC + 1] << 8 |
+                   (uint32_t)p[NBNX_OFF_F_CRC + 2] << 16 | (uint32_t)p[NBNX_OFF_F_CRC + 3] << 24;
     CHECK(crc == crc_of(want, TESTENG_FILE_LEN));
     t0 = now_ms();
     while (atomic_load(&testeng_file_polls) == c1 && now_ms() - t0 < 200) usleep(1000);
@@ -814,9 +814,9 @@ static void test_slow_file_call_stays_attached(void)
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     fill_timg();
-    next_put_image(SLNX_FILE_MAX, 0x33, 0);
+    next_put_image(NBNX_FILE_MAX, 0x33, 0);
     unsigned c1 = engine_asks(NB_FILE_TAKE);
-    pg()[SLNX_OFF_FLAGS] |= SLNX_FLAG_FBUSY;
+    pg()[NBNX_OFF_FLAGS] |= NBNX_FLAG_FBUSY;
     atomic_store(&app_bump, 0);
     unsigned polls = atomic_load(&testeng_file_polls);
     CHECK(atomic_load(&testeng_taken_n) == 0);  /* still in flight ... */
@@ -824,12 +824,12 @@ static void test_slow_file_call_stays_attached(void)
     usleep(2000000);
     CHECK(nb_stats()->attached == 1);
     CHECK(atomic_load(&testeng_taken_n) == 1);
-    CHECK(testeng_taken_ok == 1 && testeng_taken_len == SLNX_FILE_MAX && testeng_taken_kind == 0x33);
-    CHECK(!memcmp(testeng_taken_buf, timg, SLNX_FILE_MAX));
+    CHECK(testeng_taken_ok == 1 && testeng_taken_len == NBNX_FILE_MAX && testeng_taken_kind == 0x33);
+    CHECK(!memcmp(testeng_taken_buf, timg, NBNX_FILE_MAX));
     CHECK(atomic_load(&testeng_file_polls) > c1);
     /* The call returns: FBUSY clears first and APP_HB moves only later (here after 150 ms, more than a header check
      * interval, so a check always finds FBUSY clear with APP_HB still: the clear restarts the heartbeat clock). */
-    pg()[SLNX_OFF_FLAGS] &= (uint8_t)~SLNX_FLAG_FBUSY;
+    pg()[NBNX_OFF_FLAGS] &= (uint8_t)~NBNX_FLAG_FBUSY;
     usleep(150000);
     atomic_store(&app_bump, 1);
     usleep(500000);
@@ -850,7 +850,7 @@ static void test_dropped_put_ends_send(void)
     while (atomic_load(&testeng_file_polls) == c1 && now_ms() - t0 < 200) usleep(1000);
     CHECK(atomic_load(&testeng_file_polls) > c1);
     usleep(50000);
-    CHECK(pg()[SLNX_OFF_F_SEQ] == 0 && pg()[SLNX_OFF_F_WHO] == SLNX_FW_NONE && *farea(0) == 0);
+    CHECK(pg()[NBNX_OFF_F_SEQ] == 0 && pg()[NBNX_OFF_F_WHO] == NBNX_FW_NONE && *farea(0) == 0);
     CHECK(nb_stats()->attached == 1);
     finish();
     app_fpage1 = FILE_P0 + 1;
@@ -864,7 +864,7 @@ static void test_take_cut_by_detach(void)
     start(NULL);
     CHECK(wait_attached(1, 1000) >= 0);
     fill_timg();
-    next_put_image(SLNX_FILE_MAX, 0x33, 0);
+    next_put_image(NBNX_FILE_MAX, 0x33, 0);
     unsigned det = atomic_load(&testeng_detached_calls);
     int fd = open(lock_path, O_RDWR | O_CLOEXEC);
     CHECK(fd >= 0 && flock(fd, LOCK_EX) == 0);

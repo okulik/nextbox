@@ -8,7 +8,7 @@
 #include "t.h"
 #include "scr_host.h"
 #include "kbd.h"
-#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbnx.h"
 #include "../../proto/sloop_page.h"
 #include "../../proto/sloop_cmd.h"
 #include "../home.h"
@@ -90,15 +90,15 @@ static void post(void)
     uint8_t *s = host_bulk1;
     uint16_t n = (uint16_t)SLG_CARD(im[SLG_H_NCARDS]);
 
-    s[SLNX_SLOT_SEQ] = (uint8_t)(seqn + 1);
-    memcpy(s + SLNX_BULK_HDR, im, n);
-    s[SLNX_SLOT_VER] = SLG_VER;
-    s[SLNX_SLOT_LEN] = (uint8_t)n;
-    s[SLNX_SLOT_LEN + 1] = (uint8_t)(n >> 8);
+    s[NBNX_SLOT_SEQ] = (uint8_t)(seqn + 1);
+    memcpy(s + NBNX_BULK_HDR, im, n);
+    s[NBNX_SLOT_VER] = SLG_VER;
+    s[NBNX_SLOT_LEN] = (uint8_t)n;
+    s[NBNX_SLOT_LEN + 1] = (uint8_t)(n >> 8);
     seqn = (uint8_t)(seqn + 2);
     if (!seqn)
         seqn = 2;
-    s[SLNX_SLOT_SEQ] = seqn;
+    s[NBNX_SLOT_SEQ] = seqn;
 }
 
 /* The empty image the Pi writes on a view with no page (ABOUT) */
@@ -108,7 +108,7 @@ static void post_empty(void)
 
     im[SLG_H_NCARDS] = 0;
     post();
-    host_bulk1[SLNX_SLOT_LEN] = host_bulk1[SLNX_SLOT_LEN + 1] = 0;
+    host_bulk1[NBNX_SLOT_LEN] = host_bulk1[NBNX_SLOT_LEN + 1] = 0;
     im[SLG_H_NCARDS] = n;
 }
 

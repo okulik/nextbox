@@ -17,7 +17,7 @@
 #include "mailbox.h"
 #include "pages.h"
 #include "nb_release.h"
-#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbnx.h"
 #include "../../../../platform/proto/nbver.h"
 #include "../../proto/sloop_cmd.h"
 #include "../keys.h"
@@ -176,7 +176,7 @@ static void fresh(void)
     nr7f = 0;
     nr7f_n = 0;
     ring_n = ring_i = 0;
-    host_mb[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* as mb_open leaves it */
+    host_mb[NBNX_OFF_FLAGS] = NBNX_FLAG_DEV;   /* as mb_open leaves it */
     clear();
 }
 
@@ -274,7 +274,7 @@ static void test_pushed_release_is_dev(void)
     CHECK(probes == 0 && mb_nex_banks == 0);
     CHECK(launch_choose() == LAUNCH_NONE);
     CHECK(chooses == 0 && begins == 0);
-    CHECK(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV);     /* still the dev flag of mb_open */
+    CHECK(host_mb[NBNX_OFF_FLAGS] & NBNX_FLAG_DEV);     /* still the dev flag of mb_open */
     CHECK(kbd_flags & KBD_F_NOTES);
     CHECK(lframe(0) == 0 && frames == 0);            /* the status bar as before: app_link.nopi */
     app_link.nopi = 1;
@@ -299,7 +299,7 @@ static void test_pushed_release_is_dev(void)
     CHECK(nbb.boot == 100 && nbb.nring == 4 && nbb.ring[0] == 101 && nbb.ring[3] == 104);
     CHECK(chooses == 1 && !strcmp(chosen, NB_INSTALL_NEX) && !strcmp(chosen, "C:/NEXTBOX/NEXTBOX.NEX"));
     CHECK(nbb.mb == 77);                                /* the mailbox page, for NR 0x7F after NB-E0 */
-    CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));  /* a release: not launched as dev */
+    CHECK(!(host_mb[NBNX_OFF_FLAGS] & NBNX_FLAG_DEV));  /* a release: not launched as dev */
 }
 
 /* A start shows TRACKS at once: no install screen, the notes on, the launch begun and run a step a frame in the
@@ -631,7 +631,7 @@ static void test_install_failure_texts(void)
     iframe();
     CHECK(shows("CANNOT READ OR WRITE THE .NEX FILE") && shows("COPY THE DOWNLOAD TO THE CARD AGAIN"));
     CHECK(shows("BREAK GO ON WITHOUT THE PI") && !has("TRY AGAIN"));   /* nothing to try again: BREAK only */
-    CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));
+    CHECK(!(host_mb[NBNX_OFF_FLAGS] & NBNX_FLAG_DEV));
     clear();
     keys(1, KC_ENTER);
     CHECK(iframe() == LAUNCH_BUSY && begins == 0 && frames == 0 && host_cells == 0);   /* ENTER: nothing */

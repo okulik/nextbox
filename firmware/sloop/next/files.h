@@ -22,7 +22,7 @@
  *     itself waits, and that of a job is left to it. It waits too for 10 frames with no key (a play key that
  *     cancelled it reaches the state first). After a failure it starts again by itself only when the settings do
  *     not name the song (after 10 s with no key), otherwise after the next attach or save;
- *   - a load: F_OPEN, F_FSTAT (over SLNX_FILE_MAX or under 64 bytes: BAD FILE before any read), fa_begin, F_READ of
+ *   - a load: F_OPEN, F_FSTAT (over NBNX_FILE_MAX or under 64 bytes: BAD FILE before any read), fa_begin, F_READ of
  *     512 bytes a frame into the area, F_CLOSE, fa_end with the CRC-32, SLF_TAKE_SONG; TAKEN trusted only after
  *     TAKING was seen; OK takes the name, BAD FILE or NEWER FILE keep the song.
  * An error closes what is open and removes the temp file, but not once the old file is gone (the temp file holds

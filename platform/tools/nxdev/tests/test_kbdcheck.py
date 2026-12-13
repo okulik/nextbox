@@ -18,7 +18,7 @@ class KbdcheckTest(unittest.TestCase):
         self.fake = FakeNext()
         self.fake.nr[0x7F] = PAGE
         self.phys = page_phys(PAGE)
-        self.fake.sram[self.phys:self.phys + 4] = b"SLNX"
+        self.fake.sram[self.phys:self.phys + 4] = b"NBNX"
         self.out = io.StringIO()
         self.sleeps = []
 
@@ -62,7 +62,7 @@ class KbdcheckTest(unittest.TestCase):
         self.fake.sram[self.phys:self.phys + 4] = b"\0\0\0\0"
         self.result(b"KBDT\x13\x00\xff")
         self.assertEqual(self.run_check(), 1)
-        self.assertIn("no SLNX mailbox", self.out.getvalue())
+        self.assertIn("no NBNX mailbox", self.out.getvalue())
 
     def test_bram_page_refused(self):
         self.fake.nr[0x7F] = 10

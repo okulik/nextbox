@@ -7,7 +7,7 @@
 #include "t.h"
 #include "kbd.h"
 #include "evring.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "../../proto/sloop_cmd.h"
 #include "../keys.h"
 #include "../cards.h"
@@ -673,7 +673,7 @@ static uint8_t layer_of(uint8_t s)
     return kbd_ev_d2 & SLK_LAYER;
 }
 
-/* The layer of each screen: PLAY but on ERASE and the four layers; one SLNX_EV_CTL for each change, none for a call
+/* The layer of each screen: PLAY but on ERASE and the four layers; one NBNX_EV_CTL for each change, none for a call
  * that changes nothing */
 static void test_flags_layer_per_screen(void)
 {
@@ -696,7 +696,7 @@ static void test_flags_layer_per_screen(void)
     n_ev = 0;
     kbd_ticks = 0x1234;
     CHECK(layer_of(SCREEN_PUNCH) == SLK_L_FX && n_ev == 1);
-    CHECK(ev[0][0] == (SLNX_EV_CTL | 1) && ev[0][1] == 0 && ev[0][2] == (SLK_L_FX | 3 << SLK_OCT_SHIFT));
+    CHECK(ev[0][0] == (NBNX_EV_CTL | 1) && ev[0][1] == 0 && ev[0][2] == (SLK_L_FX | 3 << SLK_OCT_SHIFT));
     CHECK(ev[0][3] == 0x34);
     CHECK(layer_of(SCREEN_PUNCH) == SLK_L_FX && n_ev == 1);   /* no change: nothing */
     /* the hold keys held now ride on the CTL (here TRUE VIDEO and INV VIDEO, NR 0xB1) */

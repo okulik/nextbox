@@ -39,7 +39,7 @@
  * Only the MIX tile A holds something, a fill: its up ends it whatever layer it comes in, and so does leaving MIX, the
  * app going and STOP (seq.c seq_stop); a change of track does not (the fill is the song's, and the tile is no pad).
  * The hold keys have no part in KEY or MIX. The codes of the KEY view are drawn at the octave of the last event. */
-#include "slnx.h"
+#include "nbnx.h"
 
 #define KEYS_N    27u                   /* the FM-1 keys, key 0 = F3 */
 #define KEYS_NONE KEYS_N
@@ -305,7 +305,7 @@ void sloop_event(const uint8_t ev[4])
 {
     uint32_t st = ev[0] & 0xF0u, d1 = ev[1], f = ev[2], layer = f & SLK_LAYER, k;
     int32_t oct;
-    if (st != SLNX_EV_ON && st != SLNX_EV_OFF && st != SLNX_EV_CTL)
+    if (st != NBNX_EV_ON && st != NBNX_EV_OFF && st != NBNX_EV_CTL)
         return;
     keys_watch();                       /* (a track selected or a stop since the last block: before this key) */
     ks.oct = (int8_t)((int32_t)(f >> SLK_OCT_SHIFT) - 3);
@@ -313,23 +313,23 @@ void sloop_event(const uint8_t ev[4])
         fm1_in.buttons = (f & SLK_H0 ? dyn_bit[0] : 0u) | (f & SLK_H1 ? dyn_bit[1] : 0u);
         ly_lock = (uint8_t)layer;
         thr_req = layer == LY_FX && ed.view == SLV_PUNCH ? keys_throws() : 0u;   /* (an event late from PUNCH: none) */
-    } else if (st == SLNX_EV_ON && (layer == LY_SCALE || layer == LY_MIX)) {
+    } else if (st == NBNX_EV_ON && (layer == LY_SCALE || layer == LY_MIX)) {
         keys_ui_down(layer, d1);
         return;
-    } else if (st != SLNX_EV_OFF) {
+    } else if (st != NBNX_EV_OFF) {
         return;                         /* (a hold key in KEY or MIX: no part there; 4 and 7 are never sent) */
     }                                   /* (an up in another layer still ends what its down started) */
-    if (st == SLNX_EV_CTL)
+    if (st == NBNX_EV_CTL)
         return;                         /* a hold key changed: no key */
     if (d1 & SLK_KEY) {                 /* a pad or a tile: the key itself */
         k = d1 & 0x7Fu;
         if (k >= KEYS_N)
             return;
-        if (st == SLNX_EV_OFF && ((ks.mix >> k) & 1u)) {
+        if (st == NBNX_EV_OFF && ((ks.mix >> k) & 1u)) {
             ks.mix &= ~(1u << k);       /* a MIX key up (seq.c key_up KS_UI) */
             ed_mix_key(k, 0);
         }
-    } else if (st == SLNX_EV_ON) {
+    } else if (st == NBNX_EV_ON) {
         if (ks.pk[d1]) {                /* down already: its up was lost */
             keys_up(ks.pk[d1] - 1u);
             ks.pk[d1] = 0;
@@ -349,7 +349,7 @@ void sloop_event(const uint8_t ev[4])
         k--;
         ks.pk[d1] = 0;
     }
-    if (st == SLNX_EV_ON) {
+    if (st == NBNX_EV_ON) {
         keys_down(k, layer);
         if (d1 & SLK_KEY) {
             ks.bykey |= 1u << k;

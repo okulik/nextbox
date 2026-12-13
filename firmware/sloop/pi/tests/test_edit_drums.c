@@ -8,7 +8,7 @@
 #include <string.h>
 #include "t.h"
 #include "fresh.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_pattern.h"
@@ -28,10 +28,10 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 static uint8_t g_seq;
 static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
 {
-    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
-    unsigned sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
-    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    uint8_t c[NBNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
+    c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
     return sloop_command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
@@ -45,8 +45,8 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define STEP(i, d)        slc(SLC_STEP, (i), (d), 0, 0, 0)
 #define PLAY()            slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0)
 #define UNDO()            slc(SLC_UNDO, 0, 0, 0, 0, 0)
-#define OK                SLNX_RS_OK
-#define BAD               SLNX_RS_BADARG
+#define OK                NBNX_RS_OK
+#define BAD               NBNX_RS_BADARG
 
 static uint8_t g_s[SLS_LEN];
 static const uint8_t *st(void)
@@ -86,7 +86,7 @@ static int txt_is(int i, const char *m) { return text_is(SLS_TXT(i), SLS_TXT_LEN
  * at octave 0, then a block (each key event in a block of its own) */
 static void ekey(uint8_t d1, int down)
 {
-    uint8_t e[4] = { down ? SLNX_EV_ON : SLNX_EV_OFF, d1, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
+    uint8_t e[4] = { down ? NBNX_EV_ON : NBNX_EV_OFF, d1, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
     sloop_event(e);
     blocks(1);
 }
@@ -440,7 +440,7 @@ static uint64_t mute_mode_body(void)
     ekey(BLACK_KEY, 0);
     CHECK(!(st()[SLS_ER] & SLS_ER_MUTE));
     CHECK(VIEW(SLV_TRACKS) == OK);                            /* off the layer: the key plays its lane */
-    uint8_t e[4] = { SLNX_EV_ON | SLC_DRUMS, BLACK_KEY, SLK_L_PLAY | 3 << SLK_OCT_SHIFT, 0 };
+    uint8_t e[4] = { NBNX_EV_ON | SLC_DRUMS, BLACK_KEY, SLK_L_PLAY | 3 << SLK_OCT_SHIFT, 0 };
     sloop_event(e);
     CHECK(!(st()[SLS_ER] & SLS_ER_MUTE));
     return fresh_ok();

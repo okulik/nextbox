@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -9,6 +10,8 @@ import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+import filecheck  # noqa: E402  (tools/filecheck.py)
+import kbdcheck  # noqa: E402  (tools/kbdcheck.py)
 import smoke  # noqa: E402  (tools/smoke.py)
 from fakenext import FakeNext  # noqa: E402
 from pidbg import PiDbg, page_phys  # noqa: E402
@@ -52,12 +55,22 @@ class StatsStub:
 
 
 class SmokeTest(unittest.TestCase):
+    def test_magic_matches_nbnx_h(self):
+        header = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "proto", "nbnx.h")
+        with open(header) as f:
+            text = f.read()
+        magic = bytes(ord(re.search(r"#define NBNX_MAGIC%d\s+'(.)'" % i, text).group(1)) for i in range(4))
+        self.assertEqual(magic, b"NBNX")
+        self.assertEqual(smoke.MAGIC, magic)
+        self.assertEqual(filecheck.MAGIC, magic)
+        self.assertEqual(kbdcheck.MAGIC, magic)
+
     def setUp(self):
         self.fake = FakeNext()
         self.dbg = PiDbg(self.fake)
         self.fake.nr[0x7F] = PAGE
         self.phys = page_phys(PAGE)
-        self.fake.sram[self.phys:self.phys + 8] = b"SLNX\x01\x01\x00\x00"
+        self.fake.sram[self.phys:self.phys + 8] = b"NBNX\x01\x01\x00\x00"
         self.stub = None
         self.out = io.StringIO()
 
@@ -288,7 +301,7 @@ class SmokeTest(unittest.TestCase):
         self.fake.sram[self.phys:self.phys + 4] = b"SLDV"
         rc = self.run_smoke()
         self.assertEqual(rc, 1)
-        self.assertIn("no SLNX mailbox", self.out.getvalue())
+        self.assertIn("no NBNX mailbox", self.out.getvalue())
 
     def test_page_mismatch_fails(self):
         rc = self.run_smoke(page=120)

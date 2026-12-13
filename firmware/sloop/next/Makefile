@@ -20,7 +20,7 @@ APP_FLAGS := -DMB_SLOT=1 -I$(PNC) -I$(ZGEN)
 COMMON_SRC := $(PNC)/mailbox.c $(PNC)/pages.c $(PNC)/pages_next.c $(PNC)/cmdring.c $(PNC)/stread.c $(PNC)/evring.c \
   $(PNC)/kbd.asm
 COMMON_DEP := $(COMMON_SRC) $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PNC)/stread.h \
-  $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/slnx.h ../../../platform/next/Z88DK_IMAGE
+  $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/nbnx.h ../../../platform/next/Z88DK_IMAGE
 FONTS := $(addprefix $(GEN)/,sloop_font8.h sloop_font8_or.h sloop_font8_orfixed.h sloop_font8_unscii.h \
   sloop_font8_font8x8.h)
 
@@ -131,7 +131,7 @@ $(HOST)/test_scr: tests/test_scr.c tests/scr_host.c tests/scr_host.h scr.h $(GEN
 	$(HOSTCC) -I$(GEN) -o $@ tests/test_scr.c tests/scr_host.c
 
 $(HOST)/test_keys: tests/test_keys.c keys.c keys.h lmap.c cards.h model.h $(PNC)/kbd.h $(PNC)/evring.h \
-  $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
+  $(PPROTO)/nbnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_keys.c keys.c lmap.c
 
@@ -141,7 +141,7 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 
 # Before the first rule that names it: a prerequisite list expands when its rule is read (final review)
 LINK_DEP := applink.c applink.h hold.c hold.h shared.c shared.h scr.h tests/scr_host.c tests/scr_host.h \
-  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
+  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/nbnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
   $(PT)/t.h
 SCREEN_DEP := tracks.c tracks.h names.c names.h shared.c shared.h layout.h model.h dials.h scr.h tests/scr_host.c \
   tests/scr_host.h screens.h applink.h hold.h vals.h keys.h \
@@ -249,7 +249,7 @@ $(HOST)/test_home: tests/test_home.c home.c home.h theme.h tiletext.h keys.c key
 # has its own test in platform/next/tests); MB is the host page host_mb
 LAUNCH_DEP := launch.c launch.h lscreen.c keys.h applink.h hold.h scr.h tests/scr_host.c tests/scr_host.h \
   $(PNC)/nbboot.h $(PNC)/uart.h $(PNC)/esx.h $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PPROTO)/nbpl.h \
-  $(PPROTO)/nbver.h $(PPROTO)/slnx.h $(GEN)/nb_release.h $(GEN)/sloop_font8.h $(PT)/t.h
+  $(PPROTO)/nbver.h $(PPROTO)/nbnx.h $(GEN)/nb_release.h $(GEN)/sloop_font8.h $(PT)/t.h
 $(HOST)/test_launch: tests/test_launch.c $(LAUNCH_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DMB=host_mb -o $@ tests/test_launch.c launch.c lscreen.c tests/scr_host.c
@@ -274,7 +274,7 @@ $(HOST)/test_fname: tests/test_fname.c fname.h $(PT)/t.h
 # in the test
 FILES_DEP := files.c files.h fname.h open.h model.h applink.h hold.h keys.h cards.h screens.h tests/esx_fake.c \
   tests/esx_fake.h $(PNC)/esx.h $(PNC)/farea.h $(PNC)/cmdring.h $(PNC)/kbd.h $(PPROTO)/crc32.c $(PPROTO)/crc32.h \
-  $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
+  $(PPROTO)/nbnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
 $(HOST)/test_files: tests/test_files.c $(FILES_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -I$(PPROTO) -o $@ tests/test_files.c files.c tests/esx_fake.c $(PPROTO)/crc32.c

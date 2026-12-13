@@ -1,26 +1,26 @@
 /* SPDX-License-Identifier: MIT */
-/* Host test of next/common/stread.c, the Z80 side of the SLNX state block reader. ST_AFTER_COPY lets the test
+/* Host test of next/common/stread.c, the Z80 side of the NBNX state block reader. ST_AFTER_COPY lets the test
  * play the Pi: it counts copies and can change the seq while a copy is in progress. */
 #include <stdint.h>
 #include <string.h>
 #include "../../pi/tests/t.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 static uint8_t page[0x2000];
 static unsigned copies, bump_from, bump_to;   /* bump the seq on copies bump_from..bump_to (1-based) */
 #define ST_TEST_HOOK 1
 #define ST_AFTER_COPY() do { copies++; \
-    if (copies >= bump_from && copies <= bump_to) page[SLNX_OFF_STATE_SEQ] += 2; } while (0)
+    if (copies >= bump_from && copies <= bump_to) page[NBNX_OFF_STATE_SEQ] += 2; } while (0)
 #include "../common/stread.c"
 
 static void fresh(uint8_t seq, uint16_t len, uint8_t ver)
 {
     memset(page, 0, sizeof page);
-    page[SLNX_OFF_STATE_SEQ] = seq;
-    page[SLNX_OFF_STATE_LEN] = (uint8_t)len;
-    page[SLNX_OFF_STATE_LEN + 1] = (uint8_t)(len >> 8);
-    page[SLNX_OFF_STATE_VER] = ver;
-    memcpy(page + SLNX_OFF_STATE, "ABCDEFGH", 8);
+    page[NBNX_OFF_STATE_SEQ] = seq;
+    page[NBNX_OFF_STATE_LEN] = (uint8_t)len;
+    page[NBNX_OFF_STATE_LEN + 1] = (uint8_t)(len >> 8);
+    page[NBNX_OFF_STATE_VER] = ver;
+    memcpy(page + NBNX_OFF_STATE, "ABCDEFGH", 8);
     copies = 0;
     bump_from = 1;
     bump_to = 0;
@@ -52,7 +52,7 @@ static void test_state_torn_read_retries(void)
     bump_from = bump_to = 1;
     CHECK(st_read(d, sizeof d, &ver) == 5);
     CHECK(copies == 2);
-    CHECK(page[SLNX_OFF_STATE_SEQ] == 4);
+    CHECK(page[NBNX_OFF_STATE_SEQ] == 4);
     CHECK(memcmp(d, "ABCDE", 5) == 0);
 }
 
@@ -75,7 +75,7 @@ static void test_state_len_clamped(void)
     CHECK(d[127 + 0] == 0 && d[0] == 'A');
     CHECK(d[128] == 0);                      /* nothing past max */
     fresh(4, 3000, 1);
-    CHECK(st_read(d, sizeof d, &ver) == SLNX_STATE_MAX);
+    CHECK(st_read(d, sizeof d, &ver) == NBNX_STATE_MAX);
 }
 
 static void test_forget(void)

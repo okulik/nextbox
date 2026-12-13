@@ -37,20 +37,20 @@ $(OUT)/bank5test.nex: bank5test/bank5test.c bank5test/screen.asm $(COMMON)
 $(OUT)/uartprobe.nex: uartprobe/uartprobe.c $(COMMON)
 	$(call build,uartprobe/uartprobe.c,uartprobe)
 
-# nextboxd attach/detach check (task 12): a fixed-page SLNX mailbox with a moving heartbeat, no events.
-$(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/slnx.h $(COMMON)
+# nextboxd attach/detach check (task 12): a fixed-page NBNX mailbox with a moving heartbeat, no events.
+$(OUT)/mbtest.nex: mbtest/mbtest.c ../proto/nbnx.h $(COMMON)
 	$(call build,mbtest/mbtest.c,mbtest)
 
 # Spikes 1c/1d (task 13): NextZXOS mailbox, 1 kHz keyboard scan on CTC 0, event ring.
 SPIKE_SRC := spike/spike.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm \
   common/farea.c ../proto/crc32.c
-$(OUT)/spike.nex: $(SPIKE_SRC) common/farea.h ../proto/crc32.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
+$(OUT)/spike.nex: $(SPIKE_SRC) common/farea.h ../proto/crc32.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/nbnx.h $(COMMON)
 	$(call build,$(SPIKE_SRC),spike)
 	@mv -f common/*.lis ../proto/*.lis $(OUT)/ 2>/dev/null || true
 
 # The keyboard library under test (Plan 2 task 6): synthetic rows through kbd_decode, result for tools/kbdcheck.py.
 KBDTEST_SRC := kbdtest/kbdtest.c common/mailbox.c common/pages.c common/pages_next.c common/cmdring.c common/stread.c common/evring.c common/kbd.asm
-$(OUT)/kbdtest.nex: $(KBDTEST_SRC) common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
+$(OUT)/kbdtest.nex: $(KBDTEST_SRC) common/kbd.h common/mailbox.h common/pages.h common/cmdring.h common/stread.h common/evring.h ../proto/nbnx.h $(COMMON)
 	$(call build,$(KBDTEST_SRC),kbdtest)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
 
@@ -61,7 +61,7 @@ FILESPIKE_SRC := filespike/filespike.c common/esx.asm common/mailbox.c common/pa
   common/cmdring.c common/stread.c common/evring.c common/kbd.asm
 FILESPIKE_FLAGS := -DMB_SLOT=1 -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
 FILESPIKE_DEP := $(FILESPIKE_SRC) common/esx.h common/kbd.h common/mailbox.h common/pages.h common/cmdring.h \
-  common/stread.h common/evring.h ../proto/slnx.h $(COMMON)
+  common/stread.h common/evring.h ../proto/nbnx.h $(COMMON)
 $(OUT)/filespike.nex: $(FILESPIKE_DEP)
 	$(call build,$(FILESPIKE_SRC) $(FILESPIKE_FLAGS),filespike,31)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
@@ -82,20 +82,20 @@ $(OUT)/filespike-sysvars.nex: $(FILESPIKE_DEP)
 # terminal (startup 1, printf); nb_bank30 in nbspike.c puts a constant in BANK_30, so the NEX has bank 30 too.
 # tools/spikes/nbspike_pack.py makes nbspike-sd.nex from it, the file that goes on the card.
 NBSPIKE_SRC := nbspike/nbspike.c common/esx.asm common/pages.c
-$(OUT)/nbspike.nex: $(NBSPIKE_SRC) common/esx.h common/pages.h ../proto/slnx.h $(COMMON)
+$(OUT)/nbspike.nex: $(NBSPIKE_SRC) common/esx.h common/pages.h ../proto/nbnx.h $(COMMON)
 	$(call build,$(NBSPIKE_SRC),nbspike,1)
 	@mv -f common/*.lis $(OUT)/ 2>/dev/null || true
 
 # next/tests: the Next app's portable C (evring.c, cmdring.c, stread.c), built with the host cc.
-$(BUILD)/host/test_evring: tests/test_evring.c common/evring.c common/evring.h ../proto/slnx.h ../pi/tests/t.h
+$(BUILD)/host/test_evring: tests/test_evring.c common/evring.c common/evring.h ../proto/nbnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_evring.c
 
-$(BUILD)/host/test_cmdring: tests/test_cmdring.c common/cmdring.c common/cmdring.h ../proto/slnx.h ../pi/tests/t.h
+$(BUILD)/host/test_cmdring: tests/test_cmdring.c common/cmdring.c common/cmdring.h ../proto/nbnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_cmdring.c
 
-$(BUILD)/host/test_stread: tests/test_stread.c common/stread.c common/stread.h ../proto/slnx.h ../pi/tests/t.h
+$(BUILD)/host/test_stread: tests/test_stread.c common/stread.c common/stread.h ../proto/nbnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_stread.c
 
@@ -103,7 +103,7 @@ $(BUILD)/host/test_pages: tests/test_pages.c common/pages.c common/pages.h ../pi
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_pages.c
 
-$(BUILD)/host/test_bulk: tests/test_bulk.c common/bulk.c common/bulk.h ../proto/slnx.h ../pi/tests/t.h
+$(BUILD)/host/test_bulk: tests/test_bulk.c common/bulk.c common/bulk.h ../proto/nbnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_bulk.c
 
@@ -128,7 +128,7 @@ $(BUILD)/host/test_nbboot: tests/test_nbboot.c $(NBBOOT_DEP)
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_nbboot.c
 
-$(BUILD)/host/test_farea: tests/test_farea.c common/farea.c common/farea.h ../proto/slnx.h ../pi/tests/t.h
+$(BUILD)/host/test_farea: tests/test_farea.c common/farea.c common/farea.h ../proto/nbnx.h ../pi/tests/t.h
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra -Werror -o $@ tests/test_farea.c
 

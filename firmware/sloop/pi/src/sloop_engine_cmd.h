@@ -8,7 +8,7 @@
 /* After core_init: the bank map, each sloop_bank.h row to its (engine, preset) by name. 0 ok, -1 if a row names
  * no preset of its engine (that row then reads as no sound). Once per process, from the engine init. */
 int      sloop_cmd_init(void);
-/* One command entry (seq, op, a0..a4, sum): an SLNX_RS_* code. */
+/* One command entry (seq, op, a0..a4, sum): an NBNX_RS_* code. */
 uint8_t  sloop_command(const uint8_t cmd[8]);
 /* The state block into buf, its version into *ver: SLS_LEN, or 0 if max < SLS_LEN. */
 uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver);

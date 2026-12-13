@@ -5,7 +5,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include "t.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 #include "../src/cmdq.h"
 #include "../src/stlock.h"
 
@@ -36,7 +36,7 @@ static void stlock_basic(void)
     uint8_t b[STLOCK_MAX], ver = 0;
     uint16_t len = 0;
     uint32_t seq = 0;
-    CHECK(STLOCK_MAX == SLNX_STATE_MAX);
+    CHECK(STLOCK_MAX == NBNX_STATE_MAX);
     CHECK(!stl_read(&s, b, &len, &ver, &seq));    /* nothing written yet */
     const uint8_t a[4] = { 1, 2, 3, 4 };
     stl_write(&s, a, 4, 7);

@@ -56,7 +56,7 @@ PERIOD_NS = 1451247          # 64 frames at 44,100 Hz: render CPU = period_ns_av
 POLL_S = 0.002
 STATS_S = 0.1
 
-# The mailbox (platform/proto/slnx.h)
+# The mailbox (platform/proto/nbnx.h)
 OFF_APP_HB = 0x06
 OFF_STATE_SEQ, OFF_STATE = 0x700, 0x710
 # The state block (firmware/sloop/proto/sloop_state.h)

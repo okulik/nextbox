@@ -41,9 +41,9 @@ ENDIF
     defc KBD_VEL   = 100            ; kbd.h KBD_VEL
     defc EV_H0     = 0x08           ; kbd.h KBD_EV_H0, KBD_EV_H1
     defc EV_H1     = 0x10
-    defc EV_ON     = 0x90           ; SLNX_EV_ON | part
-    defc EV_OFF    = 0x80           ; SLNX_EV_OFF | part
-    defc EV_CTL    = 0xB0           ; SLNX_EV_CTL | part
+    defc EV_ON     = 0x90           ; NBNX_EV_ON | part
+    defc EV_OFF    = 0x80           ; NBNX_EV_OFF | part
+    defc EV_CTL    = 0xB0           ; NBNX_EV_CTL | part
     defc F_NOTES   = 0x01           ; kbd.h KBD_F_*
     defc F_CLICK   = 0x02
     defc F_FIXED   = 0x04

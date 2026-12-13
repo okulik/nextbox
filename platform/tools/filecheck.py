@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "nxd
 import pidbg  # noqa: E402
 
 NR_MAILBOX = 0x7F
-MAGIC = b"SLNX"
+MAGIC = b"NBNX"
 STATS_SOCK = "/run/nextboxd.sock"
 LOG_PATH = "/var/log/nextboxd.log"
 TICK_HZ = 1003.4         # CTC 0: 28 MHz / 256 / 109
@@ -68,7 +68,7 @@ def find_page(dbg):
         raise FilecheckError("NR 0x7F = %d: %s" % (page, e)) from e
     magic = dbg.mem_read(page, 0, 4)
     if magic != MAGIC:
-        raise FilecheckError("no SLNX mailbox at NR 0x7F = page %d (found %r): is filespike running?" % (page, magic))
+        raise FilecheckError("no NBNX mailbox at NR 0x7F = page %d (found %r): is filespike running?" % (page, magic))
     return page
 
 

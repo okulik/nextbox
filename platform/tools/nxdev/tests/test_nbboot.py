@@ -389,7 +389,7 @@ class TestFormat(unittest.TestCase):
             self.assertNotIn(name, c)
         for py, cname in PY_NAMES.items():
             self.assertEqual(getattr(nbboot, py), c[cname], py)
-        self.assertEqual(c["NBPL_H_FWID"] + 8, c["NBPL_H_VER"])          # SLNX_FWID_LEN
+        self.assertEqual(c["NBPL_H_FWID"] + 8, c["NBPL_H_VER"])          # NBNX_FWID_LEN
         self.assertEqual(c["NBB_S2"] + c["NBPL_S2_MAX"] + 1, c["NBB_S1_READ"])
         self.assertLessEqual(c["NBB_S1_READ"] + 7, c["NBB_XFER_MAX"])
         self.assertEqual(c["NBB_ERR"] + 1, c["NBB_RO"])

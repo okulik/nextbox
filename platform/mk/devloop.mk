@@ -150,7 +150,7 @@ dzrp-bench:
 
 # smoke (task 14): end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
 # APP=spike) and the daemon attached in attach mode (NEXTBOXD_ARGS empty). tools/smoke.py, run on the Pi, checks
-# attached=1 in the daemon's stats, plays a 4-bar four-track loop (about 7 s, 216 note-on/off events) into the SLNX
+# attached=1 in the daemon's stats, plays a 4-bar four-track loop (about 7 s, 216 note-on/off events) into the NBNX
 # event ring as the Z80 would, waits 3 s and checks events +216, xruns=0, ev_dropped=0. Prints "smoke OK" or the
 # failing counter (exit 1).
 # Nobody may play keys on the Next while it runs: only the Z80 writes the ring head normally.

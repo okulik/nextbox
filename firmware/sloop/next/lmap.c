@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "kbd.h"
 #include "evring.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "../proto/sloop_cmd.h"
 #include "keys.h"
 #include "cards.h"                    /* app_screen, SCREEN_* */
@@ -101,7 +101,7 @@ void keys_flags(void)
         return;
     kbd_ev_d2 = d;
     IRQ_OFF(s);                       /* one producer at a time: the ISR is the other */
-    evr_push(SLNX_EV_CTL | kbd_track, 0, d | (kbd_held(KEYS_HOLD0_ROW) & (KBD_EV_H0 | KBD_EV_H1)),
+    evr_push(NBNX_EV_CTL | kbd_track, 0, d | (kbd_held(KEYS_HOLD0_ROW) & (KBD_EV_H0 | KBD_EV_H1)),
              (uint8_t)kbd_ticks);
     IRQ_BACK(s);
 }

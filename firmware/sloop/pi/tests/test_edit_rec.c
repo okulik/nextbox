@@ -7,7 +7,7 @@
 #include <string.h>
 #include "t.h"
 #include "fresh.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_ids.h"
@@ -27,10 +27,10 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 static uint8_t g_seq;
 static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
 {
-    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
-    unsigned sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
-    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    uint8_t c[NBNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
+    c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
     return sloop_command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
@@ -81,15 +81,15 @@ static int track_empty(uint32_t k)
 /* armed, MODE TEMPO (an empty project records at the tempo), START NOTE */
 static void arm_tempo(void)
 {
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(EDIT_SET(SLE_REC_MODE, 1) == SLNX_RS_OK);
-    CHECK(EDIT_SET(SLE_REC_START, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_MODE, 1) == NBNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_START, 0) == NBNX_RS_OK);
 }
 
 static uint64_t rec_toggle_stopped_arms_body(void)
 {
     setup();
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(2);
     const uint8_t *s = st();
     CHECK(s[SLS_REC] == (SLS_R_ARMED | SLS_R_EMPTY));
@@ -101,9 +101,9 @@ static void test_rec_toggle_stopped_arms(void) { CHECK_FRESH(rec_toggle_stopped_
 static uint64_t rec_toggle_again_off_body(void)
 {
     setup();
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
     CHECK(st()[SLS_REC] & SLS_R_ARMED);
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
     const uint8_t *s = st();
     CHECK(!(s[SLS_REC] & (SLS_R_ARMED | SLS_R_REC)));
     CHECK(msg_is(s, "REC OFF"));
@@ -137,11 +137,11 @@ static uint64_t count_in_body(void)
     const uint8_t *s;
     int b;
     setup();
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(EDIT_SET(SLE_REC_MODE, 1) == SLNX_RS_OK);
-    CHECK(EDIT_SET(SLE_REC_START, 1) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_MODE, 1) == NBNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_START, 1) == NBNX_RS_OK);
     CHECK(st()[SLS_REC_START] == 1);
-    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(1);
     s = st();
     CHECK(s[SLS_REC] & SLS_R_COUNT);
@@ -169,7 +169,7 @@ static void test_count_in(void) { CHECK_FRESH(count_in_body); }
 #define TAKE_BLOCKS 2757
 static void free_take(void)
 {
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);   /* empty project, MODE FREE (SLOOP's default) */
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);   /* empty project, MODE FREE (SLOOP's default) */
     CHECK(st()[SLS_REC_MODE] == 0);
     core_note(0, 64, 1);
     blocks(200);
@@ -186,9 +186,9 @@ static uint64_t free_take_close_body(void)
     CHECK(s[SLS_REC] == (SLS_R_FREE | SLS_R_EMPTY));
     CHECK(s[SLS_FT_SECS] == 2 && s[SLS_FT_BARS] == 1 && i16(s, SLS_FT_BPM) == 120);
     CHECK(!(s[SLS_FLAGS] & SLS_F_PLAYING));
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);   /* the take owns REC: SLR_CLOSE closes it */
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);   /* the take owns REC: SLR_CLOSE closes it */
     CHECK(st()[SLS_REC] & SLS_R_FREE);
-    CHECK(slc(SLC_REC, SLR_CLOSE, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_CLOSE, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(1);
     s = st();
     CHECK(msg_is(s, "LOOP 1 BAR 120 BPM"));
@@ -213,7 +213,7 @@ static uint64_t free_take_drop_body(void)
     setup();
     free_take();
     seq = st()[SLS_MSG_SEQ];
-    CHECK(slc(SLC_REC, SLR_DROP, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_DROP, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(1);
     s = st();
     CHECK(msg_is(s, "TAKE DROPPED"));
@@ -223,8 +223,8 @@ static uint64_t free_take_drop_body(void)
     CHECK(i16(s, SLS_BPM) == 90);
     CHECK(track_empty(0));
     /* no take: SLR_CLOSE and SLR_DROP do nothing (no transport, no message) */
-    CHECK(slc(SLC_REC, SLR_CLOSE, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(slc(SLC_REC, SLR_DROP, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_CLOSE, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_DROP, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(2);
     s = st();
     CHECK(!(s[SLS_FLAGS] & SLS_F_PLAYING) && s[SLS_MSG_SEQ] == (uint8_t)(seq + 1));
@@ -237,17 +237,17 @@ static uint64_t rec_mode_only_when_empty_body(void)
     const uint8_t *s;
     setup();
     put_step(1, 4, 62);
-    CHECK(slc(SLC_VIEW, SLV_REC, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_VIEW, SLV_REC, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(!(s[SLS_REC] & SLS_R_EMPTY));
-    CHECK(EDIT_SET(SLE_REC_MODE, 1) == SLNX_RS_OK);
-    CHECK(EDIT_ADD(SLE_REC_MODE, 1) == SLNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_MODE, 1) == NBNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_MODE, 1) == NBNX_RS_OK);
     s = st();
     CHECK(s[SLS_REC_MODE] == 0 && i16(s, SLS_VAL(0)) == 0);
     /* LENGTH, START and QUANT do apply (a project with notes records at the tempo) */
-    CHECK(EDIT_ADD(SLE_REC_START, 1) == SLNX_RS_OK);
-    CHECK(EDIT_ADD(SLE_REC_QUANT, -1) == SLNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_START, 1) == NBNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_QUANT, -1) == NBNX_RS_OK);
     s = st();
     CHECK(s[SLS_REC_START] == 1 && i16(s, SLS_VAL(2)) == 1);
     CHECK(s[SLS_REC_QUANT] == 0 && i16(s, SLS_VAL(3)) == 0);
@@ -259,28 +259,28 @@ static uint64_t rec_len_steps_body(void)
 {
     const uint8_t *s;
     setup();
-    CHECK(slc(SLC_VIEW, SLV_REC, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == SLNX_RS_OK);  /* MODE FREE in an empty project: a free take sets its length */
+    CHECK(slc(SLC_VIEW, SLV_REC, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == NBNX_RS_OK);  /* MODE FREE in an empty project: a free take sets its length */
     CHECK(i16(st(), SLS_TRK(0) + SLS_T_SLEN) == 16);
-    CHECK(EDIT_SET(SLE_REC_MODE, 1) == SLNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_MODE, 1) == NBNX_RS_OK);
     s = st();
     CHECK(s[SLS_REC_MODE] == 1 && i16(s, SLS_VAL(0)) == 1 && i16(s, SLS_VAL(1)) == 16);
-    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == SLNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == NBNX_RS_OK);
     CHECK(i16(st(), SLS_TRK(0) + SLS_T_SLEN) == 32);
-    CHECK(EDIT_ADD(SLE_REC_LEN, 5) == SLNX_RS_OK);  /* one choice per op, as one detent */
+    CHECK(EDIT_ADD(SLE_REC_LEN, 5) == NBNX_RS_OK);  /* one choice per op, as one detent */
     s = st();
     CHECK(i16(s, SLS_TRK(0) + SLS_T_SLEN) == 64 && i16(s, SLS_VAL(1)) == 64);
-    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == SLNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == NBNX_RS_OK);
     CHECK(i16(st(), SLS_TRK(0) + SLS_T_SLEN) == 64);
-    CHECK(EDIT_ADD(SLE_REC_LEN, -1) == SLNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_LEN, -1) == NBNX_RS_OK);
     CHECK(i16(st(), SLS_TRK(0) + SLS_T_SLEN) == 32);
-    CHECK(EDIT_SET(SLE_REC_LEN, 16) == SLNX_RS_OK);
+    CHECK(EDIT_SET(SLE_REC_LEN, 16) == NBNX_RS_OK);
     CHECK(i16(st(), SLS_TRK(0) + SLS_T_SLEN) == 16);
     CHECK(i16(st(), SLS_TRK(1) + SLS_T_SLEN) == 16);
     /* not armed: the REC screen is gone, its fields change nothing */
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);
-    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == SLNX_RS_OK);
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);
+    CHECK(EDIT_ADD(SLE_REC_LEN, 1) == NBNX_RS_OK);
     CHECK(i16(st(), SLS_TRK(0) + SLS_T_SLEN) == 16);
     return fresh_ok();
 }
@@ -294,7 +294,7 @@ static void record_pass(uint8_t note)
     blocks(5);
     core_note(0, note, 0);
     blocks(5);
-    CHECK(slc(SLC_TRANSPORT, SLC_TR_STOP, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_STOP, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(2);
 }
 
@@ -308,17 +308,17 @@ static uint64_t undo_redo_body(void)
     after = core_track_digest(0);
     CHECK(after != before && step_on(0, 0));
     CHECK(st()[SLS_UNDO] == 1);
-    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(msg_is(s, "UNDO"));
     CHECK(core_track_digest(0) == before && track_empty(0));
     CHECK(s[SLS_UNDO] == 2);
-    CHECK(slc(SLC_UNDO, 1, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_UNDO, 1, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(msg_is(s, "REDO"));
     CHECK(core_track_digest(0) == after);
     CHECK(s[SLS_UNDO] == 1);
-    CHECK(slc(SLC_UNDO, 1, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_UNDO, 1, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(msg_is(s, "NOTHING TO REDO"));
     CHECK(core_track_digest(0) == after);
@@ -335,12 +335,12 @@ static uint64_t clear_and_undo_body(void)
     put_step(1, 7, 67);
     put_step(0, 2, 48);
     before = core_track_digest(1);
-    CHECK(slc(SLC_CLEAR, 1, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_CLEAR, 1, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(msg_is(s, "TRACK 2 CLEARED"));
     CHECK(track_empty(1) && step_on(0, 2));
     CHECK(s[SLS_UNDO] == 1);
-    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == NBNX_RS_OK);
     CHECK(core_track_digest(1) == before && step_on(1, 3) && step_on(1, 7));
     CHECK(msg_is(st(), "UNDO"));
     return fresh_ok();
@@ -351,7 +351,7 @@ static uint64_t overdub_keeps_steps_body(void)
 {
     setup();
     put_step(0, 8, 67);
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);   /* a project with notes: at the tempo */
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);   /* a project with notes: at the tempo */
     CHECK(!(st()[SLS_REC] & SLS_R_EMPTY));
     core_note(0, 60, 1);
     blocks(5);
@@ -371,10 +371,10 @@ static uint64_t msg_seq_moves_on_repeat_body(void)
     s = st();
     seq = s[SLS_MSG_SEQ];
     CHECK(s[SLS_UNDO] == 0);
-    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(msg_is(s, "NOTHING TO UNDO") && s[SLS_MSG_SEQ] == (uint8_t)(seq + 1));
-    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK(msg_is(s, "NOTHING TO UNDO") && s[SLS_MSG_SEQ] == (uint8_t)(seq + 2));
     s = st();                                      /* reading moves nothing */
@@ -407,14 +407,14 @@ static uint64_t rec_follows_select_body(void)
     const uint8_t *s;
     setup();
     put_step(1, 8, 67);
-    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_TRANSPORT, SLC_TR_PLAY, 0, 0, 0, 0) == NBNX_RS_OK);
     blocks(2);
-    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == SLNX_RS_OK);   /* playing: records at once */
+    CHECK(slc(SLC_REC, SLR_TOGGLE, 0, 0, 0, 0) == NBNX_RS_OK);   /* playing: records at once */
     blocks(1);
     s = st();
     CHECK((s[SLS_REC] & SLS_R_REC) && s[SLS_REC_TRK] == 0);
     CHECK(msg_is(s, "RECORDING"));
-    CHECK(slc(SLC_SELECT, 2, 0, 0, 0, 0) == SLNX_RS_OK);
+    CHECK(slc(SLC_SELECT, 2, 0, 0, 0, 0) == NBNX_RS_OK);
     s = st();
     CHECK((s[SLS_REC] & SLS_R_REC) && s[SLS_REC_TRK] == 2 && s[SLS_SEL] == 2);
     return fresh_ok();

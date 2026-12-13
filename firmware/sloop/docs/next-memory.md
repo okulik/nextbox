@@ -32,7 +32,7 @@ The SLOOP app since plan 3 task 10 (banked screens, below):
 | --- | --- | --- | --- |
 | 0x0000-0x0FFF | 0 | 56 (bank 28, lower half) | **shared page**, code and rodata (`PAGE_56`, org 0x0000): `names.c`, `shared.c`. Mapped by `shared_map` after `kbd_start`; the ROM before. |
 | 0x1000-0x1FFF | 0 | 56 | the four **pattern copies**, 1,024 bytes each (`shared.h` `PAT(k)`) |
-| 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | **SLNX mailbox** (`MB` = 0x2000). It hides the upper half of the ROM. |
+| 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | **NBNX mailbox** (`MB` = 0x2000). It hides the upper half of the ROM. |
 | 0x4000-0x53FF | 2 | 10 (bank 5) | **tilemap**: 80 x 32 cells x 2 bytes (tile, attribute) = 5,120 bytes |
 | 0x5400-0x547F | 2 | 10 (bank 5) | **the launch block** `LV` (`launch.h` `lv_t`, plan 6 task 6): what bank 35 shows and bank 36 draws |
 | 0x5480-0x560F | 2 | 10 (bank 5) | **`nbb`**, the state of the launch (`nbboot.h`, 400 bytes; `launch.c`: `nbb` is the `nbb_t` at `NBB_ADDR`) |
@@ -334,7 +334,7 @@ screen bank (48/49 on TRACKS, 50/51 on the page cards), and I = 0x58.
   DRUMS (task 15) went into bank 27 with `model.c`, ERASE (task 16) into bank 26 with `steps.c`, which has 68 bytes
   left. The resident area has 242 bytes free, so a new screen costs its row and its keys there and nothing more.
 - Plan 4 task 7 grew the state buffer (`st_buf[SLS_LEN]`, `SLS_LEN` 292, state v3): **7 bytes free** resident at
-  5f68689, built with the SLNX v4 mailbox (`mb_file[3]`).
+  5f68689, built with the NBNX v5 mailbox (`mb_file[3]`).
 - **Plan 4 task 9: the room for milestone 4.** The candidates of the plan, in its order, measured by mapcheck after
   each:
   1. **The TRACKS dial tables** (`tracks.c`): **7 -> 586 bytes free (579 back)**, and bank 24 went from 210 to 431

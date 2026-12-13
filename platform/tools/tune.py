@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """make tune FILE=song.mid: plays a Standard MIDI File on the app's four tracks, run on the Pi.
 
-The notes go into the SLNX event ring on time, as the Z80 writes a key (smoke.push_event: entry, then head, CPU
+The notes go into the NBNX event ring on time, as the Z80 writes a key (smoke.push_event: entry, then head, CPU
 paused), so nextboxd plays them as if they were played on the Next's keys. MIDI channels map to tracks 0..3:
 
   - by default the drum channel (10) goes to the drum track (--drums, 3) and the three busiest other channels to

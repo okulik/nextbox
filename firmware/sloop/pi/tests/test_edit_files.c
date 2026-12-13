@@ -13,7 +13,7 @@
 #include "fresh.h"
 #include "capture.h"
 #include "parse.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_ids.h"
@@ -38,10 +38,10 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 static uint8_t g_seq;
 static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
 {
-    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
-    unsigned sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
-    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    uint8_t c[NBNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
+    c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
     return sloop_engine.command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
@@ -53,8 +53,8 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define SONG(op)       slc(SLC_SONG, (op), 0, 0, 0, 0)
 #define FILEOP(op)     slc(SLC_FILE, (op), 0, 0, 0, 0)
 #define SAVED(op, c)   slc(SLC_FILE, (op), LO(c), HI(c), 0, 0)
-#define OK             SLNX_RS_OK
-#define BAD            SLNX_RS_BADARG
+#define OK             NBNX_RS_OK
+#define BAD            NBNX_RS_BADARG
 
 static uint8_t g_s[SLS_LEN];
 static const uint8_t *st(void)
@@ -90,7 +90,7 @@ static void put_step(uint32_t k, uint32_t i, uint8_t note)
 /* an ERASE key through the event hook (proto/sloop_cmd.h SLK_*): pitch p down (1) or up (0), octave 0; a block */
 static void erase_key(uint8_t p, int down)
 {
-    uint8_t e[4] = { down ? SLNX_EV_ON : SLNX_EV_OFF, p, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
+    uint8_t e[4] = { down ? NBNX_EV_ON : NBNX_EV_OFF, p, SLK_L_ERASE | 3 << SLK_OCT_SHIFT, 0 };
     sloop_engine.event(e);
     blocks(1);
 }
@@ -106,13 +106,13 @@ static void setup_args(const char *args)
 static void setup(void) { setup_args(""); }
 
 /* the daemon's side of the file hooks: file_poll once per period with nothing in flight */
-static uint8_t g_buf[SLNX_FILE_MAX];
+static uint8_t g_buf[NBNX_FILE_MAX];
 static uint16_t g_len;
 static uint8_t g_kind;
 static int poll(void)
 {
     g_len = 0; g_kind = 0;
-    return sloop_engine.file_poll(g_buf, SLNX_FILE_MAX, &g_len, &g_kind);
+    return sloop_engine.file_poll(g_buf, NBNX_FILE_MAX, &g_len, &g_kind);
 }
 static uint8_t job(void) { return st()[SLS_JOB]; }
 static uint8_t res(void) { return st()[SLS_JOB_RES]; }
@@ -124,7 +124,7 @@ static void make(uint8_t op, uint8_t kind)
     CHECK(job() == SLS_J_MAKING && st()[SLS_JOB_KIND] == kind);
     CHECK(poll() == NB_FILE_SEND && g_kind == kind && g_len > 0);
     CHECK(job() == SLS_J_MAKING);               /* in flight: not MADE before the area holds it */
-    uint8_t keep[SLNX_FILE_MAX];
+    uint8_t keep[NBNX_FILE_MAX];
     uint16_t n = g_len;
     memcpy(keep, g_buf, n);
     CHECK(poll() == NB_FILE_NONE);              /* the send has ended (landed) */
@@ -567,7 +567,7 @@ static char g_dir[64];
 static int file_is(const char *name, const uint8_t *want, uint16_t n)
 {
     char path[128];
-    static uint8_t got[SLNX_FILE_MAX + 1];
+    static uint8_t got[NBNX_FILE_MAX + 1];
     snprintf(path, sizeof path, "%s/%s", g_dir, name);
     for (int tries = 0; tries < 200; tries++) {     /* (the engine writes from a thread of its own: up to 2 s) */
         FILE *f = fopen(path, "rb");

@@ -10,7 +10,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "t.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 #include "../../proto/crc32.h"
 #include "../src/link.h"
 #include "../src/mailbox.h"
@@ -39,48 +39,48 @@ static uint8_t hdr_f[3] = { 0xFF, 0xFF, 0xFF };    /* FILE0..FILE2 as header() p
 static void header(int page, unsigned hb)
 {
     uint8_t *p = pg(page);
-    p[0] = SLNX_MAGIC0; p[1] = 'L'; p[2] = 'N'; p[3] = 'X';
-    p[SLNX_OFF_VERSION] = SLNX_VERSION;
-    p[SLNX_OFF_FLAGS] = 0;
-    p[SLNX_OFF_APP_HB] = (uint8_t)hb; p[SLNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
-    p[SLNX_OFF_SESSION] = (uint8_t)hdr_session; p[SLNX_OFF_SESSION + 1] = (uint8_t)(hdr_session >> 8);
-    p[SLNX_OFF_BULK0] = hdr_b0; p[SLNX_OFF_BULK1] = hdr_b1;
-    p[SLNX_OFF_FILE0] = hdr_f[0]; p[SLNX_OFF_FILE1] = hdr_f[1]; p[SLNX_OFF_FILE2] = hdr_f[2];
+    p[0] = NBNX_MAGIC0; p[1] = NBNX_MAGIC1; p[2] = NBNX_MAGIC2; p[3] = NBNX_MAGIC3;
+    p[NBNX_OFF_VERSION] = NBNX_VERSION;
+    p[NBNX_OFF_FLAGS] = 0;
+    p[NBNX_OFF_APP_HB] = (uint8_t)hb; p[NBNX_OFF_APP_HB + 1] = (uint8_t)(hb >> 8);
+    p[NBNX_OFF_SESSION] = (uint8_t)hdr_session; p[NBNX_OFF_SESSION + 1] = (uint8_t)(hdr_session >> 8);
+    p[NBNX_OFF_BULK0] = hdr_b0; p[NBNX_OFF_BULK1] = hdr_b1;
+    p[NBNX_OFF_FILE0] = hdr_f[0]; p[NBNX_OFF_FILE1] = hdr_f[1]; p[NBNX_OFF_FILE2] = hdr_f[2];
 }
 static void bump_hb(int page)            /* only APP_HB: the rest of the header is left as it is */
 {
-    uint8_t *p = pg(page) + SLNX_OFF_APP_HB;
+    uint8_t *p = pg(page) + NBNX_OFF_APP_HB;
     unsigned hb = u16(p) + 1;
     p[0] = (uint8_t)hb; p[1] = (uint8_t)(hb >> 8);
 }
 
 static void set_fwid(int page, const char *fw)    /* NULL: generic (all zero) */
 {
-    uint8_t *f = pg(page) + SLNX_OFF_FWID;
+    uint8_t *f = pg(page) + NBNX_OFF_FWID;
     size_t n = fw ? strlen(fw) : 0;
-    memset(f, 0, SLNX_FWID_LEN);
-    if (n) memcpy(f, fw, n < SLNX_FWID_LEN ? n : SLNX_FWID_LEN);
+    memset(f, 0, NBNX_FWID_LEN);
+    if (n) memcpy(f, fw, n < NBNX_FWID_LEN ? n : NBNX_FWID_LEN);
 }
 
 /* The Z80's side of the command ring: write entry `head` (sum right, or off by one), then advance head. */
 static void push_cmd(int page, uint8_t seq, uint8_t op, uint8_t a0, int good)
 {
-    uint8_t *p = pg(page), h = p[SLNX_OFF_CMD_HEAD];
-    uint8_t *e = p + SLNX_OFF_CMDRING + h * SLNX_CMD_LEN;
+    uint8_t *p = pg(page), h = p[NBNX_OFF_CMD_HEAD];
+    uint8_t *e = p + NBNX_OFF_CMDRING + h * NBNX_CMD_LEN;
     e[0] = seq; e[1] = op; e[2] = a0; e[3] = 0; e[4] = 0; e[5] = 0; e[6] = 0;
-    uint8_t sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum = (uint8_t)(sum + e[i]);
+    uint8_t sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum = (uint8_t)(sum + e[i]);
     e[7] = (uint8_t)(good ? sum : sum + 1);
-    p[SLNX_OFF_CMD_HEAD] = (uint8_t)((h + 1) & (SLNX_CMD_N - 1));
+    p[NBNX_OFF_CMD_HEAD] = (uint8_t)((h + 1) & (NBNX_CMD_N - 1));
 }
 
 /* The Z80's side of the ring: write entry `head`, then advance head. */
 static void push_ev(int page, uint8_t st, uint8_t d1, uint8_t d2, uint8_t tick)
 {
-    uint8_t *p = pg(page), h = p[SLNX_OFF_EV_HEAD];
-    uint8_t *e = p + SLNX_OFF_EVRING + h * 4;
+    uint8_t *p = pg(page), h = p[NBNX_OFF_EV_HEAD];
+    uint8_t *e = p + NBNX_OFF_EVRING + h * 4;
     e[0] = st; e[1] = d1; e[2] = d2; e[3] = tick;
-    p[SLNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
+    p[NBNX_OFF_EV_HEAD] = (uint8_t)(h + 1);
 }
 
 /* The loopback hook: one mode at a time. */
@@ -93,7 +93,7 @@ static int hk_data_writes, hk_data_n, hk_data_odd;    /* HK_STATE: writes into t
 typedef struct { int slot; unsigned off, n; uint8_t seq_before; } bw_t;
 static bw_t bw[256];
 static int bw_n, bulk_ops_tick, bulk_ops_max;
-static uint8_t *slot_p(int k) { return pg(k < 4 ? BP0 : BP1) + (k & 3) * SLNX_BULK_SLOT; }
+static uint8_t *slot_p(int k) { return pg(k < 4 ? BP0 : BP1) + (k & 3) * NBNX_BULK_SLOT; }
 /* File pages 102..104 and the file block of page 120: every transaction counts for the tick, writes are logged. */
 #define FP0 102
 #define FP1 103
@@ -103,19 +103,19 @@ static fw_t fw[512];
 static int fw_n, fr_n, hk_move_at;
 static void hk_file(int write, uint32_t phys, uint16_t n)
 {
-    uint32_t blk = ph(120) + SLNX_OFF_FILE0;
+    uint32_t blk = ph(120) + NBNX_OFF_FILE0;
     int in_pages = phys >= ph(FP0) && phys < ph(FP2) + 0x2000u;
     int in_blk = phys >= blk && phys < ph(120) + 0x30u;
     if (!in_pages && !in_blk) return;
     bulk_ops_tick++;
     if (!write) {
-        if (in_pages && ++fr_n == hk_move_at) pg(120)[SLNX_OFF_F_SEQ] = (uint8_t)(pg(120)[SLNX_OFF_F_SEQ] + 2);
+        if (in_pages && ++fr_n == hk_move_at) pg(120)[NBNX_OFF_F_SEQ] = (uint8_t)(pg(120)[NBNX_OFF_F_SEQ] + 2);
         return;
     }
     if (fw_n >= 512) return;
-    fw[fw_n].kind = in_pages ? 2 : phys == ph(120) + SLNX_OFF_F_SEQ ? 0 : 1;
+    fw[fw_n].kind = in_pages ? 2 : phys == ph(120) + NBNX_OFF_F_SEQ ? 0 : 1;
     fw[fw_n].off = in_pages ? phys - ph(FP0) : phys - ph(120);
-    fw[fw_n].n = n; fw[fw_n].seq_before = pg(120)[SLNX_OFF_F_SEQ];
+    fw[fw_n].n = n; fw[fw_n].seq_before = pg(120)[NBNX_OFF_F_SEQ];
     fw_n++;
 }
 static void hk_bulk(int write, uint32_t phys, uint16_t n)
@@ -125,10 +125,10 @@ static void hk_bulk(int write, uint32_t phys, uint16_t n)
     bulk_ops_tick++;
     if (!write) return;
     uint32_t o = phys - ph(BP0);
-    int k = (int)(o / SLNX_BULK_SLOT);
+    int k = (int)(o / NBNX_BULK_SLOT);
     if (k > 7) return;
     if (bw_n < 256) {
-        bw[bw_n].slot = k; bw[bw_n].off = o % SLNX_BULK_SLOT; bw[bw_n].n = n;
+        bw[bw_n].slot = k; bw[bw_n].off = o % NBNX_BULK_SLOT; bw[bw_n].n = n;
         bw[bw_n].seq_before = slot_p(k)[0];
         bw_n++;
     }
@@ -137,13 +137,13 @@ static void hk(void *ctx, int write, uint32_t phys, uint16_t n)
 {
     (void)ctx;
     hk_bulk(write, phys, n);
-    if (hk_mode == HK_HEAD_RACE && !write && phys == ph(120) + SLNX_OFF_EV_HEAD && ++hk_reads10 == 1) {   /* the poll reads from TICK; the re-read is the first read at EV_HEAD */
-        push_ev(120, SLNX_EV_ON, 99, 100, 0);          /* the Z80 moves EV_HEAD between the poll and the re-read */
+    if (hk_mode == HK_HEAD_RACE && !write && phys == ph(120) + NBNX_OFF_EV_HEAD && ++hk_reads10 == 1) {   /* the poll reads from TICK; the re-read is the first read at EV_HEAD */
+        push_ev(120, NBNX_EV_ON, 99, 100, 0);          /* the Z80 moves EV_HEAD between the poll and the re-read */
         hk_mode = HK_NONE;
     }
-    if (hk_mode == HK_STATE && write && phys >= ph(120) + SLNX_OFF_STATE) {
+    if (hk_mode == HK_STATE && write && phys >= ph(120) + NBNX_OFF_STATE) {
         hk_data_writes++; hk_data_n = n;
-        if (!(pg(120)[SLNX_OFF_STATE_SEQ] & 1)) hk_data_odd = 0;
+        if (!(pg(120)[NBNX_OFF_STATE_SEQ] & 1)) hk_data_odd = 0;
     }
     if (hk_mode == HK_STEAL && ++hk_ops == hk_steal_at) {
         /* Another nextspi user takes the lock right after this op: the next op finds it busy. */
@@ -277,7 +277,7 @@ static void ignores_bad_magic_or_version(void)
 {
     fx_init();
     header(120, 1);
-    pg(120)[SLNX_OFF_VERSION] = SLNX_VERSION + 1;
+    pg(120)[NBNX_OFF_VERSION] = NBNX_VERSION + 1;
     nr[0x7F] = 120;
     run(1000, -1);
     CHECK(mb_state(mb) == MB_IDLE);
@@ -292,15 +292,15 @@ static void reads_events_in_order_and_advances_tail(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    push_ev(120, SLNX_EV_ON | 1, 60, 100, 7);
-    push_ev(120, SLNX_EV_OFF | 1, 60, 0, 8);
-    push_ev(120, SLNX_EV_ON | 3, 36, 90, 9);
+    push_ev(120, NBNX_EV_ON | 1, 60, 100, 7);
+    push_ev(120, NBNX_EV_OFF | 1, 60, 0, 8);
+    push_ev(120, NBNX_EV_ON | 3, 36, 90, 9);
     int n = tick();
     CHECK(n == 3);
-    CHECK(ev[0].status == (SLNX_EV_ON | 1) && ev[0].data1 == 60 && ev[0].data2 == 100 && ev[0].tick == 7);
-    CHECK(ev[1].status == (SLNX_EV_OFF | 1) && ev[1].tick == 8);
-    CHECK(ev[2].status == (SLNX_EV_ON | 3) && ev[2].data1 == 36 && ev[2].tick == 9);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == pg(120)[SLNX_OFF_EV_HEAD]);
+    CHECK(ev[0].status == (NBNX_EV_ON | 1) && ev[0].data1 == 60 && ev[0].data2 == 100 && ev[0].tick == 7);
+    CHECK(ev[1].status == (NBNX_EV_OFF | 1) && ev[1].tick == 8);
+    CHECK(ev[2].status == (NBNX_EV_ON | 3) && ev[2].data1 == 36 && ev[2].tick == 9);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == pg(120)[NBNX_OFF_EV_HEAD]);
     CHECK(tick() == 0);
     fx_free();
 }
@@ -308,15 +308,15 @@ static void reads_events_in_order_and_advances_tail(void)
 static void wraps_at_256(void)
 {
     fx_init();
-    pg(120)[SLNX_OFF_EV_HEAD] = 250;      /* the attach syncs tail to head: tail 250 */
+    pg(120)[NBNX_OFF_EV_HEAD] = 250;      /* the attach syncs tail to head: tail 250 */
     CHECK(attach(120) >= 0);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 250);
-    for (int i = 0; i < 8; i++) push_ev(120, SLNX_EV_ON, (uint8_t)(40 + i), 100, (uint8_t)i);
-    CHECK(pg(120)[SLNX_OFF_EV_HEAD] == 2);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 250);
+    for (int i = 0; i < 8; i++) push_ev(120, NBNX_EV_ON, (uint8_t)(40 + i), 100, (uint8_t)i);
+    CHECK(pg(120)[NBNX_OFF_EV_HEAD] == 2);
     int n = tick();
     CHECK(n == 8);
     for (int i = 0; i < 8 && i < n; i++) CHECK(ev[i].data1 == 40 + i);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 2);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 2);
     fx_free();
 }
 
@@ -324,10 +324,10 @@ static void max_limits_events_per_tick(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    for (int i = 0; i < 10; i++) push_ev(120, SLNX_EV_ON, (uint8_t)i, 100, 0);
+    for (int i = 0; i < 10; i++) push_ev(120, NBNX_EV_ON, (uint8_t)i, 100, 0);
     CHECK(mb_tick(mb, now += 1000, ev, 4) == 4);
     CHECK(ev[0].data1 == 0 && ev[3].data1 == 3);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 4);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 4);
     CHECK(mb_tick(mb, now += 1000, ev, 4) == 4);
     CHECK(ev[0].data1 == 4);
     CHECK(mb_tick(mb, now += 1000, ev, 4) == 2);
@@ -367,13 +367,13 @@ static void pi_hb_every_10_polls(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    unsigned hb0 = u16(pg(120) + SLNX_OFF_PI_HB);
+    unsigned hb0 = u16(pg(120) + NBNX_OFF_PI_HB);
     for (int i = 0; i < 9; i++) tick();
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == hb0);                      /* not yet */
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == hb0);                      /* not yet */
     tick();
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));     /* the 10th poll */
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));     /* the 10th poll */
     for (int i = 0; i < 90; i++) tick();
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 10) & 0xFFFF));    /* 100 polls: 10 bumps */
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == ((hb0 + 10) & 0xFFFF));    /* 100 polls: 10 bumps */
     fx_free();
 }
 
@@ -382,18 +382,18 @@ static void pi_hb_busy_tick_keeps_cadence(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    unsigned hb0 = u16(pg(120) + SLNX_OFF_PI_HB);
+    unsigned hb0 = u16(pg(120) + NBNX_OFF_PI_HB);
     for (int i = 0; i < 9; i++) tick();                                /* one poll short of a bump */
     lock_hold();
     for (int i = 0; i < 5; i++) CHECK(tick() == 0);
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == hb0);
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == hb0);
     lock_free();
     tick();                                                            /* the 10th completed poll */
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));
     for (int i = 0; i < 9; i++) tick();
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == ((hb0 + 1) & 0xFFFF));
     tick();
-    CHECK(u16(pg(120) + SLNX_OFF_PI_HB) == ((hb0 + 2) & 0xFFFF));
+    CHECK(u16(pg(120) + NBNX_OFF_PI_HB) == ((hb0 + 2) & 0xFFFF));
     fx_free();
 }
 
@@ -401,16 +401,16 @@ static void poll_skips_when_lock_busy(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    push_ev(120, SLNX_EV_ON, 60, 100, 0);
-    push_ev(120, SLNX_EV_ON, 64, 100, 0);
-    push_ev(120, SLNX_EV_ON, 67, 100, 0);
+    push_ev(120, NBNX_EV_ON, 60, 100, 0);
+    push_ev(120, NBNX_EV_ON, 64, 100, 0);
+    push_ev(120, NBNX_EV_ON, 67, 100, 0);
     lock_hold();
     for (int i = 0; i < 5; i++) CHECK(tick() == 0);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 0);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 0);
     CHECK(mb_state(mb) == MB_ATTACHED);
     lock_free();
     CHECK(tick() == 3);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 3);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 3);
     fx_free();
 }
 
@@ -622,7 +622,7 @@ static void test_v1_refused(void)
 {
     fx_init();
     header(120, 1);
-    pg(120)[SLNX_OFF_VERSION] = 1;
+    pg(120)[NBNX_OFF_VERSION] = 1;
     nr[0x7F] = 120;
     run(1000, 120);
     CHECK(mb_state(mb) == MB_IDLE);
@@ -649,7 +649,7 @@ static void test_foreign_fwid_refused(void)
     run(1000, 120);
     CHECK(mb_foreign_new(mb) == 0);
     CHECK(mb_state(mb) == MB_IDLE);
-    memcpy(snap + SLNX_OFF_APP_HB, pg(120) + SLNX_OFF_APP_HB, 2);   /* the app bumped APP_HB; nothing else moved */
+    memcpy(snap + NBNX_OFF_APP_HB, pg(120) + NBNX_OFF_APP_HB, 2);   /* the app bumped APP_HB; nothing else moved */
     CHECK(memcmp(snap, pg(120), sizeof snap) == 0);
     fx_free();
 }
@@ -678,7 +678,7 @@ static void test_commands_in_order(void)
     CHECK(cmds[0].b[0] == 1 && cmds[0].b[1] == 0x10 && cmds[0].b[2] == 11);
     CHECK(cmds[1].b[0] == 2 && cmds[1].b[1] == 0x11 && cmds[1].b[2] == 22);
     CHECK(cmds[2].b[0] == 3 && cmds[2].b[1] == 0x12 && cmds[2].b[2] == 33);
-    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == pg(120)[SLNX_OFF_CMD_HEAD]);
+    CHECK(pg(120)[NBNX_OFF_CMD_TAIL] == pg(120)[NBNX_OFF_CMD_HEAD]);
     CHECK(mb_cmds(mb) == 3 && mb_bad(mb) == 0);
     CHECK(mb_commands(mb, cmds, 64) == 0);     /* popped */
     fx_free();
@@ -687,13 +687,13 @@ static void test_commands_in_order(void)
 static void test_commands_wrap_and_max(void)
 {
     fx_init();
-    pg(120)[SLNX_OFF_CMD_HEAD] = 60;           /* the attach syncs the tail to the head: tail 60 */
-    pg(120)[SLNX_OFF_CMD_TAIL] = 60;
+    pg(120)[NBNX_OFF_CMD_HEAD] = 60;           /* the attach syncs the tail to the head: tail 60 */
+    pg(120)[NBNX_OFF_CMD_TAIL] = 60;
     CHECK(attach(120) >= 0);
     for (int i = 0; i < 8; i++) push_cmd(120, (uint8_t)(i + 1), 0x10, (uint8_t)i, 1);
-    CHECK(pg(120)[SLNX_OFF_CMD_HEAD] == 4);
+    CHECK(pg(120)[NBNX_OFF_CMD_HEAD] == 4);
     tick();
-    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 4);
+    CHECK(pg(120)[NBNX_OFF_CMD_TAIL] == 4);
     CHECK(mb_commands(mb, cmds, 5) == 5);
     CHECK(cmds[0].b[0] == 1 && cmds[4].b[0] == 5);
     CHECK(mb_commands(mb, cmds, 64) == 3);
@@ -710,9 +710,9 @@ static void test_torn_command_counted_not_applied(void)
     CHECK(mb_commands(mb, cmds, 64) == 0);
     CHECK(mb_bad(mb) == 1 && mb_cmds(mb) == 0);
     tick();
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_BADSUM);
-    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 5);
-    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == pg(120)[SLNX_OFF_CMD_HEAD]);   /* skipped, not retried */
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == NBNX_RS_BADSUM);
+    CHECK(pg(120)[NBNX_OFF_REPLY_SEQ] == 5);
+    CHECK(pg(120)[NBNX_OFF_CMD_TAIL] == pg(120)[NBNX_OFF_CMD_HEAD]);   /* skipped, not retried */
     fx_free();
 }
 
@@ -720,17 +720,17 @@ static void test_head_reread_mismatch_skips_tick(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    push_ev(120, SLNX_EV_ON, 60, 100, 0);
-    push_ev(120, SLNX_EV_ON, 64, 100, 0);
-    push_ev(120, SLNX_EV_ON, 67, 100, 0);
+    push_ev(120, NBNX_EV_ON, 60, 100, 0);
+    push_ev(120, NBNX_EV_ON, 64, 100, 0);
+    push_ev(120, NBNX_EV_ON, 67, 100, 0);
     hk_mode = HK_HEAD_RACE;
     CHECK(tick() == 0);
     CHECK(hk_reads10 == 1);                    /* the head moved since the attach: read again */
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 0);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 0);
     int n = tick();
     CHECK(n == 4);
     CHECK(ev[0].data1 == 60 && ev[2].data1 == 67 && ev[3].data1 == 99);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 4);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 4);
     fx_free();
 }
 
@@ -738,34 +738,34 @@ static void test_bad_event_skipped(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    push_ev(120, SLNX_EV_ON | 2, 60, 100, 1);
+    push_ev(120, NBNX_EV_ON | 2, 60, 100, 1);
     push_ev(120, 0xA0, 60, 100, 2);            /* not a key status */
-    push_ev(120, SLNX_EV_ON | 4, 60, 100, 3);  /* no track 4 */
-    push_ev(120, SLNX_EV_CTL | 5, 0, 0x08, 4);
-    push_ev(120, SLNX_EV_OFF | 3, 60, 0, 5);
+    push_ev(120, NBNX_EV_ON | 4, 60, 100, 3);  /* no track 4 */
+    push_ev(120, NBNX_EV_CTL | 5, 0, 0x08, 4);
+    push_ev(120, NBNX_EV_OFF | 3, 60, 0, 5);
     int n = tick();
     CHECK(n == 2);
-    CHECK(ev[0].status == (SLNX_EV_ON | 2) && ev[0].tick == 1);
-    CHECK(ev[1].status == (SLNX_EV_OFF | 3) && ev[1].tick == 5);
+    CHECK(ev[0].status == (NBNX_EV_ON | 2) && ev[0].tick == 1);
+    CHECK(ev[1].status == (NBNX_EV_OFF | 3) && ev[1].tick == 5);
     CHECK(mb_bad(mb) == 3);
-    CHECK(pg(120)[SLNX_OFF_EV_TAIL] == 5);
+    CHECK(pg(120)[NBNX_OFF_EV_TAIL] == 5);
     fx_free();
 }
 
-/* The key events of a Next app: the hold key event (SLNX_EV_CTL), data1 with bit 7 (a key number, not a pitch)
+/* The key events of a Next app: the hold key event (NBNX_EV_CTL), data1 with bit 7 (a key number, not a pitch)
  * and a flags byte with bit 7 in data2 all pass, unchanged. */
 static void test_key_events_pass(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    push_ev(120, SLNX_EV_CTL | 1, 0, 0x18, 1);
-    push_ev(120, SLNX_EV_ON | 2, 0x85, 0xC1, 2);
-    push_ev(120, SLNX_EV_OFF | 2, 0x85, 0xC1, 3);
+    push_ev(120, NBNX_EV_CTL | 1, 0, 0x18, 1);
+    push_ev(120, NBNX_EV_ON | 2, 0x85, 0xC1, 2);
+    push_ev(120, NBNX_EV_OFF | 2, 0x85, 0xC1, 3);
     int n = tick();
     CHECK(n == 3);
-    CHECK(ev[0].status == (SLNX_EV_CTL | 1) && ev[0].data1 == 0 && ev[0].data2 == 0x18 && ev[0].tick == 1);
-    CHECK(ev[1].status == (SLNX_EV_ON | 2) && ev[1].data1 == 0x85 && ev[1].data2 == 0xC1 && ev[1].tick == 2);
-    CHECK(ev[2].status == (SLNX_EV_OFF | 2) && ev[2].data1 == 0x85 && ev[2].data2 == 0xC1 && ev[2].tick == 3);
+    CHECK(ev[0].status == (NBNX_EV_CTL | 1) && ev[0].data1 == 0 && ev[0].data2 == 0x18 && ev[0].tick == 1);
+    CHECK(ev[1].status == (NBNX_EV_ON | 2) && ev[1].data1 == 0x85 && ev[1].data2 == 0xC1 && ev[1].tick == 2);
+    CHECK(ev[2].status == (NBNX_EV_OFF | 2) && ev[2].data1 == 0x85 && ev[2].data2 == 0xC1 && ev[2].tick == 3);
     CHECK(mb_bad(mb) == 0);
     fx_free();
 }
@@ -777,9 +777,9 @@ static void test_attach_drops_old_commands(void)
     push_cmd(120, 1, 0x10, 0, 1);
     push_cmd(120, 2, 0x10, 0, 1);
     CHECK(attach(120) >= 0);
-    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 2);
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_DROPPED);
-    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 2);
+    CHECK(pg(120)[NBNX_OFF_CMD_TAIL] == 2);
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == NBNX_RS_DROPPED);
+    CHECK(pg(120)[NBNX_OFF_REPLY_SEQ] == 2);
     for (int i = 0; i < 5; i++) tick();
     CHECK(mb_commands(mb, cmds, 64) == 0);
     CHECK(mb_cmds(mb) == 0);
@@ -790,16 +790,16 @@ static void test_reply_written(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    pg(120)[SLNX_OFF_REPLY_ST] = 0xEE; pg(120)[SLNX_OFF_REPLY_SEQ] = 0xEE;
+    pg(120)[NBNX_OFF_REPLY_ST] = 0xEE; pg(120)[NBNX_OFF_REPLY_SEQ] = 0xEE;
     mb_reply(mb, 7, 0);
     tick();
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == 0);
-    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 7);
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == 0);
+    CHECK(pg(120)[NBNX_OFF_REPLY_SEQ] == 7);
     mb_reply(mb, 8, 1);
     mb_reply(mb, 9, 2);                        /* only the latest is kept */
     tick();
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == 2);
-    CHECK(pg(120)[SLNX_OFF_REPLY_SEQ] == 9);
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == 2);
+    CHECK(pg(120)[NBNX_OFF_REPLY_SEQ] == 9);
     fx_free();
 }
 
@@ -811,10 +811,10 @@ static void test_state_seqlock(void)
     mb_put_state(mb, (const uint8_t *)"ABCD", 4, 1);
     run(20, 120);
     uint8_t *p = pg(120);
-    CHECK(p[SLNX_OFF_STATE_SEQ] != 0 && !(p[SLNX_OFF_STATE_SEQ] & 1));
-    CHECK(u16(p + SLNX_OFF_STATE_LEN) == 4);
-    CHECK(p[SLNX_OFF_STATE_VER] == 1);
-    CHECK(memcmp(p + SLNX_OFF_STATE, "ABCD", 4) == 0);
+    CHECK(p[NBNX_OFF_STATE_SEQ] != 0 && !(p[NBNX_OFF_STATE_SEQ] & 1));
+    CHECK(u16(p + NBNX_OFF_STATE_LEN) == 4);
+    CHECK(p[NBNX_OFF_STATE_VER] == 1);
+    CHECK(memcmp(p + NBNX_OFF_STATE, "ABCD", 4) == 0);
     CHECK(hk_data_writes == 1 && hk_data_odd);
     CHECK(mb_state_writes(mb) == 1);
     fx_free();
@@ -828,24 +828,24 @@ static void test_state_rate_and_diff(void)
     mb_put_state(mb, (const uint8_t *)"ABCD", 4, 1);
     tick();                                    /* written at once: none since the attach */
     CHECK(mb_state_writes(mb) == 1 && hk_data_n == 4);
-    uint8_t seq1 = pg(120)[SLNX_OFF_STATE_SEQ];
+    uint8_t seq1 = pg(120)[NBNX_OFF_STATE_SEQ];
     for (int i = 0; i < 5; i++) tick();        /* 5 ms later */
     mb_put_state(mb, (const uint8_t *)"ABXD", 4, 1);
     for (int i = 0; i < 14; i++) tick();       /* 19 ms after the first write */
     CHECK(mb_state_writes(mb) == 1);
-    CHECK(memcmp(pg(120) + SLNX_OFF_STATE, "ABCD", 4) == 0);
+    CHECK(memcmp(pg(120) + NBNX_OFF_STATE, "ABCD", 4) == 0);
     tick();                                    /* 20 ms */
     CHECK(mb_state_writes(mb) == 2);
-    CHECK(memcmp(pg(120) + SLNX_OFF_STATE, "ABXD", 4) == 0);
+    CHECK(memcmp(pg(120) + NBNX_OFF_STATE, "ABXD", 4) == 0);
     CHECK(hk_data_writes == 2 && hk_data_n == 1 && hk_data_odd);
-    CHECK(pg(120)[SLNX_OFF_STATE_SEQ] == (uint8_t)(seq1 + 2));
+    CHECK(pg(120)[NBNX_OFF_STATE_SEQ] == (uint8_t)(seq1 + 2));
     mb_put_state(mb, (const uint8_t *)"ABXD", 4, 1);   /* the same again: nothing to write */
     run(100, 120);
     CHECK(mb_state_writes(mb) == 2 && hk_data_writes == 2);
     mb_put_state(mb, (const uint8_t *)"ABX", 3, 2);    /* shorter, new version: LEN and VER only */
     run(100, 120);
     CHECK(mb_state_writes(mb) == 3 && hk_data_writes == 2);
-    CHECK(u16(pg(120) + SLNX_OFF_STATE_LEN) == 3 && pg(120)[SLNX_OFF_STATE_VER] == 2);
+    CHECK(u16(pg(120) + NBNX_OFF_STATE_LEN) == 3 && pg(120)[NBNX_OFF_STATE_VER] == 2);
     fx_free();
 }
 
@@ -857,14 +857,14 @@ static void test_state_rewritten_after_reattach(void)
     mb_put_state(mb, (const uint8_t *)"ABCD", 4, 1);
     tick();
     CHECK(hk_data_writes == 1);
-    uint8_t seq1 = pg(120)[SLNX_OFF_STATE_SEQ];
+    uint8_t seq1 = pg(120)[NBNX_OFF_STATE_SEQ];
     mb_detach(mb, "test");
-    pg(120)[SLNX_OFF_STATE] = 'Z';             /* the page no longer holds what we wrote */
+    pg(120)[NBNX_OFF_STATE] = 'Z';             /* the page no longer holds what we wrote */
     CHECK(attach(120) >= 0);
     tick();
     CHECK(hk_data_writes == 2 && hk_data_n == 4 && hk_data_odd);   /* in full, though the state did not change */
-    CHECK(memcmp(pg(120) + SLNX_OFF_STATE, "ABCD", 4) == 0);
-    CHECK(pg(120)[SLNX_OFF_STATE_SEQ] == (uint8_t)(seq1 + 2));     /* the seq goes on from the page's */
+    CHECK(memcmp(pg(120) + NBNX_OFF_STATE, "ABCD", 4) == 0);
+    CHECK(pg(120)[NBNX_OFF_STATE_SEQ] == (uint8_t)(seq1 + 2));     /* the seq goes on from the page's */
     fx_free();
 }
 
@@ -878,8 +878,8 @@ static void test_busy_link_keeps_everything(void)
         int fails = t_fail;
         fx_init();
         CHECK(attach(120) >= 0);
-        push_ev(120, SLNX_EV_ON, 60, 100, 0);
-        push_ev(120, SLNX_EV_OFF, 60, 0, 1);
+        push_ev(120, NBNX_EV_ON, 60, 100, 0);
+        push_ev(120, NBNX_EV_OFF, 60, 0, 1);
         push_cmd(120, 1, 0x10, 0, 1);
         push_cmd(120, 2, 0x10, 0, 1);
         push_cmd(120, 3, 0x10, 0, 0);          /* bad: counted once, answered once */
@@ -896,13 +896,13 @@ static void test_busy_link_keeps_everything(void)
             if (t == 0) {                      /* what got through before the busy op */
                 CHECK(nev == (k <= 4 ? 0 : 2));
                 CHECK(ncmd == (k <= 5 ? 0 : 3));
-                CHECK((pg(120)[SLNX_OFF_REPLY_SEQ] == 3) == (k >= 7));
+                CHECK((pg(120)[NBNX_OFF_REPLY_SEQ] == 3) == (k >= 7));
             }
         }
         CHECK(nev == 2 && evs[0] == 0 && evs[1] == 1);
         CHECK(ncmd == 3 && seqs[0] == 1 && seqs[1] == 2 && seqs[2] == 4);
         CHECK(mb_cmds(mb) == 3 && mb_bad(mb) == 1);
-        CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_BADSUM && pg(120)[SLNX_OFF_REPLY_SEQ] == 3);
+        CHECK(pg(120)[NBNX_OFF_REPLY_ST] == NBNX_RS_BADSUM && pg(120)[NBNX_OFF_REPLY_SEQ] == 3);
         CHECK(mb_state(mb) == MB_ATTACHED);
         CHECK(mb_link_errors(mb, NULL, NULL) == 0);
         if (t_fail != fails) printf("  (lock taken after op %d)\n", k);
@@ -916,7 +916,7 @@ static void test_v2_refused(void)
 {
     fx_init();
     header(120, 1);
-    pg(120)[SLNX_OFF_VERSION] = 2;
+    pg(120)[NBNX_OFF_VERSION] = 2;
     nr[0x7F] = 120;
     run(1000, 120);
     CHECK(mb_state(mb) == MB_IDLE);
@@ -932,7 +932,7 @@ static void reattach_with_commands(unsigned session, unsigned session2)
     mb_detach(mb, "test");
     push_cmd(120, 1, 0x10, 0, 1);
     push_cmd(120, 2, 0x10, 0, 1);
-    pg(120)[SLNX_OFF_REPLY_ST] = 0xEE; pg(120)[SLNX_OFF_REPLY_SEQ] = 0xEE;
+    pg(120)[NBNX_OFF_REPLY_ST] = 0xEE; pg(120)[NBNX_OFF_REPLY_SEQ] = 0xEE;
     hdr_session = session2;
     CHECK(attach(120) >= 0);
 }
@@ -945,8 +945,8 @@ static void test_same_session_keeps_commands(void)
     for (int i = 0; i < 5; i++) tick();
     CHECK(mb_commands(mb, cmds, 64) == 2);
     CHECK(cmds[0].b[0] == 1 && cmds[1].b[0] == 2);
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == 0xEE && pg(120)[SLNX_OFF_REPLY_SEQ] == 0xEE);   /* no RS_DROPPED */
-    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 2);
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == 0xEE && pg(120)[NBNX_OFF_REPLY_SEQ] == 0xEE);   /* no RS_DROPPED */
+    CHECK(pg(120)[NBNX_OFF_CMD_TAIL] == 2);
     fx_free();
 }
 
@@ -959,7 +959,7 @@ static void test_same_session_keeps_unpopped(void)
     CHECK(attach(120) >= 0);
     push_cmd(120, 1, 0x10, 0, 1);
     for (int i = 0; i < 5; i++) tick();
-    CHECK(pg(120)[SLNX_OFF_CMD_TAIL] == 1);          /* taken from the ring, not popped */
+    CHECK(pg(120)[NBNX_OFF_CMD_TAIL] == 1);          /* taken from the ring, not popped */
     mb_detach(mb, "test");
     CHECK(attach(120) >= 0);
     CHECK(mb_same_session(mb) == 1);
@@ -993,7 +993,7 @@ static void test_new_session_drops_commands(void)
     CHECK(mb_same_session(mb) == 0);
     for (int i = 0; i < 5; i++) tick();
     CHECK(mb_commands(mb, cmds, 64) == 0);
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_DROPPED && pg(120)[SLNX_OFF_REPLY_SEQ] == 2);
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == NBNX_RS_DROPPED && pg(120)[NBNX_OFF_REPLY_SEQ] == 2);
     fx_free();
 }
 
@@ -1004,7 +1004,7 @@ static void test_session_zero_is_new(void)
     CHECK(mb_same_session(mb) == 0);
     for (int i = 0; i < 5; i++) tick();
     CHECK(mb_commands(mb, cmds, 64) == 0);
-    CHECK(pg(120)[SLNX_OFF_REPLY_ST] == SLNX_RS_DROPPED);
+    CHECK(pg(120)[NBNX_OFF_REPLY_ST] == NBNX_RS_DROPPED);
     fx_free();
 }
 
@@ -1012,11 +1012,11 @@ static void test_event_key_time(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    pg(120)[SLNX_OFF_TICK] = 1000 & 0xFF; pg(120)[SLNX_OFF_TICK + 1] = 1000 >> 8;
-    push_ev(120, SLNX_EV_ON, 60, 100, (1000 - 7) & 0xFF);
+    pg(120)[NBNX_OFF_TICK] = 1000 & 0xFF; pg(120)[NBNX_OFF_TICK + 1] = 1000 >> 8;
+    push_ev(120, NBNX_EV_ON, 60, 100, (1000 - 7) & 0xFF);
     CHECK(tick() == 1);
     CHECK(ev[0].key_us == now - 7000);
-    push_ev(120, SLNX_EV_OFF, 60, 0, (1000 + 3) & 0xFF);   /* a tick ahead of the header's wraps: old */
+    push_ev(120, NBNX_EV_OFF, 60, 0, (1000 + 3) & 0xFF);   /* a tick ahead of the header's wraps: old */
     CHECK(tick() == 1);
     CHECK(now - ev[0].key_us == 253000);
     fx_free();
@@ -1048,8 +1048,8 @@ static void test_slot_written_in_chunks(void)
     CHECK(bw[4].off == 1 && bw[4].n == 3);
     CHECK(bw[5].off == 0 && bw[5].n == 1);
     uint8_t *s = slot_p(0);
-    CHECK(s[SLNX_SLOT_SEQ] == 2 && s[SLNX_SLOT_VER] == 9 && u16(s + SLNX_SLOT_LEN) == 300);
-    CHECK(memcmp(s + SLNX_BULK_HDR, img, 300) == 0);
+    CHECK(s[NBNX_SLOT_SEQ] == 2 && s[NBNX_SLOT_VER] == 9 && u16(s + NBNX_SLOT_LEN) == 300);
+    CHECK(memcmp(s + NBNX_BULK_HDR, img, 300) == 0);
     CHECK(mb_slot_writes(mb) == 1);
     CHECK(bulk_ops_max <= 1);
     fx_free();
@@ -1080,8 +1080,8 @@ static void test_slot_put_mid_write_restarts(void)
     mb_put_slot(mb, 0, img2, 200, 2);
     run(30, 120);
     uint8_t *s = slot_p(0);
-    CHECK(memcmp(s + SLNX_BULK_HDR, img2, 200) == 0);
-    CHECK(u16(s + SLNX_SLOT_LEN) == 200 && s[SLNX_SLOT_VER] == 2 && !(s[0] & 1));
+    CHECK(memcmp(s + NBNX_BULK_HDR, img2, 200) == 0);
+    CHECK(u16(s + NBNX_SLOT_LEN) == 200 && s[NBNX_SLOT_VER] == 2 && !(s[0] & 1));
     for (int i = 1; i < bw_n; i++) CHECK(bw[i].seq_before & 1);   /* never even in between */
     CHECK(mb_slot_writes(mb) == 1);
     fx_free();
@@ -1119,13 +1119,13 @@ static void test_reattach_rewrites_slots(void)
     run(60, 120);
     CHECK(mb_slot_writes(mb) == 2 && slot_p(0)[0] == 2 && slot_p(5)[0] == 2);
     mb_detach(mb, "test");
-    memset(slot_p(0) + SLNX_BULK_HDR, 0, 100); memset(slot_p(5) + SLNX_BULK_HDR, 0, 100);
+    memset(slot_p(0) + NBNX_BULK_HDR, 0, 100); memset(slot_p(5) + NBNX_BULK_HDR, 0, 100);
     CHECK(attach(120) >= 0);
     CHECK(mb_slot_writes(mb) == 0 && mb_same_session(mb) == 1);
     run(60, 120);
     CHECK(mb_slot_writes(mb) == 2);
     CHECK(slot_p(0)[0] == 4 && slot_p(5)[0] == 4);
-    CHECK(memcmp(slot_p(0) + SLNX_BULK_HDR, img, 100) == 0 && memcmp(slot_p(5) + SLNX_BULK_HDR, img, 100) == 0);
+    CHECK(memcmp(slot_p(0) + NBNX_BULK_HDR, img, 100) == 0 && memcmp(slot_p(5) + NBNX_BULK_HDR, img, 100) == 0);
     fx_free();
 }
 
@@ -1141,7 +1141,7 @@ static void test_no_bulk_page_no_write(void)
     mb_put_slot(mb, 3, img, 20, 1);
     run(100, 120);
     CHECK(mb_slot_writes(mb) == 1);
-    CHECK(slot_p(3)[0] == 2 && memcmp(slot_p(3) + SLNX_BULK_HDR, img, 20) == 0);
+    CHECK(slot_p(3)[0] == 2 && memcmp(slot_p(3) + NBNX_BULK_HDR, img, 20) == 0);
     CHECK(bw_n > 0);
     for (int i = 0; i < bw_n; i++) CHECK(bw[i].slot == 3);
     fx_free();
@@ -1169,7 +1169,7 @@ static void test_v3_refused(void)
 {
     fx_init();
     header(120, 1);
-    pg(120)[SLNX_OFF_VERSION] = 3;
+    pg(120)[NBNX_OFF_VERSION] = 3;
     nr[0x7F] = 120;
     run(1000, 120);
     CHECK(mb_state(mb) == MB_IDLE);
@@ -1177,7 +1177,7 @@ static void test_v3_refused(void)
     fx_free();
 }
 
-static uint8_t fimg[SLNX_FILE_MAX];
+static uint8_t fimg[NBNX_FILE_MAX];
 static void ffill(unsigned n, uint8_t base) { for (unsigned i = 0; i < n; i++) fimg[i] = (uint8_t)(base + i * 13 + (i >> 8)); }
 static uint8_t *fbyte(unsigned i) { return pg(i >> 13 == 0 ? FP0 : i >> 13 == 1 ? FP1 : FP2) + (i & 8191); }
 static uint32_t crc_of(const uint8_t *p, unsigned n) { return crc32_final(crc32_update(CRC32_INIT, p, (uint16_t)n)); }
@@ -1196,13 +1196,13 @@ static void file_setup(void)
 static void next_write(unsigned n, uint8_t kind, uint8_t who, uint8_t seq)
 {
     uint8_t *p = pg(120);
-    p[SLNX_OFF_F_SEQ] = (uint8_t)(seq - 1);
+    p[NBNX_OFF_F_SEQ] = (uint8_t)(seq - 1);
     for (unsigned i = 0; i < n; i++) *fbyte(i) = fimg[i];
-    p[SLNX_OFF_F_WHO] = who; p[SLNX_OFF_F_KIND] = kind;
-    p[SLNX_OFF_F_LEN] = (uint8_t)n; p[SLNX_OFF_F_LEN + 1] = (uint8_t)(n >> 8);
+    p[NBNX_OFF_F_WHO] = who; p[NBNX_OFF_F_KIND] = kind;
+    p[NBNX_OFF_F_LEN] = (uint8_t)n; p[NBNX_OFF_F_LEN + 1] = (uint8_t)(n >> 8);
     uint32_t c = crc_of(fimg, n);
-    for (int i = 0; i < 4; i++) p[SLNX_OFF_F_CRC + i] = (uint8_t)(c >> (8 * i));
-    p[SLNX_OFF_F_SEQ] = seq;
+    for (int i = 0; i < 4; i++) p[NBNX_OFF_F_CRC + i] = (uint8_t)(c >> (8 * i));
+    p[NBNX_OFF_F_SEQ] = seq;
 }
 
 static void test_file_put_in_pieces(void)
@@ -1213,15 +1213,15 @@ static void test_file_put_in_pieces(void)
     CHECK(!mb_file_put_done(mb));
     run(40, 120);
     int data = 0, last = -1;
-    for (int i = 0; i < fw_n; i++) if (fw[i].kind == 2) { data++; CHECK(fw[i].n <= SLNX_FILE_CHUNK); last = i; }
+    for (int i = 0; i < fw_n; i++) if (fw[i].kind == 2) { data++; CHECK(fw[i].n <= NBNX_FILE_CHUNK); last = i; }
     CHECK(data == 8);
     /* odd F_SEQ, 8 data pieces, the fields, F_SEQ even last */
     CHECK(fw[0].kind == 0 && fw[1].kind == 2);
     CHECK(fw[fw_n - 2].kind == 1 && fw[fw_n - 1].kind == 0 && last == fw_n - 3);
     uint8_t *p = pg(120);
-    CHECK(p[SLNX_OFF_F_WHO] == SLNX_FW_PI && p[SLNX_OFF_F_KIND] == 2 && u16(p + SLNX_OFF_F_LEN) == 1000);
-    CHECK(u32(p + SLNX_OFF_F_CRC) == crc_of(fimg, 1000));
-    CHECK(!(p[SLNX_OFF_F_SEQ] & 1) && p[SLNX_OFF_F_SEQ] != 0);
+    CHECK(p[NBNX_OFF_F_WHO] == NBNX_FW_PI && p[NBNX_OFF_F_KIND] == 2 && u16(p + NBNX_OFF_F_LEN) == 1000);
+    CHECK(u32(p + NBNX_OFF_F_CRC) == crc_of(fimg, 1000));
+    CHECK(!(p[NBNX_OFF_F_SEQ] & 1) && p[NBNX_OFF_F_SEQ] != 0);
     CHECK(memcmp(fbyte(0), fimg, 1000) == 0);
     CHECK(mb_file_put_done(mb) == 1);
     fx_free();
@@ -1230,14 +1230,14 @@ static void test_file_put_in_pieces(void)
 static void test_file_put_seq_odd_while_data(void)
 {
     file_setup();
-    pg(120)[SLNX_OFF_F_SEQ] = 8;
+    pg(120)[NBNX_OFF_F_SEQ] = 8;
     ffill(1000, 9);
     mb_file_put(mb, fimg, 1000, 1);
     run(40, 120);
     CHECK(fw_n == 11);
     CHECK(fw[0].kind == 0 && fw[0].seq_before == 8);
     for (int i = 1; i < fw_n; i++) CHECK(fw[i].seq_before & 1);   /* odd until the last write, which makes it even */
-    CHECK(pg(120)[SLNX_OFF_F_SEQ] == 10);
+    CHECK(pg(120)[NBNX_OFF_F_SEQ] == 10);
     fx_free();
 }
 
@@ -1252,7 +1252,7 @@ static void test_file_put_across_pages(void)
     CHECK(memcmp(pg(FP1), fimg + 8192, 8192) == 0);
     CHECK(memcmp(pg(FP2), fimg + 16384, 20000 - 16384) == 0);
     CHECK(pg(FP2)[20000 - 16384] == 0);
-    CHECK(u16(pg(120) + SLNX_OFF_F_LEN) == 20000);
+    CHECK(u16(pg(120) + NBNX_OFF_F_LEN) == 20000);
     for (int i = 0; i < fw_n; i++)               /* no piece straddles a page */
         if (fw[i].kind == 2) CHECK(fw[i].off / 8192 == (fw[i].off + fw[i].n - 1) / 8192);
     fx_free();
@@ -1261,19 +1261,19 @@ static void test_file_put_across_pages(void)
 static void test_file_put_continues_from_next_write(void)
 {
     file_setup();
-    pg(120)[SLNX_OFF_F_SEQ] = 4;
+    pg(120)[NBNX_OFF_F_SEQ] = 4;
     ffill(100, 1);
     mb_file_put(mb, fimg, 100, 1);
     run(30, 120);
-    CHECK(mb_file_put_done(mb) == 1 && pg(120)[SLNX_OFF_F_SEQ] == 6);
+    CHECK(mb_file_put_done(mb) == 1 && pg(120)[NBNX_OFF_F_SEQ] == 6);
     ffill(200, 2);
-    next_write(200, 1, SLNX_FW_NEXT, 10);        /* the Next writes: F_SEQ 9 then 10 */
+    next_write(200, 1, NBNX_FW_NEXT, 10);        /* the Next writes: F_SEQ 9 then 10 */
     fw_n = 0;
     mb_file_put(mb, fimg, 100, 1);
     run(30, 120);
     CHECK(mb_file_put_done(mb) == 1);
     CHECK(fw[0].kind == 0 && fw[0].seq_before == 10);                 /* read from the page, not the old 6 */
-    CHECK(pg(120)[SLNX_OFF_F_SEQ] == 12);                              /* 11 odd, 12 even: never back, never 10 */
+    CHECK(pg(120)[NBNX_OFF_F_SEQ] == 12);                              /* 11 odd, 12 even: never back, never 10 */
     for (int i = 1; i < fw_n; i++) CHECK(fw[i].seq_before == 11);
     fx_free();
 }
@@ -1281,11 +1281,11 @@ static void test_file_put_continues_from_next_write(void)
 static void test_file_put_seq_wraps_skipping_zero(void)
 {
     file_setup();
-    pg(120)[SLNX_OFF_F_SEQ] = 254;
+    pg(120)[NBNX_OFF_F_SEQ] = 254;
     ffill(10, 1);
     mb_file_put(mb, fimg, 10, 1);
     run(20, 120);
-    CHECK(mb_file_put_done(mb) == 1 && pg(120)[SLNX_OFF_F_SEQ] == 2);
+    CHECK(mb_file_put_done(mb) == 1 && pg(120)[NBNX_OFF_F_SEQ] == 2);
     fx_free();
 }
 
@@ -1310,7 +1310,7 @@ static void test_file_take_ok(void)
 {
     file_setup();
     ffill(5000, 0x40);
-    next_write(5000, 1, SLNX_FW_NEXT, 6);
+    next_write(5000, 1, NBNX_FW_NEXT, 6);
     const uint8_t *img = NULL; uint16_t len = 0; uint8_t kind = 0;
     CHECK(mb_file_taken(mb, &img, &len, &kind) == 0);
     mb_file_take(mb);
@@ -1333,8 +1333,8 @@ static void test_file_take_bad_crc(void)
 {
     file_setup();
     ffill(3000, 0x41);
-    next_write(3000, 1, SLNX_FW_NEXT, 4);
-    pg(120)[SLNX_OFF_F_CRC] ^= 1;
+    next_write(3000, 1, NBNX_FW_NEXT, 4);
+    pg(120)[NBNX_OFF_F_CRC] ^= 1;
     mb_file_take(mb);
     CHECK(take_result() == -1);
     fx_free();
@@ -1344,11 +1344,11 @@ static void test_file_take_not_next(void)
 {
     file_setup();
     ffill(3000, 0x42);
-    next_write(3000, 1, SLNX_FW_PI, 4);
+    next_write(3000, 1, NBNX_FW_PI, 4);
     mb_file_take(mb);
     CHECK(take_result() == -1);
-    next_write(3000, 1, SLNX_FW_NEXT, 5);
-    pg(120)[SLNX_OFF_F_SEQ] = 5 | 1;             /* odd: mid-write */
+    next_write(3000, 1, NBNX_FW_NEXT, 5);
+    pg(120)[NBNX_OFF_F_SEQ] = 5 | 1;             /* odd: mid-write */
     mb_file_take(mb);
     CHECK(take_result() == -1);
     fx_free();
@@ -1358,7 +1358,7 @@ static void test_file_take_seq_moved(void)
 {
     file_setup();
     ffill(3000, 0x43);
-    next_write(3000, 1, SLNX_FW_NEXT, 4);
+    next_write(3000, 1, NBNX_FW_NEXT, 4);
     hk_move_at = 5;                              /* the fake Next moves F_SEQ during the fifth data read */
     mb_file_take(mb);
     CHECK(take_result() == -1);
@@ -1369,9 +1369,9 @@ static void test_file_take_too_long(void)
 {
     file_setup();
     ffill(100, 0x44);
-    next_write(100, 1, SLNX_FW_NEXT, 4);
-    pg(120)[SLNX_OFF_F_LEN] = (uint8_t)((SLNX_FILE_MAX + 1) & 0xFF);
-    pg(120)[SLNX_OFF_F_LEN + 1] = (uint8_t)((SLNX_FILE_MAX + 1) >> 8);
+    next_write(100, 1, NBNX_FW_NEXT, 4);
+    pg(120)[NBNX_OFF_F_LEN] = (uint8_t)((NBNX_FILE_MAX + 1) & 0xFF);
+    pg(120)[NBNX_OFF_F_LEN + 1] = (uint8_t)((NBNX_FILE_MAX + 1) >> 8);
     mb_file_take(mb);
     CHECK(take_result() == -1);
     fx_free();
@@ -1384,7 +1384,7 @@ static void test_file_take_page_none(void)
     hdr_f[0] = 0xFF;
     CHECK(attach(120) >= 0);
     ffill(100, 0x45);
-    next_write(100, 1, SLNX_FW_NEXT, 4);
+    next_write(100, 1, NBNX_FW_NEXT, 4);
     mb_file_take(mb);
     CHECK(take_result() == -1);
     fx_free();
@@ -1407,7 +1407,7 @@ static void test_slots_before_file(void)
     CHECK(mb_slot_writes(mb) == 1 && mb_file_put_done(mb) == 1);
     CHECK(slot_done_at >= 0 && file_started_at > slot_done_at);
     CHECK(bulk_ops_max <= 1);
-    CHECK(memcmp(slot_p(0) + SLNX_BULK_HDR, img, 600) == 0 && memcmp(fbyte(0), fimg, 1000) == 0);
+    CHECK(memcmp(slot_p(0) + NBNX_BULK_HDR, img, 600) == 0 && memcmp(fbyte(0), fimg, 1000) == 0);
     fx_free();
 }
 
@@ -1416,7 +1416,7 @@ static void test_fbusy_keeps_attached(void)
     fx_init();
     CHECK(attach(120) >= 0);
     CHECK(run(200, 120) < 0);
-    pg(120)[SLNX_OFF_FLAGS] = SLNX_FLAG_FBUSY;
+    pg(120)[NBNX_OFF_FLAGS] = NBNX_FLAG_FBUSY;
     CHECK(run(2500, -1) < 0);
     CHECK(mb_state(mb) == MB_ATTACHED);
     long t = run(1000, -1);
@@ -1431,9 +1431,9 @@ static void test_fbusy_cleared_restarts_hb_clock(void)
 {
     fx_init();
     CHECK(attach(120) >= 0);
-    pg(120)[SLNX_OFF_FLAGS] = SLNX_FLAG_FBUSY;
+    pg(120)[NBNX_OFF_FLAGS] = NBNX_FLAG_FBUSY;
     CHECK(run(2000, -1) < 0);
-    pg(120)[SLNX_OFF_FLAGS] = 0;
+    pg(120)[NBNX_OFF_FLAGS] = 0;
     CHECK(run(400, -1) < 0);
     CHECK(mb_state(mb) == MB_ATTACHED);
     long t = run(1000, -1);
@@ -1466,7 +1466,7 @@ static void test_detach_drops_file_job(void)
     run(100, 120);
     CHECK(fw_n == n && mb_file_put_done(mb) == 0);
     ffill(5000, 8);
-    next_write(5000, 1, SLNX_FW_NEXT, 4);
+    next_write(5000, 1, NBNX_FW_NEXT, 4);
     mb_file_take(mb);
     run(5, 120);
     mb_detach(mb, "test");
@@ -1475,8 +1475,40 @@ static void test_detach_drops_file_job(void)
     fx_free();
 }
 
+/* ---- NBNX v5 ---- */
+
+static void test_old_magic_never_attached(void)
+{
+    int v;
+    for (v = 4; v <= 5; v++) {            /* the retired magic (S, L, N, X): no attach, whatever the version */
+        fx_init();
+        header(120, 1);
+        pg(120)[0] = 'S'; pg(120)[1] = 'L'; pg(120)[2] = 'N'; pg(120)[3] = 'X';
+        pg(120)[NBNX_OFF_VERSION] = (uint8_t)v;
+        nr[0x7F] = 120;
+        run(1000, 120);
+        CHECK(mb_state(mb) == MB_IDLE);
+        fx_free();
+    }
+}
+
+static void test_version_4_refused(void)
+{
+    fx_init();
+    header(120, 1);
+    pg(120)[NBNX_OFF_VERSION] = 4;
+    nr[0x7F] = 120;
+    run(1000, 120);
+    CHECK(mb_state(mb) == MB_IDLE);
+    CHECK(strcmp(mb_reason(mb), "version") == 0);
+    CHECK(NBNX_VERSION == 5);
+    fx_free();
+}
+
 int main(void)
 {
+    RUN(test_old_magic_never_attached);
+    RUN(test_version_4_refused);
     RUN(attaches_on_valid_magic);
     RUN(ignores_reserved_page);
     RUN(ignores_bram_page);

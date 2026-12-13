@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX event ring, Z80 side (proto/slnx.h): portable C, built by z88dk for the Next app and by cc for the host
+/* NBNX event ring, Z80 side (proto/nbnx.h): portable C, built by z88dk for the Next app and by cc for the host
  * test (next/tests/test_evring.c). One producer only: the keyboard ISR (next/common/kbd.asm), or code that runs
  * with interrupts off. No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #ifndef EVRING_H

@@ -9,7 +9,7 @@
 #include "scr_host.h"
 #include "kbd.h"
 #include "bulk.h"
-#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbnx.h"
 #include "../../proto/sloop_page.h"
 #include "../../proto/sloop_cmd.h"
 #include "../pages.h"
@@ -311,15 +311,15 @@ static void post(void)
     uint8_t *s = host_bulk1;
     uint16_t n = im_len();
 
-    s[SLNX_SLOT_SEQ] = (uint8_t)(seqn + 1);
-    memcpy(s + SLNX_BULK_HDR, im, n);
-    s[SLNX_SLOT_VER] = SLG_VER;
-    s[SLNX_SLOT_LEN] = (uint8_t)n;
-    s[SLNX_SLOT_LEN + 1] = (uint8_t)(n >> 8);
+    s[NBNX_SLOT_SEQ] = (uint8_t)(seqn + 1);
+    memcpy(s + NBNX_BULK_HDR, im, n);
+    s[NBNX_SLOT_VER] = SLG_VER;
+    s[NBNX_SLOT_LEN] = (uint8_t)n;
+    s[NBNX_SLOT_LEN + 1] = (uint8_t)(n >> 8);
     seqn = (uint8_t)(seqn + 2);
     if (!seqn)
         seqn = 2;
-    s[SLNX_SLOT_SEQ] = seqn;
+    s[NBNX_SLOT_SEQ] = seqn;
 }
 
 /* ---- the screen ---- */
@@ -414,7 +414,7 @@ static void fresh_view(void)
 
 static void tear(void)
 {
-    host_bulk1[SLNX_SLOT_SEQ] = (uint8_t)(host_bulk1[SLNX_SLOT_SEQ] + 1);   /* the Pi started writing again */
+    host_bulk1[NBNX_SLOT_SEQ] = (uint8_t)(host_bulk1[NBNX_SLOT_SEQ] + 1);   /* the Pi started writing again */
 }
 
 static void test_fetch_rejects_odd_and_moved(void)
@@ -425,13 +425,13 @@ static void test_fetch_rejects_odd_and_moved(void)
 
     env();
     post();
-    host_bulk1[SLNX_SLOT_SEQ] |= 1;                       /* being written */
+    host_bulk1[NBNX_SLOT_SEQ] |= 1;                       /* being written */
     memset(dst, 0xAA, sizeof dst);
     CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0);
     CHECK(seq == 0 && dst[0] == 0xAA);
-    host_bulk1[SLNX_SLOT_SEQ] &= 0xFE;                    /* done */
+    host_bulk1[NBNX_SLOT_SEQ] &= 0xFE;                    /* done */
     CHECK(pg_fetch(dst, SLG_MAX, &seq) == 1);
-    CHECK(seq == host_bulk1[SLNX_SLOT_SEQ] && memcmp(dst, im, im_len()) == 0);
+    CHECK(seq == host_bulk1[NBNX_SLOT_SEQ] && memcmp(dst, im, im_len()) == 0);
     CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0);             /* the same seq: nothing new */
     y = seq;
     post();
@@ -455,8 +455,8 @@ static void test_fetch_rejects_odd_and_moved(void)
     draw();
     bk_test_mid = 0;
     CHECK(host_cells == 0 && changed() == 0);
-    host_bulk1[SLNX_SLOT_SEQ] &= 0xFE;                    /* the Pi finished it: drawn now */
-    host_bulk1[SLNX_SLOT_SEQ] = (uint8_t)(host_bulk1[SLNX_SLOT_SEQ] + 2);
+    host_bulk1[NBNX_SLOT_SEQ] &= 0xFE;                    /* the Pi finished it: drawn now */
+    host_bulk1[NBNX_SLOT_SEQ] = (uint8_t)(host_bulk1[NBNX_SLOT_SEQ] + 2);
     draw();
     CHECK(host_cells > 0 && changed_inside(&r));
 }
@@ -468,7 +468,7 @@ static void test_fetch_ignores_seq0(void)
 
     env();
     post();
-    host_bulk1[SLNX_SLOT_SEQ] = 0;                        /* cleared at attach */
+    host_bulk1[NBNX_SLOT_SEQ] = 0;                        /* cleared at attach */
     memset(dst, 0xAA, sizeof dst);
     CHECK(pg_fetch(dst, SLG_MAX, &seq) == 0 && dst[0] == 0xAA);
     fresh_view();
@@ -478,7 +478,7 @@ static void test_fetch_ignores_seq0(void)
     CHECK(host_cells == 0);
     /* an empty image (the Pi on a view with no page) copies nothing, and nothing is drawn */
     post();
-    host_bulk1[SLNX_SLOT_LEN] = host_bulk1[SLNX_SLOT_LEN + 1] = 0;
+    host_bulk1[NBNX_SLOT_LEN] = host_bulk1[NBNX_SLOT_LEN + 1] = 0;
     CHECK(pg_fetch(dst, SLG_MAX, &seq) == 1 && dst[0] == 0xAA);
     draw();
     CHECK(host_cells == 0);
@@ -512,7 +512,7 @@ static void test_first_draw_waits_for_image(void)
     memset(host_tdef, 0x5A, sizeof host_tdef);
     memcpy(before, host_tdef, sizeof before);
     fresh_view();
-    host_bulk1[SLNX_SLOT_SEQ] = 0;
+    host_bulk1[NBNX_SLOT_SEQ] = 0;
     open_on_clear(SLG_B_ENV);
     memset(host_ch, 7, sizeof host_ch);                   /* the screen before */
     snap();

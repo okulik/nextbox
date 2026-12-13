@@ -22,7 +22,7 @@
 #include "cmdring.h"              /* cr_send: ENTER is SLC_REC when connected */
 #include "../proto/sloop_cmd.h"   /* SLC_REC */
 #include "nb_release.h"           /* NB_INSTALL_NEX */
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #ifdef __SDCC
 #include "sloop_launch.h"         /* LAUNCH_DEVFILE (the Makefile): a path, or not defined */
 #else
@@ -162,7 +162,7 @@ uint8_t launch_choose(void)
         else
             nbb.ring[nbb.nring++] = p;
     }
-    MB[SLNX_OFF_FLAGS] &= (uint8_t)~SLNX_FLAG_DEV;   /* launched from its payload (spec row 216) */
+    MB[NBNX_OFF_FLAGS] &= (uint8_t)~NBNX_FLAG_DEV;   /* launched from its payload (spec row 216) */
     nbb.mb = app_page;
     if (LV.ui == LV_START) {          /* else the file error of launch_mode */
         m = nbb_choose(L_INST);

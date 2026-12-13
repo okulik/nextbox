@@ -10,7 +10,7 @@
 #include "../shared.h"
 #include "../../proto/sloop_cmd.h"
 #include "../../proto/sloop_pattern.h"
-#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbnx.h"
 
 static uint8_t ops[256];
 static uint8_t args[256][5];
@@ -183,17 +183,17 @@ static void test_view_sent_at_switch(void)
 
 /* ---- the pattern copies ---- */
 
-static uint8_t bulk[4 * SLNX_BULK_SLOT];
+static uint8_t bulk[4 * NBNX_BULK_SLOT];
 
 static void put_slot(uint8_t k, uint8_t seq, uint16_t len, uint8_t fill)
 {
-    uint8_t *p = bulk + k * SLNX_BULK_SLOT;
+    uint8_t *p = bulk + k * NBNX_BULK_SLOT;
 
-    p[SLNX_SLOT_SEQ] = seq;
-    p[SLNX_SLOT_VER] = SLP_VER;
-    p[SLNX_SLOT_LEN] = (uint8_t)len;
-    p[SLNX_SLOT_LEN + 1] = (uint8_t)(len >> 8);
-    memset(p + SLNX_BULK_HDR, fill, len);
+    p[NBNX_SLOT_SEQ] = seq;
+    p[NBNX_SLOT_VER] = SLP_VER;
+    p[NBNX_SLOT_LEN] = (uint8_t)len;
+    p[NBNX_SLOT_LEN + 1] = (uint8_t)(len >> 8);
+    memset(p + NBNX_BULK_HDR, fill, len);
 }
 
 static void test_slots_copied_once(void)
@@ -229,7 +229,7 @@ static void test_slot_odd_not_copied(void)
     put_slot(2, 3, SLP_IMAGE_LEN, 0x55);      /* the Pi is writing it */
     CHECK(al_slots(&s, bulk) == 0);
     CHECK(al_slots(&s, bulk) == 0);
-    bulk[2 * SLNX_BULK_SLOT + SLNX_SLOT_SEQ] = 4;   /* done: taken on the next frame */
+    bulk[2 * NBNX_BULK_SLOT + NBNX_SLOT_SEQ] = 4;   /* done: taken on the next frame */
     CHECK(al_slots(&s, bulk) == 0x04);
     CHECK(PAT(2)[100] == 0x55);
     put_slot(2, 5, SLP_IMAGE_LEN, 0x66);      /* written again */
@@ -245,7 +245,7 @@ static uint8_t tear_k;
 
 static void tear(void)
 {
-    bulk[tear_k * SLNX_BULK_SLOT + SLNX_SLOT_SEQ] |= 1;   /* the Pi started writing it again */
+    bulk[tear_k * NBNX_BULK_SLOT + NBNX_SLOT_SEQ] |= 1;   /* the Pi started writing it again */
 }
 
 static void test_slot_torn_clears_ok(void)

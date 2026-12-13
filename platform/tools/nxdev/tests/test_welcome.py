@@ -53,7 +53,7 @@ class WelcomeTest(unittest.TestCase):
         self.out = io.StringIO()
         # after a soft reset: NR 0x7F still names the spike app's mailbox page, the old dev page says "jumped"
         self.fake.nr[0x7F] = 221
-        self.fake.sram[page_phys(221):page_phys(221) + 4] = b"SLNX"
+        self.fake.sram[page_phys(221):page_phys(221) + 4] = b"NBNX"
         self.fake.sram[page_phys(DEV):page_phys(DEV) + 5] = b"SLDV\x02"
         self.fake.bram5[FLAGS] = 0x0C
 

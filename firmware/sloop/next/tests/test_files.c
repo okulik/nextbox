@@ -16,7 +16,7 @@
 #include "../cards.h"
 #include "../open.h"
 #include "../../proto/sloop_cmd.h"
-#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbnx.h"
 
 /* What main.c, the mailbox and the platform own on the Next */
 sl_view_t app_view;
@@ -28,9 +28,9 @@ char app_msg[SLS_MSG_LEN + 1];
 uint8_t app_again;
 uint16_t app_frames;
 uint8_t app_list_page = 70;
-uint8_t mb_file[SLNX_FILE_PAGES] = { 1, 2, 3 };
-volatile uint8_t files_host_ctl[SLNX_HDR_LEN + 16];
-uint8_t files_host_list[SLNX_FILE_PAGE];
+uint8_t mb_file[NBNX_FILE_PAGES] = { 1, 2, 3 };
+volatile uint8_t files_host_ctl[NBNX_HDR_LEN + 16];
+uint8_t files_host_list[NBNX_FILE_PAGE];
 
 #define DIR   "C:/NEXTBOX/SLOOP"
 #define SONG1 DIR "/SONG-001.nxb"
@@ -41,7 +41,7 @@ uint8_t files_host_list[SLNX_FILE_PAGE];
 
 /* ---- the file area (farea.h), over files_host_ctl ---- */
 
-static uint8_t area[SLNX_FILE_PAGES][SLNX_FILE_PAGE];
+static uint8_t area[NBNX_FILE_PAGES][NBNX_FILE_PAGE];
 static uint8_t area_cur;
 
 void fa_map(uint8_t i)
@@ -52,53 +52,53 @@ void fa_map(uint8_t i)
 uint8_t *fa_ptr(uint16_t off)
 {
     fa_map((uint8_t)(off >> 13));
-    return &area[area_cur][off & (SLNX_FILE_PAGE - 1)];
+    return &area[area_cur][off & (NBNX_FILE_PAGE - 1)];
 }
 
 void fa_begin(void)
 {
-    CTL[SLNX_OFF_F_SEQ] |= 1;
-    CTL[SLNX_OFF_F_WHO] = SLNX_FW_NONE;
+    CTL[NBNX_OFF_F_SEQ] |= 1;
+    CTL[NBNX_OFF_F_WHO] = NBNX_FW_NONE;
 }
 
 static void fields(uint16_t len, uint32_t crc, uint8_t kind, uint8_t who)
 {
-    CTL[SLNX_OFF_F_LEN] = (uint8_t)len;
-    CTL[SLNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
-    CTL[SLNX_OFF_F_CRC] = (uint8_t)crc;
-    CTL[SLNX_OFF_F_CRC + 1] = (uint8_t)(crc >> 8);
-    CTL[SLNX_OFF_F_CRC + 2] = (uint8_t)(crc >> 16);
-    CTL[SLNX_OFF_F_CRC + 3] = (uint8_t)(crc >> 24);
-    CTL[SLNX_OFF_F_KIND] = kind;
-    CTL[SLNX_OFF_F_WHO] = who;
+    CTL[NBNX_OFF_F_LEN] = (uint8_t)len;
+    CTL[NBNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
+    CTL[NBNX_OFF_F_CRC] = (uint8_t)crc;
+    CTL[NBNX_OFF_F_CRC + 1] = (uint8_t)(crc >> 8);
+    CTL[NBNX_OFF_F_CRC + 2] = (uint8_t)(crc >> 16);
+    CTL[NBNX_OFF_F_CRC + 3] = (uint8_t)(crc >> 24);
+    CTL[NBNX_OFF_F_KIND] = kind;
+    CTL[NBNX_OFF_F_WHO] = who;
 }
 
 static void seq_even(void)
 {
-    uint8_t s = (uint8_t)((CTL[SLNX_OFF_F_SEQ] + 1) & 0xFE);
+    uint8_t s = (uint8_t)((CTL[NBNX_OFF_F_SEQ] + 1) & 0xFE);
 
-    CTL[SLNX_OFF_F_SEQ] = s ? s : 2;
+    CTL[NBNX_OFF_F_SEQ] = s ? s : 2;
 }
 
 static int n_fa_end;
 
 void fa_end(uint16_t len, uint32_t crc, uint8_t kind)
 {
-    fields(len, crc, kind, SLNX_FW_NEXT);
+    fields(len, crc, kind, NBNX_FW_NEXT);
     seq_even();
     n_fa_end++;
 }
 
 uint8_t fa_ready(uint16_t *len, uint32_t *crc, uint8_t *kind)
 {
-    uint8_t s = CTL[SLNX_OFF_F_SEQ];
+    uint8_t s = CTL[NBNX_OFF_F_SEQ];
 
-    if (s == 0 || (s & 1) || CTL[SLNX_OFF_F_WHO] != SLNX_FW_PI)
+    if (s == 0 || (s & 1) || CTL[NBNX_OFF_F_WHO] != NBNX_FW_PI)
         return 0;
-    *len = (uint16_t)(CTL[SLNX_OFF_F_LEN] | CTL[SLNX_OFF_F_LEN + 1] << 8);
-    *crc = (uint32_t)CTL[SLNX_OFF_F_CRC] | (uint32_t)CTL[SLNX_OFF_F_CRC + 1] << 8 |
-           (uint32_t)CTL[SLNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[SLNX_OFF_F_CRC + 3] << 24;
-    *kind = CTL[SLNX_OFF_F_KIND];
+    *len = (uint16_t)(CTL[NBNX_OFF_F_LEN] | CTL[NBNX_OFF_F_LEN + 1] << 8);
+    *crc = (uint32_t)CTL[NBNX_OFF_F_CRC] | (uint32_t)CTL[NBNX_OFF_F_CRC + 1] << 8 |
+           (uint32_t)CTL[NBNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[NBNX_OFF_F_CRC + 3] << 24;
+    *kind = CTL[NBNX_OFF_F_KIND];
     return 1;
 }
 
@@ -131,7 +131,7 @@ static uint8_t pi_take_res;                       /* SLF_R_* of the next take */
 static uint8_t pi_dead;                           /* the Pi takes the commands but never answers them */
 static uint8_t pi_cfg_bad;                        /* the Pi answers a settings make with SLF_R_NOROOM */
 static uint8_t ring_full_a0, ring_full_n;         /* the ring refuses the next ring_full_n SLC_FILE ring_full_a0 */
-static uint8_t taken[SLNX_FILE_MAX];
+static uint8_t taken[NBNX_FILE_MAX];
 static uint16_t taken_len;
 static uint8_t taken_kind;
 static int n_taken;
@@ -217,25 +217,25 @@ static void pi_step(void)
     }
     if (pi_cmd == SLF_MAKE_SONG || pi_cmd == SLF_MAKE_CFG) {
         len = kind == SLF_K_SONG ? SONG_LEN : CFGI_LEN;
-        CTL[SLNX_OFF_F_SEQ] |= 1;
+        CTL[NBNX_OFF_F_SEQ] |= 1;
         area_put(kind == SLF_K_SONG ? pi_song : pi_cfg, len);
         fields(len, crc32_final(crc32_update(CRC32_INIT, kind == SLF_K_SONG ? pi_song : pi_cfg, len)), kind,
-               SLNX_FW_PI);
+               NBNX_FW_PI);
         seq_even();
         app_view.job = SLS_J_MADE;
         app_view.job_res = kind == SLF_K_CFG && pi_cfg_bad ? SLF_R_NOROOM : SLF_R_OK;
         app_view.job_chg = kind == SLF_K_SONG ? app_view.chg : app_view.cfg_chg;
     } else {
-        len = (uint16_t)(CTL[SLNX_OFF_F_LEN] | CTL[SLNX_OFF_F_LEN + 1] << 8);
-        crc = (uint32_t)CTL[SLNX_OFF_F_CRC] | (uint32_t)CTL[SLNX_OFF_F_CRC + 1] << 8 |
-              (uint32_t)CTL[SLNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[SLNX_OFF_F_CRC + 3] << 24;
+        len = (uint16_t)(CTL[NBNX_OFF_F_LEN] | CTL[NBNX_OFF_F_LEN + 1] << 8);
+        crc = (uint32_t)CTL[NBNX_OFF_F_CRC] | (uint32_t)CTL[NBNX_OFF_F_CRC + 1] << 8 |
+              (uint32_t)CTL[NBNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[NBNX_OFF_F_CRC + 3] << 24;
         area_get(taken, len);
         taken_len = len;
-        taken_kind = CTL[SLNX_OFF_F_KIND];
+        taken_kind = CTL[NBNX_OFF_F_KIND];
         n_taken++;
         app_view.job = SLS_J_TAKEN;
         app_view.job_res = pi_take_res;
-        if ((CTL[SLNX_OFF_F_SEQ] & 1) || CTL[SLNX_OFF_F_WHO] != SLNX_FW_NEXT || taken_kind != kind ||
+        if ((CTL[NBNX_OFF_F_SEQ] & 1) || CTL[NBNX_OFF_F_WHO] != NBNX_FW_NEXT || taken_kind != kind ||
             crc32_final(crc32_update(CRC32_INIT, taken, len)) != crc)
             app_view.job_res = SLF_R_BAD;
         if (app_view.job_res == SLF_R_OK) {
@@ -596,9 +596,9 @@ static void test_save_stale_made_refused(void)
     unsaved();
     app_view.job = SLS_J_MADE;
     app_view.job_kind = SLF_K_SONG;
-    CTL[SLNX_OFF_F_SEQ] = 4;
-    CTL[SLNX_OFF_F_WHO] = SLNX_FW_PI;
-    CTL[SLNX_OFF_F_KIND] = SLF_K_SONG;
+    CTL[NBNX_OFF_F_SEQ] = 4;
+    CTL[NBNX_OFF_F_WHO] = NBNX_FW_PI;
+    CTL[NBNX_OFF_F_KIND] = SLF_K_SONG;
     pi_dead = 1;
     files_request(FJ_SAVE, 0);
     run(400);
@@ -823,7 +823,7 @@ static void test_open_bad_keeps_song(void)
 
 static void test_open_too_big_refused_before_read(void)
 {
-    static uint8_t big[SLNX_FILE_MAX + 1];
+    static uint8_t big[NBNX_FILE_MAX + 1];
     uint16_t reads;
 
     setup();
