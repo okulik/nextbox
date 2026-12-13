@@ -117,6 +117,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
     uint8_t e, i, c;
 
     B.fd = fd;
+    B.tfd = 0xFF;                       /* no .TMP open (nbb_begin closes one that is) */
     e = nbs_payload(fd, B.hdr, banks, &B.nb);
     B.pay = ((uint32_t)B.nb << 14) + NBS_NEXHDR;
     if (e)
@@ -148,22 +149,28 @@ uint8_t nbb_pages(void)
 
 uint8_t nbb_choose(const char *installed)
 {
-    uint8_t fd, e = 1, nb;
-    int8_t c;
+    uint8_t fd, e, nb;
 
     B.installed = installed;
-    if (!nbb_hw_open(installed, ESX_MODE_READ | ESX_MODE_OPEN_EXIST, &fd)) {
+    e = nbb_hw_open(installed, ESX_MODE_READ | ESX_MODE_OPEN_EXIST, &fd);
+    if (e == ESX_ENOENT) {
+        B.mode = NBB_M_INSTALL;         /* no file: the only plain install */
+        return B.mode;
+    }
+    if (!e) {
         e = nbs_payload(fd, B.inst, 0, &nb);
         nbb_hw_close(fd);
     }
-    if (e || memcmp(B.inst + NBPL_H_FWID, B.hdr + NBPL_H_FWID, 8)) {
-        B.mode = NBB_M_INSTALL;
-    } else if (!memcmp(B.inst, B.hdr, NBPL_HDR)) {
+    if (e)
+        memset(B.inst, 0, NBPL_HDR);    /* not a release: no version to show */
+    if (!e && !memcmp(B.inst, B.hdr, NBPL_HDR)) {
         B.mode = NBB_M_START;
-    } else {
-        c = nbv_cmp((const char *)B.hdr + NBPL_H_VER, (const char *)B.inst + NBPL_H_VER);
-        B.mode = c == NBV_LOWER || c == NBV_UNKNOWN ? NBB_M_ASK : NBB_M_INSTALL;
+        return B.mode;
     }
+    /* another firmware, or no release at all: the order is unknown */
+    B.ask = e || memcmp(B.inst + NBPL_H_FWID, B.hdr + NBPL_H_FWID, 8) ? NBV_UNKNOWN :
+            nbv_cmp((const char *)B.hdr + NBPL_H_VER, (const char *)B.inst + NBPL_H_VER);
+    B.mode = B.ask == NBV_LOWER || B.ask == NBV_UNKNOWN ? NBB_M_ASK : NBB_M_INSTALL;
     return B.mode;
 }
 
@@ -179,8 +186,14 @@ void nbb_begin(void)
 {
     if (B.mode != NBB_M_START && B.mode != NBB_M_INSTALL)
         return;
-    memset(&B.sub, 0, sizeof B - offsetof(nbb_t, sub));   /* the counters: all from sub on */
-    B.err = B.warn = B.pct = B.secs = B.ro = 0;
+    if (B.tfd != 0xFF)
+        nbb_hw_close(B.tfd);            /* a copy cut short: its .TMP handle */
+    memset((uint8_t *)&B + offsetof(nbb_t, sub), 0, sizeof B - offsetof(nbb_t, sub));   /* the counters, sub on */
+    B.err = 0;
+    B.warn = 0;
+    B.pct = 0;
+    B.secs = 0;
+    B.ro = 0;
     B.tfd = 0xFF;
     B.step = NBB_S_WAIT;
     nbb_hw_uart_on();
@@ -364,6 +377,7 @@ static void nbs_check(uint8_t filebusy, uint16_t code)
             nbb_hw_poke(B.boot, 0, NBB_MAGIC, 4);
             nbs_dec32(B.addr, NBB_PAGE0 + ((uint32_t)B.boot << 13));
             B.na = (uint8_t)strlen(B.addr);
+            B.tall = 0;
         }
     } else if (B.sub == NBS_C_LINE) {
         for (i = 0; i < NBB_LINE_STEP && B.lpos < sizeof nbs_la + sizeof nbs_lb - 1 + B.na &&   /* and the CR */
@@ -372,6 +386,8 @@ static void nbs_check(uint8_t filebusy, uint16_t code)
         if (B.lpos == sizeof nbs_la + sizeof nbs_lb - 1 + B.na) {
             B.sub = NBS_C_RUN;
             B.tall = 0;
+        } else if (++B.tall >= NBB_T_PROMPT_S * NBB_FPS) {
+            nbs_fail(NBB_E_NOUART);     /* the UART takes no more bytes */
         }
     } else {
         nbs_follow(filebusy, code);
@@ -390,11 +406,10 @@ static void nbs_wait(uint8_t got)
         nbs_fail(NBB_E_NOUART);
         return;
     }
-    if (B.t == 0 && !nbb_hw_tx(13))
-        return;                         /* the CR again next frame */
-    if (++B.t >= NBB_T_RETRY_S * NBB_FPS)
-        B.t = 0;
-    B.secs = (uint8_t)(++B.tall / NBB_FPS);
+    if (B.t || nbb_hw_tx(13))           /* a CR refused goes again next frame */
+        if (++B.t >= NBB_T_RETRY_S * NBB_FPS)
+            B.t = 0;
+    B.secs = (uint8_t)(++B.tall / NBB_FPS);   /* every frame: a UART that takes nothing still ends in 101 */
 }
 
 /* nbb.path: the folder of the installed file ("" when it has none), or with tmp its .TMP name */
@@ -490,13 +505,13 @@ static void nbs_copy(uint8_t filebusy)
                 e = 0;
             break;
         case NBS_K_RENAME:
-            e = nbb_hw_rename(B.path, B.installed);
-            if (!e) {
-                B.pct = 100;
-                B.step = NBB_S_DONE;
+            if (nbb_hw_rename(B.path, B.installed)) {
+                nbs_fail(NBB_E_FILE);   /* the checked .TMP stays: running the download again redoes it */
                 return;
             }
-            break;
+            B.pct = 100;
+            B.step = NBB_S_DONE;
+            return;
         case NBS_K_FCLOSE:
             nbb_hw_close(B.tfd);
             B.tfd = 0xFF;

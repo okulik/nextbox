@@ -23,11 +23,12 @@
  *
  * What a frame does, by step:
  *   NBB_S_WAIT    CR, then CR again every NBB_T_RETRY_S while no prompt (uart.h) has come, for NBB_T_SILENT_S
- *                 (then NBB_E_NOUART). A prompt counts once a frame passes with nothing more received. secs: the
- *                 seconds waited.
+ *                 (then NBB_E_NOUART; also when the UART takes no CR at all). A prompt counts once a frame passes
+ *                 with nothing more received. secs: the seconds waited.
  *   NBB_S_CHECK   the link (NR 0xA0 bit 1, else NBB_E_SPIOFF); the boot page staged: cleared up to NBB_RO, the
  *                 payload header copy, the ring list, CHUNKS, the compressed loader read from the file, then NBBT;
- *                 the line typed (NBB_LINE_A, the boot page address, NBB_LINE_B, CR); then the Pi loader followed
+ *                 the line typed (NBB_LINE_A, the boot page address, NBB_LINE_B, CR; not all of it within
+ *                 NBB_T_PROMPT_S: NBB_E_NOUART); then the Pi loader followed
  *                 (STATE 0, 1, 3).
  *   NBB_S_SEND    STATE 2 (the ring fed, pct from TAKEN) and 4 (pct 100).  NBB_S_SAVE  STATE 7.
  *   NBB_S_START   STATE 5 and 6. Throughout: no NB-E within NBB_T_REPLY_S of the line: NBB_E_NOREPLY; TAKEN still
@@ -39,8 +40,10 @@
  *                 for its extension) created; the own file from 0, 8 KB a frame into ring page 0, written the next
  *                 frame; closed; read back 8 KB a frame, its CRC-32 up to the payload NBB_CRC_STEP bytes a frame;
  *                 the CRC equal to NBPL_H_APPCRC and the payload header to hdr; closed; the installed file removed
- *                 (ENOENT is fine), the .TMP renamed. Any failure: the .TMP closed and removed, the installed file as
- *                 it was, NBB_E_FILE. pct over the write and the read back.
+ *                 (ENOENT is fine), the .TMP renamed. A failure before the rename: the .TMP closed and removed, the
+ *                 installed file as it was, NBB_E_FILE. A failed rename: NBB_E_FILE, the installed file already
+ *                 removed and the checked .TMP kept (running the download again installs again). pct over the write
+ *                 and the read back.
  *   NBB_S_DONE    NBB_OK.   NBB_S_FAIL  NBB_FAIL, err the code. */
 #ifndef NBBOOT_H
 #define NBBOOT_H
@@ -92,8 +95,10 @@ typedef struct {
     uint8_t  secs;            /* the console wait so far, in seconds */
     uint8_t  ro;              /* the boot page NBB_RO: 1 in the AlpineNext RO overlay mode */
     uint8_t  mb;              /* the mailbox page, for NR 0x7F after NB-E0: the caller sets it */
+    int8_t   ask;             /* NBB_M_ASK: why, NBV_LOWER or NBV_UNKNOWN (proto/nbver.h) */
     uint8_t  hdr[NBPL_HDR];   /* the own payload header */
-    uint8_t  inst[NBPL_HDR];  /* the payload header of the installed file (nbb_choose); the copy reads back into it */
+    uint8_t  inst[NBPL_HDR];  /* the payload header of the installed file (nbb_choose; zeros when it is no release);
+                                 the copy reads back into it */
     /* the pages (nbb_pages) */
     uint8_t  boot, nring, ring[NBB_RING_WANT];
     /* the files */
@@ -132,7 +137,8 @@ extern nbb_t nbb;
  * into banks (PG_NEX_BANKS bytes); then the payload header at 512 + 16,384 x the banks present into nbb.hdr.
  * NBB_REL; NBB_DEV for flags not 0, no NBPL, another format or another firmware id (fwid, NUL padded to 8);
  * NBB_E_FILE when a read fails, the loader length is not 1 to NBPL_S2_MAX, or the binary length is 0. Sets nbb.fd and
- * nbb.pay. */
+ * nbb.pay. banks holds the bank table only when the header read worked: NBB_REL, NBB_DEV, or NBB_E_FILE from the
+ * payload checks; after a failed read (NBB_E_FILE) it is not to be used (the app leaves mb_nex_banks NULL then). */
 uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks);
 
 /* Before kbd_start: the boot page, then up to NBB_RING_WANT ring pages, through mb_alloc_page. 0, or NBB_E_NOMEM
@@ -140,17 +146,18 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks);
 uint8_t nbb_pages(void);
 
 /* After files_start. Opens installed (kept in nbb.installed: it must stay), reads its NEX header and its payload
- * header into nbb.inst, closes it. The same NBPL_HDR bytes as nbb.hdr: NBB_M_START; missing, unreadable or not a
- * release of this firmware: NBB_M_INSTALL; else nbv_cmp (proto/nbver.h) of the two versions: NBV_LOWER or
- * NBV_UNKNOWN NBB_M_ASK, else NBB_M_INSTALL. Sets nbb.mode and returns it. Opens for reading only: nothing is
- * written. */
+ * header into nbb.inst, closes it. No such file (ESX_ENOENT): NBB_M_INSTALL, the only plain install (spec row 244);
+ * the same NBPL_HDR bytes as nbb.hdr: NBB_M_START; a file that cannot be read, is no release, or is a release of
+ * another firmware: NBB_M_ASK with nbb.ask NBV_UNKNOWN (nothing is overwritten unasked); else nbv_cmp of the two
+ * versions into nbb.ask: NBV_LOWER or NBV_UNKNOWN NBB_M_ASK, else NBB_M_INSTALL. Sets nbb.mode and returns it.
+ * Opens for reading only: nothing is written. */
 uint8_t nbb_choose(const char *installed);
 
 /* From NBB_M_ASK: 1 is NBB_M_INSTALL and nbb_begin; 0 is NBB_M_KEEP (nothing more is done by the launch). */
 void nbb_answer(uint8_t install);
 
-/* Starts, or starts again, at the console step (the UART on, the counters cleared). Nothing in NBB_M_ASK, NBB_M_KEEP
- * or NBB_M_NONE. */
+/* Starts, or starts again, at the console step (a .TMP handle left open closed, the UART on, the counters cleared).
+ * Nothing in NBB_M_ASK, NBB_M_KEEP or NBB_M_NONE. */
 void nbb_begin(void);
 
 /* One step (above): NBB_BUSY, NBB_OK (connected; in an install, also copied), NBB_FAIL (nbb.err). */
@@ -171,7 +178,8 @@ extern const uint8_t nbb_crc_lo[64], nbb_crc_hi[64];
 
 void     nbb_hw_uart_on(void);       /* NR 0xA0 bits 5, 4 (and 1), port 0x153B = 0x40, the prescaler, Rx drained */
 uint8_t  nbb_hw_rx(uint8_t *c);      /* 1 and the byte when one waits, else 0 */
-uint8_t  nbb_hw_tx(uint8_t c);       /* 1 when sent, 0 when the Tx buffer is full (try again next frame) */
+uint8_t  nbb_hw_tx(uint8_t c);       /* 1 when sent; waits at most about a byte time (120 us) for Tx busy to clear,
+                                        so a UART with no Tx FIFO still takes a byte a call; 0 when it did not */
 uint8_t  nbb_hw_spi_on(void);        /* NR 0xA0 bit 1 reads back 1 */
 void     nbb_hw_peek(uint8_t page, uint16_t off, void *dst, uint16_t n);
 void     nbb_hw_poke(uint8_t page, uint16_t off, const void *src, uint16_t n);   /* src 0: zeros */

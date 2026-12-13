@@ -9,9 +9,10 @@
  * and esx_mmu1 first.
  * The UART (docs/spikes/uart-launch.md): NR 0xA0 bits 5 and 4 (the UART on GPIO 14 and 15, Rx on 14: a Pi) and bit 1
  * (the SPI slave), port 0x153B = 0x40 (the Pi UART), the prescaler of uart.h on port 0x143B (low half first), Rx
- * drained. Port 0x133B: read, the status (bit 0 a byte waits, bit 1 Tx full); write, a byte to send. A byte is
- * sent only while bit 1 reads 0, so no call waits on the UART. The NextRegs through nr_read and nr_write (kbd.h):
- * the keyboard interrupt uses the NextReg port pair. No apostrophes in this file (z88dk pragma pre-pass). */
+ * drained. Port 0x133B: read, the status (bit 0 a byte waits, bit 1 Tx full or busy); write, a byte to send. A byte
+ * is sent only while bit 1 reads 0; nbb_hw_tx waits for it at most about a byte time. The NextRegs through nr_read
+ * and nr_write (kbd.h): the keyboard interrupt uses the NextReg port pair.
+ * No apostrophes in this file (z88dk pragma pre-pass). */
 #include <arch/zxn.h>
 #include <stdint.h>
 #include <string.h>
@@ -64,10 +65,17 @@ uint8_t nbb_hw_rx(uint8_t *c)
     return 1;
 }
 
+/* Tx busy polled NBB_TX_POLLS times at most: 46 T-states a poll (z88dk-ticks), 64 polls about 106 us at 28 MHz, a
+ * byte time at 115200 (87 us) and some. So a UART with no Tx FIFO takes the next byte as soon as the last one is out,
+ * and one that takes nothing costs the frame about 0.1 ms a call */
+#define NBB_TX_POLLS 64
 uint8_t nbb_hw_tx(uint8_t c)
 {
-    if (nbb_io_uart & NBB_TX_FULL)
-        return 0;
+    uint8_t n = NBB_TX_POLLS;
+
+    while (nbb_io_uart & NBB_TX_FULL)
+        if (!--n)
+            return 0;
     nbb_io_uart = c;
     return 1;
 }

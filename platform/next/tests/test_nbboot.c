@@ -27,7 +27,7 @@
 #define S2LEN    2000
 #define ZLEN     (5 * 8192 + 300)   /* 6 chunks: the ring of 4 wraps */
 #define WIRE     230                /* bytes a frame on the wire */
-#define TXFIFO   100                /* the fake Tx takes this many a frame: the 64 is nbboot own */
+#define TXFIFO   64                 /* the Tx FIFO of a newer core, empty again each frame */
 
 /* ---- the SRAM pages ---- */
 
@@ -74,7 +74,7 @@ static char calls[2048][80];
 static int ncalls;
 static int esx_frame, esx_busy, esx_max;   /* calls this frame, in busy frames, the most in one frame */
 static int nreads, nwrites;
-static int fail_read_at = -1, fail_write_at = -1, corrupt_write = -1, fail_rename;
+static int fail_read_at = -1, fail_write_at = -1, corrupt_write = -1, fail_rename, fail_open;
 static uint32_t corrupt_at;
 static int in_busy;
 
@@ -152,6 +152,8 @@ uint8_t nbb_hw_open(const char *path, uint8_t mode, uint8_t *fd)
     int f = ffind(path), h;
 
     logc((mode & ESX_MODE_WRITE) ? "create %s%s" : "open %s%s", path, "");
+    if (fail_open)
+        return (uint8_t)fail_open;
     if (mode & ESX_MODE_WRITE) {
         if (strncmp(path, "C:/NEXTBOX/", 11) == 0 && (ndirs == 0 || strcmp(dirs[0], "C:/NEXTBOX")))
             return ESX_ENOENT;
@@ -359,7 +361,13 @@ static const char *noise;              /* printed while it boots */
 static char typed[2048];
 static int ntyped;
 static char sent[1 << 15];             /* every byte the Next sent */
-static int nsent, tx_frame, tx_max, crs, line_start_frame = -1, prompt_frame = -1;
+static int nsent, tx_frame, tx_max, crs, line_start_frame = -1, line_end_frame = -1, prompt_frame = -1;
+/* The Tx: TX_FIFO takes TXFIFO bytes a frame; TX_NOFIFO one byte a byte time (nbb_hw_tx waits up to a byte time
+ * for busy to clear, so each call sends: the cost is the byte times, WIRE a frame); tx_stop_after: from that many
+ * bytes on the UART takes nothing (stuck) */
+#define TX_FIFO   0
+#define TX_NOFIFO 1
+static int tx_mode, tx_stop_after = -1, tx_bytetimes, tx_bytetimes_max;
 
 static void sh_say(const char *s)
 {
@@ -373,9 +381,13 @@ static void pi_start(uint32_t addr);
 
 uint8_t nbb_hw_tx(uint8_t c)
 {
-    if (tx_frame >= TXFIFO)
+    if (tx_stop_after >= 0 && nsent >= tx_stop_after)
+        return 0;
+    if (tx_frame >= (tx_mode == TX_FIFO ? TXFIFO : WIRE))
         return 0;
     tx_frame++;
+    if (tx_mode == TX_NOFIFO && ++tx_bytetimes > tx_bytetimes_max)
+        tx_bytetimes_max = tx_bytetimes;
     if (nsent < (int)sizeof sent)
         sent[nsent++] = (char)c;
     if (sh_up_at < 0 || frame_no < sh_up_at || pi_running)
@@ -390,6 +402,8 @@ uint8_t nbb_hw_tx(uint8_t c)
     }
     typed[ntyped] = 0;
     crs++;
+    if (ntyped)
+        line_end_frame = frame_no;
     if (ntyped == 0) {
         sh_say("\r\nSUP> \x1b[6n");
         prompt_frame = frame_no;
@@ -646,7 +660,11 @@ static void reset_fakes(void)
     nr7f_page = nr7f_frame = -1;
     frame_no = uart_ons = 0;
     rq_h = rq_t = sh_n = ntyped = nsent = tx_frame = tx_max = crs = 0;
-    line_start_frame = prompt_frame = -1;
+    line_start_frame = line_end_frame = prompt_frame = -1;
+    tx_mode = TX_FIFO;
+    tx_stop_after = -1;
+    tx_bytetimes = tx_bytetimes_max = 0;
+    fail_open = 0;
     sh_up_at = 0;
     noise = 0;
     pi_running = 0;
@@ -720,6 +738,7 @@ static uint8_t run_busy(int max, int busy0, int busy1)
         pi_frame();
         esx_frame = 0;
         tx_frame = 0;
+        tx_bytetimes = 0;
         in_busy = i >= busy0 && i < busy1;
         r = nbb_frame((uint8_t)in_busy);
         in_busy = 0;
@@ -905,19 +924,38 @@ static void test_choose_different_is_install(void)
 
 static void test_choose_missing_is_install(void)
 {
+    card("v0.6.0", 1, 0, 0);
+    CHECK(launch() == NBB_M_INSTALL);     /* no file: the only plain install, no question */
+    CHECK(card_writes() == 0);
+}
+
+/* a file there that is no release of this firmware is never overwritten unasked (spec row 244) */
+static void test_choose_not_a_release_asks(void)
+{
+    static const uint8_t zero[NBPL_HDR];
     uint32_t n;
 
-    card("v0.6.0", 1, 0, 0);
-    CHECK(launch() == NBB_M_INSTALL);
-    /* unreadable: no payload, another firmware */
-    card("v0.6.0", 1, 0, 0);
+    card("v0.6.0", 1, 0, 0);              /* a NEX with no payload */
     n = make_nex(tmpnex, FWID, "v0.7.0", 0, 0, 1);
     fput(INST, tmpnex, n);
-    CHECK(launch() == NBB_M_INSTALL);
-    card("v0.6.0", 1, 0, 0);
+    CHECK(launch() == NBB_M_ASK);
+    CHECK(B.ask == NBV_UNKNOWN);
+    CHECK(!memcmp(B.inst, zero, NBPL_HDR));   /* no version to show */
+    card("v0.6.0", 1, 0, 0);              /* a release of another firmware */
     n = make_nex(tmpnex, "other", "v0.7.0", 0, 1, 1);
     fput(INST, tmpnex, n);
-    CHECK(launch() == NBB_M_INSTALL);
+    CHECK(launch() == NBB_M_ASK);
+    CHECK(B.ask == NBV_UNKNOWN);
+    card("v0.6.0", 1, 0, 0);              /* not a NEX at all */
+    memset(tmpnex, 'x', 300);
+    fput(INST, tmpnex, 300);
+    CHECK(launch() == NBB_M_ASK);
+    CHECK(B.ask == NBV_UNKNOWN);
+    card("v0.6.0", 1, "v0.6.0", 1);       /* there, but it cannot be opened */
+    CHECK(nbb_probe(own_fd, FWID, tmpnex) == NBB_REL);
+    fail_open = 7;
+    CHECK(nbb_choose(INST) == NBB_M_ASK);
+    CHECK(B.ask == NBV_UNKNOWN);
     CHECK(card_writes() == 0);
 }
 
@@ -925,6 +963,7 @@ static void test_choose_lower_asks(void)
 {
     card("v0.5.9", 1, "v0.6.0", 1);
     CHECK(launch() == NBB_M_ASK);
+    CHECK(B.ask == NBV_LOWER);
     CHECK(!memcmp(B.inst + NBPL_H_VER, "v0.6.0", 7));   /* the installed version, for the question */
     card("v0.6.0", 1, "v0.6.0-1-gabc1234", 1);
     CHECK(launch() == NBB_M_ASK);
@@ -935,6 +974,7 @@ static void test_choose_unparseable_asks(void)
 {
     card("40818b8", 1, "v0.6.0", 1);
     CHECK(launch() == NBB_M_ASK);
+    CHECK(B.ask == NBV_UNKNOWN);
     card("v0.6.0", 1, "40818b8-dirty", 1);
     CHECK(launch() == NBB_M_ASK);
 }
@@ -1041,6 +1081,78 @@ static void test_line_64_bytes_a_frame(void)
     CHECK(go(3000) == NBB_OK);
     CHECK(tx_max <= NBB_LINE_STEP);
     CHECK(tx_max == NBB_LINE_STEP);       /* and it uses them */
+}
+
+/* the line goes out in about 6 frames, 64 bytes a frame, with a Tx FIFO and without one */
+static void test_line_paced_with_and_without_fifo(void)
+{
+    int mode;
+
+    for (mode = TX_FIFO; mode <= TX_NOFIFO; mode++) {
+        card("v0.6.0", 1, "v0.6.0", 1);
+        CHECK(launch() == NBB_M_START);
+        pi.have = 1;
+        tx_mode = mode;
+        CHECK(go(3000) == NBB_OK);
+        CHECK(line_start_frame >= 0 && line_end_frame >= line_start_frame);
+        CHECK(line_end_frame - line_start_frame + 1 <= 7);
+        CHECK(tx_max <= NBB_LINE_STEP);
+        if (mode == TX_NOFIFO)
+            CHECK(tx_bytetimes_max <= NBB_LINE_STEP);   /* 64 byte times (5.6 ms) of waiting a frame at most */
+    }
+}
+
+/* a UART that takes no byte: the console step still ends in 101 after 120 s */
+static void test_tx_stuck_101(void)
+{
+    uint8_t secs_max = 0, r = NBB_BUSY;
+    int i;
+
+    card("v0.6.0", 1, "v0.6.0", 1);
+    CHECK(launch() == NBB_M_START);
+    tx_stop_after = 0;
+    nbb_begin();
+    for (i = 0; i < 7000 && r == NBB_BUSY; i++) {
+        r = run(1);
+        if (B.secs > secs_max)
+            secs_max = B.secs;
+    }
+    CHECK(r == NBB_FAIL && B.err == NBB_E_NOUART);
+    CHECK(i >= NBB_T_SILENT_S * NBB_FPS && i <= NBB_T_SILENT_S * NBB_FPS + 2);
+    CHECK(secs_max >= NBB_T_SILENT_S - 1);
+    CHECK(nsent == 0);
+}
+
+/* the UART stops taking bytes half way through the line: 101 within NBB_T_PROMPT_S */
+static void test_line_stuck_101(void)
+{
+    card("v0.6.0", 1, "v0.6.0", 1);
+    CHECK(launch() == NBB_M_START);
+    tx_stop_after = 1 + 100;              /* the CR of the console step, then 100 bytes of the line */
+    nbb_begin();
+    CHECK(run(3000) == NBB_FAIL);
+    CHECK(B.err == NBB_E_NOUART);
+    CHECK(line_start_frame >= 0 && line_end_frame < 0);
+    CHECK(frame_no - line_start_frame <= NBB_T_PROMPT_S * NBB_FPS + 3);
+    CHECK(pi.runs == 0);
+}
+
+/* nbb_begin while a copy has its .TMP open closes that handle */
+static void test_begin_closes_tmp(void)
+{
+    uint8_t fd;
+
+    card("v0.6.1", 1, "v0.6.0", 1);
+    CHECK(launch() == NBB_M_INSTALL);
+    CHECK(B.tfd == 0xFF);
+    nbb_begin();
+    while (frame_no < 3000 && !(B.step == NBB_S_COPY && B.tfd != 0xFF))
+        run(1);
+    fd = B.tfd;
+    CHECK(fd != 0xFF && hand[fd].used);
+    nbb_begin();
+    CHECK(B.tfd == 0xFF && !hand[fd].used);
+    CHECK(B.step == NBB_S_WAIT);
 }
 
 static void test_silent_console_retries_120s_then_101(void)
@@ -1380,13 +1492,15 @@ static void test_copy_failure_keeps_old(void)
     CHECK(ffind(INST) >= 0 && files[ffind(INST)].len == oldlen && !memcmp(files[ffind(INST)].d, old, oldlen));
     CHECK(ffind(INST_TMP) < 0);
     CHECK(find_call("rename", 0) < 0);
-    /* the rename fails: the .TMP goes too */
-    card("v0.6.1", 1, 0, 0);
+    /* the rename fails after the old file went: the checked .TMP stays, whole */
+    card("v0.6.1", 1, "v0.6.0", 1);
     CHECK(launch() == NBB_M_INSTALL);
     fail_rename = 1;
     CHECK(go(3000) == NBB_FAIL);
     CHECK(B.err == NBB_E_FILE);
-    CHECK(ffind(INST_TMP) < 0);
+    CHECK(ffind(INST) < 0);
+    CHECK(own_equals(INST_TMP));
+    CHECK(find_call("unlink " INST_TMP, 0) < 0);
     /* a read of the own file fails in the copy */
     card("v0.6.1", 1, "v0.6.0", 1);
     CHECK(launch() == NBB_M_INSTALL);
@@ -1516,6 +1630,7 @@ int main(void)
     RUN(test_choose_same_header_is_start);
     RUN(test_choose_different_is_install);
     RUN(test_choose_missing_is_install);
+    RUN(test_choose_not_a_release_asks);
     RUN(test_choose_lower_asks);
     RUN(test_choose_unparseable_asks);
     RUN(test_ask_nothing_written_before_answer);
@@ -1524,6 +1639,10 @@ int main(void)
     RUN(test_waits_for_prompt_then_types_line);
     RUN(test_line_matches_nbpl_h);
     RUN(test_line_64_bytes_a_frame);
+    RUN(test_line_paced_with_and_without_fifo);
+    RUN(test_tx_stuck_101);
+    RUN(test_line_stuck_101);
+    RUN(test_begin_closes_tmp);
     RUN(test_silent_console_retries_120s_then_101);
     RUN(test_spi_off_102);
     RUN(test_stages_boot_page_magic_last);
