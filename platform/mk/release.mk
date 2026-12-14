@@ -45,7 +45,7 @@ release:
 	  echo "make release: the tree is dirty (above): commit first, or ALLOW_DIRTY=1 for a test build"; exit 1; fi
 	@if [ -n "$(RELEASE_TAG)" ] && [ "$(RELEASE_TAG)" != "$(VERSION)" ]; then \
 	  echo "make release: VERSION $(VERSION) is not RELEASE_TAG $(RELEASE_TAG)"; exit 1; fi
-	$(NB_RELEASE_BUILD)
+	+$(NB_RELEASE_BUILD)
 	@mkdir -p $(DIST)
 	rm -f $(NB_RELEASE_NEX) $(NB_RELEASE_NEX).sha256 $(DIST)/nextbox-*-source.tar.gz $(DIST)/SUPPORTED.md
 	$(NBPACK) pack $(NB_PACK_ARGS) --version '$(VERSION)' --out $(NB_RELEASE_NEX)
@@ -62,6 +62,6 @@ release-check:
 
 release-broken:
 	$(NB_RELEASE_NEEDS)
-	$(NB_RELEASE_BUILD)
+	+$(NB_RELEASE_BUILD)
 	@mkdir -p $(DIST)-test
 	$(NBPACK) pack $(NB_PACK_ARGS) --version '$(VERSION)-broken' --out $(NB_BROKEN_NEX) --corrupt-for-test

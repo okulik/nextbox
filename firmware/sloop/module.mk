@@ -426,7 +426,7 @@ SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUI
 .PHONY: $(SLOOP_NEXT_APPS) fm1-next-test
 fm1-next: $(SLOOP_NEXT_APPS)
 $(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
-	$(SLOOP_NEXT_MAKE) $@
+	+$(SLOOP_NEXT_MAKE) $@
 NB_NEXT_APP_nextbox = $(MAKE) --no-print-directory nextbox
 NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
@@ -448,7 +448,7 @@ NB_ENGINE_DEPS += $(NB_RELEASE_H) $(GEN)/nextbox_logo.h
 
 # The generated headers the host tests include (tests/*.c, and the app sources they build).
 fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
-	$(SLOOP_NEXT_MAKE) test
+	+$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += fm1-next-test
 
 # The module's goals that may run together under make's default -j (platform/mk/defs.mk).

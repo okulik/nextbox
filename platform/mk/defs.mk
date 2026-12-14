@@ -6,7 +6,9 @@
 # together run in parallel: none or one goal, or goals that are all in NB_PARALLEL_GOALS (a module adds its own in
 # its module.mk); any other set runs in order, serially (`make clean test`, `make release release-broken`). A
 # sub-make takes its parent's jobs (MAKELEVEL above 0: no -j of its own). The top-level makefile applies the rule
-# last, once the modules have added their goals: $(eval MAKEFLAGS += $(NB_JOBS_FLAG)).
+# last, once the modules have added their goals: $(eval MAKEFLAGS += $(NB_JOBS_FLAG)). A recipe line that runs a
+# sub-make through a variable ($(NB_PI_MAKE) ...) starts with +: make 4 gives the jobs only to the lines it sees as
+# recursive, and it does not see a $(MAKE) inside a variable ("jobserver unavailable: using -j1").
 NB_NPROC := $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 NB_JOBS  ?= $(NB_NPROC)
 

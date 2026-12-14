@@ -91,14 +91,14 @@ nxdev-deploy:
 
 run-next:
 	@mkdir -p $(BUILD) && python3 -c 'import time; print(time.time())' > $(RUN_T0)
-	$(or $(NB_NEXT_APP_$(APP)),$(NB_NEXT_MAKE) $(APP))
+	+$(or $(NB_NEXT_APP_$(APP)),$(NB_NEXT_MAKE) $(APP))
 	$(NXDEV_RSYNC)
 	scp -q $(BUILD)/next/$(APP).nex nextpi:/tmp/$(APP).nex
 	@ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py push /tmp/$(APP).nex || { $(ELAPSED) FAILED; exit 1; }
 	@$(ELAPSED) ok
 
 install-launcher:
-	$(NB_NEXT_MAKE) nbdev hello
+	+$(NB_NEXT_MAKE) nbdev hello
 	scp -q $(BUILD)/next/nbdev.nex $(BUILD)/next/hello.nex nextpi:/tmp/
 	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
 	-ssh nextpi '$(NEXTSPI) fs mkdir $(DEVDIR)'

@@ -62,10 +62,10 @@ NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) \
 
 # The platform's C tests, the host daemons (nextboxd-testeng and nextboxd-<variant>) and a host run of testeng.
 pi-test: $$(NB_ENGINE_DEPS) $$(NB_ENGINE_OBJ)
-	$(NB_PI_MAKE) test
+	+$(NB_PI_MAKE) test
 
 nextboxd-host: $$(NB_ENGINE_DEPS) $$(NB_ENGINE_OBJ)
-	$(NB_PI_MAKE) host
+	+$(NB_PI_MAKE) host
 
 pi-image:
 	@docker image inspect $(NB_IMAGE) >/dev/null 2>&1 || \
@@ -77,6 +77,6 @@ pi: pi-image $$(NB_ENGINE_DEPS)
 	  make pi-cross NB_ARCH=pi NEXTBOXD_VERSION='$(VERSION)'
 
 pi-cross: $$(NB_ENGINE_OBJ)
-	$(NB_PI_MAKE) cross
+	+$(NB_PI_MAKE) cross
 
 endif

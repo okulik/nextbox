@@ -48,8 +48,8 @@ NB_NEXT_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/next BUILD=$(BUILD
 .PHONY: next next-test
 # All the platform's Next apps (run-next builds one).
 next:
-	$(NB_NEXT_MAKE) all
+	+$(NB_NEXT_MAKE) all
 
 next-test:
-	$(NB_NEXT_MAKE) test
+	+$(NB_NEXT_MAKE) test
 endif
