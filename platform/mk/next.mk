@@ -6,6 +6,8 @@
 #   <app>_SRC      its sources (.c .asm), relative to <app>_DIR, in link order (the link order decides the layout)
 #   <app>_DEP      every other file its sources read (.h .inc, a .c they include), relative to <app>_DIR, and the
 #                  files under BUILD they need (generated headers, stamps)
+#   <app>_DEP_<source>  files under BUILD that this source alone reads (a generated header that changes often): a
+#                  prerequisite of its object only, not of the others
 #   <app>_PRAGMA   the file of its `#pragma output` lines, relative to <app>_DIR (none when empty)
 #   <app>_STARTUP  zcc -startup: 1 (the default) is z88dk's 32-column terminal with the ROM font, so printf and AT
 #                  codes work; 31 is no stdio (an app that must not touch the screen)
@@ -20,10 +22,10 @@
 # there. The .lis files and anything else zcc writes land in the copy, never in the tree, and two apps never write the
 # same file. The files under BUILD are not copied: an -I reaches them. A compile drops the `#pragma output` lines of
 # its source: the app gives them to the link in its pragma file, and a compile fails on one in its source or in a file
-# of <app>_DEP. Each object depends on its source, every file of <app>_DEP and the image; the link on the objects, the
-# pragma file and <app>_LINK. zcc -c also drops what zcc's pre-pass finds in a one-shot build (-autoformat: the
-# CRT_printf_format of the printf formats used), so an app that needs float printf (%f %e %g) says so in its pragma
-# file (`#pragma printf ...` or CLIB_OPT_PRINTF).
+# of <app>_DEP. Each object depends on its source, every file of <app>_DEP, its <app>_DEP_<source> and the image; the
+# link on the objects, the pragma file and <app>_LINK. zcc -c also drops what zcc's pre-pass finds in a one-shot build
+# (-autoformat: the CRT_printf_format of the printf formats used), so an app that needs float printf (%f %e %g) says
+# so in its pragma file (`#pragma printf ...` or CLIB_OPT_PRINTF).
 ifneq ($(filter-out $(NB_MOUNT)/%,$(BUILD)/),)
 $(error BUILD=$(BUILD) must be under the top dir $(NB_MOUNT), mounted at /src for z88dk)
 endif
@@ -97,7 +99,7 @@ $(NEXTDIR)/$(1).nex: $(foreach s,$($(1)_SRC),$(call zcc_o,$(s),$(1))) $(call zcc
 	$$(call zcc_link,$(1))
 endef
 define nb_next_obj
-$(call zcc_o,$(2),$(1)): $(call zcc_copy,$(1),$(2)) $($(1)_OBJDEP)
+$(call zcc_o,$(2),$(1)): $(call zcc_copy,$(1),$(2)) $($(1)_OBJDEP) $($(1)_DEP_$(2))
 	$$(call zcc_obj,$(2),$(1))
 endef
 

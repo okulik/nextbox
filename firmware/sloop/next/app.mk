@@ -48,8 +48,9 @@ COMMON_DEP := $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PN
 # its own, so `make run-next APP=nextbox LAUNCH_DEVFILE=C:/DEV/nextbox.nex` runs an install, and
 # LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It joins the stamp of PAGES_CANNED (a change builds the app again)
 # and reaches launch.c as $(GEN)/sloop_launch.h. A release is built with it empty (module.mk NB_RELEASE_MAKEFLAGS).
-# Each object is built again when its source changes, or any header or .inc of the app, a generated header, the flags
-# (nextbox.canned) or the image. The `#pragma output` lines of the app are in zpragma.inc, given to the link.
+# Each object is built again when its source changes, or any header or .inc of the app, a generated header (but
+# nb_release.h: only its includers, below), the flags (nextbox.canned) or the image. The `#pragma output` lines of the
+# app are in zpragma.inc, given to the link.
 NB_NEXT_APPS    += nextbox
 nextbox_DIR     := $(SN)
 nextbox_SRC     := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm \
@@ -62,7 +63,7 @@ nextbox_DEP     := model.h scr.h keys.h dials.h screens.h names.h shared.h track
   $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h ../proto/sloop_page.h $(GEN)/sloop_bank.h \
   $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h $(NEXTDIR)/nextbox.canned \
-  launch.h $(NB_RELEASE_H) $(GEN)/sloop_launch.h $(PNC)/nbboot.c $(PNC)/nbboot.h $(PNC)/nbboot_next.c \
+  launch.h $(GEN)/sloop_launch.h $(PNC)/nbboot.c $(PNC)/nbboot.h $(PNC)/nbboot_next.c \
   $(PNC)/uart.c $(PNC)/uart.h $(PPROTO)/nbver.c $(PPROTO)/nbver.h $(PPROTO)/nbpl.h $(COMMON_DEP)
 nextbox_PRAGMA  := zpragma.inc
 nextbox_STARTUP := 31
@@ -79,6 +80,15 @@ ifeq ($(PAGES_CANNED),1)
 nextbox_FLAGS += -DPAGES_CANNED
 nextbox_DEP += $(GEN)/sloop_canned.h
 endif
+# nb_release.h carries the version, which changes with every commit: only the sources that include it (found here)
+# depend on it, so a new version compiles those and links. A file of nextbox_DEP that included it would hide it
+# from its includers: the build stops instead.
+NEXTBOX_REL := $(shell cd $(SN) && grep -lE 'include[[:space:]]*["<]nb_release\.h' $(filter-out $(BUILD)/%,\
+  $(nextbox_SRC) $(nextbox_DEP)) $(nextbox_PRAGMA))
+ifneq ($(filter-out $(nextbox_SRC),$(NEXTBOX_REL)),)
+$(error $(filter-out $(nextbox_SRC),$(NEXTBOX_REL)): only a source of nextbox_SRC includes nb_release.h (next/app.mk))
+endif
+$(foreach s,$(NEXTBOX_REL),$(eval nextbox_DEP_$(s) := $(NB_RELEASE_H)))
 # A change of the flags removes the objects, the NEX and the headers of the flags when the makefile is read
 # (nb_flags_check, platform/mk/defs.mk; `make release` right after a dev build), for a run that builds the app: the
 # goal nextbox, or run-next APP=nextbox. Another goal that needs the NEX finds a new nextbox.canned (its rule writes
