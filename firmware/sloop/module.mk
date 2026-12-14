@@ -436,14 +436,15 @@ NB_NEXT_APP_nextbox = $(MAKE) --no-print-directory nextbox
 
 # The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
 # dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
-# each module names its own). A release is built with every dev hook off: release-check cannot see one in the app
+# each module names its own). A release is built with every dev hook off: its checks cannot see one in the app
 # bytes, so these flags are the guard. nb_release.h (platform/mk/pi.mk: the version, NB_INSTALL_NEX, NB_FWID) is made before the
 # app.
 NB_RELEASE_APP       := nextbox
 NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
-# No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file).
+# No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file): run at the end
+# of release and of release-broken.
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
   --strings $(BUILD)/next/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
 nextbox: $(NB_RELEASE_H)

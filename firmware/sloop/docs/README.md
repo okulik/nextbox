@@ -58,11 +58,11 @@ attaches again.
 
 `make release` (root) writes `dist/nextbox-installer.nex` and `dist/nextbox-installer.nex.sha256`: the app
 `nextbox` built with its dev hooks off (`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-fm1 and the platform's Pi
-loader as its payload; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). `make
-release-check` verifies it and runs `tools/namecheck.py` (`NB_RELEASE_CHECKS`), which fails on a release file name
+loader as its payload; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). It ends by
+verifying it and running `tools/namecheck.py` (`NB_RELEASE_CHECKS`), which fails on a release file name
 holding `sloop`, and on a string of the app or nextboxd holding it (ABOUT's credit lines excepted) or naming an older
 wire magic. `make release-broken` writes `dist-test/nextbox-installer-broken.nex` (version
-`<VERSION>-broken`, nextboxd damaged on arrival). The version is `git describe --tags --always --dirty` unless
+`<VERSION>-broken`, nextboxd damaged on arrival) and runs the same check, which then sees both files. The version is `git describe --tags --always --dirty` unless
 `VERSION=` is given; ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a
 release: `platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`),
 `next/lscreen.c` (bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The

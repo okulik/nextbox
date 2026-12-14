@@ -13,14 +13,14 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 | `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app; at the repo root `APP=nextbox` is the module's app (`make ghostcheck APP=nextbox` copies its map to `/opt/nextbox/nextbox.map`). |
 | `make smoke` | End-to-end check. Needs the spike app running and nextboxd attached. Plays a short four-track loop (lead, bass, chords, drums on tracks 0–3; about 7 s, 216 note events) into the event ring from the Pi, then checks `events +216`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
 | `make tune FILE=song.mid` | Plays a Standard MIDI File on the app's four tracks through the event ring: the drum channel (10) to track 3, the three busiest other channels to tracks 0–2, or `TUNE_ARGS="--map 1:0,2:1,10:3"`. More options (`--transpose`, `--speed`, `--start`, `--length`): `python3 platform/tools/tune.py --help`; `--list` shows the channels without a Pi. Ctrl-C stops and lets every note go. **Don't play keys while it runs.** |
-| `make debug-pi ARGS="--demo"` | gdb on the Mac, gdbserver on the Pi through an ssh pipe. `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` is the non-interactive version. Both stop the service first. |
+| `make debug-pi ARGS="--demo"` | gdb on the Mac, gdbserver on the Pi through an ssh pipe. `BREAK=` makes it non-interactive: `make debug-pi BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the stop, a backtrace and the source. It stops the service first. |
 | `make dzrp` | Starts the DeZog bridge on the Pi and an ssh tunnel to 127.0.0.1:11000. Then, in VSCodium: Run and Debug → **"KS3 (DZRP)"** → F5. Ctrl-C stops the bridge, which restores breakpoint bytes and resumes the CPU. `make run-next` refuses while the bridge runs. Details are in the DZRP spike notes of the repo this platform lives in. |
 | `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py stats` | nextboxd's counters: `blocks xruns events ev_dropped render_ns_* period_ns_* poll_us_max spi_us_max key_to_dac_us_max link_errors attached page bad cmds state_writes`. They count from nextboxd's start, so restart the service to zero them; `bad` (bad events and commands), `cmds` and `state_writes` count from the latest attach. |
 | `nxdev status` / `nxdev reset` | The debug link's version and CPU state / a SYSTEM soft reset of the Next (then see "After a soft reset"). Run them as `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py <cmd>`. |
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
 | `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
 | `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. Example: `make sd-put FILE=dist/nextbox-installer.nex DEST=C:/DEV/nextbox-installer.nex`, which a pushed app built with `LAUNCH_DEVFILE=C:/DEV/nextbox-installer.nex` takes as its own file (a test of the install). |
-| `make release` | The release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"). `make release-check` verifies it; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may run extra checks after it (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
+| `make release` | Writes the release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"), then verifies the installer and its `.sha256`; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may run extra checks at the end of both (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
 
 **nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
 - empty: attach mode, waiting for a Next app's mailbox. This is the normal setting;
@@ -65,9 +65,9 @@ any name: a tag that is not `vX.Y.Z` (say `test1`) becomes the base (`test1-3-ga
 version either, so installs over or under that build ask too. Tag releases `vX.Y.Z` only.
 
 1. Commit everything. `make release` refuses a dirty tree (`ALLOW_DIRTY=1` makes a test build from one).
-2. `make test lint`, then `make release release-check`. A test build with a version that orders:
-   `make release release-check VERSION=v0.5.98` (the same `VERSION=` for both targets); `DIST=<absolute path>`
-   writes it elsewhere than `dist/`.
+2. `make test lint`, then `make release`, which verifies what it writes. A test build with a version that orders:
+   `make release VERSION=v0.5.98`, with the broken copy as well: `make release release-broken VERSION=v0.5.98` (the
+   same `VERSION=` for both targets); `DIST=<absolute path>` writes it elsewhere than `dist/`.
 3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex` (at the repo root
    `FILE=dist/nextbox-installer.nex DEST=C:/DOWNLOAD/nextbox-installer.nex`), then start it from the Browser.
 4. Push the branch first (`git push origin <branch>`) and wait for CI: its `package` job must be green before you

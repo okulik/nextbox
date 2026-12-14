@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Fail when an artefact names the module: release-check runs this (no "sloop" in an artefact).
+"""Fail when an artefact names the module: make release runs this (no "sloop" in an artefact).
 
     namecheck.py [--need-names] [--names FILE...] [--strings FILE...]
 --need-names: no file under --names is a fault (a release always has files; an empty list checks nothing).

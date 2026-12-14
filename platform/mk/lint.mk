@@ -10,7 +10,7 @@ LINT_DIR    := $(NB_PLATFORM)/tools/lint
 # (which an unprivileged rm -rf, e.g. standalone.sh's trap on a Linux runner, could not remove).
 LINT_RUN    := docker run --rm --user $(shell id -u):$(shell id -g) -e RUFF_NO_CACHE=true -v $(CURDIR):/src -w /src $(LINT_IMAGE)
 
-.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-test lint-gha check-standalone
+.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-gha check-standalone
 
 lint: lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-gha
 
@@ -82,7 +82,3 @@ lint-c: lint-image $$(NB_ENGINE_DEPS)
 	mkdir -p $(LINT_C_BUILD)
 	$(LINT_RUN) cppcheck -j $(NB_JOBS) --cppcheck-build-dir=$(LINT_C_BUILD) --enable=warning,portability,performance --error-exitcode=1 --inline-suppr --std=c11 --check-level=exhaustive \
 	  $(LINT_C_INC) $(LINT_C_SRC)
-
-# The lint tools' own tests.
-lint-test:
-	python3 -m unittest discover -s $(LINT_DIR)/tests -t $(LINT_DIR)

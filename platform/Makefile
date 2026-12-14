@@ -12,7 +12,7 @@ all: test
 
 include mk/pi.mk mk/next.mk mk/devloop.mk mk/release.mk mk/lint.mk
 
-test: pi-test next-test nxdev-test lint-test
+test: pi-test next-test py-test
 
 clean:
 	rm -rf $(BUILD)

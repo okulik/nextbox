@@ -40,7 +40,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # RELEASE_TAG makes the build refuse a VERSION that is not the tag.
-      - run: make release release-check RELEASE_TAG="$GITHUB_REF_NAME"
+      - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
       # A draft: the owner reads it and publishes it.
       - run: >-
           gh release create "$GITHUB_REF_NAME" dist/*

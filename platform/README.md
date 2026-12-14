@@ -127,10 +127,10 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_FWID` | the firmware id in the payload header (`[A-Za-z0-9_]{1,8}`), as in the mailbox |
 | `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
-| `NB_RELEASE_CHECKS` | extra commands `make release-check` runs last (empty by default), e.g. a check of the names |
+| `NB_RELEASE_CHECKS` | extra commands `make release` and `make release-broken` run last (empty by default), e.g. a check of the names |
 
 `make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
-tree with its submodules); `make release-check` verifies it again; `make release-broken` makes a copy whose nextboxd
-arrives damaged, for testing the failure screen. The version is `git describe --tags --always --dirty` (a lightweight
-or an annotated tag), the same string in the app (`$(BUILD)/gen/nb_release.h`), nextboxd and the payload; set
-`VERSION=` to override it. Release versions are tags `vX.Y.Z`. How to make one: `docs/devloop.md`.
+tree with its submodules), then verifies the written file and its `.sha256` again; `make release-broken` makes a copy
+whose nextboxd arrives damaged, for testing the failure screen. The version is
+`git describe --tags --always --dirty` (a lightweight or an annotated tag), the same string in the app
+(`$(BUILD)/gen/nb_release.h`), nextboxd and the payload; set `VERSION=` to override it. Release versions are tags `vX.Y.Z`. How to make one: `docs/devloop.md`.
