@@ -66,7 +66,7 @@ endif
 
 # The platform alone, copied to a temp dir (tools/lint/standalone.sh). Separate from lint; CI runs it.
 check-standalone:
-	$(LINT_DIR)/standalone.sh
+	NB_JOBS=$(NB_JOBS) $(LINT_DIR)/standalone.sh
 
 LINT_C_SRC := $(wildcard $(NB_PLATFORM)/pi/src/*.c $(NB_PLATFORM)/pi/tests/*.c $(NB_PLATFORM)/next/tests/*.c) \
   $(NB_PLATFORM)/next/common/evring.c $(NB_PLATFORM)/next/common/uart.c $(NB_PLATFORM)/next/common/nbboot.c

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The repo root: the platform (platform/mk/*.mk) and the firmware modules (firmware/*/module.mk), with the same
 # target names as always. All output goes to build/. `make -C platform ...` builds the platform alone.
+include platform/mk/defs.mk
 BUILD       := $(CURDIR)/build
 NB_PLATFORM := platform
 NB_TOP      := 1
@@ -30,3 +31,7 @@ module-py-test:
 
 clean:
 	rm -rf $(BUILD)
+
+NB_PARALLEL_GOALS += module-py-test
+# -j by default (platform/mk/defs.mk), now that the modules have added their goals.
+$(eval MAKEFLAGS += $(NB_JOBS_FLAG))

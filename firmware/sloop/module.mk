@@ -446,9 +446,13 @@ nextbox: $(NB_RELEASE_H)
 # The generated headers the app's sources include, made before lint-c reads them (a fresh tree has none).
 NB_ENGINE_DEPS += $(NB_RELEASE_H) $(GEN)/nextbox_logo.h
 
-fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
+# The generated headers the host tests include (tests/*.c, and the app sources they build).
+fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 	$(SLOOP_NEXT_MAKE) test
 MODULE_TESTS += fm1-next-test
+
+# The module's goals that may run together under make's default -j (platform/mk/defs.mk).
+NB_PARALLEL_GOALS += gen nextbox tilespike fm1-next fm1-test fm1-next-test fm1-golden-song
 
 # cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers).
 LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/next/dials.c $(SLOOP_MOD)/next/tracks.c \
