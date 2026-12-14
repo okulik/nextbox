@@ -15,7 +15,7 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 | `make next` | Builds every Next app (z88dk in Docker) in `build/next/`. A module's app has its own target (the module's README). |
 | `make clean` | Removes `build/`. `dist/` and `dist-test/` are removed by hand. |
 | `make lint` | ruff, cppcheck, shellcheck, SPDX, the boundary between platform and modules, JSONC, the docs (`lint-docs`) and the GitHub Actions (`lint-gha`). |
-| `make check-standalone` | Builds and tests the platform alone, copied to a temporary directory without the modules. |
+| `make check-standalone` | Tests and lints the platform alone (`make test lint`), copied to a temporary directory without the modules. |
 | `make test` | All host tests on the Mac: the modules' engines and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
 | `make run-pi` | Cross-builds nextboxd in Docker (`build/pi/nextboxd-<variant>`, the variant being the engine names: `nextboxd-testeng` on the platform alone, `nextboxd-fm1` at the repo root), sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. It first stops a release's nextboxd, if one runs (one nextboxd per Pi); the installed release stays on the Pi's card. |
 | `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app; at the repo root `APP=nextbox` is the module's app (`make ghostcheck APP=nextbox` copies its map to `/opt/nextbox/nextbox.map`). |

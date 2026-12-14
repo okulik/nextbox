@@ -17,7 +17,7 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 .PHONY: gen fm1-test
 
 # make smoke (platform/mk/devloop.mk): the fm1 engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
-# SLK_*, plan 5a), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
+# SLK_*), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
 # velocity of a note (100 = layer 4, which the engine ignores) the loop would play nothing.
 SMOKE_ARGS ?= --d2 0x60
 
@@ -126,9 +126,6 @@ $(SLOOPFW_DONE): $(SLOOPFW_VAL) $(SLOOP_FW) $(SLOOP_MOD)/tools/mirror_fw.py $(SL
 	  { echo "sloopfw: the sed changed more than one line of seq.c"; exit 1; }
 	touch $@
 
-.PHONY: FORCE
-FORCE:
-
 $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
 	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
@@ -150,7 +147,7 @@ SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOO
   -I$(NB_PLATFORM)/proto
 
 # The tests (nb_host_tests, platform/mk/defs.mk), in their run order; each links the host core (sloop_core.o) and the
-# CRC-32. test_fm1_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs
+# CRC-32. test_fm1_files (tests/test_files.c): the file images, and the acceptance test, which runs
 # nxb_render on a song our core made; `test_fm1_files --accept FILE SECONDS` runs it on a file from the card (make
 # filesmoke). Not named test_files: the Next app's host test of its files.c (next/app.mk) is $(HOSTDIR)/test_files,
 # and with one name the build that ran last left its binary for both. test_edit_files: the file jobs, user sounds,
@@ -190,7 +187,7 @@ $(HOSTDIR)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_
 
 # fm1-golden-song: SLOOP's golden renders (tests/regress.c against tests/golden.txt) with song mode built in, as the
 # core has it (FELUCCA_ARRANGER 1, project.c, arranger_scene.c: tools/regress_song.c), from the submodule's sources
-# only. Spec 8: every golden still matches with the flag on. The CPU part of regress is not judged here (a copy of the
+# only: every golden matches with the flag on. The CPU part of regress is not judged here (a copy of the
 # baseline is rewritten, BUDGET_UPDATE=1): only the sounds. Built -ffp-contract=off (NB_HOSTBASE), as the core.
 # About 3 s on the Mac (the build, then 182 renders in 8 jobs, ~1 s). Not part of `make test`:
 # SLOOP's goldens are made on a Mac, and CI's gcc on x86_64 has not been checked against them.
@@ -279,7 +276,7 @@ $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SL
 	$(NB_HOSTCC) $(NB_HOSTBASE) -w -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -o $@ \
 	  $(SLOOP_MOD)/tools/regress_song.c -lm -lpthread
 
-# filesmoke (plan 4 task 16, spec 13 row 110): the milestone 4 save and load through the KS3 card, then the acceptance
+# filesmoke: the song save and load through the KS3 card, then the acceptance
 # test on the file the card gave back. Needs nextbox running on the Next from this build (its map gives
 # tools/filesmoke.py the addresses of the key ring and the app variables), attached, stopped, nobody at the keys, and
 # nextboxd started with --dump-dir /tmp/nbdump (NEXTBOXD_ARGS in /etc/conf.d/nextboxd, for the run only). On the Pi,
@@ -360,8 +357,8 @@ include $(SLOOP_MOD)/next/app.mk
 MODULE_TESTS += fm1-next-test
 
 # The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
-# dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
-# each module names its own). A release is built with every dev hook off: its checks cannot see one in the app
+# dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (each
+# module names its own). A release is built with every dev hook off: its checks cannot see one in the app
 # bytes, so these flags are the guard. nb_release.h (platform/mk/release.mk: the version, NB_INSTALL_NEX, NB_FWID) is
 # one of the app's generated headers.
 NB_RELEASE_APP       := nextbox

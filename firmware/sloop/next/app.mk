@@ -18,36 +18,35 @@ COMMON_DEP := $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PN
   $(PNC)/nextreg.h $(PPROTO)/nbnx.h
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
-# Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24 (with ring_at of tracks.c,
-# tracks_ram.asm), cards.c to 25, steps.c and erase.c to 26 (with the variables of erase.c, erase_ram.asm), drums.c
-# to 27 (with model.c and the state buffers, model_ram.asm, and lmap.c), notes.c to 29, savel.c, song.c and the four layers of plan
-# 5a (lpunch.c, lroll.c, lkey.c, lmix.c, and keybed.c) to 30 (with the variables of savel.c and song.c, song_ram.asm), files.c to 31 (with its variables, files_ram.asm, and the platform farea.c, which it
-# includes: only the file job uses it), open.c and saveas.c to 32 (with the variables of open.c, open_ram.asm), pages.c to
-# 33 (with its image and variables, pages_ram.asm), home.c to 34 (HOME, ABOUT and the logo, with its image and variables,
-# home_ram.asm); names.c, shared.c, applink.c and vals.c to the shared page (PAGE_56, bank 28),
-# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy), hold.c and esx.asm (esx_call: files.c,
-# open.c and saveas.c call it from two banks) stay resident. The IM2 table
-# moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00),
-# since slot 7 is now the screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each
-# bank 16 KB but banks 31 and 32 8 KB, bank 33 up to its buffers at 0xF500 in its second page, 13,568 bytes, and bank
-# 34 up to its buffers at 0xFC00, 15,360 bytes: pg_fetch maps the second bulk page into slot 6; the shared page code
-# under 0x1000) and fails the build past it. The logo of ABOUT is $(GEN)/nextbox_logo.h (tools/gen_logo.py, from
-# docs/logo/nextbox-96x48.txt: module.mk).
-# PAGES_CANNED=1 builds the dev hook of plan 5b task 4 (owner checkpoint O1): pages.c draws canned page images
-# ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV + LFO, FX, EDIT ANALOG and GLO of the mockups) in place of
-# the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
-# builds the app again (nextbox.canned holds the value it was built with): `make run-next APP=nextbox
-# PAGES_CANNED=1` to run it, a plain `make nextbox` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
-# screens and their order, gen_canned.py --screens), to time each full draw on the KS3. That build never copies from
-# the Pi.
-# The launch of a release (launch.h, spec 7, plan 6 task 6): launch.c to bank 35, with the platform nbboot.c, uart.c,
-# nbboot_next.c and proto/nbver.c, which it includes; lscreen.c (the texts and the install screen) to bank 36; both at
-# most 8 KB (mapcheck); their state nbb and the launch block in bank 5 under the IM2 jump (launch.h). The version on
-# ABOUT and the installed file come from $(GEN)/nb_release.h (platform/mk/release.mk). LAUNCH_DEVFILE=<path> (spec
-# row 240, empty: off) builds the dev hook: a pushed app (no NEX handle) opens that file on the card and takes it as
-# its own, so `make run-next APP=nextbox LAUNCH_DEVFILE=C:/DEV/nextbox.nex` runs an install, and
-# LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It joins the stamp of PAGES_CANNED (a change builds the app again)
-# and reaches launch.c as $(GEN)/sloop_launch.h. A release is built with it empty (module.mk NB_RELEASE_MAKEFLAGS).
+# Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24 (with ring_at of tracks.c, tracks_ram.asm),
+# cards.c to 25, steps.c and erase.c to 26 (with the variables of erase.c, erase_ram.asm), drums.c to 27 (with model.c
+# and the state buffers, model_ram.asm, and lmap.c), notes.c to 29, savel.c, song.c and the four layers (lpunch.c,
+# lroll.c, lkey.c, lmix.c, and keybed.c) to 30 (with the variables of savel.c and song.c, song_ram.asm), files.c to 31
+# (with its variables, files_ram.asm, and the platform farea.c, which it includes: only the file job uses it), open.c
+# and saveas.c to 32 (with the variables of open.c, open_ram.asm), pages.c to 33 (with its image and variables,
+# pages_ram.asm), home.c to 34 (HOME, ABOUT and the logo, with its image and variables, home_ram.asm); names.c,
+# shared.c, applink.c and vals.c to the shared page (PAGE_56, bank 28), by the codeseg and constseg pragmas of each
+# file. bulk.c (the platform bk_copy), hold.c and esx.asm (esx_call: files.c, open.c and saveas.c call it from two
+# banks) stay resident. The IM2 table moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag
+# both, or kbd.asm keeps 0xFE00), since slot 7 is now the screen window. mapcheck.py checks the budget after the link
+# (resident under 0xBF00, each bank 16 KB but banks 31 and 32 8 KB, bank 33 up to its buffers at 0xF500 in its second
+# page, 13,568 bytes, and bank 34 up to its buffers at 0xFC00, 15,360 bytes: pg_fetch maps the second bulk page into
+# slot 6; the shared page code under 0x1000) and fails the build past it. The logo of ABOUT is $(GEN)/nextbox_logo.h
+# (tools/gen_logo.py, from docs/logo/nextbox-96x48.txt: module.mk).
+# PAGES_CANNED=1 builds a dev hook: pages.c draws canned page images ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV +
+# LFO, FX, EDIT ANALOG and GLO of the mockups) in place of the Pi's, on the row of TRACKS (screentab.c), so the app
+# starts on them; SPACE shows the next. A change of the flag builds the app again (nextbox.canned holds the value it was
+# built with): `make run-next APP=nextbox PAGES_CANNED=1` to run it, a plain `make nextbox` to go back.
+# CANNED=FX,ENVLFO,EDIT,GLO puts another first (the screens and their order, gen_canned.py --screens), to time each full
+# draw on the KS3. That build never copies from the Pi.
+# The launch of a release (launch.h): launch.c to bank 35, with the platform nbboot.c, uart.c, nbboot_next.c and
+# proto/nbver.c, which it includes; lscreen.c (the texts and the install screen) to bank 36; both at most 8 KB
+# (mapcheck); their state nbb and the launch block in bank 5 under the IM2 jump (launch.h). The version on ABOUT and the
+# installed file come from $(GEN)/nb_release.h (platform/mk/release.mk). LAUNCH_DEVFILE=<path> (empty: off) builds the
+# dev hook: a pushed app (no NEX handle) opens that file on the card and takes it as its own, so `make run-next
+# APP=nextbox LAUNCH_DEVFILE=C:/DEV/nextbox.nex` runs an install, and LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It
+# joins the stamp of PAGES_CANNED (a change builds the app again) and reaches launch.c as $(GEN)/sloop_launch.h. A
+# release is built with it empty (module.mk NB_RELEASE_MAKEFLAGS).
 # Each object is built again when its source changes, or any header or .inc of the app, a generated header (but
 # nb_release.h: only its includers, below), the flags (nextbox.canned) or the image. The `#pragma output` lines of the
 # app are in zpragma.inc, given to the link.

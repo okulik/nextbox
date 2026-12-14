@@ -17,13 +17,13 @@ clean:
 # The commands. A module adds its own lines in NB_HELP (one line each, `command  what it does`).
 define NB_HELP_PLATFORM
 Build
-  make pi                      cross-build nextboxd for the Pi (clang, no QEMU; NB_JOBS=1 gives serial output)
+  make pi                      cross-build nextboxd for the Pi (clang, no QEMU)
   make next                    build every Next app with z88dk in Docker
   make clean                   remove build/ (dist/ and dist-test/ are removed by hand)
 Test
   make test                    all host tests on the Mac, no hardware
   make lint                    ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, the docs, GitHub Actions
-  make check-standalone        build and test the platform alone, without the modules
+  make check-standalone        test and lint the platform alone, without the modules
 Dev loop (the Pi and the Next over ssh nextpi)
   make run-pi                  build nextboxd, copy it to the Pi, restart the service (FOLLOW=0: no log)
   make run-next APP=<app>      build a Next app and start it through the launcher
@@ -53,6 +53,7 @@ ifdef NB_RELEASE_APP
 	@printf '%s\n' "$$NB_HELP_RELEASE"
 endif
 	@if [ -n "$$NB_HELP" ]; then printf '%s\n' "$$NB_HELP"; fi
+	@echo 'make runs NB_JOBS jobs at once (the CPU count by default); NB_JOBS=1 gives serial output.'
 
 # -j by default (defs.mk), now that the modules have added their goals.
 $(eval MAKEFLAGS += $(NB_JOBS_FLAG))

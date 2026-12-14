@@ -15,9 +15,10 @@ Other documents here:
 
 ## Build
 
-From the repo root; `make` prints the commands. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`). The module's build is
-`module.mk` (the engine, the generated headers, the tests) and `next/app.mk` (the app and its host tests), read by the
-root Makefile between the platform's definitions and its rules: one make sees the whole graph.
+From the repo root; `make` prints the commands. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`).
+The module's build is `module.mk` (the engine, the generated headers, the tests) and `next/app.mk` (the app and its
+host tests), read by the root Makefile between the platform's definitions and its rules: one make sees the whole
+graph.
 
 | Target | Does |
 |---|---|
@@ -29,9 +30,9 @@ root Makefile between the platform's definitions and its rules: one make sees th
 | `make fm1-next-test` | the host tests of the app's portable C, without Docker |
 | `make fm1-golden-song` | the golden-song renders against the core's acceptance hash; `PI=1` runs them in the Pi image, the check after a toolchain or image change |
 | `make filesmoke`, `make perfcheck` | checks on the KS3: the song save and load through the card (below), and the render CPU with punches and rolls running |
-| `make test` | all host tests (Pi side, Next side, nxdev, lint, the module's) |
+| `make test` | all host tests (Pi side, Next side, the Python tests of nxdev and the lint tools, the module's) |
 | `make lint` | ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, the docs (`lint-docs`), GitHub Actions |
-| `make check-standalone` | builds the platform alone, without the modules |
+| `make check-standalone` | tests and lints the platform alone (`make test lint`), without the modules |
 
 ## Run
 

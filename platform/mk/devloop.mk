@@ -127,7 +127,7 @@ sd-put:
 	$(call SD_PUT,$(FILE),$(DEST))
 	@$(SD_QUIT)
 
-# DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
+# DeZog on the Next. dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
 # with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code
 # launch config "KS3 (DZRP)"). The app must be running (make run-next). Ctrl-C, closing the terminal or
 # killing ssh stops the server, which first restores breakpoint bytes and resumes the CPU: -tt always
@@ -141,7 +141,7 @@ dzrp:
 	ssh -tt -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
 	  python3 /opt/nextbox/nxdev/nxdev.py dzrp --host 127.0.0.1 --port $(DZRP_PORT) $(DZRP_ARGS)
 
-# smoke (task 14): end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
+# smoke: end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
 # APP=spike) and the daemon attached in attach mode (NEXTBOXD_ARGS empty). tools/smoke.py, run on the Pi, checks
 # attached=1 in the daemon's stats, plays a 4-bar four-track loop (about 7 s, 216 note-on/off events) into the NBNX
 # event ring as the Z80 would, waits 3 s and checks events +216, xruns=0, ev_dropped=0. Prints "smoke OK" or the
@@ -170,14 +170,14 @@ tune:
 	scp -q "$(FILE)" nextpi:/tmp/tune.mid
 	ssh -tt nextpi python3 /opt/nextbox/tune.py /tmp/tune.mid $(TUNE_ARGS)
 
-# kbdcheck (Plan 2 task 6): the result of the kbdtest app (make run-next APP=kbdtest), read from the Pi by
+# kbdcheck: the result of the kbdtest app (make run-next APP=kbdtest), read from the Pi by
 # tools/kbdcheck.py. Prints "kbdtest OK n/n" or the first failing case (exit 1).
 kbdcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/kbdcheck.py nextpi:/opt/nextbox/kbdcheck.py
 	ssh nextpi python3 /opt/nextbox/kbdcheck.py
 
-# ghostcheck (Plan 5a task 1): which keys the keyboard reports ghost for a list of key combinations. APP is running on
+# ghostcheck: which keys the keyboard reports ghost for a list of key combinations. APP is running on
 # the Next (make run-next APP=...); the Mac shows the keys to hold and prints a table (tools/ghostcheck.py, run on the
 # Pi with the build's map). GHOST_ARGS passes options, e.g. GHOST_ARGS="--combos 9+1+2,0+Q" or "--dump".
 ghostcheck:
@@ -190,7 +190,7 @@ welcome:
 	$(NXDEV_RSYNC)
 	ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py welcome $(if $(filter 1,$(RESET)),--reset)
 
-# latency (Plan 3 task 4): the key-to-sound figures nextboxd keeps (k2s_us_max, k2s_us_avg), read over ssh for
+# latency: the key-to-sound figures nextboxd keeps (k2s_us_max, k2s_us_avg), read over ssh for
 # SECONDS (default 120) while someone plays notes on the Next. Prints the figures and the budget; always exit 0.
 SECONDS ?= 120
 

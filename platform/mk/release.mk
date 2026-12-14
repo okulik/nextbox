@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# The release (spec 7): the installer NEX of a module, packed by tools/nxdev/nbpack.py (rules.mk).
+# The release: the installer NEX of a module, packed by tools/nxdev/nbpack.py (rules.mk).
 #
 # A module names its release in its module.mk:
 #   NB_RELEASE_APP        the app target: its NEX is $(NEXTDIR)/<app>.nex
