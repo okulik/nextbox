@@ -443,6 +443,8 @@ NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
   --strings $(BUILD)/next/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
 nextbox: $(NB_RELEASE_H)
+# The generated headers the app's sources include, made before lint-c reads them (a fresh tree has none).
+NB_ENGINE_DEPS += $(NB_RELEASE_H) $(GEN)/nextbox_logo.h
 
 fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H)
 	$(SLOOP_NEXT_MAKE) test
