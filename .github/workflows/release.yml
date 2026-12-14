@@ -23,22 +23,7 @@ jobs:
           submodules: recursive
       # The host tests first (as CI's test job; no image needed): a failing tag makes no draft.
       - run: make test
-      - uses: docker/setup-buildx-action@v4
-      # The Pi's build image (native: clang cross-compiles, no QEMU) through the GHA cache, loaded under the tag
-      # `make pi` looks for, the Dockerfile's hash.
-      - id: pi-image
-        run: |
-          tag=$(make -s --no-print-directory pi-image-tag)
-          test -n "$tag"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v7
-        with:
-          context: platform/docker
-          file: platform/docker/pi-cross.Dockerfile
-          tags: ${{ steps.pi-image.outputs.tag }}
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - uses: ./.github/actions/pi-image
       # RELEASE_TAG makes the build refuse a VERSION that is not the tag.
       - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
       # A draft: the owner reads it and publishes it.
