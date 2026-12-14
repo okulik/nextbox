@@ -21,7 +21,7 @@ From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devl
 |---|---|
 | `make gen` | SLOOP's generated tables, the sound bank and the font, in `build/gen` |
 | `make pi` | cross-builds nextboxd for the Pi, with the SLOOP engine (`build/pi/nextboxd-fm1`, `--engine fm1`) |
-| `make nextbox` | builds the Next app, `build/next/nextbox.nex`, with z88dk in Docker (`make fm1-next` builds every Next app of the module) |
+| `make nextbox` | builds the Next app, `build/next/nextbox.nex`, with z88dk in Docker |
 | `make fm1-test` | the module's host tests (SLOOP's core on the Pi side, `test_fm1_files` and the others) |
 | `make fm1-next-test` | the host tests of the app's portable C, without Docker |
 | `make test` | all host tests (Pi side, Next side, nxdev, lint, the module's) |

@@ -20,7 +20,7 @@ The font comparison (plan 3 task 13F) adds three candidates, each written as the
   --source font8x8    font8x8_basic by Daniel Hepper (fonts/font8x8_basic.h.txt, public domain), mirrored to MSB
                       left; it has no square, so 127 is the square of the OR font.
 The two native fonts are read as data only (fonts/README.md). The default (Terminus, or) is unchanged.
-Since task 13G the app font is unscii-8: module.mk (FONT_METHOD unscii) passes --source unscii for sloop_font8.h.
+Since task 13G the app font is unscii-8: module.mk passes --source unscii for sloop_font8.h.
 """
 import argparse
 import re

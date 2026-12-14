@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP module, included by the root Makefile after the platform's fragments (platform/mk/*.mk): registers
 # the fm1 engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (fm1-test,
-# and the Python tests in tools/tests), and bench-pi (SLOOP's regress on the Pi). Paths are relative to the root,
+# and the Python tests in tools/tests). Paths are relative to the root,
 # except what goes to platform/pi/Makefile (NB_ENGINE_*), which runs in its own dir.
 # NB_FWID: the firmware id (the payload header of the release, the app's mb_open and nbb_probe through nb_release.h)
 # and the engine name (--engine fm1, nextboxd-fm1, fm1_engine in nb_engines_fm1.c). The NXB1/NXC1 file headers carry
@@ -15,7 +15,7 @@ SLOOP_PROTO := $(SLOOP_MOD)/proto
 GEN       := $(BUILD)/gen
 SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 
-.PHONY: gen fm1-test bench-pi bench-pi-fetch fm1-bench-cross fm1-next fm1-font-force
+.PHONY: gen fm1-test
 
 # make smoke (platform/mk/devloop.mk): the fm1 engine reads data2 of a key event as the flags byte (proto/sloop_cmd.h
 # SLK_*, plan 5a), so smoke sends 0x60 with every event: the layer PLAY, octave 0 (+ 3), no hold key. With the
@@ -183,8 +183,8 @@ $(HOSTDIR)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_
 # fm1-golden-song: SLOOP's golden renders (tests/regress.c against tests/golden.txt) with song mode built in, as the
 # core has it (FELUCCA_ARRANGER 1, project.c, arranger_scene.c: tools/regress_song.c), from the submodule's sources
 # only. Spec 8: every golden still matches with the flag on. The CPU part of regress is not judged here (a copy of the
-# baseline is rewritten, BUDGET_UPDATE=1): only the sounds. Built -ffp-contract=off (NB_HOSTBASE), as the core and
-# bench-pi's regress. About 3 s on the Mac (the build, then 182 renders in 8 jobs, ~1 s). Not part of `make test`:
+# baseline is rewritten, BUDGET_UPDATE=1): only the sounds. Built -ffp-contract=off (NB_HOSTBASE), as the core.
+# About 3 s on the Mac (the build, then 182 renders in 8 jobs, ~1 s). Not part of `make test`:
 # SLOOP's goldens are made on a Mac, and CI's gcc on x86_64 has not been checked against them.
 #
 # `make fm1-golden-song PI=1`: the same renders and the core's acceptance hash for the Pi, the check after a change
@@ -390,40 +390,6 @@ fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine $(NB_FWID) --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
 
-# Spike 1a. bench-pi: cross-build (fm1-bench-cross), copy to /tmp/bench on the Pi, run test_core, and start
-# regress DETACHED (it takes a long time on a Pi Zero). bench-pi-fetch: pull regress.out back once it has
-# printed EXIT=; run it again until it succeeds.
-BENCHDIR := $(BUILD)/bench
-
-bench-pi: fm1-bench-cross
-	ssh nextpi 'mkdir -p /tmp/bench && rm -f /tmp/bench/regress.out'
-	scp $(BENCHDIR)/regress $(BENCHDIR)/test_core $(SLOOP)/tests/golden.txt $(SLOOP)/tests/cpu_baseline.txt nextpi:/tmp/bench/
-	ssh nextpi '/tmp/bench/test_core' | tee $(BENCHDIR)/test_core.out
-	ssh nextpi 'cd /tmp/bench && nohup sh -c "CPU_NS=1 VERBOSE=1 JOBS=1 ./regress golden.txt cpu_baseline.txt > regress.out 2>&1; echo EXIT=\$$? >> regress.out" >/dev/null 2>&1 &'
-
-bench-pi-fetch:
-	ssh nextpi 'grep -q ^EXIT= /tmp/bench/regress.out'
-	scp nextpi:/tmp/bench/regress.out $(BENCHDIR)/regress.out
-	python3 $(SLOOP_MOD)/tools/cpu_report.py $(BENCHDIR)/regress.out
-
-# SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in $(BUILD)/bench, since stock VERBOSE prints
-# ns for only a few CPU scenarios) and test_core, for the Pi, built by PI_CC (paths relative to the top dir).
-BENCHFLAGS = $(filter-out -g,$(NB_CROSSBASE)) -w $(call pi_inc,-I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP))/tests \
-  -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM))/proto)
-
-fm1-bench-cross: gen | pi-image
-	@mkdir -p $(BENCHDIR)
-	sed 's|j->r\.rel = rel;|j->r.rel = rel; if (getenv("CPU_NS")) printf("regress: cpuns %s %.1f\\n", j->name, j->r.ns);|' \
-	  $(SLOOP)/tests/regress.c > $(BENCHDIR)/regress_ns.c
-	@grep -q 'regress: cpuns' $(BENCHDIR)/regress_ns.c || \
-	  { echo "bench-cross: the cpuns sed matched nothing in $(SLOOP)/tests/regress.c (did regress.c change?)"; exit 1; }
-	$(PI_CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(call pi_path,$(BENCHDIR)/regress) $(call pi_path,$(BENCHDIR)/regress_ns.c) \
-	  -lm -lpthread
-	$(PI_CC) $(BENCHFLAGS) $(BENCHEXTRA) -c -o $(call pi_path,$(BENCHDIR)/sloop_core.o) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
-	$(PI_CC) $(filter-out -w,$(BENCHFLAGS)) $(NB_WARN) $(call pi_inc,-I$(abspath $(NB_PT))) $(BENCHEXTRA) \
-	  -o $(call pi_path,$(BENCHDIR)/test_core) $(call pi_path,$(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o \
-	  $(NB_PLATFORM)/proto/crc32.c) -lm
-
 # cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources, and so are
 # sloop_edit.c and sloop_files.c, which only compile inside it.
 LINT_C_SRC += $(filter-out %/sloop_core.c %/sloop_edit.c %/sloop_files.c,$(wildcard $(SLOOP_SRC)/*.c)) $(wildcard $(SLOOP_T)/*.c)
@@ -443,45 +409,13 @@ $(GEN)/sloop_ids.h: $(HOSTDIR)/gen_ids
 	@mkdir -p $(GEN)
 	$(HOSTDIR)/gen_ids $@
 
-# The 8 x 8 font of the Next app (tools/gen_nextfont.py): sloop_font8.h by FONT_METHOD, made again when the header
-# holds another method. unscii or font8x8 is that native 8 x 8 font (tools/fonts/README.md); or, or-fixed, even or
-# odd reduce SLOOP Terminus Bold 8 x 16 (docs/next-memory.md). Under their own names, the four candidates of the
-# tilespike font comparison (plan 3 task 13F): the OR method, OR with hand-fixed glyphs, unscii-8 and font8x8; the
-# pattern rule still makes sloop_font8_even.h and sloop_font8_odd.h on demand. The app includes only sloop_font8.h.
-# The owner chose OR at O1 (2026-12-05), then unscii-8 at the 13F comparison (2026-12-07).
-FONT_METHOD ?= unscii
-SLOOP_BDF   := $(SLOOP)/assets/fonts/ter-u16b.bdf
+# The 8 x 8 font of the Next app: sloop_font8.h is unscii-8 (tools/fonts/README.md), made by tools/gen_nextfont.py.
 GEN_FONT    := $(SLOOP_MOD)/tools/gen_nextfont.py
 FONT_DIR    := $(SLOOP_MOD)/tools/fonts
-FONT_SRC_unscii  := $(FONT_DIR)/unscii-8-ascii.hex
-FONT_SRC_font8x8 := $(FONT_DIR)/font8x8_basic.h.txt
-FONT_NATIVE := $(filter $(FONT_METHOD),unscii font8x8)
-FONT_ARGS   := $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)) --source $(FONT_METHOD),$(SLOOP_BDF) --method $(FONT_METHOD))
-SLOOP_FONTS := $(GEN)/sloop_font8.h $(foreach m,or orfixed unscii font8x8,$(GEN)/sloop_font8_$(m).h)
-FONT_HAVE   := $(shell sed -n 's/^.define SL_FONT8_METHOD "\(.*\)"/\1/p' $(GEN)/sloop_font8.h 2>/dev/null)
 
-$(GEN)/sloop_font8.h: $(GEN_FONT) $(if $(FONT_NATIVE),$(FONT_SRC_$(FONT_METHOD)),$(SLOOP_BDF)) \
-  $(if $(filter-out $(FONT_METHOD),$(FONT_HAVE)),fm1-font-force)
+$(GEN)/sloop_font8.h: $(GEN_FONT) $(FONT_DIR)/unscii-8-ascii.hex
 	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(word 1,$(FONT_ARGS)) $@ $(wordlist 2,3,$(FONT_ARGS))
-
-$(GEN)/sloop_font8_%.h: $(GEN_FONT) $(SLOOP_BDF)
-	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method $* --name sl_font8_$*
-
-$(GEN)/sloop_font8_orfixed.h: $(GEN_FONT) $(SLOOP_BDF)
-	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(SLOOP_BDF) $@ --method or-fixed --name sl_font8_orfixed
-
-$(GEN)/sloop_font8_unscii.h: $(GEN_FONT) $(FONT_DIR)/unscii-8-ascii.hex
-	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(FONT_DIR)/unscii-8-ascii.hex $@ --source unscii --name sl_font8_unscii
-
-$(GEN)/sloop_font8_font8x8.h: $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt
-	@mkdir -p $(GEN)
-	python3 $(GEN_FONT) $(FONT_DIR)/font8x8_basic.h.txt $@ --source font8x8 --name sl_font8_font8x8
-
-fm1-font-force:
+	python3 $(GEN_FONT) $(FONT_DIR)/unscii-8-ascii.hex $@ --source unscii
 
 # The logo of Nextbox on ABOUT (home.c): its 96 x 48 pixel version (docs/logo/nextbox-96x48.txt, made from
 # nextbox.svg by tools/raster_logo.py) as its different tiles, the 12 x 6 map of them and its colours
@@ -491,17 +425,14 @@ $(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
 	@mkdir -p $(GEN)
 	python3 $(GEN_LOGO) docs/logo/nextbox-96x48.txt $@
 
-# The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. fm1-next builds every app; each app is also a
-# target of its own, which `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
+# The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. nextbox is the only app; `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
 # fm1-next-test: the host tests of the app's portable C (no Docker).
-SLOOP_NEXT_APPS := nextbox tilespike
+SLOOP_NEXT_APPS := nextbox
 SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
 .PHONY: $(SLOOP_NEXT_APPS) fm1-next-test
-fm1-next: $(SLOOP_NEXT_APPS)
-$(SLOOP_NEXT_APPS): $(SLOOP_FONTS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
+$(SLOOP_NEXT_APPS): $(GEN)/sloop_font8.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
 	+$(SLOOP_NEXT_MAKE) $@
 NB_NEXT_APP_nextbox = $(MAKE) --no-print-directory nextbox
-NB_NEXT_APP_tilespike     = $(MAKE) --no-print-directory tilespike
 
 # The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
 # dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
@@ -525,7 +456,7 @@ fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H) $(GEN)
 MODULE_TESTS += fm1-next-test
 
 # The module's goals that may run together under make's default -j (platform/mk/defs.mk).
-NB_PARALLEL_GOALS += gen nextbox tilespike fm1-next fm1-test fm1-next-test fm1-golden-song
+NB_PARALLEL_GOALS += gen nextbox fm1-test fm1-next-test fm1-golden-song
 
 # cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers).
 LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/next/dials.c $(SLOOP_MOD)/next/tracks.c \

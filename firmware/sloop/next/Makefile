@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP Next apps (z88dk in Docker, through platform/mk/next.mk) and the host tests of their portable C. Run by
-# the root Makefile (firmware/sloop/module.mk: `make fm1-next`, `make fm1-next-test`, `make run-next
+# the root Makefile (firmware/sloop/module.mk: `make nextbox`, `make fm1-next-test`, `make run-next
 # APP=nextbox`), which passes BUILD, NB_MOUNT (the repo root) and GEN (the generated headers). Output goes to
 # $(BUILD)/next like the platform apps, the host tests to $(BUILD)/host.
 #   nextbox  the SLOOP app (main.c)
-#   tilespike      the tilemap spike of T13 (tilespike.c), with the font comparison of plan 3 task 13F
 BUILD    ?= $(abspath ../../../build)
 NB_MOUNT ?= $(abspath ../../..)
 GEN      ?= $(BUILD)/gen
@@ -21,14 +20,11 @@ COMMON_SRC := $(PNC)/mailbox.c $(PNC)/pages.c $(PNC)/pages_next.c $(PNC)/cmdring
   $(PNC)/kbd.asm
 COMMON_DEP := $(COMMON_SRC) $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PNC)/stread.h \
   $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/nbnx.h ../../../platform/next/Z88DK_IMAGE
-FONTS := $(addprefix $(GEN)/,sloop_font8.h sloop_font8_or.h sloop_font8_orfixed.h sloop_font8_unscii.h \
-  sloop_font8_font8x8.h)
 
-APPS := nextbox tilespike
+APPS := nextbox
 .PHONY: all test $(APPS) clean
 all: $(APPS)
 nextbox: $(OUT)/nextbox.nex
-tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
 # Banked (docs/next-memory.md): tracks.c and rec.c go to the screen bank 24 (with ring_at of tracks.c,
@@ -50,7 +46,7 @@ tilespike: $(OUT)/tilespike.nex
 # ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV + LFO, FX, EDIT ANALOG and GLO of the mockups) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
 # builds the app again (nextbox.canned holds the value it was built with): `make run-next APP=nextbox
-# PAGES_CANNED=1` to run it, a plain `make fm1-next` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
+# PAGES_CANNED=1` to run it, a plain `make nextbox` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
 # screens and their order, gen_canned.py --screens), to time each full draw on the KS3. That build never copies from
 # the Pi.
 # The launch of a release (launch.h, spec 7, plan 6 task 6): launch.c to bank 35, with the platform nbboot.c, uart.c,
@@ -124,11 +120,6 @@ $(foreach s,$(SLOOP_SRC),$(eval $(call nextbox_obj,$(s))))
 $(OUT)/nextbox.nex: $(NEXTBOX_OBJ) $(call zcc_copy,nextbox,zpragma.inc) ../tools/mapcheck.py
 	$(call zcc_link,nextbox,$(SLOOP_SRC),31,$(SLOOP_FLAGS),zpragma.inc)
 	@python3 ../tools/mapcheck.py $(OUT)/nextbox.map || { rm -f $@; exit 1; }
-
-TILESPIKE_SRC := tilespike.c scr.c $(COMMON_SRC)
-$(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
-	$(call build,$(TILESPIKE_SRC) $(APP_FLAGS),tilespike,31)
-	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
 
 # tests/: the portable C (model.c, keys.c, lmap.c, dials.c, names.c, shared.c, screens.c, screentab.c, tracks.c, rec.c,
 # cards.c, notes.c, drums.c, erase.c, savel.c, song.c, open.c, saveas.c, lpunch.c, lroll.c, lkey.c, lmix.c, keybed.c,
@@ -320,4 +311,4 @@ test: $(addprefix $(HOST)/,$(HOST_TESTS))
 	@for t in $(HOST_TESTS); do echo $(HOST)/$$t; $(HOST)/$$t || exit 1; done
 
 clean:
-	rm -rf $(OUT)/nextbox.* $(OUT)/tilespike.* $(addprefix $(HOST)/,$(HOST_TESTS))
+	rm -rf $(OUT)/nextbox.* $(addprefix $(HOST)/,$(HOST_TESTS))

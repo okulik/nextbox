@@ -190,10 +190,10 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
 
 - **0-95: the font**, ASCII 32-127, ink 1 on background 0. The app font is unscii-8 (public domain,
   `tools/fonts/unscii-8-ascii.hex`; sources and licences in `tools/fonts/README.md`): `tools/gen_nextfont.py` writes
-  `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, 768 bytes, in `scr.c`). `FONT_METHOD` defaults to `unscii` in
-  `module.mk`; `font8x8` is a second native 8 x 8 font, and `or`, `or-fixed`, `even` and `odd` reduce Terminus Bold
-  8 x 16. Glyphs use rows 0-6 (row 7 blank but for descenders), so text on the row under other text has one blank
-  pixel row between them, and a badge (black on a colour) has its ink up to the top edge. Code 127 is the solid
+  `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, 768 bytes, in `scr.c`). `module.mk` makes it from
+  the unscii file (`--source unscii`); `gen_nextfont.py` also reads `font8x8` and reduces Terminus Bold 8 x 16
+  (`or`, `or-fixed`, `even`, `odd`). Glyphs use rows 0-6 (row 7 blank but for descenders), so text on the row under
+  other text has one blank pixel row between them, and a badge (black on a colour) has its ink up to the top edge. Code 127 is the solid
   square (6 x 6), tile 95: the fill of the DELETE ring (`hold.h` `HOLD_CH_FULL`).
 - **96-162: the art** of `scr.c` (`TL_*`, `TL_COUNT` 163): the block and half block, the playhead, the quarter rings
   and `RING_OFF`, the white frame corners and edges, the rule, the lights, the step cells (6 x 11 pixels over two

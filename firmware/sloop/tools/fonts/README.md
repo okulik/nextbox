@@ -1,10 +1,9 @@
 # Native 8 x 8 fonts
 
 `gen_nextfont.py` reads these files as data (it parses them; nothing here is compiled, included or run).
-`unscii-8-ascii.hex` is the app font (`FONT_METHOD=unscii`, the default in `module.mk`, makes `sloop_font8.h` from
-it). `font8x8_basic.h.txt` is the other native font `FONT_METHOD` can pick (`font8x8`); the remaining methods reduce
-SLOOP's Terminus Bold 8 x 16 to 8 x 8 (`or`, `or-fixed`, `even`, `odd`). The tilespike app shows four of them side
-by side: OR, OR with hand-fixed glyphs, unscii-8 and font8x8.
+`unscii-8-ascii.hex` is the app font: `module.mk` makes `sloop_font8.h` from it with `gen_nextfont.py --source unscii`.
+`font8x8_basic.h.txt` is a second native 8 x 8 font the generator reads (`--source font8x8`); the generator also
+reduces SLOOP's Terminus Bold 8 x 16 to 8 x 8 (`or`, `or-fixed`, `even`, `odd`).
 
 ## unscii-8-ascii.hex
 
