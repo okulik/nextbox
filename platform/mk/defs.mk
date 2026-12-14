@@ -36,9 +36,10 @@ NB_PARALLEL_GOALS := test lint pi next pi-test next-test py-test lint-% hello nb
 NB_JOBS_FLAG = $(if $(filter 0,$(MAKELEVEL)),$(if $(and $(word 2,$(MAKECMDGOALS)),$(filter-out \
   $(NB_PARALLEL_GOALS),$(MAKECMDGOALS))),,-j$(NB_JOBS)))
 
-# n when this run is `make -n`: the checks made when the makefiles are read (pi_flags_check, a module's own) then
-# change nothing. The first word of MAKEFLAGS holds the one-letter options, if any.
-NB_DRYRUN := $(findstring n,$(filter-out -% %=%,$(firstword $(MAKEFLAGS))))
+# n when this run is `make -n`, at the top or in a sub-make (release's): the checks made when the makefiles are read
+# (pi_flags_check, a module's own) then change nothing. MFLAGS holds the options alone (-n, -sn, --no-print-directory),
+# never a variable, in make 3.81 and 4.x alike.
+NB_DRYRUN := $(findstring n,$(filter-out --%,$(filter -%,$(MFLAGS))))
 
 # The daemon variant: the engine names joined with "-", or testeng (the platform's test engine) when no module
 # registered one. Binaries: $(HOSTDIR)/nextboxd-<variant>, $(PIDIR)/nextboxd-<variant>.

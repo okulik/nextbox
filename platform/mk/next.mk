@@ -21,7 +21,9 @@
 # same file. The files under BUILD are not copied: an -I reaches them. A compile drops the `#pragma output` lines of
 # its source: the app gives them to the link in its pragma file, and a compile fails on one in its source or in a file
 # of <app>_DEP. Each object depends on its source, every file of <app>_DEP and the image; the link on the objects, the
-# pragma file and <app>_LINK.
+# pragma file and <app>_LINK. zcc -c also drops what zcc's pre-pass finds in a one-shot build (-autoformat: the
+# CRT_printf_format of the printf formats used), so an app that needs float printf (%f %e %g) says so in its pragma
+# file (`#pragma printf ...` or CLIB_OPT_PRINTF).
 ifneq ($(filter-out $(NB_MOUNT)/%,$(BUILD)/),)
 $(error BUILD=$(BUILD) must be under the top dir $(NB_MOUNT), mounted at /src for z88dk)
 endif

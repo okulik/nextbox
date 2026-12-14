@@ -119,7 +119,6 @@ SN_CC_APP = $(SN_CC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 # The generated headers the tests include (tests/*.c, and the app sources they build), made before any of them.
 $(addprefix $(HOSTDIR)/,$(SN_TESTS)): | $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H) $(GEN)/sloop_ids.h \
   $(GEN)/sloop_bank.h
-HOSTCC_APP := $(SN_CC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
 
 $(HOSTDIR)/test_model: $(call sn,tests/test_model.c model.c model.h ../proto/sloop_state.h ../proto/sloop_cmd.h $(PT)/t.h)
 	@mkdir -p $(@D)

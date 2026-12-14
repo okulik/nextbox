@@ -27,9 +27,10 @@ DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/docs/next-memory.md $(
 DOCMETA_FORBID += --forbid-re '(?i)\bslnx' --forbid-re '(?i)\bsloop-(test|next|next-test|golden-song|bench-cross|font-force)\b' \
   --forbid-re '(?i)\btest_sloop_'
 
-# gen: SLOOP's generated tables, in $(BUILD)/gen.
+# gen: SLOOP's generated tables, in $(BUILD)/gen. The root's default goal (`make`).
+.DEFAULT_GOAL := gen
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
-gen: $(SLOOP_HEADERS) $(SLOOPFW_DONE) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
+gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
 
 $(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
 $(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
