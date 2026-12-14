@@ -8,6 +8,9 @@
 # -startup=1 (default): z88dk's 32-column terminal (font from the ROM), so printf and AT codes work.
 # -startup=31: no stdio at all (bank5test, which must not touch the screen).
 # Outputs: $(BUILD)/next/<app>.nex, .lis (per-file list), .map
+# Two ways to build an app: `build`, one zcc call over all its sources (it writes the .lis files next to the sources,
+# then moves them to $(OUT)), or one zcc -c per source and one link (zcc_obj, zcc_link: make runs the compiles in
+# parallel and builds again only what changed).
 NB_NEXT_MK := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
 ifndef NB_TOP
@@ -20,24 +23,66 @@ OUT   := $(BUILD)/next
 # The same paths inside the container.
 ZOUT  := /src/$(patsubst $(NB_MOUNT)/%,%,$(OUT))
 ZWD   := /src/$(patsubst $(NB_MOUNT)/%,%,$(CURDIR))
-ZCC   := docker run --rm -v $(NB_MOUNT):/src -w $(ZWD) $(IMAGE) zcc +zxn \
-         -subtype=nex -clib=sdcc_iy -SO3 --list --c-code-in-asm -m -create-app
+ZDOCKER := docker run --rm -v $(NB_MOUNT):/src
+ZCC_OPTS := +zxn -subtype=nex -clib=sdcc_iy -SO3 --list --c-code-in-asm
+ZCC   := $(ZDOCKER) -w $(ZWD) $(IMAGE) zcc $(ZCC_OPTS) -m -create-app
 
 # Warnings fail the build: zcc output (sdcc C and z80asm alike) goes to $(OUT)/<app>.log, and any line with
 # ": warning" or "warning at file" (case-insensitive: compiler and assembler diagnostics, not a Docker
 # "WARNING: platform mismatch" line) fails the recipe. Checked with the pinned image: sdcc prints its C warnings on
 # stderr as "file.c:N: warning NNN: ..." (e.g. 110 in spike.c, since fixed), so they do fail reliably. The
 # pinned zcc prints no warnings for its crt or libraries on any of these apps, so no filter is needed.
+# $(call zcc_run,<zcc command>,<log>): its output to the terminal and to <log>; any warning in it fails the build
+# (see the note above), and so does its exit status, kept in a status file because plain sh has no pipefail.
+define zcc_run
+	@{ $(1) 2>&1; echo $$? >$(2).rc; } | tee $(2); \
+	  rc=`cat $(2).rc`; rm -f $(2).rc; \
+	  if [ "$$rc" != 0 ]; then echo "zcc failed ($$rc)"; rm -f $@; exit 1; fi; \
+	  if grep -iE ': warning|warning at file' $(2); then echo "error: zcc warnings in $(2) (lines above)"; rm -f $@; exit 1; fi
+endef
+
 # $(call build,<sources>,<app>[,<startup>])
 define build
 	@mkdir -p $(OUT)
-	@# zcc output is kept in $(OUT)/<app>.log; any warning in it fails the build (see the note above the macro).
-	@# zcc's own exit status is kept via a status file, because plain sh has no pipefail.
-	@{ $(ZCC) -startup=$(if $(3),$(3),1) $(1) -o $(ZOUT)/$(2).bin 2>&1; echo $$? >$(OUT)/$(2).rc; } | tee $(OUT)/$(2).log; \
-	  rc=`cat $(OUT)/$(2).rc`; rm -f $(OUT)/$(2).rc; \
-	  if [ "$$rc" != 0 ]; then echo "zcc failed ($$rc)"; exit 1; fi; \
-	  if grep -iE ': warning|warning at file' $(OUT)/$(2).log; then echo "error: zcc warnings in $(2) (lines above)"; rm -f $@; exit 1; fi
+	$(call zcc_run,$(ZCC) -startup=$(if $(3),$(3),1) $(1) -o $(ZOUT)/$(2).bin,$(OUT)/$(2).log)
 	@mv -f $(dir $(firstword $(1)))*.lis $(OUT)/ 2>/dev/null || true
+	@ls -l $@
+endef
+
+# One zcc -c per source. zcc runs in the app's copy of its sources, $(OUT)/<app>.src: each file it compiles or
+# includes at its path under NB_MOUNT (so relative includes and the paths in the lists are those of the tree), with
+# zcc's working dir the app's dir there. The .lis files and anything else zcc writes land in the copy, never in the
+# tree, and two apps never write the same file. The generated headers (under BUILD) are not copied: an -I reaches
+# them. A compile drops the `#pragma output` lines of its source: the app gives them to the link in a file.
+# $(call zcc_copy,<app>,<files>): the copies of the files (.c .h .asm .inc; paths relative to the app's dir)
+zcc_copy = $(addprefix $(OUT)/$(1).src/,$(patsubst $(NB_MOUNT)/%,%,$(filter-out $(BUILD)/%,$(abspath \
+  $(filter %.c %.h %.asm %.inc,$(2))))))
+# $(call zcc_copy_rule,<app>,<files>), under $(eval): the rule that makes the copies (once per app, every file)
+define zcc_copy_rule
+$(sort $(call zcc_copy,$(1),$(2))): $(OUT)/$(1).src/%: $(NB_MOUNT)/%
+	@mkdir -p $$(@D)
+	@cp -p $$< $$@
+endef
+# $(call zcc_o,<source>,<app>): the object of a source, its path with / and .. made _
+zcc_o = $(OUT)/$(2).obj/$(subst /,_,$(subst ..,_,$(1))).o
+zcc_wd = $(ZOUT)/$(1).src/$(patsubst $(NB_MOUNT)/%,%,$(CURDIR))
+# $(call zcc_obj,<source>,<app>,<startup>,<flags>): the recipe of the source's object; its log is <object>.log
+define zcc_obj
+	@mkdir -p $(@D)
+	@echo "zcc -c $(1) ($(2))"
+	$(call zcc_run,$(ZDOCKER) -w $(call zcc_wd,$(2)) $(IMAGE) zcc $(ZCC_OPTS) -startup=$(3) $(4) -c $(1) \
+	  -o /src/$(patsubst $(NB_MOUNT)/%,%,$@),$@.log)
+endef
+# $(call zcc_link,<app>,<sources>,<startup>,<flags>,<pragma file>): the recipe of $(OUT)/<app>.nex, from the objects
+# of the sources in their order (the link order decides the layout). The pragma file holds the `#pragma output`
+# lines (zcc -pragma-include, relative to the app's dir). The lists go to $(OUT)/<source file>.lis, in the order of
+# the sources: of two sources with the same file name, the later one's list stays.
+define zcc_link
+	@mkdir -p $(OUT)
+	$(call zcc_run,$(ZDOCKER) -w $(call zcc_wd,$(1)) $(IMAGE) zcc $(ZCC_OPTS) -m -create-app -startup=$(3) $(4) \
+	  -pragma-include:$(5) $(patsubst $(NB_MOUNT)/%,/src/%,$(foreach s,$(2),$(call zcc_o,$(s),$(1)))) \
+	  -o $(ZOUT)/$(1).bin,$(OUT)/$(1).log)
+	@for f in $(addsuffix .lis,$(call zcc_copy,$(1),$(2))); do cp -p $$f $(OUT)/ || exit 1; done
 	@ls -l $@
 endef
 

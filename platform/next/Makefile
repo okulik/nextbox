@@ -8,6 +8,8 @@ include ../mk/next.mk
 COMMON := common/nextreg.h common/frame.h Z88DK_IMAGE
 
 APPS := hello nbdev bank5test uartprobe mbtest spike kbdtest filespike filespike-rom0 filespike-sysvars nbspike
+# One app at a time: each zcc call writes the .lis files of common/ next to them and moves them to $(OUT).
+.NOTPARALLEL:
 .PHONY: all test $(APPS) clean
 all: $(APPS)
 hello: $(OUT)/hello.nex

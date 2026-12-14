@@ -99,9 +99,20 @@ $(GEN)/sloop_canned.h: ../tools/gen_canned.py $(OUT)/nextbox.canned
 	python3 ../tools/gen_canned.py $@ --screens $(CANNED)
 .PHONY: FORCE
 FORCE:
-$(OUT)/nextbox.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
-	$(call build,$(SLOOP_SRC) $(SLOOP_FLAGS),nextbox,31)
-	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
+# One zcc -c per source (platform/mk/next.mk zcc_obj), in nextbox's copy of the sources, then one link. Each object
+# is built again when its source changes, or any header or .inc of the app, a generated header, the flags
+# (nextbox.canned) or the image. The `#pragma output` lines of the app are in zpragma.inc, given to the link.
+NEXTBOX_OBJ := $(foreach s,$(SLOOP_SRC),$(call zcc_o,$(s),nextbox))
+NEXTBOX_DEP := $(call zcc_copy,nextbox,$(SLOOP_DEP) $(filter-out $(COMMON_SRC),$(COMMON_DEP))) \
+  $(filter $(GEN)/%,$(SLOOP_DEP)) $(OUT)/nextbox.canned ../../../platform/next/Z88DK_IMAGE
+$(eval $(call zcc_copy_rule,nextbox,$(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP) zpragma.inc))
+define nextbox_obj
+$(call zcc_o,$(1),nextbox): $(call zcc_copy,nextbox,$(1)) $(NEXTBOX_DEP)
+	$$(call zcc_obj,$(1),nextbox,31,$(SLOOP_FLAGS))
+endef
+$(foreach s,$(SLOOP_SRC),$(eval $(call nextbox_obj,$(s))))
+$(OUT)/nextbox.nex: $(NEXTBOX_OBJ) $(call zcc_copy,nextbox,zpragma.inc) ../tools/mapcheck.py
+	$(call zcc_link,nextbox,$(SLOOP_SRC),31,$(SLOOP_FLAGS),zpragma.inc)
 	@python3 ../tools/mapcheck.py $(OUT)/nextbox.map || { rm -f $@; exit 1; }
 
 TILESPIKE_SRC := tilespike.c scr.c $(COMMON_SRC)
@@ -299,4 +310,4 @@ test: $(addprefix $(HOST)/,$(HOST_TESTS))
 	@for t in $(HOST_TESTS); do echo $(HOST)/$$t; $(HOST)/$$t || exit 1; done
 
 clean:
-	rm -f $(OUT)/nextbox.* $(OUT)/tilespike.* $(addprefix $(HOST)/,$(HOST_TESTS))
+	rm -rf $(OUT)/nextbox.* $(OUT)/tilespike.* $(addprefix $(HOST)/,$(HOST_TESTS))

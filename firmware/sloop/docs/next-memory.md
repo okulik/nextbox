@@ -41,7 +41,7 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
   with the C flag alone `kbd.asm` keeps 0xFE). The map shows `IM2_TABLE` = 0x5800 and `IM2_JP` = 0x5757.
 - **A cell past row 31 would land in the stack.** `scr_tile`, which every drawing call goes through, ignores any
   cell outside 80 x 32, and `scr_glyphs` never defines a tile past 255 (tile 256 would be 0x8000).
-- **The shared page** is at org 0x0000 (`#pragma output CRT_ORG_PAGE_56 = 0x380000` in `main.c`; z88dk defaults to
+- **The shared page** is at org 0x0000 (`#pragma output CRT_ORG_PAGE_56 = 0x380000` in `zpragma.inc`; z88dk defaults to
   0xC000) and is mapped by `shared_map` (`screens.c`, resident: the page cannot map itself) right after
   `kbd_start`. An NMI with RAM in slot 0 jumps to 0x0066, into the name tables of `names.c`: an NMI is fatal (the
   ROM's handler would need the system variables the app overwrites).

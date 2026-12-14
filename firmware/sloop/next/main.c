@@ -99,12 +99,7 @@
 #include "launch.h"              /* the launch of a release: banks 35 and 36 */
 #include "nb_release.h"          /* NB_FWID: the firmware id of mb_open */
 
-/* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
-#pragma output REGISTER_SP = 0x6000
-#pragma output CLIB_MALLOC_HEAP_SIZE = 0
-#pragma output CLIB_STDIO_HEAP_SIZE = 0
-/* The shared page (shared.h): PAGE_56 at org 0x0000, as MMU slot 0 sees it */
-#pragma output CRT_ORG_PAGE_56 = 0x380000
+/* The stack, the heaps and the org of the shared page: the pragma output lines of zpragma.inc (the link) */
 
 #define FRAME_TICKS 20            /* kbd_ticks (1 ms) per frame */
 #define SEL_WAIT    25            /* frames (500 ms) the state may lag behind a SLC_SELECT */
