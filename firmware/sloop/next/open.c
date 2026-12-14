@@ -48,7 +48,7 @@ typedef struct {
     const char *help_msg;         /* the message on the help line, while help_t runs */
     uint8_t help_t, help_dirty;
     uint8_t shown;                /* drawn in full since open_open: the help line may draw */
-    uint8_t from;                 /* the screen it was opened from: BREAK goes back there */
+    uint8_t from;                 /* the screen it was opened from: a load that started goes back there */
     uint8_t st, fh;               /* the listing (OS_*), the folder handle */
     uint8_t n, more;              /* the files listed; 1 when the list stopped short (n SHOWN) */
     uint8_t clock, sort;          /* M_GETDATE answered; 1 by date, 0 by name */
@@ -729,8 +729,8 @@ uint8_t open_key(act_t a, uint8_t rep)
         if (ready)
             del(asked);
         break;
-    case ACT_HOME:                               /* BREAK */
-        app_screen = S.from;
+    case ACT_HOME:                               /* BREAK: one level up, the SAVE layer (it keeps its own origin) */
+        app_screen = SCREEN_SAVE;
         break;
     case ACT_PLAY:
     case ACT_UNDO:

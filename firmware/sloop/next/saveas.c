@@ -32,7 +32,7 @@ typedef struct {
     const char *help_msg;         /* the message on the help line, while help_t runs */
     uint8_t help_t, help_dirty;
     uint8_t shown;                /* drawn in full since saveas_open: the help line may draw */
-    uint8_t from;                 /* the screen it was opened from: BREAK and a save go back there */
+    uint8_t from;                 /* the screen it was opened from: a save that started goes back there */
     uint8_t cur;                  /* the cursor: the characters before it */
     uint8_t ask, ask_t;           /* ENTER AGAIN asked; the frames it waits */
     uint8_t listed;               /* the list read since saveas_open (open_list_step answered 1) */
@@ -220,8 +220,8 @@ uint8_t saveas_key(act_t a, uint8_t rep)
     case ACT_REC:                                 /* ENTER */
         enter(asked);
         break;
-    case ACT_HOME:                                /* BREAK: the song keeps its name */
-        app_screen = S.from;
+    case ACT_HOME:                                /* BREAK: the song keeps its name; one level up, the SAVE layer */
+        app_screen = SCREEN_SAVE;
         break;
     case ACT_PLAY:
     case ACT_UNDO:

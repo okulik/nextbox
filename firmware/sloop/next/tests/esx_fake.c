@@ -339,7 +339,7 @@ static uint8_t f_opendir(esx_regs_t *r)
     int e = find(name), h;
 
     if (e < 0 || !ents[e].dir)
-        return ESX_ENOENT;
+        return ESX_ENOTDIR;        /* as NextZXOS answers on the KS3 for a folder that is not there (esx.h) */
     h = new_fh();
     if (h < 0)
         return 12;

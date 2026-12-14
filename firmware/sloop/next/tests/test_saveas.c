@@ -357,7 +357,7 @@ static void test_break_keeps_name(void)
     show("MY TUNE", 2);
     type(" V2");
     CHECK(key(ACT_HOME, 0) == 1);
-    CHECK(app_screen == SCREEN_TRACKS && n_files == 0);
+    CHECK(app_screen == SCREEN_SAVE && n_files == 0);   /* one level up: the SAVE layer that opened it */
     CHECK(strcmp(files_title, "MY TUNE") == 0);
     app_screen = SCREEN_TRACKS;
     saveas_open();
@@ -371,7 +371,7 @@ static void test_break_keeps_name(void)
     key(ACT_CLEAR, 0);
     CHECK(strcmp(app_fname, "OTHES") == 0);
     key(ACT_HOME, 0);
-    CHECK(n_files == 0 && app_screen == SCREEN_TRACKS);
+    CHECK(n_files == 0 && app_screen == SCREEN_SAVE);
 }
 
 /* ENTER, the sound and tempo keys and the rest never reach main from here (no SLC_REC, no sound or tempo change);

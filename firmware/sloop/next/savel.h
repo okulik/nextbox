@@ -24,6 +24,8 @@
  *   closes it and goes on to main, which opens that layer from there (over that same layer it only goes back to
  *   it). Closing the layer is SLOOP letting go of SAVE: the view leaves
  *   SLV_SAVE, and the Pi plays the quick chain (sloop_cmd.h SLS_SEC_PLAY). SPACE, ENTER and the rest go to main.
+ *   BREAK on OPEN or SAVE AS shows the layer again (open.h: they set app_screen to SCREEN_SAVE, with no savel_open,
+ *   so the layer still closes to the screen it was first opened from).
  *
  * Text styles: the layer loads its own table right after the clear of its full draw (the milestone 2 table but for
  * PV_*), and savel_leave clears the screen and loads scr_styles_m2 again (O1, as steps.h). Its tiles (SVT_*, from
