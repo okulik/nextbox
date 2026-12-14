@@ -265,8 +265,7 @@ static void quit(void)
 
 int main(void)
 {
-    unsigned long frames = 0;        /* first local, at IX-5 (hello: IX-4); make dzrp-bench APP=spike finds
-                                      * frames++ and the offset (tools/nxdev/benchaddr.py) */
+    unsigned long frames = 0;        /* first local, at IX-5 (hello: IX-4) */
     uint8_t i, k, b1_down, n;
     uint16_t hb;
 

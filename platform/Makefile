@@ -8,7 +8,7 @@ NB_PLATFORM := .
 NB_TOP      := 1
 
 .PHONY: all test clean
-all: nextboxd-host
+all: test
 
 include mk/pi.mk mk/next.mk mk/devloop.mk mk/release.mk mk/lint.mk
 

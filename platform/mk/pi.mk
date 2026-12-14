@@ -86,15 +86,12 @@ NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) NB
   NEXTBOXD_VERSION='$(VERSION)' NB_ENGINES='$(strip $(NB_ENGINES))' NB_ENGINE_SRC='$(strip $(NB_ENGINE_SRC))' \
   NB_ENGINE_OBJ='$(strip $(NB_ENGINE_OBJ))' NB_ENGINE_CFLAGS='$(strip $(NB_ENGINE_CFLAGS))'
 
-.PHONY: pi-test nextboxd-host pi-image pi-image-tag pi
+.PHONY: pi-test pi-image pi-image-tag pi
 .SECONDEXPANSION:
 
 # The platform's C tests, the host daemons (nextboxd-testeng and nextboxd-<variant>) and a host run of testeng.
 pi-test: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
 	+$(NB_PI_MAKE) test
-
-nextboxd-host: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
-	+$(NB_PI_MAKE) host
 
 # PI_IMAGE, built for the build machine's own platform when no image has its tag (CI builds it through its cache).
 pi-image:

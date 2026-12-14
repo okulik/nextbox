@@ -12,10 +12,8 @@
 NB_NPROC := $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 NB_JOBS  ?= $(NB_NPROC)
 
-# Not in the list: all and nextboxd-host (each runs a platform/pi sub-make that writes the same outputs as pi's) and
-# check-standalone (its daemon test takes the fixed /tmp socket of test's).
-NB_PARALLEL_GOALS := test lint pi next pi-test next-test nxdev-test lint-test lint-% hello nbdev bank5test uartprobe \
-  mbtest spike kbdtest filespike filespike-rom0 filespike-sysvars nbspike
+# Not in the list: check-standalone (its daemon test takes the fixed /tmp socket of test's).
+NB_PARALLEL_GOALS := test lint pi next pi-test next-test nxdev-test lint-test lint-% hello nbdev spike kbdtest
 
 NB_JOBS_FLAG = $(if $(filter 0,$(MAKELEVEL)),$(if $(and $(word 2,$(MAKECMDGOALS)),$(filter-out \
   $(NB_PARALLEL_GOALS),$(MAKECMDGOALS))),,-j$(NB_JOBS)))

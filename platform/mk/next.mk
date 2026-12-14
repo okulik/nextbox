@@ -6,7 +6,7 @@
 # The app's Makefile sets BUILD (absolute) and NB_MOUNT, the dir that holds both its sources and $(BUILD): the
 # container mounts it at /src. The root Makefile passes the repo root; standalone, it is platform/.
 # -startup=1 (default): z88dk's 32-column terminal (font from the ROM), so printf and AT codes work.
-# -startup=31: no stdio at all (bank5test, which must not touch the screen).
+# -startup=31: no stdio at all (an app that must not touch the screen).
 # Outputs: $(BUILD)/next/<app>.nex, .lis (per-file list), .map
 # Two ways to build an app: `build`, one zcc call over all its sources (it writes the .lis files next to the sources,
 # then moves them to $(OUT)), or one zcc -c per source and one link (zcc_obj, zcc_link: make runs the compiles in

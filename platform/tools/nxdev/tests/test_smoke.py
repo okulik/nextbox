@@ -10,7 +10,6 @@ import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-import filecheck  # noqa: E402  (tools/filecheck.py)
 import kbdcheck  # noqa: E402  (tools/kbdcheck.py)
 import smoke  # noqa: E402  (tools/smoke.py)
 from fakenext import FakeNext  # noqa: E402
@@ -62,7 +61,6 @@ class SmokeTest(unittest.TestCase):
         magic = bytes(ord(re.search(r"#define NBNX_MAGIC%d\s+'(.)'" % i, text).group(1)) for i in range(4))
         self.assertEqual(magic, b"NBNX")
         self.assertEqual(smoke.MAGIC, magic)
-        self.assertEqual(filecheck.MAGIC, magic)
         self.assertEqual(kbdcheck.MAGIC, magic)
 
     def setUp(self):

@@ -5,7 +5,7 @@ NB_TOOLS := $(NB_PLATFORM)/tools
 FOLLOW ?= 1
 
 .PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher sd-put dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
+        run-next install-launcher sd-put dzrp smoke tune kbdcheck ghostcheck welcome latency
 
 # The Python tests of the dev tools (nxdev, smoke, the spike scripts).
 nxdev-test:
@@ -67,7 +67,7 @@ debug-pi: pi-deploy-debug
 debug-pi-batch: pi-deploy-debug
 	$(GDB) -batch $(GDBFLAGS) -ex 'break $(BREAK)' -ex continue -ex bt -ex list -ex kill
 
-# Next dev loop (task 8). nxdev-deploy: copy tools/nxdev to the Pi.
+# Next dev loop.
 # run-next APP=hello: build the app, copy it to the Pi and load it through the resident launcher
 # (nbdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time. A platform app is
 # built by platform/next/Makefile (NB_NEXT_MAKE); a module sets NB_NEXT_APP_<app> to its own command that builds
@@ -84,10 +84,6 @@ NEXTSPI := /opt/nextpi/bin/nextspi
 NXDEV_RSYNC := rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/nextbox/nxdev/
 RUN_T0      := $(BUILD)/run-next.t0
 ELAPSED      = python3 -c 'import sys, time; print("run-next $(APP): %.1f s, %s" % (time.time() - float(open(sys.argv[1]).read()), sys.argv[2]))' $(RUN_T0)
-
-nxdev-deploy:
-	ssh nextpi 'mkdir -p /opt/nextbox'
-	$(NXDEV_RSYNC)
 
 run-next:
 	@mkdir -p $(BUILD) && python3 -c 'import time; print(time.time())' > $(RUN_T0)
@@ -129,24 +125,13 @@ sd-put:
 # killing ssh stops the server, which first restores breakpoint bytes and resumes the CPU: -tt always
 # gives the remote side a pty (SIGHUP when ssh goes), and the bridge also stops at EOF on its stdin.
 # Without a terminal, keep stdin open: `tail -f /dev/null | make dzrp` (kill the pipeline to stop).
-# dzrp-bench: measure breakpoint method A on the running app without DeZog: `make dzrp-bench APP=spike` breaks on
-# that app's frames++, found in $(BUILD)/next/$(APP).c.lis and .map by tools/nxdev/benchaddr.py (hello: 0x96F6,
-# IX-4; spike: IX-5). Without a build of APP it falls back to hello's values. BENCH_ADDR/BENCH_ARGS override.
 DZRP_PORT ?= 11000
 DZRP_ARGS ?= -v
-BENCH_SPEC  = $(shell python3 $(NB_TOOLS)/nxdev/benchaddr.py $(BUILD)/next/$(APP) 2>/dev/null)
-BENCH_ADDR ?= $(or $(word 1,$(BENCH_SPEC)),0x96F6)
-BENCH_HITS ?= 1000
-BENCH_ARGS ?= --counter-ix $(or $(word 2,$(BENCH_SPEC)),-4)
 
 dzrp:
 	$(NXDEV_RSYNC)
 	ssh -tt -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
 	  python3 /opt/nextbox/nxdev/nxdev.py dzrp --host 127.0.0.1 --port $(DZRP_PORT) $(DZRP_ARGS)
-
-dzrp-bench:
-	$(NXDEV_RSYNC)
-	ssh -tt nextpi python3 /opt/nextbox/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
 
 # smoke (task 14): end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
 # APP=spike) and the daemon attached in attach mode (NEXTBOXD_ARGS empty). tools/smoke.py, run on the Pi, checks
@@ -192,14 +177,6 @@ ghostcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/ghostcheck.py $(BUILD)/next/$(APP).map nextpi:/opt/nextbox/
 	ssh -tt nextpi python3 /opt/nextbox/ghostcheck.py --map /opt/nextbox/$(APP).map $(GHOST_ARGS)
-
-# filecheck (Plan 4 task 1): the result of the filespike app (make run-next APP=filespike), read from the Pi by
-# tools/filecheck.py, with nextboxd's stats and log. Prints each step, the longest calls, the screen check and the
-# link, then "filecheck OK" or what failed (exit 1).
-filecheck:
-	$(NXDEV_RSYNC)
-	scp -q $(NB_TOOLS)/filecheck.py nextpi:/opt/nextbox/filecheck.py
-	ssh nextpi python3 /opt/nextbox/filecheck.py
 
 welcome:
 	$(NXDEV_RSYNC)

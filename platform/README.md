@@ -9,7 +9,7 @@ root).
 - **nextboxd** (`pi/`): the Pi daemon. It owns the SPI link to the Next (and a loopback link for tests), the
   real-time audio thread (ALSA, or null audio on a host), the event queue, the CPU governor, the mailbox, the stats
   line and the debug server. The sound comes from an engine it links in.
-- **Next apps and libraries** (`next/`): the dev launcher, spike, hello, mbtest, and the shared pieces (keyboard
+- **Next apps and libraries** (`next/`): the dev launcher, spike, hello, and the shared pieces (keyboard
   scan, event ring, mailbox, frame helpers). Built with z88dk.
 - **The wire protocol** (`proto/nbnx.h`): the frames and MIDI-shaped events both sides share.
 - **Dev tools** (`tools/`, `mk/devloop.mk`): `nxdev` (push, run, debug the Next over DZRP), `smoke.py`, the Pi
