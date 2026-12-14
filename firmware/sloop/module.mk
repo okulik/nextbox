@@ -120,10 +120,13 @@ $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
 	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
 
-# For `make pi`: built by PI_CC (platform/mk/pi.mk) with paths relative to the top dir; cc.stamp holds its compile line.
-$(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP) $(NB_PI_CC_STAMP) | pi-image
+# For `make pi`: built by PI_CC (platform/mk/pi.mk) with paths relative to the top dir. Another compile line (the
+# compiler, the image tag, a flag) removes the object when this file is read (pi_flags_check).
+SLOOP_CORE_PI = $(PI_CC) $(NB_CROSSBASE) $(call pi_inc,$(SLOOP_INC)) -w
+$(call pi_flags_check,$(BUILD)/pi/sloop_core.flags,$(SLOOP_CORE_PI),$(BUILD)/pi/sloop_core.o)
+$(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP) | pi-image
 	@mkdir -p $(@D)
-	$(PI_CC) $(NB_CROSSBASE) $(call pi_inc,$(SLOOP_INC)) -w -c -o $(call pi_path,$@) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
+	$(SLOOP_CORE_PI) -c -o $(call pi_path,$@) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
 
 # The module's C tests. They use the platform's test helpers (t.h, capture.h, parse.h) and option parser.
 HOSTDIR     := $(BUILD)/host

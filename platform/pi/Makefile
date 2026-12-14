@@ -115,9 +115,8 @@ test: $(addprefix $(HOSTDIR)/,$(HOST_TESTS)) host
 
 # The Pi daemon (`make pi`, platform/mk/pi.mk): one object per source in $(PIDIR)/obj, compiled by PI_CC (the
 # pi-build container at the top dir: every path relative to it), one link in this order (the daemon, ALSA audio,
-# the engines, the modules' objects, the table) and a stripped copy. An object depends on its source, the headers
-# it includes (the compiler's .d file, its top-relative paths made absolute here) and cc.stamp; nextboxd.c and
-# nbopts.c, which print NEXTBOXD_VERSION, on version.stamp too. The top-level makefile makes the stamps, the
+# the engines, the modules' objects, the table) and a stripped copy. An object depends on its source and the headers
+# it includes (the compiler's .d file, its top-relative paths made absolute here). The top-level makefile makes the
 # generated headers and the modules' objects first.
 NEXTBOXD_VERSION ?= unknown
 PIOBJDIR := $(PIDIR)/obj
@@ -131,26 +130,40 @@ PI_OBJ := $(foreach s,$(PI_SRC),$(PIOBJDIR)/$(basename $(notdir $(s))).o)
 ifneq ($(words $(PI_OBJ)),$(words $(sort $(PI_OBJ))))
 $(error two sources of the Pi daemon have the same name: $(PI_SRC))
 endif
-PI_LINK   := $(filter-out %/nb_engines_$(NB_VARIANT).o,$(PI_OBJ)) $(addprefix $(PIDIR)/,$(NB_ENGINE_OBJ)) \
+PI_LINK     := $(filter-out %/nb_engines_$(NB_VARIANT).o,$(PI_OBJ)) $(addprefix $(PIDIR)/,$(NB_ENGINE_OBJ)) \
   $(PIOBJDIR)/nb_engines_$(NB_VARIANT).o
-PI_CFLAGS := $(NB_CROSSBASE) $(NB_WARN) -I$(call pi_path,src) $(call pi_inc,$(NB_ENGINE_CFLAGS))
+PI_CFLAGS   := $(NB_CROSSBASE) $(NB_WARN) -I$(call pi_path,src) $(call pi_inc,$(NB_ENGINE_CFLAGS))
+PI_DEPFLAGS := -MMD -MP
+PI_VERSION_DEF := NEXTBOXD_VERSION
+PI_LDFLAGS  := $(NB_CROSSBASE)
+PI_LDLIBS   := -lm -lasound -lpthread
 
-# pi_obj(source): its object. -MMD -MP: the container writes the .d file as .dt, with paths relative to the top dir.
+# What the files are built with, checked when this makefile is read for `pi` (pi_flags_check, platform/mk/pi.mk):
+# another compile line (compiler, image tag, any flag, NB_ENGINE_CFLAGS included) removes every object; another
+# version removes nextboxd.o and nbopts.o, which print it; another link line, list of objects or strip line removes
+# the daemon and its stripped copy.
+ifneq ($(filter pi,$(MAKECMDGOALS)),)
+$(call pi_flags_check,$(PIOBJDIR)/cc.flags,$(PI_CC) $(PI_CFLAGS) $(PI_DEPFLAGS) -D$(PI_VERSION_DEF),$(PIOBJDIR)/*.o)
+$(call pi_flags_check,$(PIOBJDIR)/version,$(NEXTBOXD_VERSION),$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o)
+$(call pi_flags_check,$(PIDIR)/link.flags,$(PI_CC) $(PI_LDFLAGS) $(notdir $(PI_LINK)) $(PI_LDLIBS) $(PI_STRIP),\
+  $(NB_PI_DAEMON) $(NB_PI_DAEMON).stripped)
+endif
+
+# pi_obj(source): its object. The container writes the .d file as .dt, with paths relative to the top dir.
 define pi_obj
-$(PIOBJDIR)/$(basename $(notdir $(1))).o: $(1) $(NB_PI_CC_STAMP)
+$(PIOBJDIR)/$(basename $(notdir $(1))).o: $(1)
 	@mkdir -p $$(@D)
-	$$(PI_CC) $$(PI_CFLAGS) $$(PI_VERSION) -MMD -MP -MT $$@ -MF $$(call pi_path,$$(@:.o=.dt)) -c \
+	$$(PI_CC) $$(PI_CFLAGS) $$(PI_VERSION) $$(PI_DEPFLAGS) -MT $$@ -MF $$(call pi_path,$$(@:.o=.dt)) -c \
 	  -o $$(call pi_path,$$@) $$(call pi_path,$(1))
 	@sed -E 's#(^| )([^ /\\])#\1$$(NB_MOUNT)/\2#g' $$(@:.o=.dt) > $$(@:.o=.d) && rm -f $$(@:.o=.dt)
 endef
 $(foreach s,$(PI_SRC),$(eval $(call pi_obj,$(s))))
 -include $(PI_OBJ:.o=.d)
 
-$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o: $(NB_PI_VERSION_STAMP)
-$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o: PI_VERSION = -DNEXTBOXD_VERSION='"$(NEXTBOXD_VERSION)"'
+$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o: PI_VERSION = -D$(PI_VERSION_DEF)='"$(NEXTBOXD_VERSION)"'
 
 $(NB_PI_DAEMON): $(PI_LINK)
-	$(PI_CC) $(NB_CROSSBASE) -o $(call pi_path,$@) $(call pi_path,$(PI_LINK)) -lm -lasound -lpthread
+	$(PI_CC) $(PI_LDFLAGS) -o $(call pi_path,$@) $(call pi_path,$(PI_LINK)) $(PI_LDLIBS)
 
 $(NB_PI_DAEMON).stripped: $(NB_PI_DAEMON)
 	$(PI_STRIP) -o $(call pi_path,$@) $(call pi_path,$<)

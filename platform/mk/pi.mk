@@ -33,14 +33,19 @@ NB_MOUNT ?= $(CURDIR)
 PI_IMAGE := nextbox/pi-build:3.23
 PI_CC    = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) cc
 PI_STRIP = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) strip
-pi_path  = $(patsubst $(NB_MOUNT)/%,%,$(abspath $(1)))
+pi_path  = $(if $(filter-out $(NB_MOUNT)/%,$(abspath $(1))),$(error not under NB_MOUNT=$(NB_MOUNT) (mounted at /src for \
+  the Pi build): $(filter-out $(NB_MOUNT)/%,$(abspath $(1)))),$(patsubst $(NB_MOUNT)/%,%,$(abspath $(1))))
 pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
 
-# Stamps every Pi object depends on, made by the top-level makefile before the daemon's (rewritten only when their
-# text changes): cc.stamp the compile line without the files (another compiler, image or flag builds all again),
-# version.stamp the version nextboxd.c and nbopts.c are built with (NEXTBOXD_VERSION).
-NB_PI_CC_STAMP      = $(BUILD)/pi/cc.stamp
-NB_PI_VERSION_STAMP = $(BUILD)/pi/version.stamp
+# $(call pi_flags_check,<record>,<text>,<files>): when <text>, everything a set of Pi files is built with (the
+# compiler and strip lines, every flag, the version), is not the text in the file <record>, removes <files> and
+# writes <text> to <record>, when the makefile is read: make 3.81 compares whole seconds, so a stamp written in the
+# second of the last build would not be newer than its objects. The mount path is left out of the text (a make in the
+# container, bench-pi, sees /src). The image is named by its tag: a rebuilt image under the same tag goes unseen.
+pi_flags_check = $(if $(call nb_same,$(call nb_pi_text,$(2)),$(strip $(shell cat $(1) 2>/dev/null))),,$(shell \
+  rm -f $(3); mkdir -p $(dir $(1)); printf '%s\n' '$(subst ','\'',$(call nb_pi_text,$(2)))' > $(1)))
+nb_pi_text = $(strip $(subst -v $(NB_MOUNT):/src,-v TOP:/src,$(1)))
+nb_same    = $(and $(findstring x$(1)x,x$(2)x),$(findstring x$(2)x,x$(1)x))
 
 # The targets below are for the top-level makefiles (root, platform/Makefile: NB_TOP set); platform/pi/Makefile
 # only takes the variables above.
@@ -64,17 +69,6 @@ $(NB_RELEASE_H): nb-release-h-force
 	  echo '#define NB_INSTALL_NEX "$(NB_INSTALL_NEX)"'; echo '#define NB_FWID "$(NB_FWID)"'; } > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; echo "$@: $(VERSION)"; fi
 
-# Writes the text $(2) to the file $(1) only when it changes (a temp file per process: two makes may run it at once).
-nb_put = @mkdir -p $(dir $(1)); echo '$(2)' > $(1).$$$$.tmp; \
-  if cmp -s $(1).$$$$.tmp $(1); then rm -f $(1).$$$$.tmp; else mv -f $(1).$$$$.tmp $(1); fi
-
-.PHONY: nb-pi-stamp-force
-$(NB_PI_CC_STAMP): nb-pi-stamp-force
-	$(call nb_put,$@,$(PI_CC) $(NB_CROSSBASE) $(NB_WARN))
-
-$(NB_PI_VERSION_STAMP): nb-pi-stamp-force
-	$(call nb_put,$@,$(VERSION))
-
 # platform/pi/Makefile with the modules' engines, the top dir and this run's version.
 NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) NB_MOUNT=$(NB_MOUNT) \
   NEXTBOXD_VERSION='$(VERSION)' NB_ENGINES='$(strip $(NB_ENGINES))' NB_ENGINE_SRC='$(strip $(NB_ENGINE_SRC))' \
@@ -96,7 +90,7 @@ pi-image:
 
 # The Pi daemon: $(NB_PI_DAEMON) and its .stripped, file targets of platform/pi/Makefile compiled and linked by
 # PI_CC (the modules' objects by their own rules); nothing runs when nothing changed.
-pi: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/pi/,$$(NB_ENGINE_OBJ)) $(NB_PI_CC_STAMP) $(NB_PI_VERSION_STAMP) | pi-image
+pi: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/pi/,$$(NB_ENGINE_OBJ)) | pi-image
 	+$(NB_PI_MAKE) pi
 
 endif
