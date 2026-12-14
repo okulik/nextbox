@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The output pragmas of nextbox, given to its link as -pragma-include:zpragma.inc (next/Makefile): each file is
+/* The output pragmas of nextbox, given to its link as -pragma-include:zpragma.inc (next/app.mk): each file is
  * compiled on its own (zcc -c), and a compile drops the pragma output lines of its source. */
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */

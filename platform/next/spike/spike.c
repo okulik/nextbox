@@ -23,7 +23,7 @@
 #include "../common/evring.h"
 #include "../../proto/nbnx.h"
 
-#pragma output REGISTER_SP = 0xBFE0
+/* The stack: the pragma output line of spike/zpragma.inc (the link) */
 
 #define SCREEN ((volatile uint8_t *)0x4000)
 #define ATTR   ((volatile uint8_t *)0x5800)

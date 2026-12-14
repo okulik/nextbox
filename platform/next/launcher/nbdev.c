@@ -49,7 +49,7 @@
 #include "../common/frame.h"
 #include "../common/pages.h"
 
-#pragma output REGISTER_SP = 0xBFE0
+/* The stack: the pragma output line of launcher/zpragma.inc (the link) */
 
 #define DEV          ((volatile unsigned char *)0x6000)   /* MMU slot 3 */
 #define OFF_STATE    0x004

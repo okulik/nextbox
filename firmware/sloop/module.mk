@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The SLOOP module, included by the root Makefile after the platform's fragments (platform/mk/*.mk): registers
-# the fm1 engine with the nextboxd build, runs SLOOP's table generators (gen), the module's tests (fm1-test,
-# and the Python tests in tools/tests). Paths are relative to the root,
-# except what goes to platform/pi/Makefile (NB_ENGINE_*), which runs in its own dir.
+# The SLOOP module, included by the root Makefile between the platform's definitions (platform/mk/defs.mk) and its
+# rules (platform/mk/rules.mk): registers the fm1 engine with the nextboxd build and the app (next/app.mk) with the
+# Next build, runs SLOOP's table generators (gen), the module's tests (fm1-test, fm1-next-test, and the Python tests
+# in tools/tests). Paths are relative to the root; NB_ENGINE_SRC and the -I paths are absolute.
 # NB_FWID: the firmware id (the payload header of the release, the app's mb_open and nbb_probe through nb_release.h)
 # and the engine name (--engine fm1, nextboxd-fm1, fm1_engine in nb_engines_fm1.c). The NXB1/NXC1 file headers carry
 # the same id, written as a literal in pi/src/sloop_files.c; test_fm1_files checks it is fm1.
@@ -12,7 +12,6 @@ SLOOP     := $(SLOOP_MOD)/third_party/sloop-fm1
 SLOOP_SRC := $(SLOOP_MOD)/pi/src
 SLOOP_T   := $(SLOOP_MOD)/pi/tests
 SLOOP_PROTO := $(SLOOP_MOD)/proto
-GEN       := $(BUILD)/gen
 SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 
 .PHONY: gen fm1-test
@@ -129,7 +128,6 @@ $(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP) | pi-image
 	$(SLOOP_CORE_PI) -c -o $(call pi_path,$@) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
 
 # The module's C tests. They use the platform's test helpers (t.h, capture.h, parse.h) and option parser.
-HOSTDIR     := $(BUILD)/host
 HOSTCORE    := $(HOSTDIR)/sloop_core.o
 HOSTCORE_LINK := $(HOSTCORE) $(NB_PLATFORM)/proto/crc32.c
 NB_PSRC     := $(NB_PLATFORM)/pi/src
@@ -161,7 +159,7 @@ $(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/f
 
 # test_fm1_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs nxb_render on a
 # song our core made; `test_fm1_files --accept FILE SECONDS` runs it on a file from the card (make filesmoke). Not
-# named test_files: the Next app's host test of its files.c (next/Makefile) is $(HOSTDIR)/test_files, and with one name
+# named test_files: the Next app's host test of its files.c (next/app.mk) is $(HOSTDIR)/test_files, and with one name
 # the build that ran last left its binary for both.
 $(HOSTDIR)/test_fm1_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
   $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
@@ -280,7 +278,7 @@ $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SL
 # longest frames and render CPU. Then the image taken (the card's bytes) comes to the Mac and test_fm1_files --accept
 # renders it in a fresh core and in SLOOP's own host build (nxb_render) for FILESMOKE_SECONDS: the same hash.
 FILESMOKE_SECONDS ?= 20
-FILESMOKE_MAP     := $(BUILD)/next/nextbox.map
+FILESMOKE_MAP     := $(NEXTDIR)/nextbox.map
 .PHONY: filesmoke
 filesmoke: $(HOSTDIR)/test_fm1_files $(HOSTDIR)/nxb_render
 	@test -f $(FILESMOKE_MAP) || { echo "filesmoke: no $(FILESMOKE_MAP): make run-next APP=nextbox first"; exit 1; }
@@ -383,7 +381,7 @@ SLOOP_TESTS := test_core test_demo test_fm1_opts test_fm1_cmd test_edit_rec test
 
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
-# Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/pi/Makefile).
+# Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/mk/pi.mk).
 # After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
 fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 	@for t in $(SLOOP_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
@@ -425,20 +423,16 @@ $(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
 	@mkdir -p $(GEN)
 	python3 $(GEN_LOGO) docs/logo/nextbox-96x48.txt $@
 
-# The Next apps (z88dk in Docker): firmware/sloop/next/Makefile. nextbox is the only app; `make run-next APP=<app>` runs through NB_NEXT_APP_<app> (platform/mk/devloop.mk).
-# fm1-next-test: the host tests of the app's portable C (no Docker).
-SLOOP_NEXT_APPS := nextbox
-SLOOP_NEXT_MAKE  = $(MAKE) --no-print-directory -C $(SLOOP_MOD)/next BUILD=$(BUILD) NB_MOUNT=$(CURDIR) GEN=$(GEN)
-.PHONY: $(SLOOP_NEXT_APPS) fm1-next-test
-$(SLOOP_NEXT_APPS): $(GEN)/sloop_font8.h $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/nextbox_logo.h
-	+$(SLOOP_NEXT_MAKE) $@
-NB_NEXT_APP_nextbox = $(MAKE) --no-print-directory nextbox
+# The Next app, nextbox (z88dk in Docker: `make nextbox`, `make run-next APP=nextbox`), and fm1-next-test, the host
+# tests of its portable C (no Docker): next/app.mk.
+include $(SLOOP_MOD)/next/app.mk
+MODULE_TESTS += fm1-next-test
 
 # The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
 # dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (spec 7, row 242:
 # each module names its own). A release is built with every dev hook off: its checks cannot see one in the app
-# bytes, so these flags are the guard. nb_release.h (platform/mk/pi.mk: the version, NB_INSTALL_NEX, NB_FWID) is made before the
-# app.
+# bytes, so these flags are the guard. nb_release.h (platform/mk/release.mk: the version, NB_INSTALL_NEX, NB_FWID) is
+# one of the app's generated headers.
 NB_RELEASE_APP       := nextbox
 NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
@@ -446,15 +440,9 @@ NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
 # No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file): run at the end
 # of release and of release-broken.
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
-  --strings $(BUILD)/next/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
-nextbox: $(NB_RELEASE_H)
+  --strings $(NEXTDIR)/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
 # The generated headers the app's sources include, made before lint-c reads them (a fresh tree has none).
 NB_ENGINE_DEPS += $(NB_RELEASE_H) $(GEN)/nextbox_logo.h
-
-# The generated headers the host tests include (tests/*.c, and the app sources they build).
-fm1-next-test: $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
-	+$(SLOOP_NEXT_MAKE) test
-MODULE_TESTS += fm1-next-test
 
 # The module's goals that may run together under make's default -j (platform/mk/defs.mk).
 NB_PARALLEL_GOALS += gen nextbox fm1-test fm1-next-test fm1-golden-song

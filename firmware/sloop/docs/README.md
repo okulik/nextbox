@@ -15,7 +15,9 @@ Other documents here:
 
 ## Build
 
-From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`).
+From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`). The module's build is
+`module.mk` (the engine, the generated headers, the tests) and `next/app.mk` (the app and its host tests), read by the
+root Makefile between the platform's definitions and its rules: one make sees the whole graph.
 
 | Target | Does |
 |---|---|

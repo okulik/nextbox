@@ -29,16 +29,20 @@ event-to-note mapping itself (`evq_apply`), so engines see plain note on/off per
 
 ## Adding a module
 
-A firmware module is a directory with a `module.mk` that the root Makefile includes after the platform's fragments.
-It registers its engine by appending to these variables (paths absolute, so the daemon's own Makefile can use them):
+A firmware module is a directory with a `module.mk`. The root Makefile reads `mk/defs.mk` (the paths, flags, images
+and the version, variables only), then every `module.mk`, then `mk/rules.mk` (every rule: `mk/pi.mk`, `mk/next.mk`,
+`mk/devloop.mk`, `mk/lint.mk`, `mk/release.mk`), so a module may use any variable of `defs.mk` and the rules see its
+final lists; one make sees the whole graph. Paths are relative to the root, where make runs. A module registers its
+engine by appending to these variables:
 
 | Variable | Meaning |
 |----------|---------|
 | `NB_ENGINES` | engine names; the build generates the engine table from them, the first is the default |
-| `NB_ENGINE_SRC` | C sources built with the daemon (our C: `-Wall -Wextra -Werror`) |
+| `NB_ENGINE_SRC` | C sources built with the daemon (our C: `-Wall -Wextra -Werror`), absolute paths |
 | `NB_ENGINE_OBJ` | names of objects the module builds itself (`x.o`, for upstream code that needs `-w`): its rules make `$(BUILD)/host/x.o` with `NB_HOSTCC` and `$(BUILD)/pi/x.o` with `PI_CC` |
-| `NB_ENGINE_CFLAGS` | include paths and flags for its sources |
+| `NB_ENGINE_CFLAGS` | include paths (absolute) and flags for its sources |
 | `NB_ENGINE_DEPS` | targets made before anything of it is compiled or linted (e.g. generated headers) |
+| `NB_NEXT_APPS` | its Next apps, each described by `<app>_DIR`, `<app>_SRC`, `<app>_DEP`, `<app>_PRAGMA` and the optional `<app>_STARTUP`, `<app>_FLAGS`, `<app>_LINK`, `<app>_CHECK` (`mk/next.mk`); `make <app>` and `make run-next APP=<app>` build `$(BUILD)/next/<app>.nex` |
 | `MODULE_TESTS` | the module's test targets, run by the root `make test` |
 | `MODULE_PY_TESTS` | directories of Python unit tests, run by the root `make test` |
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |

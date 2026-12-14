@@ -1,97 +1,104 @@
 # SPDX-License-Identifier: MIT
-# The nextboxd build, shared by the root Makefile, platform/Makefile, platform/pi/Makefile and module.mk files.
-# The includer reads defs.mk first (PI_IMAGE) and sets BUILD (absolute: all output goes under it) and NB_PLATFORM
-# (the platform dir, relative to the includer's directory).
-#
-# A firmware module registers an engine in its module.mk with:
-#   NB_ENGINES       += <name>            engine names; the first one is the default
-#   NB_ENGINE_SRC    += <abs paths>       C sources built with the daemon (our C: -Werror)
-#   NB_ENGINE_OBJ    += <names>           objects the module builds itself (x.o): its rules make $(BUILD)/host/x.o
-#                                         with NB_HOSTCC and $(BUILD)/pi/x.o with PI_CC
-#   NB_ENGINE_CFLAGS += -I<abs paths>     include paths for its sources
-#   NB_ENGINE_DEPS   += <targets>         made before any of it is compiled (or linted)
-# The module's variables are read when the rules run, so the module is included after this file.
-
-# Flags shared by the daemon and the modules' objects (SLOOP's sources need the same float settings).
-NB_WARN      := -Wall -Wextra -Werror
-NB_HOSTCC    ?= cc
-NB_HOSTBASE  := -O2 -ffp-contract=off
-NB_CROSSBASE := -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off
-
-# The daemon variant: the engine names joined with "-", or testeng (the platform's test engine) when no module
-# registered one. Binaries: $(BUILD)/host/nextboxd-<variant>, $(BUILD)/pi/nextboxd-<variant>.
-nb_empty :=
-nb_space := $(nb_empty) $(nb_empty)
-NB_VARIANT = $(if $(strip $(NB_ENGINES)),$(subst $(nb_space),-,$(strip $(NB_ENGINES))),testeng)
-NB_HOST_DAEMON = $(BUILD)/host/nextboxd-$(NB_VARIANT)
-NB_PI_DAEMON   = $(BUILD)/pi/nextboxd-$(NB_VARIANT)
-
-# The Pi's compiler and strip: clang, lld and llvm-strip in PI_IMAGE (platform/mk/defs.mk), the build machine's own
-# arch (no QEMU), for armv6 with the image's armhf Alpine sysroot (musl, ALSA). The top dir (NB_MOUNT) is mounted at
-# /src, the work dir. Every path given to them is relative to the top dir (pi_path; pi_inc for the -I flags of a
-# list), so the debug info names /src/... files (debug-pi: substitute-path /src). -fuse-ld=lld is unused on a -c line,
-# and clang warns about an unused argument (-Werror), hence -Wno-unused-command-line-argument.
-NB_MOUNT ?= $(CURDIR)
-PI_DOCKER = docker run --rm -v $(NB_MOUNT):/src -w /src $(PI_IMAGE)
-PI_CC    = $(PI_DOCKER) clang --target=armv6-alpine-linux-musleabihf --sysroot=/sysroot -fuse-ld=lld \
-  -Wno-unused-command-line-argument
-PI_STRIP = $(PI_DOCKER) llvm-strip
-# PI_READELF reads the attributes of what they built (GNU readelf -A). PI_RUN runs an armv6 binary of the build under
-# QEMU in Alpine 3.23, the Pi's runtime musl, pinned by its multi-arch index digest (PI_ALPINE, the base of PI_IMAGE
-# too: pi-image checks that its Dockerfile names it, and the image build that its sysroot's musl is this one's);
-# paths as for PI_CC.
-PI_READELF = $(PI_DOCKER) readelf
-PI_ALPINE := alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
-PI_RUN   = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_ALPINE)
-pi_path  = $(if $(filter-out $(NB_MOUNT)/%,$(abspath $(1))),$(error not under NB_MOUNT=$(NB_MOUNT) (mounted at /src for \
-  the Pi build): $(filter-out $(NB_MOUNT)/%,$(abspath $(1)))),$(patsubst $(NB_MOUNT)/%,%,$(abspath $(1))))
-pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
-
-# $(call pi_flags_check,<record>,<text>,<files>): when <text>, everything a set of Pi files is built with (the
-# compiler and strip lines, every flag, the version), is not the text in the file <record>, removes <files> and
-# writes <text> to <record>, when the makefile is read: make 3.81 compares whole seconds, so a stamp written in the
-# second of the last build would not be newer than its objects. The mount path is left out of the text (the objects
-# name only /src). The image's tag is its Dockerfile's hash, so another Dockerfile is another compile line. The same
-# Dockerfile built again later (newer clang or sysroot packages from v3.23/main) keeps its tag, so its objects are not
-# rebuilt, and CI's cached image and a local one can differ in package revisions.
-pi_flags_check = $(if $(call nb_same,$(call nb_pi_text,$(2)),$(strip $(shell cat $(1) 2>/dev/null))),,$(shell \
-  rm -f $(3); mkdir -p $(dir $(1)); printf '%s\n' '$(subst ','\'',$(call nb_pi_text,$(2)))' > $(1)))
-nb_pi_text = $(strip $(subst -v $(NB_MOUNT):/src,-v TOP:/src,$(1)))
-nb_same    = $(and $(findstring x$(1)x,x$(2)x),$(findstring x$(2)x,x$(1)x))
-
-# The targets below are for the top-level makefiles (root, platform/Makefile: NB_TOP set); platform/pi/Makefile
-# only takes the variables above.
-ifdef NB_TOP
-
-# --tags: a lightweight tag (git tag v0.6.0) names the release as an annotated one does (git tag -a).
-VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
-
-# The release header of the Next app: the version (VERSION, the one this make run also gives nextboxd as
-# NEXTBOXD_VERSION and the payload: release.mk), in capitals for the screen, the installed file and the firmware id
-# the module names (NB_INSTALL_NEX, NB_FWID: module.mk; empty when no module sets them). Rewritten only when its text
-# changes, so the app builds again only then.
-NB_RELEASE_H = $(BUILD)/gen/nb_release.h
-NB_VERSION_UC = $(shell echo '$(VERSION)' | tr a-z A-Z)
-
-.PHONY: nb-release-h-force
-$(NB_RELEASE_H): nb-release-h-force
-	@mkdir -p $(@D)
-	@{ echo '/* Generated by the build (platform/mk/pi.mk): the release version, the installed file, the firmware id. */'; \
-	  echo '#define NB_VERSION "$(VERSION)"'; echo '#define NB_VERSION_UC "$(NB_VERSION_UC)"'; \
-	  echo '#define NB_INSTALL_NEX "$(NB_INSTALL_NEX)"'; echo '#define NB_FWID "$(NB_FWID)"'; } > $@.tmp
-	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; echo "$@: $(VERSION)"; fi
-
-# platform/pi/Makefile with the modules' engines, the top dir and this run's version.
-NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) NB_MOUNT=$(NB_MOUNT) \
-  NEXTBOXD_VERSION='$(VERSION)' NB_ENGINES='$(strip $(NB_ENGINES))' NB_ENGINE_SRC='$(strip $(NB_ENGINE_SRC))' \
-  NB_ENGINE_OBJ='$(strip $(NB_ENGINE_OBJ))' NB_ENGINE_CFLAGS='$(strip $(NB_ENGINE_CFLAGS))'
+# nextboxd and the platform's C tests (rules.mk). The host daemons and tests are built with NB_HOSTCC, the Pi daemon
+# with PI_CC (defs.mk). The modules' engines come from the module interface (platform/README.md): NB_ENGINES,
+# NB_ENGINE_SRC (absolute paths), NB_ENGINE_OBJ (objects the module builds: $(HOSTDIR)/x.o and $(PIDIR)/x.o),
+# NB_ENGINE_CFLAGS, NB_ENGINE_DEPS (made before any of it is compiled).
+PSRC  := $(NB_PLATFORM)/pi/src
+PTEST := $(NB_PLATFORM)/pi/tests
+PROTO := $(NB_PLATFORM)/proto
+PI_HOSTFLAGS := $(NB_HOSTBASE) $(NB_WARN) -I$(PSRC)
 
 .PHONY: pi-test pi-image pi-image-tag pi
-.SECONDEXPANSION:
 
-# The platform's C tests, the host daemons (nextboxd-testeng and nextboxd-<variant>) and a host run of testeng.
-pi-test: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
-	+$(NB_PI_MAKE) test
+# $(call nb_engine_table,<variant>,<engines>): the rule of $(GEN)/nb_engines_<variant>.c, which defines nb_engines[]
+# (engine.h): the engines that variant links, the first one the default. It is rewritten only when its text changes,
+# so nothing rebuilds needlessly and a table from an older list cannot survive.
+define nb_engine_table
+$(GEN)/nb_engines_$(1).c: FORCE
+	@mkdir -p $$(@D)
+	@printf '%s\n' '#include "engine.h"' $(foreach n,$(2),'extern const engine_t $(n)_engine;') \
+	  'const engine_t *const nb_engines[] = {$(foreach n,$(2), &$(n)_engine,) NULL };' > $$@.tmp
+	@if cmp -s $$@.tmp $$@; then rm -f $$@.tmp; else mv -f $$@.tmp $$@; fi
+endef
+$(eval $(call nb_engine_table,testeng,testeng))
+ifneq ($(NB_VARIANT),testeng)
+$(eval $(call nb_engine_table,$(NB_VARIANT),$(NB_ENGINES)))
+endif
+
+$(HOSTDIR)/test_stats: $(PTEST)/test_stats.c $(PTEST)/t.h $(PSRC)/stats.c $(PSRC)/stats.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_stats.c $(PSRC)/stats.c -lpthread
+
+$(HOSTDIR)/test_pidbg: $(PTEST)/test_pidbg.c $(PTEST)/t.h $(PSRC)/pidbg.c $(PSRC)/pidbg.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_pidbg.c $(PSRC)/pidbg.c
+
+MAILBOX_SRC := $(PSRC)/mailbox.c $(PSRC)/link_loopback.c $(PSRC)/spilock.c $(PROTO)/crc32.c
+$(HOSTDIR)/test_mailbox: $(PTEST)/test_mailbox.c $(PTEST)/t.h $(MAILBOX_SRC) $(PSRC)/mailbox.h $(PSRC)/link.h \
+  $(PSRC)/spilock.h $(PSRC)/pidbg.h $(PROTO)/nbnx.h $(PROTO)/crc32.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -DLINK_LOOPBACK_HOOK -o $@ $(PTEST)/test_mailbox.c $(MAILBOX_SRC)
+
+$(HOSTDIR)/test_evq: $(PTEST)/test_evq.c $(PTEST)/t.h $(PSRC)/evq.h $(PSRC)/mailbox.h $(PROTO)/nbnx.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_evq.c -lpthread
+
+$(HOSTDIR)/test_cmdq: $(PTEST)/test_cmdq.c $(PTEST)/t.h $(PSRC)/cmdq.h $(PSRC)/stlock.h $(PSRC)/mailbox.h \
+  $(PROTO)/nbnx.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_cmdq.c -lpthread
+
+$(HOSTDIR)/test_gov: $(PTEST)/test_gov.c $(PTEST)/t.h $(PSRC)/gov.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_gov.c
+
+$(HOSTDIR)/test_opts: $(PTEST)/test_opts.c $(PTEST)/t.h $(PTEST)/capture.h $(PTEST)/parse.h $(PTEST)/testeng.c \
+  $(PSRC)/nbopts.c $(PSRC)/nbopts.h $(PSRC)/engine.h $(PSRC)/stats.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_opts.c $(PSRC)/nbopts.c $(PTEST)/testeng.c
+
+$(HOSTDIR)/test_onelock: $(PTEST)/test_onelock.c $(PTEST)/t.h $(PSRC)/onelock.c $(PSRC)/onelock.h
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_onelock.c $(PSRC)/onelock.c
+
+# DAEMON_SRC is the daemon with no engine; each variant adds its engines and its table.
+DAEMON_SRC := $(addprefix $(PSRC)/,nextboxd.c nbopts.c onelock.c stats.c mailbox.c link_spi.c link_loopback.c \
+  spilock.c spidev.c pidbg.c) $(PROTO)/crc32.c
+DAEMON_DEP := $(DAEMON_SRC) $(wildcard $(PSRC)/*.h) $(PROTO)/nbnx.h $(PROTO)/crc32.h
+
+# test_attach: the daemon's attach mode with no main (NB_NO_MAIN), on a loopback link, testeng and null audio.
+$(HOSTDIR)/test_attach: $(PTEST)/test_attach.c $(PTEST)/t.h $(PTEST)/capture.h $(PTEST)/parse.h $(PTEST)/testeng.c \
+  $(DAEMON_DEP) $(PSRC)/audio_null.c
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -DNB_NO_MAIN -o $@ $(PTEST)/test_attach.c $(DAEMON_SRC) $(PSRC)/audio_null.c \
+	  $(PTEST)/testeng.c -lpthread
+
+PI_TESTS := test_stats test_pidbg test_mailbox test_evq test_cmdq test_gov test_opts test_onelock test_attach
+
+# nextboxd-testeng: only the test engine, no module code. What the platform alone can build and run.
+$(HOSTDIR)/nextboxd-testeng: $(DAEMON_DEP) $(PSRC)/audio_null.c $(PTEST)/testeng.c $(GEN)/nb_engines_testeng.c
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(DAEMON_SRC) $(PSRC)/audio_null.c $(PTEST)/testeng.c \
+	  $(GEN)/nb_engines_testeng.c -lpthread
+
+# nextboxd-<variant>: the modules' engines (their headers are taken from their sources' dirs).
+ifneq ($(NB_VARIANT),testeng)
+HOST_ENGINE_OBJ := $(addprefix $(HOSTDIR)/,$(NB_ENGINE_OBJ))
+$(NB_HOST_DAEMON): $(DAEMON_DEP) $(PSRC)/audio_null.c $(NB_ENGINE_SRC) $(HOST_ENGINE_OBJ) \
+  $(wildcard $(addsuffix *.h,$(sort $(dir $(NB_ENGINE_SRC))))) $(GEN)/nb_engines_$(NB_VARIANT).c | $(NB_ENGINE_DEPS)
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) $(NB_ENGINE_CFLAGS) -o $@ $(DAEMON_SRC) $(PSRC)/audio_null.c $(NB_ENGINE_SRC) \
+	  $(HOST_ENGINE_OBJ) $(GEN)/nb_engines_$(NB_VARIANT).c -lm -lpthread
+endif
+
+# The platform's tests, then a short host run of nextboxd-testeng; stderr goes to $(HOSTDIR)/*.log and is shown
+# if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the Mac; the run is in $(HOSTDIR)
+# so the socket's path stays short wherever the repo is (a socket path holds 104 bytes on macOS). The modules run
+# their own variant in their tests.
+pi-test: $(addprefix $(HOSTDIR)/,$(PI_TESTS)) $(HOSTDIR)/nextboxd-testeng $(NB_HOST_DAEMON)
+	@for t in $(PI_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+	cd $(HOSTDIR) && ./nextboxd-testeng --link loopback --device null --seconds 1 --sock nextboxd-testeng.sock \
+	  2> nextboxd-testeng.log || { cat nextboxd-testeng.log; exit 1; }
 
 # PI_IMAGE, built for the build machine's own platform when no image has its tag (CI builds it through its cache).
 pi-image:
@@ -103,9 +110,50 @@ pi-image:
 pi-image-tag:
 	@echo $(PI_IMAGE)
 
-# The Pi daemon: $(NB_PI_DAEMON) and its .stripped, file targets of platform/pi/Makefile compiled and linked by
-# PI_CC (the modules' objects by their own rules); nothing runs when nothing changed.
-pi: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/pi/,$$(NB_ENGINE_OBJ)) | pi-image
-	+$(NB_PI_MAKE) pi
-
+# The Pi daemon (`make pi`): one object per source in $(PIOBJDIR), compiled by PI_CC (the Pi's build container at the
+# top dir: every path relative to it), one link in this order (the daemon, ALSA audio, the engines, the modules'
+# objects, the table) and a stripped copy; nothing runs when nothing changed. An object depends on its source and the
+# headers it includes (the compiler's .d file, its top-relative paths made absolute here).
+PIOBJDIR := $(PIDIR)/obj
+PI_ENGINE_SRC := $(if $(filter testeng,$(NB_VARIANT)),$(PTEST)/testeng.c,$(NB_ENGINE_SRC))
+PI_SRC := $(DAEMON_SRC) $(PSRC)/audio_alsa.c $(PI_ENGINE_SRC) $(GEN)/nb_engines_$(NB_VARIANT).c
+PI_OBJ := $(foreach s,$(PI_SRC),$(PIOBJDIR)/$(basename $(notdir $(s))).o)
+ifneq ($(words $(PI_OBJ)),$(words $(sort $(PI_OBJ))))
+$(error two sources of the Pi daemon have the same name: $(PI_SRC))
 endif
+PI_LINK     := $(filter-out %/nb_engines_$(NB_VARIANT).o,$(PI_OBJ)) $(addprefix $(PIDIR)/,$(NB_ENGINE_OBJ)) \
+  $(PIOBJDIR)/nb_engines_$(NB_VARIANT).o
+PI_CFLAGS   := $(NB_CROSSBASE) $(NB_WARN) -I$(call pi_path,$(PSRC)) $(call pi_inc,$(NB_ENGINE_CFLAGS))
+PI_DEPFLAGS := -MMD -MP
+PI_VERSION_DEF := NEXTBOXD_VERSION
+PI_LDFLAGS  := $(NB_CROSSBASE)
+PI_LDLIBS   := -lm -lasound -lpthread
+
+# What the files are built with (pi_flags_check, defs.mk): another compile line (compiler, image tag, any flag,
+# NB_ENGINE_CFLAGS included) removes every object; another version removes nextboxd.o and nbopts.o, which print it;
+# another link line, list of objects or strip line removes the daemon and its stripped copy.
+$(call pi_flags_check,$(PIOBJDIR)/cc.flags,$(PI_CC) $(PI_CFLAGS) $(PI_DEPFLAGS) -D$(PI_VERSION_DEF),$(PIOBJDIR)/*.o)
+$(call pi_flags_check,$(PIOBJDIR)/version,$(VERSION),$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o)
+$(call pi_flags_check,$(PIDIR)/link.flags,$(PI_CC) $(PI_LDFLAGS) $(notdir $(PI_LINK)) $(PI_LDLIBS) $(PI_STRIP),\
+  $(NB_PI_DAEMON) $(NB_PI_DAEMON).stripped)
+
+# pi_obj(source): its object. The container writes the .d file as .dt, with paths relative to the top dir.
+define pi_obj
+$(PIOBJDIR)/$(basename $(notdir $(1))).o: $(1) | pi-image $(NB_ENGINE_DEPS)
+	@mkdir -p $$(@D)
+	$$(PI_CC) $$(PI_CFLAGS) $$(PI_VERSION) $$(PI_DEPFLAGS) -MT $$@ -MF $$(call pi_path,$$(@:.o=.dt)) -c \
+	  -o $$(call pi_path,$$@) $$(call pi_path,$(1))
+	@sed -E 's#(^| )([^ /\\])#\1$$(NB_MOUNT)/\2#g' $$(@:.o=.dt) > $$(@:.o=.d) && rm -f $$(@:.o=.dt)
+endef
+$(foreach s,$(PI_SRC),$(eval $(call pi_obj,$(s))))
+-include $(PI_OBJ:.o=.d)
+
+$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o: PI_VERSION = -D$(PI_VERSION_DEF)='"$(VERSION)"'
+
+$(NB_PI_DAEMON): $(PI_LINK)
+	$(PI_CC) $(PI_LDFLAGS) -o $(call pi_path,$@) $(call pi_path,$(PI_LINK)) $(PI_LDLIBS)
+
+$(NB_PI_DAEMON).stripped: $(NB_PI_DAEMON)
+	$(PI_STRIP) -o $(call pi_path,$@) $(call pi_path,$<)
+
+pi: $(NB_PI_DAEMON) $(NB_PI_DAEMON).stripped

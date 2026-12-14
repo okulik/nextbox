@@ -45,7 +45,7 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
   0xC000) and is mapped by `shared_map` (`screens.c`, resident: the page cannot map itself) right after
   `kbd_start`. An NMI with RAM in slot 0 jumps to 0x0066, into the name tables of `names.c`: an NMI is fatal (the
   ROM's handler would need the system variables the app overwrites).
-- **The mailbox is in slot 1**: every app file builds with `-DMB_SLOT=1` (`next/Makefile`). `mailbox.h` defaults to
+- **The mailbox is in slot 1**: every app file builds with `-DMB_SLOT=1` (`next/app.mk`). `mailbox.h` defaults to
   slot 3 (0x6000), which bank 5 needs here for the tile definitions.
 - **The NEX** holds banks 2 and 24 to 36 (229,888 bytes). `nxdev push` refuses a NEX with a bank over the dev page.
 - **The pages from NextZXOS.** `mb_open` takes the mailbox page (published in NR 0x7F), the two bulk pages
