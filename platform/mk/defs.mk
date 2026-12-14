@@ -37,9 +37,10 @@ NB_JOBS_FLAG = $(if $(filter 0,$(MAKELEVEL)),$(if $(and $(word 2,$(MAKECMDGOALS)
   $(NB_PARALLEL_GOALS),$(MAKECMDGOALS))),,-j$(NB_JOBS)))
 
 # n when this run is `make -n`, at the top or in a sub-make (release's): the checks made when the makefiles are read
-# (pi_flags_check, a module's own) then change nothing. MFLAGS holds the options alone (-n, -sn, --no-print-directory),
-# never a variable, in make 3.81 and 4.x alike.
-NB_DRYRUN := $(findstring n,$(filter-out --%,$(filter -%,$(MFLAGS))))
+# (pi_flags_check, a module's own) then change nothing. MFLAGS holds the options alone (-n, -sn,
+# --no-print-directory), never a variable, in make 3.81 and 4.x alike. The options with their argument in the same
+# word are left out: the n of make 4's -Oline or -Onone (or of -I dir, -j, -l) is not -n.
+NB_DRYRUN := $(findstring n,$(filter-out --% -O% -I% -j% -l%,$(filter -%,$(MFLAGS))))
 
 # The daemon variant: the engine names joined with "-", or testeng (the platform's test engine) when no module
 # registered one. Binaries: $(HOSTDIR)/nextboxd-<variant>, $(PIDIR)/nextboxd-<variant>.
