@@ -86,6 +86,16 @@ ifeq ($(PAGES_CANNED),1)
 SLOOP_FLAGS += -DPAGES_CANNED
 SLOOP_DEP += $(GEN)/sloop_canned.h
 endif
+# A change of the flags removes the objects, the NEX and the headers of the flags when the makefile is read, before
+# make looks at a time: make 3.81 compares whole seconds, so a stamp written in the second of the last build would
+# not be newer than its objects (`make release` right after a dev build).
+NEXTBOX_FLAGS := $(strip $(PAGES_CANNED) $(CANNED) $(LAUNCH_DEVFILE))
+ifneq ($(filter all nextbox,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(NEXTBOX_FLAGS),$(shell cat $(OUT)/nextbox.canned 2>/dev/null))
+$(shell rm -f $(OUT)/nextbox.obj/*.o $(OUT)/nextbox.nex $(GEN)/sloop_launch.h $(GEN)/sloop_canned.h; mkdir -p $(OUT); \
+  echo $(NEXTBOX_FLAGS) > $(OUT)/nextbox.canned)
+endif
+endif
 $(OUT)/nextbox.canned: FORCE
 	@mkdir -p $(OUT)
 	@echo $(PAGES_CANNED) $(CANNED) $(LAUNCH_DEVFILE) | cmp -s - $@ || \

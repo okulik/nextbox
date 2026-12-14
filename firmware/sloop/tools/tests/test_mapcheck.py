@@ -34,6 +34,7 @@ __PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
 __PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
 __PAGE_56_tail                  = $380A00 ; const, public, def, , PAGE_56,
 CRT_ORG_PAGE_56                 = $380000 ; const, local, , zxn_crt_asm_m4, , zxn_crt.asm.m4:2384
+__register_sp                   = $6000 ; const, local, , zxn_crt_asm_m4, , zxn_crt.asm.m4:155
 """
 
 
@@ -210,6 +211,15 @@ class MapcheckTest(unittest.TestCase):
         rc, _, err = run(text)
         self.assertEqual(rc, 1)
         self.assertIn("PAGE_56", err)
+
+    def test_stack(self):
+        # REGISTER_SP left at the z88dk default, or set by a #pragma output in a source compiled on its own
+        rc, _, err = run(MAP.replace("$6000 ; const, local", "$FF58 ; const, local"))
+        self.assertEqual(rc, 1)
+        self.assertIn("stack: __register_sp 0xFF58, not 0x6000", err)
+        rc, _, err = run("\n".join(line for line in MAP.splitlines() if "__register_sp" not in line))
+        self.assertEqual(rc, 1)
+        self.assertIn("__register_sp is not in the map", err)
 
     def test_missing_symbol(self):
         rc, _, err = run("\n".join(line for line in MAP.splitlines() if "__BSS_END_tail" not in line))

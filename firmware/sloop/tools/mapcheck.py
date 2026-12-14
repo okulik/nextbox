@@ -19,6 +19,8 @@
   then, and the NEX loader writes the handle of the open file there (spec row 208).
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
+- The stack: __register_sp is 0x6000, under the tile definitions in bank 5 (REGISTER_SP in zpragma.inc, which the
+  link reads: a `#pragma output` in a source compiled on its own is lost).
 
 --symbols MAP prints one line per symbol, "name VALUE kind scope def section" sorted, without the module and file
 columns (they name build paths), to compare the layout of two builds with diff.
@@ -35,6 +37,7 @@ BANK_SIZE = 16384
 LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000, 35: 8192, 36: 8192}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
+STACK_TOP = 0x6000
 # "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"
 LINE = re.compile(r"^(\S+)\s*=\s*\$([0-9A-Fa-f]+)\s*;")
 
@@ -94,9 +97,12 @@ def check(syms, limits=None):
         out.append(f"PAGE_{PAGE} 0x{h:04X}-0x{t:04X}: {PAGE_END - t} bytes free (the pattern copies at "
                    f"0x{PAGE_END:04X})")
         if h != 0:
-            err.append(f"PAGE_{PAGE}: org 0x{h:04X}, not 0x0000 (CRT_ORG_PAGE_{PAGE} in main.c)")
+            err.append(f"PAGE_{PAGE}: org 0x{h:04X}, not 0x0000 (CRT_ORG_PAGE_{PAGE} in zpragma.inc)")
         elif t > PAGE_END:
             err.append(f"PAGE_{PAGE}: ends at 0x{t:04X}, past 0x{PAGE_END - 1:04X}")
+    sp = need("__register_sp")
+    if sp is not None and sp != STACK_TOP:
+        err.append(f"stack: __register_sp 0x{sp:04X}, not 0x{STACK_TOP:04X} (REGISTER_SP in zpragma.inc)")
     return out, err
 
 
