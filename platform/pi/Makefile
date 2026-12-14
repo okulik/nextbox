@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
 # nextboxd and the platform's C tests. Run by the root Makefile and platform/Makefile (see platform/mk/pi.mk),
-# which pass BUILD and the engines the firmware modules register (NB_ENGINES, NB_ENGINE_SRC, NB_ENGINE_OBJ,
-# NB_ENGINE_CFLAGS). With no engines it builds only the platform: nextboxd-testeng.
+# which pass BUILD, NB_MOUNT (the top dir), NEXTBOXD_VERSION and the engines the firmware modules register
+# (NB_ENGINES, NB_ENGINE_SRC, NB_ENGINE_OBJ, NB_ENGINE_CFLAGS). With no engines it builds only the platform:
+# nextboxd-testeng.
 BUILD       ?= $(abspath ../build)
+NB_MOUNT    ?= $(abspath ..)
 NB_PLATFORM := ..
 include ../mk/pi.mk
 
@@ -17,11 +19,12 @@ PIDIR     := $(BUILD)/pi
 HOSTCC    := $(NB_HOSTCC)
 HOSTFLAGS := $(NB_HOSTBASE) $(NB_WARN) -Isrc
 
-.PHONY: test host cross
+.PHONY: test host pi
 
 # The engine table, $(GEN)/nb_engines_<variant>.c, defines nb_engines[] (engine.h) from NB_ENGINES_<variant>:
 # the engines that variant links, the first one the default. It is rewritten only when its text changes, so
-# nothing rebuilds needlessly and a table from an older list cannot survive.
+# nothing rebuilds needlessly and a table from an older list cannot survive. The temp file is the process's own:
+# the host daemon's make and the Pi daemon's may write the table at once (make test pi).
 NB_ENGINES_testeng := testeng
 ifneq ($(NB_VARIANT),testeng)
 NB_ENGINES_$(NB_VARIANT) := $(NB_ENGINES)
@@ -35,8 +38,8 @@ $(GEN)/nb_engines_%.c: FORCE
 	   for n in $(NB_ENGINES_$*); do echo "extern const engine_t $${n}_engine;"; done; \
 	   printf 'const engine_t *const nb_engines[] = {'; \
 	   for n in $(NB_ENGINES_$*); do printf ' &%s_engine,' $$n; done; \
-	   echo ' NULL };'; } > $@.tmp
-	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+	   echo ' NULL };'; } > $@.$$$$.tmp; \
+	 if cmp -s $@.$$$$.tmp $@; then rm -f $@.$$$$.tmp; else mv -f $@.$$$$.tmp $@; fi
 
 $(HOSTDIR)/test_stats: tests/test_stats.c tests/t.h src/stats.c src/stats.h
 	@mkdir -p $(HOSTDIR)
@@ -91,10 +94,11 @@ $(HOSTDIR)/nextboxd-testeng: $(DAEMON_DEP) src/audio_null.c tests/testeng.c $(GE
 
 # nextboxd-<variant>: the modules' engines (their headers are taken from their sources' dirs).
 ifneq ($(NB_VARIANT),testeng)
-ENGINE_DEP := $(NB_ENGINE_SRC) $(NB_ENGINE_OBJ) $(wildcard $(addsuffix *.h,$(sort $(dir $(NB_ENGINE_SRC)))))
+HOST_ENGINE_OBJ := $(addprefix $(HOSTDIR)/,$(NB_ENGINE_OBJ))
+ENGINE_DEP := $(NB_ENGINE_SRC) $(HOST_ENGINE_OBJ) $(wildcard $(addsuffix *.h,$(sort $(dir $(NB_ENGINE_SRC)))))
 $(NB_HOST_DAEMON): $(DAEMON_DEP) src/audio_null.c $(ENGINE_DEP) $(GEN)/nb_engines_$(NB_VARIANT).c
 	@mkdir -p $(HOSTDIR)
-	$(HOSTCC) $(HOSTFLAGS) $(NB_ENGINE_CFLAGS) -o $@ $(DAEMON_SRC) src/audio_null.c $(NB_ENGINE_SRC) $(NB_ENGINE_OBJ) \
+	$(HOSTCC) $(HOSTFLAGS) $(NB_ENGINE_CFLAGS) -o $@ $(DAEMON_SRC) src/audio_null.c $(NB_ENGINE_SRC) $(HOST_ENGINE_OBJ) \
 	  $(GEN)/nb_engines_$(NB_VARIANT).c -lm -lpthread
 endif
 
@@ -109,17 +113,46 @@ test: $(addprefix $(HOSTDIR)/,$(HOST_TESTS)) host
 	cd $(HOSTDIR) && ./nextboxd-testeng --link loopback --device null --seconds 1 --sock nextboxd-testeng.sock \
 	  2> nextboxd-testeng.log || { cat nextboxd-testeng.log; exit 1; }
 
-# Cross build, run inside the pi-build container (see `make pi`, platform/mk/pi.mk).
+# The Pi daemon (`make pi`, platform/mk/pi.mk): one object per source in $(PIDIR)/obj, compiled by PI_CC (the
+# pi-build container at the top dir: every path relative to it), one link in this order (the daemon, ALSA audio,
+# the engines, the modules' objects, the table) and a stripped copy. An object depends on its source, the headers
+# it includes (the compiler's .d file, its top-relative paths made absolute here) and cc.stamp; nextboxd.c and
+# nbopts.c, which print NEXTBOXD_VERSION, on version.stamp too. The top-level makefile makes the stamps, the
+# generated headers and the modules' objects first.
 NEXTBOXD_VERSION ?= unknown
-CROSSFLAGS := $(NB_CROSSBASE) $(NB_WARN) -Isrc -DNEXTBOXD_VERSION='"$(NEXTBOXD_VERSION)"'
+PIOBJDIR := $(PIDIR)/obj
 ifeq ($(NB_VARIANT),testeng)
-CROSS_ENGINE := tests/testeng.c
+PI_ENGINE_SRC := tests/testeng.c
 else
-CROSS_ENGINE := $(NB_ENGINE_SRC) $(NB_ENGINE_OBJ)
+PI_ENGINE_SRC := $(NB_ENGINE_SRC)
 endif
+PI_SRC := $(DAEMON_SRC) src/audio_alsa.c $(PI_ENGINE_SRC) $(GEN)/nb_engines_$(NB_VARIANT).c
+PI_OBJ := $(foreach s,$(PI_SRC),$(PIOBJDIR)/$(basename $(notdir $(s))).o)
+ifneq ($(words $(PI_OBJ)),$(words $(sort $(PI_OBJ))))
+$(error two sources of the Pi daemon have the same name: $(PI_SRC))
+endif
+PI_LINK   := $(filter-out %/nb_engines_$(NB_VARIANT).o,$(PI_OBJ)) $(addprefix $(PIDIR)/,$(NB_ENGINE_OBJ)) \
+  $(PIOBJDIR)/nb_engines_$(NB_VARIANT).o
+PI_CFLAGS := $(NB_CROSSBASE) $(NB_WARN) -I$(call pi_path,src) $(call pi_inc,$(NB_ENGINE_CFLAGS))
 
-cross: $(GEN)/nb_engines_$(NB_VARIANT).c
-	@mkdir -p $(PIDIR)
-	$(CC) $(CROSSFLAGS) $(NB_ENGINE_CFLAGS) -o $(NB_PI_DAEMON) $(DAEMON_SRC) src/audio_alsa.c $(CROSS_ENGINE) $(GEN)/nb_engines_$(NB_VARIANT).c \
-	  -lm -lasound -lpthread
-	strip -o $(NB_PI_DAEMON).stripped $(NB_PI_DAEMON)
+# pi_obj(source): its object. -MMD -MP: the container writes the .d file as .dt, with paths relative to the top dir.
+define pi_obj
+$(PIOBJDIR)/$(basename $(notdir $(1))).o: $(1) $(NB_PI_CC_STAMP)
+	@mkdir -p $$(@D)
+	$$(PI_CC) $$(PI_CFLAGS) $$(PI_VERSION) -MMD -MP -MT $$@ -MF $$(call pi_path,$$(@:.o=.dt)) -c \
+	  -o $$(call pi_path,$$@) $$(call pi_path,$(1))
+	@sed -E 's#(^| )([^ /\\])#\1$$(NB_MOUNT)/\2#g' $$(@:.o=.dt) > $$(@:.o=.d) && rm -f $$(@:.o=.dt)
+endef
+$(foreach s,$(PI_SRC),$(eval $(call pi_obj,$(s))))
+-include $(PI_OBJ:.o=.d)
+
+$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o: $(NB_PI_VERSION_STAMP)
+$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o: PI_VERSION = -DNEXTBOXD_VERSION='"$(NEXTBOXD_VERSION)"'
+
+$(NB_PI_DAEMON): $(PI_LINK)
+	$(PI_CC) $(NB_CROSSBASE) -o $(call pi_path,$@) $(call pi_path,$(PI_LINK)) -lm -lasound -lpthread
+
+$(NB_PI_DAEMON).stripped: $(NB_PI_DAEMON)
+	$(PI_STRIP) -o $(call pi_path,$@) $(call pi_path,$<)
+
+pi: $(NB_PI_DAEMON) $(NB_PI_DAEMON).stripped

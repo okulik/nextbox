@@ -52,7 +52,7 @@ $(SLOOP_HEADERS):
 # the state block); the platform's proto/ has nbnx.h.
 NB_ENGINES       += $(NB_FWID)
 NB_ENGINE_SRC    += $(abspath $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c)
-NB_ENGINE_OBJ    += $(BUILD)/$(NB_ARCH)/sloop_core.o
+NB_ENGINE_OBJ    += sloop_core.o
 NB_ENGINE_CFLAGS += $(SLOOP_INC) -I$(abspath $(SLOOP_SRC)) -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM)/proto)
 NB_ENGINE_DEPS   += gen
 MODULE_TESTS     += fm1-test
@@ -120,10 +120,10 @@ $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
 	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
 
-# Built in the pi-build container (`make pi`).
-$(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP)
+# For `make pi`: built by PI_CC (platform/mk/pi.mk) with paths relative to the top dir; cc.stamp holds its compile line.
+$(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP) $(NB_PI_CC_STAMP) | pi-image
 	@mkdir -p $(@D)
-	$(CC) $(NB_CROSSBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
+	$(PI_CC) $(NB_CROSSBASE) $(call pi_inc,$(SLOOP_INC)) -w -c -o $(call pi_path,$@) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
 
 # The module's C tests. They use the platform's test helpers (t.h, capture.h, parse.h) and option parser.
 HOSTDIR     := $(BUILD)/host
@@ -324,7 +324,7 @@ fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 BENCHDIR := $(BUILD)/bench
 
 bench-pi: gen pi-image
-	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(NB_IMAGE) make fm1-bench-cross
+	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(PI_IMAGE) make fm1-bench-cross
 	ssh nextpi 'mkdir -p /tmp/bench && rm -f /tmp/bench/regress.out'
 	scp $(BENCHDIR)/regress $(BENCHDIR)/test_core $(SLOOP)/tests/golden.txt $(SLOOP)/tests/cpu_baseline.txt nextpi:/tmp/bench/
 	ssh nextpi '/tmp/bench/test_core' | tee $(BENCHDIR)/test_core.out

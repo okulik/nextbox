@@ -54,7 +54,7 @@ GDBFLAGS = -x $(NB_TOOLS)/pi/gdbinit -ex 'set sysroot $(BUILD)/pi-sysroot' -ex '
   -ex 'file $(NB_PI_DAEMON)' -ex 'target remote | ssh nextpi gdbserver - /opt/nextbox/nextboxd $(ARGS)'
 
 pi-gdbserver-install:
-	BUILD=$(BUILD) IMAGE=$(NB_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
+	BUILD=$(BUILD) IMAGE=$(PI_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
 
 pi-deploy-debug: nb-deploy-check pi
 	ssh nextpi '$(NB_STOP_RELEASE)'

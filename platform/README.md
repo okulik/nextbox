@@ -36,7 +36,7 @@ It registers its engine by appending to these variables (paths absolute, so the 
 |----------|---------|
 | `NB_ENGINES` | engine names; the build generates the engine table from them, the first is the default |
 | `NB_ENGINE_SRC` | C sources built with the daemon (our C: `-Wall -Wextra -Werror`) |
-| `NB_ENGINE_OBJ` | objects the module builds itself under `$(BUILD)/$(NB_ARCH)` (for upstream code that needs `-w`) |
+| `NB_ENGINE_OBJ` | names of objects the module builds itself (`x.o`, for upstream code that needs `-w`): its rules make `$(BUILD)/host/x.o` with `NB_HOSTCC` and `$(BUILD)/pi/x.o` with `PI_CC` |
 | `NB_ENGINE_CFLAGS` | include paths and flags for its sources |
 | `NB_ENGINE_DEPS` | targets made before anything of it is compiled or linted (e.g. generated headers) |
 | `MODULE_TESTS` | the module's test targets, run by the root `make test` |

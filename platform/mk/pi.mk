@@ -6,7 +6,8 @@
 # A firmware module registers an engine in its module.mk with:
 #   NB_ENGINES       += <name>            engine names; the first one is the default
 #   NB_ENGINE_SRC    += <abs paths>       C sources built with the daemon (our C: -Werror)
-#   NB_ENGINE_OBJ    += <abs paths>       objects the module builds itself, under $(BUILD)/$(NB_ARCH)
+#   NB_ENGINE_OBJ    += <names>           objects the module builds itself (x.o): its rules make $(BUILD)/host/x.o
+#                                         with NB_HOSTCC and $(BUILD)/pi/x.o with PI_CC
 #   NB_ENGINE_CFLAGS += -I<abs paths>     include paths for its sources
 #   NB_ENGINE_DEPS   += <targets>         made before any of it is compiled (or linted)
 # The module's variables are read when the rules run, so the module is included after this file.
@@ -17,9 +18,6 @@ NB_HOSTCC    ?= cc
 NB_HOSTBASE  := -O2 -ffp-contract=off
 NB_CROSSBASE := -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off
 
-# host (the Mac's cc, null audio) or pi (the pi-build container, ALSA): where engine objects go.
-NB_ARCH ?= host
-
 # The daemon variant: the engine names joined with "-", or testeng (the platform's test engine) when no module
 # registered one. Binaries: $(BUILD)/host/nextboxd-<variant>, $(BUILD)/pi/nextboxd-<variant>.
 nb_empty :=
@@ -28,7 +26,21 @@ NB_VARIANT = $(if $(strip $(NB_ENGINES)),$(subst $(nb_space),-,$(strip $(NB_ENGI
 NB_HOST_DAEMON = $(BUILD)/host/nextboxd-$(NB_VARIANT)
 NB_PI_DAEMON   = $(BUILD)/pi/nextboxd-$(NB_VARIANT)
 
-NB_IMAGE := nextbox/pi-build:3.23
+# The Pi's compiler and strip: the pi-build image (arm/v6, under QEMU) with the top dir (NB_MOUNT) mounted at /src,
+# the work dir. Every path given to them is relative to the top dir (pi_path; pi_inc for the -I flags of a list),
+# so the debug info names /src/... files (debug-pi: substitute-path /src).
+NB_MOUNT ?= $(CURDIR)
+PI_IMAGE := nextbox/pi-build:3.23
+PI_CC    = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) cc
+PI_STRIP = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) strip
+pi_path  = $(patsubst $(NB_MOUNT)/%,%,$(abspath $(1)))
+pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
+
+# Stamps every Pi object depends on, made by the top-level makefile before the daemon's (rewritten only when their
+# text changes): cc.stamp the compile line without the files (another compiler, image or flag builds all again),
+# version.stamp the version nextboxd.c and nbopts.c are built with (NEXTBOXD_VERSION).
+NB_PI_CC_STAMP      = $(BUILD)/pi/cc.stamp
+NB_PI_VERSION_STAMP = $(BUILD)/pi/version.stamp
 
 # The targets below are for the top-level makefiles (root, platform/Makefile: NB_TOP set); platform/pi/Makefile
 # only takes the variables above.
@@ -52,31 +64,39 @@ $(NB_RELEASE_H): nb-release-h-force
 	  echo '#define NB_INSTALL_NEX "$(NB_INSTALL_NEX)"'; echo '#define NB_FWID "$(NB_FWID)"'; } > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; echo "$@: $(VERSION)"; fi
 
-# platform/pi/Makefile with the modules' engines.
-NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) \
-  NB_ENGINES='$(strip $(NB_ENGINES))' NB_ENGINE_SRC='$(strip $(NB_ENGINE_SRC))' \
+# Writes the text $(2) to the file $(1) only when it changes (a temp file per process: two makes may run it at once).
+nb_put = @mkdir -p $(dir $(1)); echo '$(2)' > $(1).$$$$.tmp; \
+  if cmp -s $(1).$$$$.tmp $(1); then rm -f $(1).$$$$.tmp; else mv -f $(1).$$$$.tmp $(1); fi
+
+.PHONY: nb-pi-stamp-force
+$(NB_PI_CC_STAMP): nb-pi-stamp-force
+	$(call nb_put,$@,$(PI_CC) $(NB_CROSSBASE) $(NB_WARN))
+
+$(NB_PI_VERSION_STAMP): nb-pi-stamp-force
+	$(call nb_put,$@,$(VERSION))
+
+# platform/pi/Makefile with the modules' engines, the top dir and this run's version.
+NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) NB_MOUNT=$(NB_MOUNT) \
+  NEXTBOXD_VERSION='$(VERSION)' NB_ENGINES='$(strip $(NB_ENGINES))' NB_ENGINE_SRC='$(strip $(NB_ENGINE_SRC))' \
   NB_ENGINE_OBJ='$(strip $(NB_ENGINE_OBJ))' NB_ENGINE_CFLAGS='$(strip $(NB_ENGINE_CFLAGS))'
 
-.PHONY: pi-test nextboxd-host pi-image pi pi-cross
+.PHONY: pi-test nextboxd-host pi-image pi
 .SECONDEXPANSION:
 
 # The platform's C tests, the host daemons (nextboxd-testeng and nextboxd-<variant>) and a host run of testeng.
-pi-test: $$(NB_ENGINE_DEPS) $$(NB_ENGINE_OBJ)
+pi-test: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
 	+$(NB_PI_MAKE) test
 
-nextboxd-host: $$(NB_ENGINE_DEPS) $$(NB_ENGINE_OBJ)
+nextboxd-host: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
 	+$(NB_PI_MAKE) host
 
 pi-image:
-	@docker image inspect $(NB_IMAGE) >/dev/null 2>&1 || \
-	  docker build --platform linux/arm/v6 -t $(NB_IMAGE) -f $(NB_PLATFORM)/docker/pi-build.Dockerfile $(NB_PLATFORM)/docker
+	@docker image inspect $(PI_IMAGE) >/dev/null 2>&1 || \
+	  docker build --platform linux/arm/v6 -t $(PI_IMAGE) -f $(NB_PLATFORM)/docker/pi-build.Dockerfile $(NB_PLATFORM)/docker
 
-# The cross build runs this makefile again inside the container (the top dir mounted at /src), as pi-cross.
-pi: pi-image $$(NB_ENGINE_DEPS)
-	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(NB_IMAGE) \
-	  make pi-cross NB_ARCH=pi NEXTBOXD_VERSION='$(VERSION)'
-
-pi-cross: $$(NB_ENGINE_OBJ)
-	+$(NB_PI_MAKE) cross
+# The Pi daemon: $(NB_PI_DAEMON) and its .stripped, file targets of platform/pi/Makefile compiled and linked by
+# PI_CC (the modules' objects by their own rules); nothing runs when nothing changed.
+pi: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/pi/,$$(NB_ENGINE_OBJ)) $(NB_PI_CC_STAMP) $(NB_PI_VERSION_STAMP) | pi-image
+	+$(NB_PI_MAKE) pi
 
 endif
