@@ -560,6 +560,75 @@ static void test_new_song_without_songs_folder_is_001(void)
     CHECK(!esx_fake_exists(DIR));
 }
 
+/* A card as an install leaves it: C:/NEXTBOX alone, no SONGS folder, no settings file. The Pi kept its song (not
+ * fresh): the scan for the SONG-nnn finds no folder (F_OPENDIR: ESX_ENOTDIR on NextZXOS, ESX_ENOENT on esxDOS),
+ * which is no error: SONG-001, and after 10 s with no key the autosave makes the folder and the file, SAVING in the
+ * corner, never NO CARD */
+static void fresh_install_autosave(uint8_t fresh)
+{
+    int i, saw = 0;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    files_start();
+    CHECK(files_title[0] == 0 && files_age == FILES_AGE_NONE);
+    attach(fresh);
+    run(300);
+    CHECK(!files_say);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    unsaved();
+    for (i = 0; i < 700 && !count_op(SLC_FILE, SLF_SAVED); i++) {
+        frame();
+        if (cnr_is("SAVING"))
+            saw = 1;
+    }
+    CHECK(saw);
+    CHECK(!files_say);
+    CHECK(cnr_is("SAVED"));
+    CHECK(same(SONG1, pi_song, SONG_LEN));
+    CHECK(!esx_fake_exists(TMP));
+    CHECK(esx_fake_open_handles() == 0);
+}
+
+static void test_fresh_install_autosave_makes_songs(void)
+{
+    fresh_install_autosave(0);
+    fresh_install_autosave(1);
+}
+
+/* esxDOS proper says ESX_ENOENT for the folder that is not there: no error either */
+static void test_scan_enoent_is_no_folder_too(void)
+{
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    files_start();
+    esx_fake_fail_at(1, ESX_ENOENT);            /* the next call: the F_OPENDIR of the scan */
+    CHECK(files_request(FJ_NEW, 0) == FR_STARTED);
+    run(300);
+    CHECK(esx_fake_count(ESX_F_OPENDIR) == 1);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(!files_say);
+}
+
+/* A card that does not answer the scan (any other error of F_OPENDIR) is still NO CARD, and the song gets no name:
+ * a SONG-001 picked blind could replace the SONG-001 of a folder that only failed to open */
+static void test_scan_error_is_no_card_and_names_nothing(void)
+{
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    esx_fake_put(SONG1, old_song, sizeof old_song);
+    files_start();
+    unsaved();
+    esx_fake_fail_at(1, 6);                     /* F_OPENDIR: an I/O error */
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    run(300);
+    CHECK(said("NO CARD"));
+    CHECK(files_title[0] == 0);
+    CHECK(same(SONG1, old_song, sizeof old_song));
+    CHECK(count_op(SLC_FILE, SLF_MAKE_SONG) == 0);
+}
+
 /* The entries of a folder (. and .. too), through the fake itself */
 static uint16_t entries(const char *dir)
 {
@@ -1729,6 +1798,9 @@ int main(void)
     RUN(test_paths);
     RUN(test_settings_write_makes_only_nextbox_folder);
     RUN(test_new_song_without_songs_folder_is_001);
+    RUN(test_fresh_install_autosave_makes_songs);
+    RUN(test_scan_enoent_is_no_folder_too);
+    RUN(test_scan_error_is_no_card_and_names_nothing);
     RUN(test_old_sloop_folder_ignored);
     RUN(test_save_fails_at_each_call);
     RUN(test_card_full_message);

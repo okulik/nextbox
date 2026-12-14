@@ -896,7 +896,9 @@ static void step(void)
         if (F.ph == P_SCAN)
             memset(fa_ptr(BITS), 0, 125);
         e = xpath(ESX_F_OPENDIR, DIR2, ESX_DIR_LFN);
-        if (e == ESX_ENOENT && F.ph == P_SCAN) {   /* no folder yet: SONG-001 */
+        /* no folder yet (NextZXOS says ESX_ENOTDIR, esxDOS ESX_ENOENT): SONG-001, and the save makes the folder.
+         * Any other error names nothing: a name picked blind could replace a song of a folder that did not open */
+        if ((e == ESX_ENOTDIR || e == ESX_ENOENT) && F.ph == P_SCAN) {
             pick();
             break;
         }

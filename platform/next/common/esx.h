@@ -70,6 +70,8 @@ typedef char esx_fbusy_is_bit1[(ESX_FBUSY == 0x02) ? 1 : -1];
 
 /* Error codes (the document, "esxDOS error codes") */
 #define ESX_ENOENT 5           /* no such file or folder */
+#define ESX_ENOTDIR 17         /* not a folder: what NextZXOS answers when F_OPENDIR names a folder that is not there
+                                  (read on the KS3: A = 17 for C:/NEXTBOX/SONGS before the first save), not ESX_ENOENT */
 #define ESX_EEXIST 18          /* already exists */
 
 #endif

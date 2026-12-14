@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* esx_fake: a fake card behind esx_call (platform/next/common/esx.h) for the host tests of files.c, open.c and
  * saveas.c. The card has folders and files with long names (compared without case, as esxDOS does), a free-space
- * limit, the folder listing in the order the entries were made (F_OPENDIR, F_READDIR: attr, the name and its NUL,
- * time, date, size; esx_fake_date), M_GETDATE (esx_fake_clock), and a failure injected at the Nth call. On the host a pointer does not fit the 16-bit IX or
+ * limit, the folder listing in the order the entries were made (F_OPENDIR, which answers ESX_ENOTDIR for a folder
+ * that is not there, as NextZXOS does; F_READDIR: attr, the name and its NUL, time, date, size; esx_fake_date), M_GETDATE (esx_fake_clock), and a failure injected at the Nth call. On the host a pointer does not fit the 16-bit IX or
  * DE, so the code under test passes esx_host_ptr(p) there and the fake looks it up. */
 #ifndef ESX_FAKE_H
 #define ESX_FAKE_H
