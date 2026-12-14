@@ -50,6 +50,8 @@ lint-spdx: lint-image
 # names. The platform's docs here; the root and the modules add theirs to DOCMETA_FILES, and their old names to
 # DOCMETA_FORBID (--forbid-re PATTERN words, as BOUNDARY_FORBID).
 DOCMETA_FILES += $(NB_PLATFORM)/README.md $(wildcard $(NB_PLATFORM)/docs/*.md)
+DOCMETA_FORBID += --forbid-re '\b(bank5test|uartprobe|mbtest|filespike|nbspike|filecheck|dzrp-bench|nxdev-deploy)\b' \
+  --forbid-re '\b(nextboxd-host|release-check|debug-pi-batch|nxdev-test|lint-test)\b'
 
 lint-docs: lint-image
 	$(LINT_RUN) python3 $(LINT_DIR)/docmeta.py $(DOCMETA_FORBID) $(DOCMETA_FILES)

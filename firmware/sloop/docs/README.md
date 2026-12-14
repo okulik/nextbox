@@ -15,7 +15,7 @@ Other documents here:
 
 ## Build
 
-From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`). The module's build is
+From the repo root; `make` prints the commands. The Pi and Z80 builds run in Docker (see `platform/docs/devloop.md`). The module's build is
 `module.mk` (the engine, the generated headers, the tests) and `next/app.mk` (the app and its host tests), read by the
 root Makefile between the platform's definitions and its rules: one make sees the whole graph.
 
@@ -24,8 +24,11 @@ root Makefile between the platform's definitions and its rules: one make sees th
 | `make gen` | SLOOP's generated tables, the sound bank and the font, in `build/gen` |
 | `make pi` | cross-builds nextboxd for the Pi, with the SLOOP engine (`build/pi/nextboxd-fm1`, `--engine fm1`) |
 | `make nextbox` | builds the Next app, `build/next/nextbox.nex`, with z88dk in Docker |
+| `make clean` | removes `build/`; `dist/` and `dist-test/` are removed by hand |
 | `make fm1-test` | the module's host tests (SLOOP's core on the Pi side, `test_fm1_files` and the others) |
 | `make fm1-next-test` | the host tests of the app's portable C, without Docker |
+| `make fm1-golden-song` | the golden-song renders against the core's acceptance hash; `PI=1` runs them in the Pi image, the check after a toolchain or image change |
+| `make filesmoke`, `make perfcheck` | checks on the KS3: the song save and load through the card (below), and the render CPU with punches and rolls running |
 | `make test` | all host tests (Pi side, Next side, nxdev, lint, the module's) |
 | `make lint` | ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, the docs (`lint-docs`), GitHub Actions |
 | `make check-standalone` | builds the platform alone, without the modules |
@@ -58,17 +61,17 @@ attaches again.
 
 ## The release and the install
 
-`make release` (root) writes `dist/nextbox-installer.nex` and `dist/nextbox-installer.nex.sha256`: the app
-`nextbox` built with its dev hooks off (`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-fm1 and the platform's Pi
-loader as its payload; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). It ends by
-verifying it and running `tools/namecheck.py` (`NB_RELEASE_CHECKS`), which fails on a release file name
-holding `sloop`, and on a string of the app or nextboxd holding it (ABOUT's credit lines excepted) or naming an older
-wire magic. `make release-broken` writes `dist-test/nextbox-installer-broken.nex` (version
-`<VERSION>-broken`, nextboxd damaged on arrival) and runs the same check, which then sees both files. The version is `git describe --tags --always --dirty` unless
-`VERSION=` is given; ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a
-release: `platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`),
-`next/lscreen.c` (bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The
-release's pages" and "What the draw times limit".
+`make release` (root) writes `dist/nextbox-installer.nex` and `dist/nextbox-installer.nex.sha256`: the app `nextbox`
+built with its dev hooks off (`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-fm1 and the platform's Pi loader as its
+payload; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). It ends by verifying it and running
+`tools/namecheck.py` (`NB_RELEASE_CHECKS`), which fails on a release file name holding `sloop`, and on a string of the
+app or nextboxd holding it (ABOUT's credit lines excepted) or naming an older wire magic. `make release-broken` writes
+`dist-test/nextbox-installer-broken.nex` (version `<VERSION>-broken`, nextboxd damaged on arrival) and runs the same
+check, which then sees both files. The version is `git describe --tags --always --dirty` unless `VERSION=` is given;
+ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a release:
+`platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`), `next/lscreen.c`
+(bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The release's pages" and
+"What the draw times limit".
 
 **At start** the app reads the NEX loader's handle (`__z_fd_nex`):
 - **no handle** (pushed by `make run-next`), or a NEX without an `fm1` payload: **dev**, it attaches to the

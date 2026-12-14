@@ -69,7 +69,7 @@ static void test_glyphs_fit(void)
 {
     CHECK(SCR_GLYPHS_FIT(0, 96) == 96);
     CHECK(SCR_GLYPHS_FIT(139, 58) == 58);
-    CHECK(SCR_GLYPHS_FIT(197, 58) == 58);      /* the spike ODD font: 197..254 */
+    CHECK(SCR_GLYPHS_FIT(197, 58) == 58);      /* a table of 58 glyphs: 197..254 */
     CHECK(SCR_GLYPHS_FIT(198, 58) == 58);      /* ends at 255 exactly */
     CHECK(SCR_GLYPHS_FIT(199, 58) == 57);
     CHECK(SCR_GLYPHS_FIT(221, 58) == 35);      /* the T16 bug: ALT_ODD at TL_COUNT + 58 */

@@ -25,10 +25,23 @@ SMOKE_ARGS ?= --d2 0x60
 DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/docs/next-memory.md $(SLOOP_MOD)/tools/fonts/README.md
 # and the module's old names: the wire magic, the make targets and the host tests.
 DOCMETA_FORBID += --forbid-re '(?i)\bslnx' --forbid-re '(?i)\bsloop-(test|next|next-test|golden-song|bench-cross|font-force)\b' \
-  --forbid-re '(?i)\btest_sloop_'
+  --forbid-re '(?i)\btest_sloop_' \
+  --forbid-re '\b(tilespike|bench-pi|fm1-bench-cross|fm1-font-force|FONT_METHOD|module-py-test)\b' \
+  --forbid-re '\bfm1-next\b(?!-test)'
 
-# gen: SLOOP's generated tables, in $(BUILD)/gen. The root's default goal (`make`).
-.DEFAULT_GOAL := gen
+# The module's lines of `make help`.
+define NB_HELP
+Module
+  make gen                     the generated tables, the sound bank and the font, in build/gen
+  make nextbox                 build the Next app, build/next/nextbox.nex
+  make fm1-test                the module's host tests (the core, test_fm1_files and the others)
+  make fm1-next-test           the host tests of the app's portable C
+  make fm1-golden-song         the golden-song check (PI=1: in the Pi image, after a toolchain or image change)
+  make filesmoke               the song save and load through the card, on the KS3
+  make perfcheck               the render CPU with punches and rolls, on the KS3
+endef
+
+# gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
 gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
 
@@ -286,10 +299,10 @@ filesmoke: $(HOSTDIR)/test_fm1_files $(HOSTDIR)/nxb_render
 	scp -q nextpi:/tmp/filesmoke-card.nxb $(HOSTDIR)/filesmoke-card.nxb
 	$(HOSTDIR)/test_fm1_files --accept $(HOSTDIR)/filesmoke-card.nxb $(FILESMOKE_SECONDS)
 
-# perfcheck (plan 5a task 9): the render CPU with punches and rolls running, on the KS3. Needs nextbox on the Next and
-# nextboxd attached with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw
-# and ROLL key events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase
-# averages 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
+# perfcheck: the render CPU with punches and rolls running, on the KS3. Needs nextbox on the Next and nextboxd attached
+# with the demo playing, nobody at the keys. tools/perfcheck.py, run on the Pi, writes the PUNCH, throw and ROLL key
+# events into the event ring as smoke.py does, samples render CPU from the stats socket and fails if a phase averages
+# 60 % or more, or any xrun happens. (Run `make latency` apart, while playing notes and punches.)
 PERFCHECK_ARGS ?=
 .PHONY: perfcheck
 perfcheck:

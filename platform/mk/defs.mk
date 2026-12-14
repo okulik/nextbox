@@ -59,7 +59,8 @@ NB_RELEASE_H := $(GEN)/nb_release.h
 #   <T>_CC    the compiler and the flags of every test
 #   <T>_LINK  what every test links after its sources (objects, libraries)
 #   <T>_DEP   the prerequisites of every test, coarse: every .c and .h of the dirs the tests read, the generated
-#             headers and the objects they link, so an edit to any of them builds every test of the table again
+#             headers and the objects they link, so an edit to any of them builds every test of the table again;
+#             a new test source dir goes into it
 # and sets <T>_BINS, the tests in table order (the run order). A test may have T_FLAGS_<name>, its own flags (a -l
 # goes after the sources), T_CC_<name> in place of <T>_CC, and T_SRC_<name>, set before the call: its source is
 # tests/test_$(T_SRC_<name>).c. The compile line names every file relative to the top dir.

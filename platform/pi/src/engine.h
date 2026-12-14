@@ -63,7 +63,7 @@ typedef struct engine {
 #define NB_FILE_SEND 1
 #define NB_FILE_TAKE 2
 
-/* The engine table. The build generates its definition from the engines it links (pi/Makefile). */
+/* The engine table. The build generates its definition from the engines it links (mk/pi.mk, nb_engine_table). */
 extern const engine_t *const nb_engines[];   /* NULL-terminated; [0] is the default engine */
 
 #endif

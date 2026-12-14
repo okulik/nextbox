@@ -10,17 +10,16 @@ Each 8 x 16 glyph becomes 8 rows of 8 pixels (1 bit per pixel, MSB left) by one 
   odd   rows 1, 3, 5, ... .
 The table holds ASCII 32..127 (sl_font8[ch - 32]); a code the BDF lacks is blank, but 127 (DEL, which Terminus
 lacks) is U+25A0, the solid square, when the BDF has it: the fill of the DELETE ring (next/hold.h). With the or
-method S and B are drawn by hand (OR_HAND: OR read S as 6 and B as 8). --name renames
-the table (and its include guard and method macro), so the tilemap spike can include several tables at once.
-The output has no apostrophes (z88dk).
+method S and B are drawn by hand (OR_HAND: OR read S as 6 and B as 8). --name renames the table (and its include
+guard and method macro). The output has no apostrophes (z88dk).
 
-The font comparison (plan 3 task 13F) adds three candidates, each written as the same [96][8] table:
+Other candidates are written as the same [96][8] table:
   --method or-fixed   the or method with the glyphs that read badly in OR drawn by hand (OR_FIXED);
   --source unscii     unscii-8 by viznut (fonts/unscii-8-ascii.hex, public domain), U+25A0 at 127;
   --source font8x8    font8x8_basic by Daniel Hepper (fonts/font8x8_basic.h.txt, public domain), mirrored to MSB
                       left; it has no square, so 127 is the square of the OR font.
-The two native fonts are read as data only (fonts/README.md). The default (Terminus, or) is unchanged.
-Since task 13G the app font is unscii-8: module.mk passes --source unscii for sloop_font8.h.
+The two native fonts are read as data only (fonts/README.md). The default is Terminus with the or method; the app
+font is unscii-8 (module.mk passes --source unscii for sloop_font8.h).
 """
 import argparse
 import re

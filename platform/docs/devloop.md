@@ -6,13 +6,25 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 
 ## Commands
 
+`make` (or `make help`) prints this list. `make` runs `NB_JOBS` jobs at once, the CPU count by default;
+`NB_JOBS=1 make test` gives serial output.
+
 | Command | What it does |
 |---|---|
+| `make pi` | Cross-builds nextboxd for the Pi in Docker: clang for the build machine's own architecture against an armv6 sysroot, no QEMU. `build/pi/nextboxd-<variant>` and its stripped copy. |
+| `make next` | Builds every Next app (z88dk in Docker) in `build/next/`. A module's app has its own target (the module's README). |
+| `make clean` | Removes `build/`. `dist/` and `dist-test/` are removed by hand. |
+| `make lint` | ruff, cppcheck, shellcheck, SPDX, the boundary between platform and modules, JSONC, the docs (`lint-docs`) and the GitHub Actions (`lint-gha`). |
+| `make check-standalone` | Builds and tests the platform alone, copied to a temporary directory without the modules. |
 | `make test` | All host tests on the Mac: the modules' engines and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
 | `make run-pi` | Cross-builds nextboxd in Docker (`build/pi/nextboxd-<variant>`, the variant being the engine names: `nextboxd-testeng` on the platform alone, `nextboxd-fm1` at the repo root), sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. It first stops a release's nextboxd, if one runs (one nextboxd per Pi); the installed release stays on the Pi's card. |
 | `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app; at the repo root `APP=nextbox` is the module's app (`make ghostcheck APP=nextbox` copies its map to `/opt/nextbox/nextbox.map`). |
+| `make pi-gdbserver-install` | One-time: installs gdbserver on the Pi and the sysroot for gdb on the Mac ([pi-access.md](pi-access.md)). |
 | `make smoke` | End-to-end check. Needs the spike app running and nextboxd attached. Plays a short four-track loop (lead, bass, chords, drums on tracks 0–3; about 7 s, 216 note events) into the event ring from the Pi, then checks `events +216`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
 | `make tune FILE=song.mid` | Plays a Standard MIDI File on the app's four tracks through the event ring: the drum channel (10) to track 3, the three busiest other channels to tracks 0–2, or `TUNE_ARGS="--map 1:0,2:1,10:3"`. More options (`--transpose`, `--speed`, `--start`, `--length`): `python3 platform/tools/tune.py --help`; `--list` shows the channels without a Pi. Ctrl-C stops and lets every note go. **Don't play keys while it runs.** |
+| `make latency` | The key-to-sound figures nextboxd keeps (`k2s_us_max`, `k2s_us_avg`), read for `SECONDS` (120) while someone plays notes on the Next. |
+| `make kbdcheck` | The result of the `kbdtest` app (`make run-next APP=kbdtest`): `kbdtest OK n/n` or the first failing case. |
+| `make ghostcheck APP=<app>` | Which keys the keyboard reports as ghosts for a list of key combinations; `<app>` runs on the Next. `GHOST_ARGS="--combos 9+1+2,0+Q"` or `--dump`. |
 | `make debug-pi ARGS="--demo"` | gdb on the Mac, gdbserver on the Pi through an ssh pipe. `BREAK=` makes it non-interactive: `make debug-pi BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the stop, a backtrace and the source. It stops the service first. |
 | `make dzrp` | Starts the DeZog bridge on the Pi and an ssh tunnel to 127.0.0.1:11000. Then, in VSCodium: Run and Debug → **"KS3 (DZRP)"** → F5. Ctrl-C stops the bridge, which restores breakpoint bytes and resumes the CPU. `make run-next` refuses while the bridge runs. Details are in the DZRP spike notes of the repo this platform lives in. |
 | `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py stats` | nextboxd's counters: `blocks xruns events ev_dropped render_ns_* period_ns_* poll_us_max spi_us_max key_to_dac_us_max link_errors attached page bad cmds state_writes`. They count from nextboxd's start, so restart the service to zero them; `bad` (bad events and commands), `cmds` and `state_writes` count from the latest attach. |

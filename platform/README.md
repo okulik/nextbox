@@ -48,9 +48,29 @@ engine by appending to these variables:
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
 
 The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck, and its guides to
-`DOCMETA_FILES` for `make lint-docs`. Its host C tests can be tables, one per test dir, as the platform's are
-(`nb_host_tests` in `mk/defs.mk`), run by one of its `MODULE_TESTS` targets. A module's `module.mk` in the repo this platform lives in is a worked example.
-The module's licence is its own; the platform never refers to a module (the boundary rule in LICENSING.md).
+`DOCMETA_FILES` for `make lint-docs` (its removed names go in `DOCMETA_FORBID`), and its lines of `make help` in
+`NB_HELP`. Its host C tests can be tables, one per test dir, as the platform's are (`nb_host_tests` in `mk/defs.mk`),
+run by one of its `MODULE_TESTS` targets. A table's `<T>_DEP` lists every directory its tests read: a new test source
+dir goes into it, or an edit there does not rebuild the tests. A module's `module.mk` in the repo this platform lives
+in is a worked example. The module's licence is its own; the platform never refers to a module (the boundary rule in
+LICENSING.md).
+
+What a module uses from the platform (`mk/defs.mk` unless named):
+
+| Hook | Use |
+|------|-----|
+| `PI_CC`, `PI_RUN`, `PI_READELF` | the Pi's cross compiler (clang in the Pi image, no QEMU), an armv6 binary run in the Pi's Alpine, and `readelf`, all in Docker |
+| `pi_path`, `pi_inc` | a path or the `-I` flags of a list, relative to the top dir, as `PI_CC` needs them (`/src/...` in the debug info) |
+| `pi_flags_check` | removes a set of Pi objects when what they are built with changes (the compiler line, the image, the version) |
+| `NB_PI_DAEMON`, `NB_HOST_DAEMON` | `build/pi/nextboxd-<variant>` and `build/host/nextboxd-<variant>`, the variant being the engine names |
+| `pi-image`, `pi-test` | the Pi's build image (`make -s pi-image-tag` prints its tag) and the platform's Pi-side tests, with the module's engines in the daemon |
+| `NXDEV_RSYNC` | the rsync of `tools/nxdev` to the Pi (`mk/devloop.mk`), for a dev-loop target of the module |
+| `NB_PARALLEL_GOALS` | goals that may run together under the default `-j`; any other set of goals runs in order |
+| `NB_RELEASE_*`, `NB_FWID`, `NB_INSTALL_NEX` | the release (below) |
+| `nb_host_tests`, `<T>`, `<T>_DIR`, `<T>_CC`, `<T>_LINK`, `<T>_DEP`, `<T>_BINS` | the host test tables (above) |
+
+`make` prints the commands (`make help`). It runs `NB_JOBS` jobs at once, the CPU count by default;
+`NB_JOBS=1 make test` gives serial output.
 
 ## The mailbox and engine hooks
 
@@ -132,7 +152,7 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_FWID` | the firmware id in the payload header (`[A-Za-z0-9_]{1,8}`), as in the mailbox |
 | `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
-| `NB_RELEASE_CHECKS` | extra commands `make release` and `make release-broken` run last (empty by default), e.g. a check of the names |
+| `NB_RELEASE_CHECKS` | extra commands `make release` and `make release-broken` run last (empty by default) |
 
 `make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
 tree with its submodules), then verifies the written file and its `.sha256` again; `make release-broken` makes a copy
