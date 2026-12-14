@@ -45,6 +45,7 @@
 #undef ESX_MODE_OPEN_CREAT
 #undef ESX_SEEK_SET
 #undef ESX_ENOENT
+#undef ESX_ENOTDIR
 #undef ESX_EEXIST
 #include "../common/nextreg.h"
 #include "../common/esx.h"
