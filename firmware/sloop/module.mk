@@ -186,7 +186,44 @@ $(HOSTDIR)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_
 # baseline is rewritten, BUDGET_UPDATE=1): only the sounds. Built -ffp-contract=off (NB_HOSTBASE), as the core and
 # bench-pi's regress. About 3 s on the Mac (the build, then 182 renders in 8 jobs, ~1 s). Not part of `make test`:
 # SLOOP's goldens are made on a Mac, and CI's gcc on x86_64 has not been checked against them.
+#
+# `make fm1-golden-song PI=1`: the same renders and the core's acceptance hash for the Pi, the check after a change
+# of the Pi's compiler or image. PI_CC builds regress_song and nxb_render (as the host rules, NB_CROSSBASE -w) and
+# test_fm1_files (with the Pi's sloop_core.o) into $(PIGOLD), and `make pi` builds the daemon; PI_RUN runs them under
+# QEMU (Alpine 3.23's musl, as on the Pi): regress_song judged as above, regress_song again with GOLDEN_UPDATE=1 on a
+# copy of golden.txt (every render's hash), test_fm1_files (every test passes; its accept: line has both hashes).
+# $(PIGOLD)/report.txt holds the summary line (without its time), the hashes, the accept: line and readelf -A of the
+# stripped daemon: the reports of two compilers are the same when they render bit-exact. It is written before the
+# verdict, so a failed run leaves one to compare. Not part of `make test` (QEMU: minutes).
+PIGOLD := $(BUILD)/pi/golden
 .PHONY: fm1-golden-song
+ifneq ($(PI),)
+fm1-golden-song: pi $(PIGOLD)/regress_song $(PIGOLD)/test_fm1_files
+	cp $(SLOOP)/tests/cpu_baseline.txt $(PIGOLD)/regress_song_cpu.txt
+	cp $(SLOOP)/tests/golden.txt $(PIGOLD)/golden.txt
+	cp $(SLOOP)/tests/cpu_baseline.txt $(PIGOLD)/regress_update_cpu.txt
+	@rm -f $(PIGOLD)/report.txt
+	$(PI_RUN) env BUDGET_UPDATE=1 $(call pi_abs,$(PIGOLD)/regress_song) $(call pi_abs,$(SLOOP)/tests/golden.txt) \
+	  $(call pi_abs,$(PIGOLD)/regress_song_cpu.txt) > $(PIGOLD)/regress_song.out 2>&1; echo $$? > $(PIGOLD)/regress_song.rc
+	$(PI_RUN) env GOLDEN_UPDATE=1 BUDGET_UPDATE=1 $(call pi_abs,$(PIGOLD)/regress_song) \
+	  $(call pi_abs,$(PIGOLD)/golden.txt) $(call pi_abs,$(PIGOLD)/regress_update_cpu.txt) \
+	  > $(PIGOLD)/regress_update.out 2>&1; echo $$? > $(PIGOLD)/regress_update.rc
+	$(PI_RUN) $(call pi_abs,$(PIGOLD)/test_fm1_files) > $(PIGOLD)/test_fm1_files.out 2>&1; \
+	  echo $$? > $(PIGOLD)/test_fm1_files.rc
+	$(PI_READELF) -A $(call pi_path,$(NB_PI_DAEMON).stripped) > $(PIGOLD)/readelf.out
+	{ grep '^regress: [0-9]* golden renders' $(PIGOLD)/regress_song.out | sed -E 's/; [0-9.]+ s$$//'; \
+	  grep -v '^#' $(PIGOLD)/golden.txt; grep '^accept:' $(PIGOLD)/test_fm1_files.out; \
+	  cat $(PIGOLD)/readelf.out; } > $(PIGOLD)/report.txt
+	@out=$(PIGOLD)/regress_song.out; rc=$$(cat $(PIGOLD)/regress_song.rc); grep '^regress: [0-9]* golden renders' $$out; \
+	  grep -E '^regress: (GOLDEN|CRASH|HEALTH|NOT DET)|renders not in' $$out; \
+	  test $$rc = 0 && grep -q '^regress: [0-9]* golden renders (0 changed, 0 gone)' $$out && \
+	  ! grep -q 'renders not in' $$out || { echo "fm1-golden-song PI=1: regress FAIL (rc $$rc, $$out)"; exit 1; }
+	@test "$$(cat $(PIGOLD)/regress_update.rc)" = 0 || \
+	  { echo "fm1-golden-song PI=1: GOLDEN_UPDATE run FAIL ($(PIGOLD)/regress_update.out)"; exit 1; }
+	@grep '^accept:' $(PIGOLD)/test_fm1_files.out; test "$$(cat $(PIGOLD)/test_fm1_files.rc)" = 0 || \
+	  { tail -20 $(PIGOLD)/test_fm1_files.out; echo "fm1-golden-song PI=1: test_fm1_files FAIL"; exit 1; }
+	@echo "fm1-golden-song PI=1: PASS ($(PIGOLD)/report.txt)"
+else
 fm1-golden-song: $(HOSTDIR)/regress_song
 	cp $(SLOOP)/tests/cpu_baseline.txt $(HOSTDIR)/regress_song_cpu.txt
 	BUDGET_UPDATE=1 $(HOSTDIR)/regress_song $(SLOOP)/tests/golden.txt $(HOSTDIR)/regress_song_cpu.txt \
@@ -195,6 +232,37 @@ fm1-golden-song: $(HOSTDIR)/regress_song
 	  test $$rc = 0 && grep -q '^regress: [0-9]* golden renders (0 changed, 0 gone)' $(HOSTDIR)/regress_song.out && \
 	  ! grep -q 'renders not in' $(HOSTDIR)/regress_song.out || { echo "fm1-golden-song: FAIL (rc $$rc, \
 	  $(HOSTDIR)/regress_song.out)"; exit 1; }
+endif
+
+# The Pi's golden binaries: paths relative to the top dir (pi_path), /src/... inside the container (pi_abs). Another
+# compile line (the compiler, a flag) removes them when this file is read.
+pi_abs = /src/$(call pi_path,$(1))
+PIGOLD_RENDER_CC = $(PI_CC) $(NB_CROSSBASE) -w \
+  $(call pi_inc,-I$(abspath $(GEN)) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP))/tests)
+PIGOLD_TEST_CC = $(PI_CC) $(NB_CROSSBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(call pi_inc,$(SLOOP_INC) \
+  $(addprefix -I,$(abspath $(SLOOP_SRC) $(NB_PSRC) $(NB_PT) $(SLOOP_PROTO) $(NB_PLATFORM)/proto))) \
+  -DNXB_RENDER='"$(call pi_abs,$(PIGOLD)/nxb_render)"' -DNXB_ACCEPT_FILE='"$(call pi_abs,$(PIGOLD)/test_files_accept.nxb)"'
+ifneq ($(PI),)
+$(call pi_flags_check,$(PIGOLD)/cc.flags,$(PIGOLD_RENDER_CC) -lm -lpthread $(PIGOLD_TEST_CC) -lm,\
+  $(PIGOLD)/regress_song $(PIGOLD)/nxb_render $(PIGOLD)/test_fm1_files)
+endif
+
+$(PIGOLD)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/regress.c \
+  $(SLOOP)/tests/hostsim.c $(SLOOP)/tests/cpu1_host.c | pi-image
+	@mkdir -p $(@D)
+	$(PIGOLD_RENDER_CC) -o $(call pi_path,$@) $(call pi_path,$(SLOOP_MOD)/tools/regress_song.c) -lm -lpthread
+
+$(PIGOLD)/nxb_render: $(SLOOP_MOD)/tools/nxb_render.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/hostsim.c \
+  $(SLOOP)/tests/cpu1_host.c | pi-image
+	@mkdir -p $(@D)
+	$(PIGOLD_RENDER_CC) -o $(call pi_path,$@) $(call pi_path,$(SLOOP_MOD)/tools/nxb_render.c) -lm -lpthread
+
+$(PIGOLD)/test_fm1_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(BUILD)/pi/sloop_core.o \
+  $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h \
+  $(GEN)/sloop_ids.h $(SLOOP_PROTO)/sloop_page.h $(PIGOLD)/nxb_render | pi-image
+	@mkdir -p $(@D)
+	$(PIGOLD_TEST_CC) -o $(call pi_path,$@) $(call pi_path,$(SLOOP_T)/test_files.c $(BUILD)/pi/sloop_core.o \
+	  $(NB_PLATFORM)/proto/crc32.c) -lm
 
 $(HOSTDIR)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/regress.c \
   $(SLOOP)/tests/hostsim.c $(SLOOP)/tests/cpu1_host.c

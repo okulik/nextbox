@@ -33,6 +33,11 @@ NB_MOUNT ?= $(CURDIR)
 PI_IMAGE := nextbox/pi-build:3.23
 PI_CC    = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) cc
 PI_STRIP = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) strip
+# PI_READELF reads the attributes of what they built (readelf -A). PI_RUN runs an armv6 binary of the build under
+# QEMU in Alpine 3.23, the Pi's runtime musl, pinned by its multi-arch index digest; paths as for PI_CC.
+PI_READELF = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) readelf
+PI_RUN   = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src \
+  alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 pi_path  = $(if $(filter-out $(NB_MOUNT)/%,$(abspath $(1))),$(error not under NB_MOUNT=$(NB_MOUNT) (mounted at /src for \
   the Pi build): $(filter-out $(NB_MOUNT)/%,$(abspath $(1)))),$(patsubst $(NB_MOUNT)/%,%,$(abspath $(1))))
 pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
