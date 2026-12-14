@@ -42,7 +42,7 @@ engine by appending to these variables:
 | `NB_ENGINE_OBJ` | names of objects the module builds itself (`x.o`, for upstream code that needs `-w`): its rules make `$(BUILD)/host/x.o` with `NB_HOSTCC` and `$(BUILD)/pi/x.o` with `PI_CC` |
 | `NB_ENGINE_CFLAGS` | include paths (absolute) and flags for its sources |
 | `NB_ENGINE_DEPS` | targets made before anything of it is compiled or linted (e.g. generated headers) |
-| `NB_NEXT_APPS` | its Next apps, each described by `<app>_DIR`, `<app>_SRC`, `<app>_DEP`, `<app>_PRAGMA` and the optional `<app>_STARTUP`, `<app>_FLAGS`, `<app>_LINK`, `<app>_CHECK` (`mk/next.mk`); `make <app>` and `make run-next APP=<app>` build `$(BUILD)/next/<app>.nex` |
+| `NB_NEXT_APPS` | its Next apps, each described by `<app>_DIR`, `<app>_SRC`, `<app>_DEP`, `<app>_PRAGMA` and the optional `<app>_DEP_<source>`, `<app>_STARTUP`, `<app>_FLAGS`, `<app>_LINK`, `<app>_CHECK` (`mk/next.mk`); `make <app>` and `make run-next APP=<app>` build `$(BUILD)/next/<app>.nex` |
 | `MODULE_TESTS` | the module's test targets, run by the root `make test` |
 | `MODULE_PY_TESTS` | directories of Python unit tests, run by the root `make test` |
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
