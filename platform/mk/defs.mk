@@ -37,7 +37,7 @@ NB_JOBS_FLAG = $(if $(filter 0,$(MAKELEVEL)),$(if $(and $(word 2,$(MAKECMDGOALS)
   $(NB_PARALLEL_GOALS),$(MAKECMDGOALS))),,-j$(NB_JOBS)))
 
 # n when this run is `make -n`, at the top or in a sub-make (release's): the checks made when the makefiles are read
-# (pi_flags_check, a module's own) then change nothing. MFLAGS holds the options alone (-n, -sn,
+# (nb_flags_check) then change nothing. MFLAGS holds the options alone (-n, -sn,
 # --no-print-directory), never a variable, in make 3.81 and 4.x alike. The options with their argument in the same
 # word are left out: the n of make 4's -Oline or -Onone (or of -I dir, -j, -l) is not -n.
 NB_DRYRUN := $(findstring n,$(filter-out --% -O% -I% -j% -l%,$(filter -%,$(MFLAGS))))
@@ -109,17 +109,17 @@ pi_path  = $(if $(filter-out $(NB_MOUNT)/%,$(abspath $(1))),$(error not under NB
   /src for the Pi build): $(filter-out $(NB_MOUNT)/%,$(abspath $(1)))),$(patsubst $(NB_MOUNT)/%,%,$(abspath $(1))))
 pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
 
-# $(call pi_flags_check,<record>,<text>,<files>): when <text>, everything a set of Pi files is built with (the
-# compiler and strip lines, every flag, the version), is not the text in the file <record>, removes <files> and
+# $(call nb_flags_check,<record>,<text>,<files>): when <text>, everything a set of files is built with (the compiler
+# and strip lines, every flag, the version, a dev hook), is not the text in the file <record>, removes <files> and
 # writes <text> to <record>, when the makefile is read (never under make -n): make 3.81 compares whole seconds, so a
 # stamp written in the second of the last build would not be newer than its objects. The mount path is left out of
-# the text (the objects name only /src). The image's tag is its Dockerfile's hash, so another Dockerfile is another
-# compile line. The same Dockerfile built again later (newer clang or sysroot packages from v3.23/main) keeps its
-# tag, so its objects are not rebuilt, and CI's cached image and a local one can differ in package revisions.
-pi_flags_check = $(if $(NB_DRYRUN),,$(if $(call nb_same,$(call nb_pi_text,$(2)),$(strip $(shell cat $(1) \
-  2>/dev/null))),,$(shell rm -f $(3); mkdir -p $(dir $(1)); printf '%s\n' '$(subst ','\'',$(call nb_pi_text,$(2)))' \
+# the text (the Pi's objects name only /src). The Pi image's tag is its Dockerfile's hash, so another Dockerfile is
+# another compile line. The same Dockerfile built again later (newer clang or sysroot packages from v3.23/main) keeps
+# its tag, so its objects are not rebuilt, and CI's cached image and a local one can differ in package revisions.
+nb_flags_check = $(if $(NB_DRYRUN),,$(if $(call nb_same,$(call nb_flags_text,$(2)),$(strip $(shell cat $(1) \
+  2>/dev/null))),,$(shell rm -f $(3); mkdir -p $(dir $(1)); printf '%s\n' '$(subst ','\'',$(call nb_flags_text,$(2)))' \
   > $(1))))
-nb_pi_text = $(strip $(subst -v $(NB_MOUNT):/src,-v TOP:/src,$(1)))
+nb_flags_text = $(strip $(subst -v $(NB_MOUNT):/src,-v TOP:/src,$(1)))
 nb_same    = $(and $(findstring x$(1)x,x$(2)x),$(findstring x$(2)x,x$(1)x))
 
 # z88dk in Docker for the Next apps (next.mk), the image pinned in next/Z88DK_IMAGE. $(call ZCC,<work dir>): zcc with

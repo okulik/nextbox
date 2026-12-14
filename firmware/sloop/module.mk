@@ -134,9 +134,9 @@ $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
 
 # For `make pi`: built by PI_CC (platform/mk/defs.mk) with paths relative to the top dir. Another compile line (the
-# compiler, the image tag, a flag) removes the object when this file is read (pi_flags_check).
+# compiler, the image tag, a flag) removes the object when this file is read (nb_flags_check).
 SLOOP_CORE_PI = $(PI_CC) $(NB_CROSSBASE) $(call pi_inc,$(SLOOP_INC)) -w
-$(call pi_flags_check,$(BUILD)/pi/sloop_core.flags,$(SLOOP_CORE_PI),$(BUILD)/pi/sloop_core.o)
+$(call nb_flags_check,$(BUILD)/pi/sloop_core.flags,$(SLOOP_CORE_PI),$(BUILD)/pi/sloop_core.o)
 $(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP) | pi-image
 	@mkdir -p $(@D)
 	$(SLOOP_CORE_PI) -c -o $(call pi_path,$@) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
@@ -252,7 +252,7 @@ PIGOLD_TEST_CC = $(PI_CC) $(NB_CROSSBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC
   $(addprefix -I,$(abspath $(SLOOP_SRC) $(NB_PSRC) $(NB_PT) $(SLOOP_PROTO) $(NB_PLATFORM)/proto))) \
   -DNXB_RENDER='"$(call pi_abs,$(PIGOLD)/nxb_render)"' -DNXB_ACCEPT_FILE='"$(call pi_abs,$(PIGOLD)/test_files_accept.nxb)"'
 ifneq ($(PI),)
-$(call pi_flags_check,$(PIGOLD)/cc.flags,$(PIGOLD_RENDER_CC) -lm -lpthread $(PIGOLD_TEST_CC) -lm $(PI_RUN),\
+$(call nb_flags_check,$(PIGOLD)/cc.flags,$(PIGOLD_RENDER_CC) -lm -lpthread $(PIGOLD_TEST_CC) -lm $(PI_RUN),\
   $(PIGOLD)/regress_song $(PIGOLD)/nxb_render $(PIGOLD)/test_fm1_files $(PIGOLD)/report.txt)
 endif
 

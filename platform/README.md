@@ -61,7 +61,7 @@ What a module uses from the platform (`mk/defs.mk` unless named):
 |------|-----|
 | `PI_CC`, `PI_RUN`, `PI_READELF` | the Pi's cross compiler (clang in the Pi image, no QEMU), an armv6 binary run in the Pi's Alpine, and `readelf`, all in Docker |
 | `pi_path`, `pi_inc` | a path or the `-I` flags of a list, relative to the top dir, as `PI_CC` needs them (`/src/...` in the debug info) |
-| `pi_flags_check` | removes a set of Pi objects when what they are built with changes (the compiler line, the image, the version) |
+| `nb_flags_check` | removes a set of files when what they are built with changes (the compiler line, the image, the version, a flag), when the makefiles are read |
 | `NB_PI_DAEMON`, `NB_HOST_DAEMON` | `build/pi/nextboxd-<variant>` and `build/host/nextboxd-<variant>`, the variant being the engine names |
 | `pi-image`, `pi-test` | the Pi's build image (`make -s pi-image-tag` prints its tag) and the platform's Pi-side tests, with the module's engines in the daemon |
 | `NXDEV_RSYNC` | the rsync of `tools/nxdev` to the Pi (`mk/devloop.mk`), for a dev-loop target of the module |

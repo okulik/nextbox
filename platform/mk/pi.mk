@@ -100,12 +100,12 @@ PI_VERSION_DEF := NEXTBOXD_VERSION
 PI_LDFLAGS  := $(NB_CROSSBASE)
 PI_LDLIBS   := -lm -lasound -lpthread
 
-# What the files are built with (pi_flags_check, defs.mk): another compile line (compiler, image tag, any flag,
+# What the files are built with (nb_flags_check, defs.mk): another compile line (compiler, image tag, any flag,
 # NB_ENGINE_CFLAGS included) removes every object; another version removes nextboxd.o and nbopts.o, which print it;
 # another link line, list of objects or strip line removes the daemon and its stripped copy.
-$(call pi_flags_check,$(PIOBJDIR)/cc.flags,$(PI_CC) $(PI_CFLAGS) $(PI_DEPFLAGS) -D$(PI_VERSION_DEF),$(PIOBJDIR)/*.o)
-$(call pi_flags_check,$(PIOBJDIR)/version,$(VERSION),$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o)
-$(call pi_flags_check,$(PIDIR)/link.flags,$(PI_CC) $(PI_LDFLAGS) $(notdir $(PI_LINK)) $(PI_LDLIBS) $(PI_STRIP),\
+$(call nb_flags_check,$(PIOBJDIR)/cc.flags,$(PI_CC) $(PI_CFLAGS) $(PI_DEPFLAGS) -D$(PI_VERSION_DEF),$(PIOBJDIR)/*.o)
+$(call nb_flags_check,$(PIOBJDIR)/version,$(VERSION),$(PIOBJDIR)/nextboxd.o $(PIOBJDIR)/nbopts.o)
+$(call nb_flags_check,$(PIDIR)/link.flags,$(PI_CC) $(PI_LDFLAGS) $(notdir $(PI_LINK)) $(PI_LDLIBS) $(PI_STRIP),\
   $(NB_PI_DAEMON) $(NB_PI_DAEMON).stripped)
 
 # pi_obj(source): its object. The container writes the .d file as .dt, with paths relative to the top dir.
