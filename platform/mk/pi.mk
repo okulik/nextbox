@@ -25,55 +25,26 @@ ifneq ($(NB_VARIANT),testeng)
 $(eval $(call nb_engine_table,$(NB_VARIANT),$(NB_ENGINES)))
 endif
 
-$(HOSTDIR)/test_stats: $(PTEST)/test_stats.c $(PTEST)/t.h $(PSRC)/stats.c $(PSRC)/stats.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_stats.c $(PSRC)/stats.c -lpthread
-
-$(HOSTDIR)/test_pidbg: $(PTEST)/test_pidbg.c $(PTEST)/t.h $(PSRC)/pidbg.c $(PSRC)/pidbg.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_pidbg.c $(PSRC)/pidbg.c
-
-MAILBOX_SRC := $(PSRC)/mailbox.c $(PSRC)/link_loopback.c $(PSRC)/spilock.c $(PROTO)/crc32.c
-$(HOSTDIR)/test_mailbox: $(PTEST)/test_mailbox.c $(PTEST)/t.h $(MAILBOX_SRC) $(PSRC)/mailbox.h $(PSRC)/link.h \
-  $(PSRC)/spilock.h $(PSRC)/pidbg.h $(PROTO)/nbnx.h $(PROTO)/crc32.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -DLINK_LOOPBACK_HOOK -o $@ $(PTEST)/test_mailbox.c $(MAILBOX_SRC)
-
-$(HOSTDIR)/test_evq: $(PTEST)/test_evq.c $(PTEST)/t.h $(PSRC)/evq.h $(PSRC)/mailbox.h $(PROTO)/nbnx.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_evq.c -lpthread
-
-$(HOSTDIR)/test_cmdq: $(PTEST)/test_cmdq.c $(PTEST)/t.h $(PSRC)/cmdq.h $(PSRC)/stlock.h $(PSRC)/mailbox.h \
-  $(PROTO)/nbnx.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_cmdq.c -lpthread
-
-$(HOSTDIR)/test_gov: $(PTEST)/test_gov.c $(PTEST)/t.h $(PSRC)/gov.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_gov.c
-
-$(HOSTDIR)/test_opts: $(PTEST)/test_opts.c $(PTEST)/t.h $(PTEST)/capture.h $(PTEST)/parse.h $(PTEST)/testeng.c \
-  $(PSRC)/nbopts.c $(PSRC)/nbopts.h $(PSRC)/engine.h $(PSRC)/stats.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_opts.c $(PSRC)/nbopts.c $(PTEST)/testeng.c
-
-$(HOSTDIR)/test_onelock: $(PTEST)/test_onelock.c $(PTEST)/t.h $(PSRC)/onelock.c $(PSRC)/onelock.h
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -o $@ $(PTEST)/test_onelock.c $(PSRC)/onelock.c
-
 # DAEMON_SRC is the daemon with no engine; each variant adds its engines and its table.
 DAEMON_SRC := $(addprefix $(PSRC)/,nextboxd.c nbopts.c onelock.c stats.c mailbox.c link_spi.c link_loopback.c \
   spilock.c spidev.c pidbg.c) $(PROTO)/crc32.c
 DAEMON_DEP := $(DAEMON_SRC) $(wildcard $(PSRC)/*.h) $(PROTO)/nbnx.h $(PROTO)/crc32.h
 
-# test_attach: the daemon's attach mode with no main (NB_NO_MAIN), on a loopback link, testeng and null audio.
-$(HOSTDIR)/test_attach: $(PTEST)/test_attach.c $(PTEST)/t.h $(PTEST)/capture.h $(PTEST)/parse.h $(PTEST)/testeng.c \
-  $(DAEMON_DEP) $(PSRC)/audio_null.c
-	@mkdir -p $(@D)
-	$(NB_HOSTCC) $(PI_HOSTFLAGS) -DNB_NO_MAIN -o $@ $(PTEST)/test_attach.c $(DAEMON_SRC) $(PSRC)/audio_null.c \
-	  $(PTEST)/testeng.c -lpthread
-
-PI_TESTS := test_stats test_pidbg test_mailbox test_evq test_cmdq test_gov test_opts test_onelock test_attach
+# The platform's Pi tests (nb_host_tests, defs.mk), in their run order. test_attach: the daemon's attach mode with no
+# main (NB_NO_MAIN), on a loopback link, testeng and null audio.
+PI_TESTS := stats:src/stats.c pidbg:src/pidbg.c \
+  mailbox:src/mailbox.c,src/link_loopback.c,src/spilock.c,../proto/crc32.c \
+  evq cmdq gov opts:src/nbopts.c,tests/testeng.c onelock:src/onelock.c \
+  attach:$(subst $(nb_space),$(nb_comma),$(abspath $(DAEMON_SRC))),src/audio_null.c,tests/testeng.c
+PI_TESTS_DIR := $(NB_PLATFORM)/pi
+PI_TESTS_CC  := $(NB_HOSTCC) $(PI_HOSTFLAGS)
+PI_TESTS_DEP := $(wildcard $(addsuffix /*.[ch],$(PSRC) $(PTEST) $(PROTO)))
+T_FLAGS_stats   := -lpthread
+T_FLAGS_mailbox := -DLINK_LOOPBACK_HOOK
+T_FLAGS_evq     := -lpthread
+T_FLAGS_cmdq    := -lpthread
+T_FLAGS_attach  := -DNB_NO_MAIN -lpthread
+$(call nb_host_tests,PI_TESTS)
 
 # nextboxd-testeng: only the test engine, no module code. What the platform alone can build and run.
 $(HOSTDIR)/nextboxd-testeng: $(DAEMON_DEP) $(PSRC)/audio_null.c $(PTEST)/testeng.c $(GEN)/nb_engines_testeng.c
@@ -95,8 +66,8 @@ endif
 # if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the Mac; the run is in $(HOSTDIR)
 # so the socket's path stays short wherever the repo is (a socket path holds 104 bytes on macOS). The modules run
 # their own variant in their tests.
-pi-test: $(addprefix $(HOSTDIR)/,$(PI_TESTS)) $(HOSTDIR)/nextboxd-testeng $(NB_HOST_DAEMON)
-	@for t in $(PI_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+pi-test: $(PI_TESTS_BINS) $(HOSTDIR)/nextboxd-testeng $(NB_HOST_DAEMON)
+	@for t in $(notdir $(PI_TESTS_BINS)); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
 	cd $(HOSTDIR) && ./nextboxd-testeng --link loopback --device null --seconds 1 --sock nextboxd-testeng.sock \
 	  2> nextboxd-testeng.log || { cat nextboxd-testeng.log; exit 1; }
 

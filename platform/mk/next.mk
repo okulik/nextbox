@@ -133,31 +133,14 @@ next: $(NEXT_APPS)
 
 # next/tests: the Next app's portable C (evring.c, cmdring.c, stread.c, pages.c, bulk.c, farea.c), the CRC-32 and the
 # version order (proto/nbver.c, on the table tools/nxdev/tests/test_nbpack.py reads too), the Pi console reader and
-# the launch of a release (uart.c, nbboot.c, through fakes of the console, the Pi loader and the card); host cc.
-NEXT_CC := $(NB_HOSTCC) -O2 $(NB_WARN)
-NEXT_TESTS := test_evring test_cmdring test_stread test_pages test_bulk test_crc32 test_nbver test_farea test_uart \
-  test_nbboot
+# the launch of a release (uart.c, nbboot.c, through fakes of the console, the Pi loader and the card); host cc. Each
+# test includes the code it tests.
+NEXT_TESTS := evring cmdring stread pages bulk crc32 nbver farea uart nbboot
+NEXT_TESTS_DIR := $(NX)
+NEXT_TESTS_CC  := $(NB_HOSTCC) -O2 $(NB_WARN)
+NEXT_TESTS_DEP := $(wildcard $(addsuffix /*.[ch],$(NX)/common $(NX)/tests $(PROTO) $(PTEST))) $(PROTO)/nbver_cases.txt
+T_FLAGS_nbver  := -DNBVER_CASES='"$(abspath $(PROTO)/nbver_cases.txt)"'
+$(call nb_host_tests,NEXT_TESTS)
 
-$(HOSTDIR)/test_evring: $(NX)/tests/test_evring.c $(NX)/common/evring.c $(NX)/common/evring.h $(PROTO)/nbnx.h \
-  $(PTEST)/t.h
-$(HOSTDIR)/test_cmdring: $(NX)/tests/test_cmdring.c $(NX)/common/cmdring.c $(NX)/common/cmdring.h $(PROTO)/nbnx.h \
-  $(PTEST)/t.h
-$(HOSTDIR)/test_stread: $(NX)/tests/test_stread.c $(NX)/common/stread.c $(NX)/common/stread.h $(PROTO)/nbnx.h \
-  $(PTEST)/t.h
-$(HOSTDIR)/test_pages: $(NX)/tests/test_pages.c $(NX)/common/pages.c $(NX)/common/pages.h $(PTEST)/t.h
-$(HOSTDIR)/test_bulk: $(NX)/tests/test_bulk.c $(NX)/common/bulk.c $(NX)/common/bulk.h $(PROTO)/nbnx.h $(PTEST)/t.h
-$(HOSTDIR)/test_crc32: $(NX)/tests/test_crc32.c $(PROTO)/crc32.c $(PROTO)/crc32.h $(PTEST)/t.h
-$(HOSTDIR)/test_nbver: $(NX)/tests/test_nbver.c $(PROTO)/nbver.c $(PROTO)/nbver.h $(PROTO)/nbver_cases.txt $(PTEST)/t.h
-$(HOSTDIR)/test_nbver: NEXT_TFLAGS := -DNBVER_CASES='"$(abspath $(PROTO)/nbver_cases.txt)"'
-$(HOSTDIR)/test_farea: $(NX)/tests/test_farea.c $(NX)/common/farea.c $(NX)/common/farea.h $(PROTO)/nbnx.h $(PTEST)/t.h
-$(HOSTDIR)/test_uart: $(NX)/tests/test_uart.c $(NX)/common/uart.c $(NX)/common/uart.h $(PTEST)/t.h
-$(HOSTDIR)/test_nbboot: $(NX)/tests/test_nbboot.c $(addprefix $(NX)/common/,nbboot.c nbboot.h uart.c uart.h esx.h \
-  mailbox.h) $(addprefix $(PROTO)/,nbpl.h nbver.c nbver.h crc32.c crc32.h) $(PTEST)/t.h
-
-# Each test is its own file, with the code under test included.
-$(addprefix $(HOSTDIR)/,$(NEXT_TESTS)): $(HOSTDIR)/%: $(NX)/tests/%.c
-	@mkdir -p $(@D)
-	$(NEXT_CC) $(NEXT_TFLAGS) -o $@ $<
-
-next-test: $(addprefix $(HOSTDIR)/,$(NEXT_TESTS))
-	@for t in $(NEXT_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+next-test: $(NEXT_TESTS_BINS)
+	@for t in $(notdir $(NEXT_TESTS_BINS)); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done

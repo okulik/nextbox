@@ -135,39 +135,35 @@ NB_PSRC     := $(NB_PLATFORM)/pi/src
 NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \
   -I$(NB_PLATFORM)/proto
-SLOOP_CMD_DEP = $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.h $(SLOOP_SRC)/sloop_edit.h $(SLOOP_PROTO)/sloop_cmd.h \
-  $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/nbnx.h \
-  $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 
-$(HOSTDIR)/test_core: $(SLOOP_T)/test_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOPFW_VAL)
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_core.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_demo: $(SLOOP_T)/test_demo.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_SRC)/demo.c $(SLOOP_SRC)/demo.h \
-  $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(NB_PSRC)/stats.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_demo.c $(SLOOP_SRC)/demo.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_page: $(SLOOP_T)/test_page.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
-  $(SLOOP_PROTO)/sloop_page.h $(SLOOP_PROTO)/sloop_state.h $(GEN)/sloop_ids.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_page.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_song_core: $(SLOOP_T)/test_song_core.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h $(GEN)/sloop_ids.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_song_core.c $(HOSTCORE_LINK) -lm
-
-# test_fm1_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs nxb_render on a
-# song our core made; `test_fm1_files --accept FILE SECONDS` runs it on a file from the card (make filesmoke). Not
-# named test_files: the Next app's host test of its files.c (next/app.mk) is $(HOSTDIR)/test_files, and with one name
-# the build that ran last left its binary for both.
-$(HOSTDIR)/test_fm1_files: $(SLOOP_T)/test_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h \
-  $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/proto/crc32.h $(GEN)/sloop_ids.h \
-  $(SLOOP_PROTO)/sloop_page.h $(HOSTDIR)/nxb_render
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -DNXB_RENDER='"$(abspath $(HOSTDIR))/nxb_render"' \
-	  -DNXB_ACCEPT_FILE='"$(abspath $(HOSTDIR))/test_files_accept.nxb"' -o $@ $(SLOOP_T)/test_files.c $(HOSTCORE_LINK) -lm
+# The tests (nb_host_tests, platform/mk/defs.mk), in their run order; each links the host core (sloop_core.o) and the
+# CRC-32. test_fm1_files (tests/test_files.c): the file images, and the milestone 4 acceptance test, which runs
+# nxb_render on a song our core made; `test_fm1_files --accept FILE SECONDS` runs it on a file from the card (make
+# filesmoke). Not named test_files: the Next app's host test of its files.c (next/app.mk) is $(HOSTDIR)/test_files,
+# and with one name the build that ran last left its binary for both. test_edit_files: the file jobs, user sounds,
+# favourites, the counters, fresh and --dump-dir, through the engine table (engine_sloop.c: its options and hooks),
+# the test playing the daemon.
+SLOOP_OPTS := $(abspath $(NB_PSRC)/nbopts.c),$(abspath $(NB_PSRC)/stats.c)
+SLOOP_ENG  := src/engine_sloop.c,src/sloop_engine_cmd.c,src/demo.c
+SLOOP_TESTS := core demo:src/demo.c fm1_opts:$(SLOOP_OPTS),$(SLOOP_ENG) fm1_cmd:src/sloop_engine_cmd.c \
+  edit_rec:src/sloop_engine_cmd.c edit_steps:src/sloop_engine_cmd.c edit_notes:src/sloop_engine_cmd.c \
+  edit_drums:src/sloop_engine_cmd.c edit_keys:src/sloop_engine_cmd.c edit_perf:src/sloop_engine_cmd.c \
+  edit_song:src/sloop_engine_cmd.c pattern:$(SLOOP_OPTS),$(SLOOP_ENG) song_core fm1_files \
+  edit_files:$(SLOOP_OPTS),$(SLOOP_ENG) page edit_page:src/sloop_engine_cmd.c edit_home:src/sloop_engine_cmd.c
+SLOOP_TESTS_DIR  := $(SLOOP_MOD)/pi
+SLOOP_TESTS_CC    = $(NB_HOSTCC) $(SLOOP_TFLAGS)
+SLOOP_TESTS_LINK := $(HOSTCORE_LINK) -lm
+SLOOP_TESTS_DEP  := $(wildcard $(addsuffix /*.[ch],$(SLOOP_SRC) $(SLOOP_T) $(SLOOP_PROTO) $(NB_PSRC) $(NB_PT) \
+  $(NB_PLATFORM)/proto)) $(SLOOP_HEADERS) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h $(NB_RELEASE_H) $(HOSTCORE) \
+  $(SLOOPFW_VAL) $(SLOOP_FW)
+T_SRC_fm1_files      := files
+T_FLAGS_fm1_files    := -DNXB_RENDER='"$(abspath $(HOSTDIR))/nxb_render"' \
+  -DNXB_ACCEPT_FILE='"$(abspath $(HOSTDIR))/test_files_accept.nxb"'
+T_FLAGS_fm1_opts     := -lpthread
+T_FLAGS_pattern      := -lpthread
+T_FLAGS_edit_files   := -lpthread
+$(call nb_host_tests,SLOOP_TESTS)
+$(HOSTDIR)/test_fm1_files: $(HOSTDIR)/nxb_render
 
 # nxb_render: SLOOP's own host build (tools/nxb_render.c), the judge of the acceptance test. Built as SLOOP builds its
 # tests/song_audio_test.c (run_tests.sh: -O2 -w -Ibuild/gen -Ifirmware/src), from the submodule's sources only: none
@@ -301,91 +297,12 @@ perfcheck:
 	scp -q $(NB_TOOLS)/smoke.py $(SLOOP_MOD)/tools/perfcheck.py nextpi:/opt/nextbox/
 	ssh nextpi python3 /opt/nextbox/perfcheck.py $(PERFCHECK_ARGS)
 
-SLOOP_ENGINE_SRC := $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c $(SLOOP_SRC)/demo.c
-SLOOP_OPTS_SRC   := $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
-$(HOSTDIR)/test_fm1_opts: $(SLOOP_T)/test_fm1_opts.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
-  $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
-  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP) $(NB_RELEASE_H)
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_fm1_opts.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
-	  -lm -lpthread
-
-$(HOSTDIR)/test_fm1_cmd: $(SLOOP_T)/test_fm1_cmd.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_fm1_cmd.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_rec: $(SLOOP_T)/test_edit_rec.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_rec.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_steps: $(SLOOP_T)/test_edit_steps.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_steps.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_notes: $(SLOOP_T)/test_edit_notes.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_notes.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_drums: $(SLOOP_T)/test_edit_drums.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_drums.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_keys: $(SLOOP_T)/test_edit_keys.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_keys.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_perf: $(SLOOP_T)/test_edit_perf.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_perf.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_song: $(SLOOP_T)/test_edit_song.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_song.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_page: $(SLOOP_T)/test_edit_page.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_page.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_edit_home: $(SLOOP_T)/test_edit_home.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(SLOOP_CMD_DEP) $(HOSTCORE) \
-  $(SLOOP_SRC)/sloop_core.h
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_home.c $(SLOOP_SRC)/sloop_engine_cmd.c $(HOSTCORE_LINK) -lm
-
-$(HOSTDIR)/test_pattern: $(SLOOP_T)/test_pattern.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h $(NB_PT)/parse.h \
-  $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) $(SLOOP_SRC)/demo.h \
-  $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_CMD_DEP)
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_pattern.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
-	  -lm -lpthread
-
-# test_edit_files: the file jobs, user sounds, favourites, the counters, fresh and --dump-dir, through the engine table
-# (engine_sloop.c: its options and hooks), the test playing the daemon.
-$(HOSTDIR)/test_edit_files: $(SLOOP_T)/test_edit_files.c $(NB_PT)/t.h $(SLOOP_T)/fresh.h $(NB_PT)/capture.h \
-  $(NB_PT)/parse.h $(SLOOP_OPTS_SRC) $(NB_PSRC)/nbopts.h $(NB_PSRC)/engine.h $(NB_PSRC)/stats.h $(SLOOP_ENGINE_SRC) \
-  $(SLOOP_SRC)/demo.h $(HOSTCORE) $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_files.h $(SLOOP_CMD_DEP)
-	@mkdir -p $(HOSTDIR)
-	$(NB_HOSTCC) $(SLOOP_TFLAGS) -o $@ $(SLOOP_T)/test_edit_files.c $(SLOOP_OPTS_SRC) $(SLOOP_ENGINE_SRC) $(HOSTCORE_LINK) \
-	  -lm -lpthread
-
-SLOOP_TESTS := test_core test_demo test_fm1_opts test_fm1_cmd test_edit_rec test_edit_steps test_edit_notes test_edit_drums \
-  test_edit_keys test_edit_perf test_edit_song test_pattern test_song_core test_fm1_files test_edit_files test_page \
-  test_edit_page test_edit_home
-
 # The tests, then a short host run of the daemon with the sloop engine (--demo); stderr goes to
 # $(HOSTDIR)/*.log and is shown if the run fails. --sock: the default, /run/nextboxd.sock, cannot be created on the
 # Mac; the run is in $(HOSTDIR) to keep the socket's path short (see platform/mk/pi.mk).
 # After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
-fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
-	@for t in $(SLOOP_TESTS); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+fm1-test: $(SLOOP_TESTS_BINS) pi-test
+	@for t in $(notdir $(SLOOP_TESTS_BINS)); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
 	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine $(NB_FWID) --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
 

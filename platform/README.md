@@ -48,7 +48,8 @@ engine by appending to these variables:
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
 
 The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck, and its guides to
-`DOCMETA_FILES` for `make lint-docs`. A module's `module.mk` in the repo this platform lives in is a worked example.
+`DOCMETA_FILES` for `make lint-docs`. Its host C tests can be tables, one per test dir, as the platform's are
+(`nb_host_tests` in `mk/defs.mk`), run by one of its `MODULE_TESTS` targets. A module's `module.mk` in the repo this platform lives in is a worked example.
 The module's licence is its own; the platform never refers to a module (the boundary rule in LICENSING.md).
 
 ## The mailbox and engine hooks
