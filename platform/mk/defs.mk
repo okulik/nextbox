@@ -19,3 +19,9 @@ NB_PARALLEL_GOALS := test lint pi next pi-test next-test nxdev-test lint-test li
 
 NB_JOBS_FLAG = $(if $(filter 0,$(MAKELEVEL)),$(if $(and $(word 2,$(MAKECMDGOALS)),$(filter-out \
   $(NB_PARALLEL_GOALS),$(MAKECMDGOALS))),,-j$(NB_JOBS)))
+
+# The Pi's build image (platform/docker/pi-cross.Dockerfile: clang and an armhf sysroot, for the build machine's own
+# arch). Its tag is the Dockerfile's hash, made here only: an edited Dockerfile is a new tag, so pi-image builds it and
+# every Pi object compiles again (their compile line names the tag). `make -s pi-image-tag` prints it.
+PI_DOCKERFILE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../docker/pi-cross.Dockerfile)
+PI_IMAGE := nextbox/pi-cross:$(shell git hash-object $(PI_DOCKERFILE) | cut -c1-12)

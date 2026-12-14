@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The nextboxd build, shared by the root Makefile, platform/Makefile, platform/pi/Makefile and module.mk files.
-# The includer sets BUILD (absolute: all output goes under it) and NB_PLATFORM (the platform dir, relative to the
-# includer's directory).
+# The includer reads defs.mk first (PI_IMAGE) and sets BUILD (absolute: all output goes under it) and NB_PLATFORM
+# (the platform dir, relative to the includer's directory).
 #
 # A firmware module registers an engine in its module.mk with:
 #   NB_ENGINES       += <name>            engine names; the first one is the default
@@ -26,18 +26,23 @@ NB_VARIANT = $(if $(strip $(NB_ENGINES)),$(subst $(nb_space),-,$(strip $(NB_ENGI
 NB_HOST_DAEMON = $(BUILD)/host/nextboxd-$(NB_VARIANT)
 NB_PI_DAEMON   = $(BUILD)/pi/nextboxd-$(NB_VARIANT)
 
-# The Pi's compiler and strip: the pi-build image (arm/v6, under QEMU) with the top dir (NB_MOUNT) mounted at /src,
-# the work dir. Every path given to them is relative to the top dir (pi_path; pi_inc for the -I flags of a list),
-# so the debug info names /src/... files (debug-pi: substitute-path /src).
+# The Pi's compiler and strip: clang, lld and llvm-strip in PI_IMAGE (platform/mk/defs.mk), the build machine's own
+# arch (no QEMU), for armv6 with the image's armhf Alpine sysroot (musl, ALSA). The top dir (NB_MOUNT) is mounted at
+# /src, the work dir. Every path given to them is relative to the top dir (pi_path; pi_inc for the -I flags of a
+# list), so the debug info names /src/... files (debug-pi: substitute-path /src). -fuse-ld=lld is unused on a -c line,
+# and clang warns about an unused argument (-Werror), hence -Wno-unused-command-line-argument.
 NB_MOUNT ?= $(CURDIR)
-PI_IMAGE := nextbox/pi-build:3.23
-PI_CC    = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) cc
-PI_STRIP = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) strip
-# PI_READELF reads the attributes of what they built (readelf -A). PI_RUN runs an armv6 binary of the build under
-# QEMU in Alpine 3.23, the Pi's runtime musl, pinned by its multi-arch index digest; paths as for PI_CC.
-PI_READELF = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_IMAGE) readelf
-PI_RUN   = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src \
-  alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+PI_DOCKER = docker run --rm -v $(NB_MOUNT):/src -w /src $(PI_IMAGE)
+PI_CC    = $(PI_DOCKER) clang --target=armv6-alpine-linux-musleabihf --sysroot=/sysroot -fuse-ld=lld \
+  -Wno-unused-command-line-argument
+PI_STRIP = $(PI_DOCKER) llvm-strip
+# PI_READELF reads the attributes of what they built (GNU readelf -A). PI_RUN runs an armv6 binary of the build under
+# QEMU in Alpine 3.23, the Pi's runtime musl, pinned by its multi-arch index digest (PI_ALPINE, the base of PI_IMAGE
+# too: pi-image checks that its Dockerfile names it, and the image build that its sysroot's musl is this one's);
+# paths as for PI_CC.
+PI_READELF = $(PI_DOCKER) readelf
+PI_ALPINE := alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+PI_RUN   = docker run --rm --platform linux/arm/v6 -v $(NB_MOUNT):/src -w /src $(PI_ALPINE)
 pi_path  = $(if $(filter-out $(NB_MOUNT)/%,$(abspath $(1))),$(error not under NB_MOUNT=$(NB_MOUNT) (mounted at /src for \
   the Pi build): $(filter-out $(NB_MOUNT)/%,$(abspath $(1)))),$(patsubst $(NB_MOUNT)/%,%,$(abspath $(1))))
 pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
@@ -45,8 +50,8 @@ pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
 # $(call pi_flags_check,<record>,<text>,<files>): when <text>, everything a set of Pi files is built with (the
 # compiler and strip lines, every flag, the version), is not the text in the file <record>, removes <files> and
 # writes <text> to <record>, when the makefile is read: make 3.81 compares whole seconds, so a stamp written in the
-# second of the last build would not be newer than its objects. The mount path is left out of the text (a make in the
-# container, bench-pi, sees /src). The image is named by its tag: a rebuilt image under the same tag goes unseen.
+# second of the last build would not be newer than its objects. The mount path is left out of the text (the objects
+# name only /src). The image's tag is its Dockerfile's hash, so another image is another compile line.
 pi_flags_check = $(if $(call nb_same,$(call nb_pi_text,$(2)),$(strip $(shell cat $(1) 2>/dev/null))),,$(shell \
   rm -f $(3); mkdir -p $(dir $(1)); printf '%s\n' '$(subst ','\'',$(call nb_pi_text,$(2)))' > $(1)))
 nb_pi_text = $(strip $(subst -v $(NB_MOUNT):/src,-v TOP:/src,$(1)))
@@ -79,7 +84,7 @@ NB_PI_MAKE = $(MAKE) --no-print-directory -C $(NB_PLATFORM)/pi BUILD=$(BUILD) NB
   NEXTBOXD_VERSION='$(VERSION)' NB_ENGINES='$(strip $(NB_ENGINES))' NB_ENGINE_SRC='$(strip $(NB_ENGINE_SRC))' \
   NB_ENGINE_OBJ='$(strip $(NB_ENGINE_OBJ))' NB_ENGINE_CFLAGS='$(strip $(NB_ENGINE_CFLAGS))'
 
-.PHONY: pi-test nextboxd-host pi-image pi
+.PHONY: pi-test nextboxd-host pi-image pi-image-tag pi
 .SECONDEXPANSION:
 
 # The platform's C tests, the host daemons (nextboxd-testeng and nextboxd-<variant>) and a host run of testeng.
@@ -89,9 +94,15 @@ pi-test: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
 nextboxd-host: $$(NB_ENGINE_DEPS) $$(addprefix $(BUILD)/host/,$$(NB_ENGINE_OBJ))
 	+$(NB_PI_MAKE) host
 
+# PI_IMAGE, built for the build machine's own platform when no image has its tag (CI builds it through its cache).
 pi-image:
+	@grep -q '^FROM .*$(PI_ALPINE)$$' $(PI_DOCKERFILE) || \
+	  { echo "pi-image: $(PI_DOCKERFILE) is not FROM $(PI_ALPINE) (PI_RUN's image)"; exit 1; }
 	@docker image inspect $(PI_IMAGE) >/dev/null 2>&1 || \
-	  docker build --platform linux/arm/v6 -t $(PI_IMAGE) -f $(NB_PLATFORM)/docker/pi-build.Dockerfile $(NB_PLATFORM)/docker
+	  docker build -t $(PI_IMAGE) -f $(PI_DOCKERFILE) $(dir $(PI_DOCKERFILE))
+
+pi-image-tag:
+	@echo $(PI_IMAGE)
 
 # The Pi daemon: $(NB_PI_DAEMON) and its .stripped, file targets of platform/pi/Makefile compiled and linked by
 # PI_CC (the modules' objects by their own rules); nothing runs when nothing changed.

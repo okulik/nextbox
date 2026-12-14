@@ -6,7 +6,7 @@
 BUILD       ?= $(abspath ../build)
 NB_MOUNT    ?= $(abspath ..)
 NB_PLATFORM := ..
-include ../mk/pi.mk
+include ../mk/defs.mk ../mk/pi.mk
 
 NB_ENGINES       ?=
 NB_ENGINE_SRC    ?=
@@ -114,7 +114,7 @@ test: $(addprefix $(HOSTDIR)/,$(HOST_TESTS)) host
 	  2> nextboxd-testeng.log || { cat nextboxd-testeng.log; exit 1; }
 
 # The Pi daemon (`make pi`, platform/mk/pi.mk): one object per source in $(PIDIR)/obj, compiled by PI_CC (the
-# pi-build container at the top dir: every path relative to it), one link in this order (the daemon, ALSA audio,
+# Pi's build container at the top dir: every path relative to it), one link in this order (the daemon, ALSA audio,
 # the engines, the modules' objects, the table) and a stripped copy. An object depends on its source and the headers
 # it includes (the compiler's .d file, its top-relative paths made absolute here). The top-level makefile makes the
 # generated headers and the modules' objects first.

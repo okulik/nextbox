@@ -73,7 +73,7 @@ SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC
 
 # REC_LAT from the build. SLOOP's firmware/src/seq.c has `#define REC_LAT 512u`, the lateness of a note as heard
 # (key to ear, in samples). The submodule is never edited: the build makes $(GEN)/sloopfw/, a mirror of SLOOP's
-# firmware/ tree (tools/mirror_fw.py: relative symlinks, so it also works in the pi-build container) except
+# firmware/ tree (tools/mirror_fw.py: relative symlinks, so it also works in the Pi's build container) except
 # src/seq.c, a sed copy with the value of SLOOP_REC_LAT. sloop_core.c includes sloopfw/host/preview.c through
 # -I$(GEN), and preview.c reaches the rest by its ../src/ paths, so it gets the copy. The checks fail the build
 # unless SLOOP still has exactly one REC_LAT line (512u) and the copy has at most one line changed (none at 512).
@@ -235,7 +235,8 @@ fm1-golden-song: $(HOSTDIR)/regress_song
 endif
 
 # The Pi's golden binaries: paths relative to the top dir (pi_path), /src/... inside the container (pi_abs). Another
-# compile line (the compiler, a flag) removes them when this file is read.
+# compile line (the compiler, its image's tag, a flag) or another PI_RUN image removes them and the report when this
+# file is read.
 pi_abs = /src/$(call pi_path,$(1))
 PIGOLD_RENDER_CC = $(PI_CC) $(NB_CROSSBASE) -w \
   $(call pi_inc,-I$(abspath $(GEN)) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP))/tests)
@@ -243,8 +244,8 @@ PIGOLD_TEST_CC = $(PI_CC) $(NB_CROSSBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC
   $(addprefix -I,$(abspath $(SLOOP_SRC) $(NB_PSRC) $(NB_PT) $(SLOOP_PROTO) $(NB_PLATFORM)/proto))) \
   -DNXB_RENDER='"$(call pi_abs,$(PIGOLD)/nxb_render)"' -DNXB_ACCEPT_FILE='"$(call pi_abs,$(PIGOLD)/test_files_accept.nxb)"'
 ifneq ($(PI),)
-$(call pi_flags_check,$(PIGOLD)/cc.flags,$(PIGOLD_RENDER_CC) -lm -lpthread $(PIGOLD_TEST_CC) -lm,\
-  $(PIGOLD)/regress_song $(PIGOLD)/nxb_render $(PIGOLD)/test_fm1_files)
+$(call pi_flags_check,$(PIGOLD)/cc.flags,$(PIGOLD_RENDER_CC) -lm -lpthread $(PIGOLD_TEST_CC) -lm $(PI_RUN),\
+  $(PIGOLD)/regress_song $(PIGOLD)/nxb_render $(PIGOLD)/test_fm1_files $(PIGOLD)/report.txt)
 endif
 
 $(PIGOLD)/regress_song: $(SLOOP_MOD)/tools/regress_song.c $(SLOOP_HEADERS) $(SLOOP_FW) $(SLOOP)/tests/regress.c \
@@ -389,13 +390,12 @@ fm1-test: $(addprefix $(HOSTDIR)/,$(SLOOP_TESTS)) pi-test
 	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine $(NB_FWID) --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
 
-# Spike 1a. bench-pi: cross-build in the container, copy to /tmp/bench on the Pi, run test_core, and start
+# Spike 1a. bench-pi: cross-build (fm1-bench-cross), copy to /tmp/bench on the Pi, run test_core, and start
 # regress DETACHED (it takes a long time on a Pi Zero). bench-pi-fetch: pull regress.out back once it has
 # printed EXIT=; run it again until it succeeds.
 BENCHDIR := $(BUILD)/bench
 
-bench-pi: gen pi-image
-	docker run --rm --platform linux/arm/v6 -v $(CURDIR):/src -w /src $(PI_IMAGE) make fm1-bench-cross
+bench-pi: fm1-bench-cross
 	ssh nextpi 'mkdir -p /tmp/bench && rm -f /tmp/bench/regress.out'
 	scp $(BENCHDIR)/regress $(BENCHDIR)/test_core $(SLOOP)/tests/golden.txt $(SLOOP)/tests/cpu_baseline.txt nextpi:/tmp/bench/
 	ssh nextpi '/tmp/bench/test_core' | tee $(BENCHDIR)/test_core.out
@@ -407,20 +407,22 @@ bench-pi-fetch:
 	python3 $(SLOOP_MOD)/tools/cpu_report.py $(BENCHDIR)/regress.out
 
 # SLOOP's regress (with a per-scenario `cpuns` line added to a COPY in $(BUILD)/bench, since stock VERBOSE prints
-# ns for only a few CPU scenarios) and test_core, for the Pi. Run in the container (bench-pi).
-BENCHFLAGS := -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -O2 -ffp-contract=off -w \
-  -I$(GEN) -I$(SLOOP)/firmware/src -I$(SLOOP)/tests -I$(SLOOP_PROTO) -I$(NB_PLATFORM)/proto
+# ns for only a few CPU scenarios) and test_core, for the Pi, built by PI_CC (paths relative to the top dir).
+BENCHFLAGS = $(filter-out -g,$(NB_CROSSBASE)) -w $(call pi_inc,-I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP))/tests \
+  -I$(abspath $(SLOOP_PROTO)) -I$(abspath $(NB_PLATFORM))/proto)
 
-fm1-bench-cross:
+fm1-bench-cross: gen | pi-image
 	@mkdir -p $(BENCHDIR)
 	sed 's|j->r\.rel = rel;|j->r.rel = rel; if (getenv("CPU_NS")) printf("regress: cpuns %s %.1f\\n", j->name, j->r.ns);|' \
 	  $(SLOOP)/tests/regress.c > $(BENCHDIR)/regress_ns.c
 	@grep -q 'regress: cpuns' $(BENCHDIR)/regress_ns.c || \
 	  { echo "bench-cross: the cpuns sed matched nothing in $(SLOOP)/tests/regress.c (did regress.c change?)"; exit 1; }
-	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(BENCHDIR)/regress $(BENCHDIR)/regress_ns.c -lm -lpthread
-	$(CC) $(BENCHFLAGS) $(BENCHEXTRA) -c -o $(BENCHDIR)/sloop_core.o $(SLOOP_SRC)/sloop_core.c
-	$(CC) $(filter-out -w,$(BENCHFLAGS)) $(NB_WARN) -I$(NB_PT) $(BENCHEXTRA) -o $(BENCHDIR)/test_core \
-	  $(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o $(NB_PLATFORM)/proto/crc32.c -lm
+	$(PI_CC) $(BENCHFLAGS) $(BENCHEXTRA) -o $(call pi_path,$(BENCHDIR)/regress) $(call pi_path,$(BENCHDIR)/regress_ns.c) \
+	  -lm -lpthread
+	$(PI_CC) $(BENCHFLAGS) $(BENCHEXTRA) -c -o $(call pi_path,$(BENCHDIR)/sloop_core.o) $(call pi_path,$(SLOOP_SRC)/sloop_core.c)
+	$(PI_CC) $(filter-out -w,$(BENCHFLAGS)) $(NB_WARN) $(call pi_inc,-I$(abspath $(NB_PT))) $(BENCHEXTRA) \
+	  -o $(call pi_path,$(BENCHDIR)/test_core) $(call pi_path,$(SLOOP_T)/test_core.c $(BENCHDIR)/sloop_core.o \
+	  $(NB_PLATFORM)/proto/crc32.c) -lm
 
 # cppcheck (platform/mk/lint.mk): our C in the module; sloop_core.c is left out, it includes SLOOP's sources, and so are
 # sloop_edit.c and sloop_files.c, which only compile inside it.
