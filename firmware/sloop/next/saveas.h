@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* saveas: SAVE AS, typing a name (spec 10.17, mockup m4-files.html screen 4), drawn through scr.h at the cells of
- * layout.h (LA_*, the header LV_*). D in the SAVE layer opens it (app_file FJ_SAVEAS_SCREEN); BREAK goes back to the
- * screen it came from, and the song keeps its name.
+ * layout.h (LA_*, the header LV_*). D in the SAVE layer opens it (app_file FJ_SAVEAS_SCREEN, the layer closed first:
+ * the screen it came from is the one under the layer); BREAK goes one level up, back to the SAVE layer (as OPEN,
+ * open.h), and the song keeps its name.
  *
  * The field starts with the current name (files_title: its first 32 characters, a longer name from elsewhere cut),
  * the cursor after it; the name is app_fname (files.h, resident) as it is typed. Its keys (saveas_key, KL_TEXT: main

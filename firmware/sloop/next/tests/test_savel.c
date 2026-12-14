@@ -319,6 +319,16 @@ static void test_row3_closes_layer_then_file(void)
     key(ACT_TILE, 10);
     CHECK(n_files == 1 && file_job == FJ_SAVEAS_SCREEN && file_screen == SCREEN_TRACKS);
     CHECK(app_screen == SCREEN_SAVEAS);
+    /* BREAK there shows the layer again (open.c, saveas.c: app_screen alone, no savel_open): the layer still closes
+     * to the screen it was opened from, TRACKS here, SONG below */
+    app_screen = SCREEN_SAVE;
+    CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS);
+    app_screen = SCREEN_SONG;
+    savel_open();
+    key(ACT_TILE, 8);
+    CHECK(app_screen == SCREEN_OPEN && file_screen == SCREEN_SONG);
+    app_screen = SCREEN_SAVE;
+    CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_SONG);
     savel_leave();
 }
 

@@ -557,7 +557,7 @@ static void test_open_song_cut_tail(void)
 }
 
 /* The keys it takes (nothing from here reaches main as a record toggle, a sound or a tempo change), the arrows at
- * the ends, BREAK back where it came from, the full draw and the leave */
+ * the ends, BREAK back to the SAVE layer, the full draw and the leave */
 static void test_keys_taken(void)
 {
     char b[16];
@@ -584,9 +584,9 @@ static void test_keys_taken(void)
     CHECK(row_has(LV_HELP_Y, "ENTER LOAD"));
     CHECK(has(0, LV_BPM_X, "92 BPM"));
     CHECK(OT_END <= 256);
-    /* BREAK: back to TRACKS */
+    /* BREAK: one level up, to the SAVE layer that opened it (not to the screen under the layer) */
     CHECK(key(ACT_HOME, 0) == 1);
-    CHECK(app_screen == SCREEN_TRACKS);
+    CHECK(app_screen == SCREEN_SAVE);
     open_leave();
     CHECK(host_styles == scr_styles_m2);
     /* gone while the folder is still being read: the folder closed; opened again, read again from the start */

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* open: OPEN, the file browser (spec 10.16, mockup m4-files.html screen 3), drawn through scr.h at the cells of
- * layout.h (LO_*, the header LV_*). A in the SAVE layer opens it (app_file FJ_OPEN_SCREEN); BREAK goes back to the
- * screen it came from.
+ * layout.h (LO_*, the header LV_*). A in the SAVE layer opens it (app_file FJ_OPEN_SCREEN, the layer closed first: the
+ * screen it came from is the one under the layer); BREAK goes one level up, back to the SAVE layer (SCREEN_SAVE, which
+ * keeps the screen it was opened from: its own BREAK goes on to it).
  *
  * The list: every .nxb (no case) in C:/NEXTBOX/SONGS/, read once on opening through esxDOS (F_OPENDIR with long
  * names, then F_READDIR, OPEN_DIR_BATCH entries a frame, then sorted OPEN_SORT_BATCH records a frame: a full folder
