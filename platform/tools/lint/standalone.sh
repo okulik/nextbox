@@ -12,6 +12,9 @@ cd "$top"
 git ls-files platform | tar -cf - -T - | tar -xf - -C "$tmp/nb"
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 (cd "$tmp/nb/platform" && git init -q && git add -A)
+# A make of its own, with its own jobs (mk/defs.mk; NB_JOBS from the caller), not a sub-make: make 4 gives a script
+# started from a recipe no jobserver ("jobserver unavailable: using -j1").
+unset MAKEFLAGS MFLAGS MAKELEVEL
 make -C "$tmp/nb/platform" test lint
 found=$(ls -A "$tmp/nb")
 if [ "$found" != platform ]; then

@@ -136,11 +136,14 @@ class GenNextFontTest(unittest.TestCase):
 
 
     def test_app_font_is_unscii(self):
-        """module.mk makes the app font (sloop_font8.h) from unscii-8 by default (FONT_METHOD unscii), and that
-        table is pinned byte for byte."""
+        """module.mk makes the app font (sloop_font8.h) from unscii-8 (--source unscii), and that table is pinned
+        byte for byte."""
         with open(MODULE_MK) as f:
             mk = f.read()
-        self.assertEqual(re.findall(r"^FONT_METHOD \?= *(\S+)", mk, re.M), ["unscii"])
+        rule = re.search(r"^\$\(GEN\)/sloop_font8\.h:.*\n(?:\t.*\n)+", mk, re.M)
+        self.assertIsNotNone(rule)
+        self.assertIn("unscii-8-ascii.hex", rule.group(0))
+        self.assertIn("--source unscii", rule.group(0))
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "sloop_font8.h")
             self.assertEqual(gen_nextfont.main([UNSCII, out, "--source", "unscii"]), 0)

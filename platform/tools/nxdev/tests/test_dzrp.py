@@ -776,7 +776,7 @@ class StdinTest(unittest.TestCase):
 
 
 class LockTest(unittest.TestCase):
-    """Only one breakpoint controller at a time (nxdev dzrp or bpbench), and no push under it."""
+    """Only one breakpoint controller at a time (nxdev dzrp), and no push under it."""
 
     def setUp(self):
         import tempfile
@@ -825,20 +825,16 @@ class LockTest(unittest.TestCase):
         self.assertIn("nxdev dzrp", err.getvalue())
         self.assertEqual(fake.frames, [])                                # nothing sent to the Next
 
-    def test_bpbench_refused_while_dzrp_runs(self):
-        import contextlib
-        import io
+    def test_second_controller_refused_while_dzrp_runs(self):
         import os
-        import bpbench
         fd = dzrp.take_lock(self.path)
-        fake = FakeNext()
         try:
-            with contextlib.redirect_stderr(io.StringIO()):
-                rc = bpbench.main(["--addr", "0x9729", "--lock", self.path], xfer=fake)
+            with self.assertRaises(dzrp.DzrpError) as cm:
+                dzrp.take_lock(self.path)
         finally:
             os.close(fd)
-        self.assertEqual(rc, 1)
-        self.assertEqual(fake.frames, [])
+        self.assertIn(self.path, str(cm.exception))
+        self.assertIn("locked", str(cm.exception))
 
 
 class NxdevCliTest(unittest.TestCase):

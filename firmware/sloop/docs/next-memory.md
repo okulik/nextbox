@@ -41,11 +41,11 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
   with the C flag alone `kbd.asm` keeps 0xFE). The map shows `IM2_TABLE` = 0x5800 and `IM2_JP` = 0x5757.
 - **A cell past row 31 would land in the stack.** `scr_tile`, which every drawing call goes through, ignores any
   cell outside 80 x 32, and `scr_glyphs` never defines a tile past 255 (tile 256 would be 0x8000).
-- **The shared page** is at org 0x0000 (`#pragma output CRT_ORG_PAGE_56 = 0x380000` in `main.c`; z88dk defaults to
+- **The shared page** is at org 0x0000 (`#pragma output CRT_ORG_PAGE_56 = 0x380000` in `zpragma.inc`; z88dk defaults to
   0xC000) and is mapped by `shared_map` (`screens.c`, resident: the page cannot map itself) right after
   `kbd_start`. An NMI with RAM in slot 0 jumps to 0x0066, into the name tables of `names.c`: an NMI is fatal (the
   ROM's handler would need the system variables the app overwrites).
-- **The mailbox is in slot 1**: every app file builds with `-DMB_SLOT=1` (`next/Makefile`). `mailbox.h` defaults to
+- **The mailbox is in slot 1**: every app file builds with `-DMB_SLOT=1` (`next/app.mk`). `mailbox.h` defaults to
   slot 3 (0x6000), which bank 5 needs here for the tile definitions.
 - **The NEX** holds banks 2 and 24 to 36 (229,888 bytes). `nxdev push` refuses a NEX with a bank over the dev page.
 - **The pages from NextZXOS.** `mb_open` takes the mailbox page (published in NR 0x7F), the two bulk pages
@@ -190,10 +190,10 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
 
 - **0-95: the font**, ASCII 32-127, ink 1 on background 0. The app font is unscii-8 (public domain,
   `tools/fonts/unscii-8-ascii.hex`; sources and licences in `tools/fonts/README.md`): `tools/gen_nextfont.py` writes
-  `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, 768 bytes, in `scr.c`). `FONT_METHOD` defaults to `unscii` in
-  `module.mk`; `font8x8` is a second native 8 x 8 font, and `or`, `or-fixed`, `even` and `odd` reduce Terminus Bold
-  8 x 16. Glyphs use rows 0-6 (row 7 blank but for descenders), so text on the row under other text has one blank
-  pixel row between them, and a badge (black on a colour) has its ink up to the top edge. Code 127 is the solid
+  `$(GEN)/sloop_font8.h` (`sl_font8[96][8]`, 768 bytes, in `scr.c`). `module.mk` makes it from
+  the unscii file (`--source unscii`); `gen_nextfont.py` also reads `font8x8` and reduces Terminus Bold 8 x 16
+  (`or`, `or-fixed`, `even`, `odd`). Glyphs use rows 0-6 (row 7 blank but for descenders), so text on the row under
+  other text has one blank pixel row between them, and a badge (black on a colour) has its ink up to the top edge. Code 127 is the solid
   square (6 x 6), tile 95: the fill of the DELETE ring (`hold.h` `HOLD_CH_FULL`).
 - **96-162: the art** of `scr.c` (`TL_*`, `TL_COUNT` 163): the block and half block, the playhead, the quarter rings
   and `RING_OFF`, the white frame corners and edges, the rule, the lights, the step cells (6 x 11 pixels over two

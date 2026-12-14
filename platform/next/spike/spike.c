@@ -23,7 +23,7 @@
 #include "../common/evring.h"
 #include "../../proto/nbnx.h"
 
-#pragma output REGISTER_SP = 0xBFE0
+/* The stack: the pragma output line of spike/zpragma.inc (the link) */
 
 #define SCREEN ((volatile uint8_t *)0x4000)
 #define ATTR   ((volatile uint8_t *)0x5800)
@@ -265,8 +265,7 @@ static void quit(void)
 
 int main(void)
 {
-    unsigned long frames = 0;        /* first local, at IX-5 (hello: IX-4); make dzrp-bench APP=spike finds
-                                      * frames++ and the offset (tools/nxdev/benchaddr.py) */
+    unsigned long frames = 0;        /* first local, at IX-5 (hello: IX-4) */
     uint8_t i, k, b1_down, n;
     uint16_t hb;
 

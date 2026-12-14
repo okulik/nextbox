@@ -17,7 +17,7 @@
  * (the ROM is there during the call). Pointers go in IX, not HL: HL is only for dot commands (NextZXOS and esxDOS
  * APIs, "Calling esxDOS-compatible API hooks"). esxDOS keeps IX, IY and the alternate registers (same document);
  * esx_call keeps IX and IY for the C caller anyway.
- * Checked on the KS3 by the filespike app (platform/next/filespike, tools/filecheck.py). */
+ * Exercised on every card save by `make filesmoke`. */
 #ifndef ESX_H
 #define ESX_H
 #include <stdint.h>

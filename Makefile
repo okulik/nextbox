@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The repo root: the platform (platform/mk/*.mk) and the firmware modules (firmware/*/module.mk), with the same
-# target names as always. All output goes to build/. `make -C platform ...` builds the platform alone.
-BUILD       := $(CURDIR)/build
-NB_PLATFORM := platform
-NB_TOP      := 1
-
-.PHONY: all test module-py-test clean
-all: gen
+# The repo root: the platform's definitions, the firmware modules (firmware/*/module.mk), then the platform's rules;
+# one make and one graph. All output goes to build/. `make -C platform ...` builds the platform alone.
+include platform/mk/defs.mk
 
 # Licences: the root's files are GPL-3.0-only, the platform's are MIT (modules add their areas, see lint-spdx).
 SPDX_DEFAULT := GPL-3.0-only
@@ -18,15 +13,5 @@ BOUNDARY_FORBID := --forbid firmware/ --forbid third_party/ --forbid-re '\b(from
 # The root's docs, checked by lint-docs (the platform's and the modules' add theirs).
 DOCMETA_FILES := README.md SUPPORTED.md LICENSING.md
 
-include $(NB_PLATFORM)/mk/pi.mk $(NB_PLATFORM)/mk/next.mk $(NB_PLATFORM)/mk/devloop.mk $(NB_PLATFORM)/mk/release.mk \
-  $(NB_PLATFORM)/mk/lint.mk
 include $(wildcard firmware/*/module.mk)
-
-# The platform's tests (with the modules' engines in nextboxd), then each module's.
-test: pi-test next-test nxdev-test lint-test $(MODULE_TESTS) module-py-test
-
-module-py-test:
-	@for d in $(MODULE_PY_TESTS); do python3 -m unittest discover -s $$d || exit 1; done
-
-clean:
-	rm -rf $(BUILD)
+include platform/mk/rules.mk

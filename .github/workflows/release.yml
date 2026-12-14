@@ -23,22 +23,9 @@ jobs:
           submodules: recursive
       # The host tests first (as CI's test job; no image needed): a failing tag makes no draft.
       - run: make test
-      - uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm
-      - uses: docker/setup-buildx-action@v4
-      # The pi-build image through the GHA cache, loaded under the tag `make pi` looks for.
-      - uses: docker/build-push-action@v7
-        with:
-          context: platform/docker
-          file: platform/docker/pi-build.Dockerfile
-          platforms: linux/arm/v6
-          tags: nextbox/pi-build:3.23
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - uses: ./.github/actions/pi-image
       # RELEASE_TAG makes the build refuse a VERSION that is not the tag.
-      - run: make release release-check RELEASE_TAG="$GITHUB_REF_NAME"
+      - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
       # A draft: the owner reads it and publishes it.
       - run: >-
           gh release create "$GITHUB_REF_NAME" dist/*

@@ -26,7 +26,7 @@ are matched by location: PC's slot gives the page, and (page, offset) starting a
 so banked code hits from any slot. On a hit the CPU stays paused, the patches come out (normal
 mode) and NTF_PAUSE goes to DeZog. PC on a patch's second byte (code jumped to the byte after a
 1-byte instruction) stops with reason 255 before FE xx runs; such breakpoints are logged with a
-warning when set. This relies on pauses landing on instruction boundaries (bpbench checks it).
+warning when set. This relies on pauses landing on instruction boundaries.
 Patches exist only while the
 program runs (normal mode), so DeZog always reads and disassembles the real code. Two patches may
 not overlap: a breakpoint whose JR $ would cover another's first byte is refused (ID 0).
@@ -170,13 +170,13 @@ class DzrpError(Exception):
 
 
 def take_lock(path):
-    """Take the single-controller lock (nxdev dzrp, bpbench); returns the fd that holds it."""
+    """Take the single-controller lock (nxdev dzrp); returns the fd that holds it."""
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(fd)
-        raise DzrpError("nxdev dzrp or bpbench is already running (%s is locked)" % path) from None
+        raise DzrpError("nxdev dzrp is already running (%s is locked)" % path) from None
     return fd
 
 
@@ -219,7 +219,7 @@ class Bridge:
         self.poll_s = poll_s
         self.log = log or (lambda *a: None)
         self.out = []
-        # for bpbench / docs: polls, second-byte entries, step-offs, return traps, 1-byte breakpoints
+        # polls, second-byte entries, step-offs, return traps, 1-byte breakpoints
         self.stats = {"polls": 0, "second_byte_entries": 0, "step_offs": 0, "traps": 0,
                       "one_byte_breakpoints": 0}
         self._reset_state()

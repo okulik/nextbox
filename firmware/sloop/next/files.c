@@ -213,7 +213,7 @@ uint16_t esx_host_ptr(const void *p);
 #endif
 
 /* The clock of files_tm: CTC channel 1 counts the ticks of channel 0, channel 2 counts the turns of channel 1 (each
- * ZC/TO drives the next channel, as in filespike). They run with interrupts off too, so they time an esxDOS call. */
+ * ZC/TO drives the next channel). They run with interrupts off too, so they time an esxDOS call. */
 #ifdef __SDCC
 __sfr __banked __at 0x193B IO_CTC1;
 __sfr __banked __at 0x1A3B IO_CTC2;

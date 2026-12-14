@@ -101,7 +101,8 @@ If `ssh nextpi` times out:
   - `nextspi read <addr> <len>` reads SRAM.
   Every call takes the `/run/nextspi.lock` lock per transaction, so our own tools must do the same.
 - **Debugging our programs:** see [devloop.md](devloop.md):
-  - `make run-pi` cross-builds, copies to the Pi and restarts `nextboxd`;
+  - `make run-pi` cross-builds (clang in a Docker image for the build machine's own arch, with Alpine's armhf
+    sysroot; no QEMU), copies to the Pi and restarts `nextboxd`;
   - `make debug-pi` source-level debugging, see below;
   - `nxdev` (in `/opt/nextbox/nxdev` on the Pi) pushes Next builds, runs the DeZog bridge and reads nextboxd's stats.
 
@@ -109,10 +110,11 @@ If `ssh nextpi` times out:
 
 - **One-time setup:** `make pi-gdbserver-install` (`platform/tools/pi/fetch-apks.sh`).
   - It copies `gdbserver` to `/usr/local/bin` on the Pi (GNU gdbserver 16.3).
-  - It does **not** use `apk add gdb`. Alpine ships gdbserver inside the `gdb` package. The Docker image's repos
+  - It does **not** use `apk add gdb`. Alpine ships gdbserver inside the `gdb` package. Alpine 3.23's repos
     are newer than the Pi's 3.23.3, so `apk add` would upgrade musl, zlib, xz-libs, zstd-libs, libexpat and
-    python3 on the Pi. Instead the script takes the one binary out of the `.apk`. The Pi already has its three
-    libraries: libstdc++, libgcc_s and musl.
+    python3 on the Pi. Instead the script fetches the armhf `.apk` in the cross image and takes the one binary out
+    of it (`FETCH_ONLY=1` stops there, before the Pi). The Pi already has its three libraries: libstdc++, libgcc_s
+    and musl.
   - The gdb version is pinned (`GDB_VER`, default `16.3-r2`). After copying, the script runs `ldd` on the Pi and fails on
     any "not found" library. Extraction is checked non-empty before `scp`.
   - It builds `build/pi-sysroot` from the Pi's own libraries (not the image's, which are newer), so gdb's
@@ -124,7 +126,7 @@ If `ssh nextpi` times out:
   `platform/tools/pi/gdbinit` holds the shared settings; the Makefile adds the sysroot and
   `set substitute-path /src <repo>`, because the build runs at `/src` in the container.
   The program stops at the first instruction; type `break core_render` and `continue`.
-- **Non-interactive:** `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the
+- **Non-interactive:** `make debug-pi BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the
   stop, a backtrace and the source, then kills the program (it stops in `core_render` called from
   `play_period`).
 - **Transport:** gdb talks to gdbserver through an ssh pipe, not TCP port 2345. The Homebrew gdb fails with

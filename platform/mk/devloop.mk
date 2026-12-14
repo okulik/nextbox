@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: MIT
-# The dev loop: deploy nextboxd and the dev tools to the Pi, load Next apps, debug, smoke. Included by the
-# top-level makefiles (root, platform/Makefile) after pi.mk and next.mk; paths are relative to the top dir.
-NB_TOOLS := $(NB_PLATFORM)/tools
+# The dev loop: deploy nextboxd and the dev tools to the Pi, load Next apps, debug, smoke (rules.mk, after pi.mk and
+# next.mk).
 FOLLOW ?= 1
 
-.PHONY: nxdev-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi debug-pi-batch \
-        nxdev-deploy run-next install-launcher sd-put dzrp dzrp-bench smoke tune kbdcheck ghostcheck filecheck welcome latency
+.PHONY: py-test run-pi pi-gdbserver-install pi-deploy-debug debug-pi \
+        run-next run-next-t0 install-launcher sd-put dzrp smoke tune kbdcheck ghostcheck welcome latency
 
-# The Python tests of the dev tools (nxdev, smoke, the spike scripts).
-nxdev-test:
-	python3 -m unittest discover -s $(NB_TOOLS)/nxdev/tests -t $(NB_TOOLS)/nxdev
+# The Python unit tests, one directory at a time: each word of PY_TEST_DIRS is DIR (unittest discover -s DIR) or
+# DIR:TOP (-s DIR -t TOP). The platform's are the dev tools' (nxdev, smoke, tune) and the lint tools' (lint.mk); a
+# module adds its directories to MODULE_PY_TESTS.
+PY_TEST_DIRS = $(NB_TOOLS)/nxdev/tests:$(NB_TOOLS)/nxdev $(LINT_DIR)/tests:$(LINT_DIR) $(MODULE_PY_TESTS)
+
+py-test:
+	@for d in $(PY_TEST_DIRS); do case $$d in *:*) set -- -s "$${d%%:*}" -t "$${d#*:}";; *) set -- -s "$$d";; esac; \
+	  echo "python3 -m unittest discover $$*"; python3 -m unittest discover "$$@" || exit 1; done
 
 # The Pi daemon must have a real engine: from platform/ alone the variant is testeng, refused unless TESTENG=1.
 # $(error) in the recipe, so `make -n` refuses too.
@@ -45,16 +49,17 @@ run-pi: nb-deploy-check pi
 # $(BUILD)/pi-sysroot. debug-pi: deploy, then gdb on the Mac runs gdbserver on the Pi through ssh
 # (`target remote | ssh ...`). ARGS are the daemon's arguments. No TCP port is used (the Homebrew gdb gets
 # "No route to host" to 10.55.0.2 directly, likely macOS local-network privacy), so no gdbserver is left running
-# when gdb exits. debug-pi-batch: the same, non-interactive: BREAK=nextboxd.c:12 prints the stop, a backtrace
-# and source. The build ran at /src in the container, with the top dir mounted there.
+# when gdb exits. BREAK=nextboxd.c:12 (or a function) makes it non-interactive: gdb stops there and prints the stop, a
+# backtrace and the source, then kills the program. The build ran at /src in the container, with the top dir mounted
+# there.
 ARGS ?= --version
-BREAK ?= main
+BREAK ?=
 GDB ?= gdb
 GDBFLAGS = -x $(NB_TOOLS)/pi/gdbinit -ex 'set sysroot $(BUILD)/pi-sysroot' -ex 'set substitute-path /src $(CURDIR)' \
   -ex 'file $(NB_PI_DAEMON)' -ex 'target remote | ssh nextpi gdbserver - /opt/nextbox/nextboxd $(ARGS)'
 
-pi-gdbserver-install:
-	BUILD=$(BUILD) IMAGE=$(NB_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
+pi-gdbserver-install: pi-image
+	BUILD=$(BUILD) IMAGE=$(PI_IMAGE) $(NB_TOOLS)/pi/fetch-apks.sh
 
 pi-deploy-debug: nb-deploy-check pi
 	ssh nextpi '$(NB_STOP_RELEASE)'
@@ -62,16 +67,12 @@ pi-deploy-debug: nb-deploy-check pi
 	rsync -a --no-owner --no-group $(NB_PI_DAEMON).stripped nextpi:/opt/nextbox/nextboxd
 
 debug-pi: pi-deploy-debug
-	$(GDB) $(GDBFLAGS)
+	$(GDB) $(if $(BREAK),-batch $(GDBFLAGS) -ex 'break $(BREAK)' -ex continue -ex bt -ex list -ex kill,$(GDBFLAGS))
 
-debug-pi-batch: pi-deploy-debug
-	$(GDB) -batch $(GDBFLAGS) -ex 'break $(BREAK)' -ex continue -ex bt -ex list -ex kill
-
-# Next dev loop (task 8). nxdev-deploy: copy tools/nxdev to the Pi.
-# run-next APP=hello: build the app, copy it to the Pi and load it through the resident launcher
-# (nbdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time. A platform app is
-# built by platform/next/Makefile (NB_NEXT_MAKE); a module sets NB_NEXT_APP_<app> to its own command that builds
-# <app> into $(BUILD)/next/<app>.nex.
+# Next dev loop.
+# run-next APP=hello: build the app ($(NEXTDIR)/<app>.nex, next.mk), copy it to the Pi and load it through the
+# resident launcher (nbdev.nex, which must be running on the Next) with `nxdev push`; prints the elapsed time, the
+# build included.
 # install-launcher: put nbdev.nex and hello.nex on the Next's card in $(DEVDIR) through AlpineNext's
 # spiserve, each read back and compared, then stop spiserve (QUIT=0 to leave it running). spiserve must
 # already run on the Next: `ssh nextpi $(NEXTSPI) fs push`, then the owner runs .spiserve on the Next.
@@ -80,75 +81,67 @@ DEVDIR  ?= C:/DEV
 QUIT    ?= 1
 NEXTSPI := /opt/nextpi/bin/nextspi
 
-# Keep $(MAKE) on lines of its own: `make -n` runs any line containing $(MAKE), and must never push.
+# SD_MKDIR,<card folder>: the folder made on the Next's card through spiserve (an error, e.g. that it is there
+# already, is ignored). SD_PUT,<local file>,<card path>: one file onto the card (spiserve must answer fs ping), read
+# back and compared.
+SD_MKDIR = -ssh nextpi '$(NEXTSPI) fs mkdir "$(1)"'
+define SD_PUT
+scp -q "$(1)" nextpi:/tmp/sd-put.bin
+ssh nextpi 'set -e; $(NEXTSPI) fs put /tmp/sd-put.bin "$(2)"; rm -f /tmp/sd-put.chk; \
+  $(NEXTSPI) fs get "$(2)" /tmp/sd-put.chk; cmp /tmp/sd-put.bin /tmp/sd-put.chk; \
+  rm -f /tmp/sd-put.bin /tmp/sd-put.chk; echo "$(2) put and verified"'
+endef
+SD_PING := ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run \
+  .spiserve on the Next"; exit 1; }
+SD_QUIT  = if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
+
 NXDEV_RSYNC := rsync -a --no-owner --no-group --delete --exclude __pycache__ $(NB_TOOLS)/nxdev/ nextpi:/opt/nextbox/nxdev/
 RUN_T0      := $(BUILD)/run-next.t0
 ELAPSED      = python3 -c 'import sys, time; print("run-next $(APP): %.1f s, %s" % (time.time() - float(open(sys.argv[1]).read()), sys.argv[2]))' $(RUN_T0)
 
-nxdev-deploy:
-	ssh nextpi 'mkdir -p /opt/nextbox'
-	$(NXDEV_RSYNC)
-
-run-next:
-	@mkdir -p $(BUILD) && python3 -c 'import time; print(time.time())' > $(RUN_T0)
-	$(or $(NB_NEXT_APP_$(APP)),$(NB_NEXT_MAKE) $(APP))
+run-next: run-next-t0 $(NEXTDIR)/$(APP).nex
 	$(NXDEV_RSYNC)
 	scp -q $(BUILD)/next/$(APP).nex nextpi:/tmp/$(APP).nex
 	@ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py push /tmp/$(APP).nex || { $(ELAPSED) FAILED; exit 1; }
 	@$(ELAPSED) ok
 
-install-launcher:
-	$(NB_NEXT_MAKE) nbdev hello
-	scp -q $(BUILD)/next/nbdev.nex $(BUILD)/next/hello.nex nextpi:/tmp/
-	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
-	-ssh nextpi '$(NEXTSPI) fs mkdir $(DEVDIR)'
-	ssh nextpi 'set -e; for f in nbdev hello; do \
-	  $(NEXTSPI) fs put /tmp/$$f.nex $(DEVDIR)/$$f.nex; rm -f /tmp/$$f.chk; \
-	  $(NEXTSPI) fs get $(DEVDIR)/$$f.nex /tmp/$$f.chk; cmp /tmp/$$f.nex /tmp/$$f.chk; rm -f /tmp/$$f.chk; \
-	  echo "$$f.nex installed and verified in $(DEVDIR)"; done'
-	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
+# The start time, before the app's build (the first prerequisite of run-next).
+run-next-t0:
+	@mkdir -p $(BUILD) && python3 -c 'import time; print(time.time())' > $(RUN_T0)
+
+install-launcher: $(NEXTDIR)/nbdev.nex $(NEXTDIR)/hello.nex
+	@$(SD_PING)
+	$(call SD_MKDIR,$(DEVDIR))
+	$(call SD_PUT,$(NEXTDIR)/nbdev.nex,$(DEVDIR)/nbdev.nex)
+	$(call SD_PUT,$(NEXTDIR)/hello.nex,$(DEVDIR)/hello.nex)
+	@$(SD_QUIT)
 	@echo "start $(DEVDIR)/nbdev.nex on the Next (Browser), then: make run-next APP=hello"
 
-# sd-put FILE=build/next/x.nex DEST=C:/NEXTBOX/x.nex: put one file on the Next's card through spiserve, as
-# install-launcher does: DEST's folder made (an error, e.g. that it is there already, is ignored), the file put, read
-# back and compared, then spiserve stopped (QUIT=0 leaves it running). spiserve must already run on the Next.
+# sd-put FILE=build/next/x.nex DEST=C:/NEXTBOX/x.nex: put one file on the Next's card through spiserve (SD_PUT, as
+# install-launcher does), then spiserve stopped (QUIT=0 leaves it running). spiserve must already run on the Next.
 sd-put:
 	@test -n "$(FILE)" && test -n "$(DEST)" || { echo 'usage: make sd-put FILE=<path> DEST=C:/NEXTBOX/<name> [QUIT=0]'; exit 2; }
 	@test -f "$(FILE)" || { echo "sd-put: no file $(FILE)"; exit 1; }
-	@ssh nextpi '$(NEXTSPI) fs ping' || { echo "spiserve not running: ssh nextpi $(NEXTSPI) fs push, then run .spiserve on the Next"; exit 1; }
-	scp -q "$(FILE)" nextpi:/tmp/sd-put.bin
-	-ssh nextpi '$(NEXTSPI) fs mkdir "$(patsubst %/,%,$(dir $(DEST)))"'
-	ssh nextpi 'set -e; $(NEXTSPI) fs put /tmp/sd-put.bin "$(DEST)"; rm -f /tmp/sd-put.chk; \
-	  $(NEXTSPI) fs get "$(DEST)" /tmp/sd-put.chk; cmp /tmp/sd-put.bin /tmp/sd-put.chk; \
-	  rm -f /tmp/sd-put.bin /tmp/sd-put.chk; echo "$(DEST) put and verified"'
-	@if [ "$(QUIT)" != 0 ]; then ssh nextpi '$(NEXTSPI) fs quit'; fi
+	@$(SD_PING)
+	$(call SD_MKDIR,$(patsubst %/,%,$(dir $(DEST))))
+	$(call SD_PUT,$(FILE),$(DEST))
+	@$(SD_QUIT)
 
-# DeZog on the Next (task 9). dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
+# DeZog on the Next. dzrp: copy nxdev to the Pi and run `nxdev dzrp` there on 127.0.0.1:$(DZRP_PORT),
 # with an ssh tunnel from the same port on the Mac, so DeZog connects to 127.0.0.1:$(DZRP_PORT) (VS Code
 # launch config "KS3 (DZRP)"). The app must be running (make run-next). Ctrl-C, closing the terminal or
 # killing ssh stops the server, which first restores breakpoint bytes and resumes the CPU: -tt always
 # gives the remote side a pty (SIGHUP when ssh goes), and the bridge also stops at EOF on its stdin.
 # Without a terminal, keep stdin open: `tail -f /dev/null | make dzrp` (kill the pipeline to stop).
-# dzrp-bench: measure breakpoint method A on the running app without DeZog: `make dzrp-bench APP=spike` breaks on
-# that app's frames++, found in $(BUILD)/next/$(APP).c.lis and .map by tools/nxdev/benchaddr.py (hello: 0x96F6,
-# IX-4; spike: IX-5). Without a build of APP it falls back to hello's values. BENCH_ADDR/BENCH_ARGS override.
 DZRP_PORT ?= 11000
 DZRP_ARGS ?= -v
-BENCH_SPEC  = $(shell python3 $(NB_TOOLS)/nxdev/benchaddr.py $(BUILD)/next/$(APP) 2>/dev/null)
-BENCH_ADDR ?= $(or $(word 1,$(BENCH_SPEC)),0x96F6)
-BENCH_HITS ?= 1000
-BENCH_ARGS ?= --counter-ix $(or $(word 2,$(BENCH_SPEC)),-4)
 
 dzrp:
 	$(NXDEV_RSYNC)
 	ssh -tt -o ExitOnForwardFailure=yes -L $(DZRP_PORT):127.0.0.1:$(DZRP_PORT) nextpi \
 	  python3 /opt/nextbox/nxdev/nxdev.py dzrp --host 127.0.0.1 --port $(DZRP_PORT) $(DZRP_ARGS)
 
-dzrp-bench:
-	$(NXDEV_RSYNC)
-	ssh -tt nextpi python3 /opt/nextbox/nxdev/bpbench.py --addr $(BENCH_ADDR) --hits $(BENCH_HITS) $(BENCH_ARGS)
-
-# smoke (task 14): end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
+# smoke: end-to-end check of the Next -> Pi event path. Needs the spike app running (make run-next
 # APP=spike) and the daemon attached in attach mode (NEXTBOXD_ARGS empty). tools/smoke.py, run on the Pi, checks
 # attached=1 in the daemon's stats, plays a 4-bar four-track loop (about 7 s, 216 note-on/off events) into the NBNX
 # event ring as the Z80 would, waits 3 s and checks events +216, xruns=0, ev_dropped=0. Prints "smoke OK" or the
@@ -177,35 +170,27 @@ tune:
 	scp -q "$(FILE)" nextpi:/tmp/tune.mid
 	ssh -tt nextpi python3 /opt/nextbox/tune.py /tmp/tune.mid $(TUNE_ARGS)
 
-# kbdcheck (Plan 2 task 6): the result of the kbdtest app (make run-next APP=kbdtest), read from the Pi by
+# kbdcheck: the result of the kbdtest app (make run-next APP=kbdtest), read from the Pi by
 # tools/kbdcheck.py. Prints "kbdtest OK n/n" or the first failing case (exit 1).
 kbdcheck:
 	$(NXDEV_RSYNC)
 	scp -q $(NB_TOOLS)/kbdcheck.py nextpi:/opt/nextbox/kbdcheck.py
 	ssh nextpi python3 /opt/nextbox/kbdcheck.py
 
-# ghostcheck (Plan 5a task 1): which keys the keyboard reports ghost for a list of key combinations. APP is running on
+# ghostcheck: which keys the keyboard reports ghost for a list of key combinations. APP is running on
 # the Next (make run-next APP=...); the Mac shows the keys to hold and prints a table (tools/ghostcheck.py, run on the
 # Pi with the build's map). GHOST_ARGS passes options, e.g. GHOST_ARGS="--combos 9+1+2,0+Q" or "--dump".
 ghostcheck:
-	@test -f $(BUILD)/next/$(APP).map || { echo "ghostcheck: no $(BUILD)/next/$(APP).map: make run-next APP=$(APP) first"; exit 1; }
+	@test -f $(NEXTDIR)/$(APP).map || { echo "ghostcheck: no $(NEXTDIR)/$(APP).map: make run-next APP=$(APP) first"; exit 1; }
 	$(NXDEV_RSYNC)
-	scp -q $(NB_TOOLS)/ghostcheck.py $(BUILD)/next/$(APP).map nextpi:/opt/nextbox/
+	scp -q $(NB_TOOLS)/ghostcheck.py $(NEXTDIR)/$(APP).map nextpi:/opt/nextbox/
 	ssh -tt nextpi python3 /opt/nextbox/ghostcheck.py --map /opt/nextbox/$(APP).map $(GHOST_ARGS)
-
-# filecheck (Plan 4 task 1): the result of the filespike app (make run-next APP=filespike), read from the Pi by
-# tools/filecheck.py, with nextboxd's stats and log. Prints each step, the longest calls, the screen check and the
-# link, then "filecheck OK" or what failed (exit 1).
-filecheck:
-	$(NXDEV_RSYNC)
-	scp -q $(NB_TOOLS)/filecheck.py nextpi:/opt/nextbox/filecheck.py
-	ssh nextpi python3 /opt/nextbox/filecheck.py
 
 welcome:
 	$(NXDEV_RSYNC)
 	ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py welcome $(if $(filter 1,$(RESET)),--reset)
 
-# latency (Plan 3 task 4): the key-to-sound figures nextboxd keeps (k2s_us_max, k2s_us_avg), read over ssh for
+# latency: the key-to-sound figures nextboxd keeps (k2s_us_max, k2s_us_avg), read over ssh for
 # SECONDS (default 120) while someone plays notes on the Next. Prints the figures and the budget; always exit 0.
 SECONDS ?= 120
 

@@ -34,6 +34,7 @@ __PAGE_56_head                  = $380000 ; const, public, def, , PAGE_56,
 __PAGE_56_size                  = $0A00 ; const, public, def, , PAGE_56,
 __PAGE_56_tail                  = $380A00 ; const, public, def, , PAGE_56,
 CRT_ORG_PAGE_56                 = $380000 ; const, local, , zxn_crt_asm_m4, , zxn_crt.asm.m4:2384
+__register_sp                   = $6000 ; const, local, , zxn_crt_asm_m4, , zxn_crt.asm.m4:155
 """
 
 
@@ -211,10 +212,55 @@ class MapcheckTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("PAGE_56", err)
 
+    def test_stack(self):
+        # REGISTER_SP left at the z88dk default, or set by a #pragma output in a source compiled on its own
+        rc, _, err = run(MAP.replace("$6000 ; const, local", "$FF58 ; const, local"))
+        self.assertEqual(rc, 1)
+        self.assertIn("stack: __register_sp 0xFF58, not 0x6000", err)
+        rc, _, err = run("\n".join(line for line in MAP.splitlines() if "__register_sp" not in line))
+        self.assertEqual(rc, 1)
+        self.assertIn("__register_sp is not in the map", err)
+
     def test_missing_symbol(self):
         rc, _, err = run("\n".join(line for line in MAP.splitlines() if "__BSS_END_tail" not in line))
         self.assertEqual(rc, 1)
         self.assertIn("__BSS_END_tail", err)
+
+    def test_symbols_drop_module_and_file(self):
+        a = "_f = $8123 ; addr, public, def, mod_a, CODE, /tmp/a/x.c:10\n"
+        b = "_f = $8123 ; addr, public, def, mod_b, CODE, /var/q/y.c:99\n"
+        self.assertEqual(mapcheck.symbols(a), mapcheck.symbols(b))
+        self.assertEqual(mapcheck.symbols(a), ["_f 8123 addr public def CODE"])
+
+    def test_symbols_keep_value_scope_section(self):
+        text = (
+            "__BANK_24_head = $C000 ; const, public, def, , BANK_24,\n"
+            "_x = $c001 ; const, local, def, m1, BANK_24,\n"
+            "_x = $c001 ; const, local, def, m2, BANK_24,\n"
+            "garbage line\n"
+        )
+        self.assertEqual(mapcheck.symbols(text), [
+            "__BANK_24_head C000 const public def BANK_24",
+            "_x C001 const local def BANK_24",
+            "_x C001 const local def BANK_24",
+        ])
+
+    def test_symbols_sorted(self):
+        text = "_b = $2 ; const, public, def, , CODE,\n_a = $9 ; const, public, def, , CODE,\n"
+        self.assertEqual(mapcheck.symbols(text), ["_a 9 const public def CODE", "_b 2 const public def CODE"])
+
+    def test_symbols_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "app.map")
+            with open(path, "w") as f:
+                f.write(MAP)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = mapcheck.main(["mapcheck.py", "--symbols", path])
+        out = buf.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("__BANK_24_head 30C000 const public def BANK_24\n", out)
+        self.assertEqual(out.splitlines(), sorted(out.splitlines()))
 
 
 if __name__ == "__main__":

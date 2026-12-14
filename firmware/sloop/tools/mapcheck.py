@@ -3,6 +3,7 @@
 """Check the memory budget of the SLOOP Next app from its z88dk map (docs/next-memory.md).
 
     mapcheck.py MAP [--limit BANK=BYTES]
+    mapcheck.py --symbols MAP
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
@@ -18,6 +19,11 @@
   then, and the NEX loader writes the handle of the open file there (spec row 208).
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
+- The stack: __register_sp is 0x6000, under the tile definitions in bank 5 (REGISTER_SP in zpragma.inc, which the
+  link reads: a `#pragma output` in a source compiled on its own is lost).
+
+--symbols MAP prints one line per symbol, "name VALUE kind scope def section" sorted, without the module and file
+columns (they name build paths), to compare the layout of two builds with diff.
 
 It prints the free bytes of each and exits 1 if any limit is broken, or a symbol is missing from the map.
 """
@@ -31,6 +37,7 @@ BANK_SIZE = 16384
 LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000, 35: 8192, 36: 8192}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
+STACK_TOP = 0x6000
 # "__BSS_END_tail                  = $B6A0 ; const, public, def, , CODE,"
 LINE = re.compile(r"^(\S+)\s*=\s*\$([0-9A-Fa-f]+)\s*;")
 
@@ -43,6 +50,17 @@ def parse(text):
         if m and m.group(1) not in syms:
             syms[m.group(1)] = int(m.group(2), 16)
     return syms
+
+
+def symbols(text):
+    """The sorted symbol lines of the map: name, value, kind, scope, def, section (no module, no file)."""
+    out = []
+    for line in text.splitlines():
+        m = LINE.match(line)
+        if m:
+            f = [x.strip() for x in line.split(";", 1)[1].split(",")] + [""] * 5
+            out.append(f"{m.group(1)} {m.group(2).upper()} {f[0]} {f[1]} {f[2]} {f[4]}")
+    return sorted(out)
 
 
 def check(syms, limits=None):
@@ -79,13 +97,21 @@ def check(syms, limits=None):
         out.append(f"PAGE_{PAGE} 0x{h:04X}-0x{t:04X}: {PAGE_END - t} bytes free (the pattern copies at "
                    f"0x{PAGE_END:04X})")
         if h != 0:
-            err.append(f"PAGE_{PAGE}: org 0x{h:04X}, not 0x0000 (CRT_ORG_PAGE_{PAGE} in main.c)")
+            err.append(f"PAGE_{PAGE}: org 0x{h:04X}, not 0x0000 (CRT_ORG_PAGE_{PAGE} in zpragma.inc)")
         elif t > PAGE_END:
             err.append(f"PAGE_{PAGE}: ends at 0x{t:04X}, past 0x{PAGE_END - 1:04X}")
+    sp = need("__register_sp")
+    if sp is not None and sp != STACK_TOP:
+        err.append(f"stack: __register_sp 0x{sp:04X}, not 0x{STACK_TOP:04X} (REGISTER_SP in zpragma.inc)")
     return out, err
 
 
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--symbols":
+        with open(argv[2]) as f:
+            for line in symbols(f.read()):
+                print(line)
+        return 0
     limits = {}
     args = argv[2:]
     while len(args) >= 2 and args[0] == "--limit":
@@ -95,8 +121,8 @@ def main(argv):
         limits[int(m.group(1))] = int(m.group(2))
         args = args[2:]
     if len(argv) < 2 or args:
-        print("usage: mapcheck.py MAP [--limit BANK=BYTES] (BANK one of " + ", ".join(map(str, LIMITS)) +
-              f", BYTES up to {BANK_SIZE})", file=sys.stderr)
+        print("usage: mapcheck.py MAP [--limit BANK=BYTES] | --symbols MAP (BANK one of "
+              + ", ".join(map(str, LIMITS)) + f", BYTES up to {BANK_SIZE})", file=sys.stderr)
         return 2
     with open(argv[1]) as f:
         out, err = check(parse(f.read()), limits)

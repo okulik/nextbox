@@ -22,7 +22,7 @@
 #include "../common/mailbox.h"
 #include "../../proto/nbnx.h"
 
-#pragma output REGISTER_SP = 0xBFE0
+/* The stack: the pragma output line of kbdtest/zpragma.inc (the link) */
 
 #define KT_OFF 0x1F00               /* past the state block (NBNX_OFF_STATE + NBNX_STATE_MAX = 0xF10) */
 

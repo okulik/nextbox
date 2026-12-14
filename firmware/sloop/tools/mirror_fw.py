@@ -5,7 +5,7 @@
 usage: mirror_fw.py SRC_DIR DST_DIR [--skip REL ...]
 
 DST_DIR is made again from nothing. The links are relative, so the mirror also works where the repo is mounted
-elsewhere (the pi-build container).
+elsewhere (the Pi's build container).
 """
 import argparse
 import os
