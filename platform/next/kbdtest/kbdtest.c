@@ -3,7 +3,7 @@
  *
  * The CTC is never started: each case sets kbd_hold and kbd_ev_d2 (or leaves them), then writes synthetic
  * debounced rows into kbd_st, sets kbd_track, kbd_flags, kbd_base and kbd_keymap, and calls kbd_decode, step by
- * step. Then it checks the events that reached the SLNX event ring (status, data1, data2; not the tick) and the
+ * step. Then it checks the events that reached the NBNX event ring (status, data1, data2; not the tick) and the
  * codes in the UI key ring, and kbd_ui_drop. Between cases all keys go up with the flags cleared (any note a key
  * started still gets its note off), the UI ring is drained, kbd_ui_drop is zeroed, kbd_ev_d2 is put back and
  * kbd_hold cleared.
@@ -20,11 +20,11 @@
 #include "../common/nextreg.h"
 #include "../common/kbd.h"
 #include "../common/mailbox.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 #pragma output REGISTER_SP = 0xBFE0
 
-#define KT_OFF 0x1F00               /* past the state block (SLNX_OFF_STATE + SLNX_STATE_MAX = 0xF10) */
+#define KT_OFF 0x1F00               /* past the state block (NBNX_OFF_STATE + NBNX_STATE_MAX = 0xF10) */
 
 typedef struct {
     uint8_t rows[KBD_ROWS];         /* the new debounced rows */
@@ -144,7 +144,7 @@ static const uint8_t U_EXT[] = { C_B0, C_B0 | REL };
  * piano key of the matrix, which then plays no note). */
 static const uint8_t HOLDS[4] = { 9, 0x08, 0, 0x02 };
 #define D2    0x41                  /* kbd_ev_d2 of the cases that set it */
-#define CTL   SLNX_EV_CTL
+#define CTL   NBNX_EV_CTL
 #define H0    KBD_EV_H0
 #define H1    KBD_EV_H1
 
@@ -225,7 +225,7 @@ static void reset_keys(void)
 
 static uint8_t run_case(const case_t *c)
 {
-    uint8_t h0 = MB[SLNX_OFF_EV_HEAD], d2 = kbd_ev_d2, i, j, ok = 1;
+    uint8_t h0 = MB[NBNX_OFF_EV_HEAD], d2 = kbd_ev_d2, i, j, ok = 1;
     const step_t *s;
     volatile uint8_t *e;
 
@@ -242,10 +242,10 @@ static uint8_t run_case(const case_t *c)
         kbd_keymap = s->keymap;
         kbd_decode();
     }
-    if ((uint8_t)(MB[SLNX_OFF_EV_HEAD] - h0) != c->nev)
+    if ((uint8_t)(MB[NBNX_OFF_EV_HEAD] - h0) != c->nev)
         ok = 0;
     for (i = 0; ok && i < c->nev; i++) {
-        e = MB + SLNX_OFF_EVRING + 4 * (unsigned int)(uint8_t)(h0 + i);
+        e = MB + NBNX_OFF_EVRING + 4 * (unsigned int)(uint8_t)(h0 + i);
         for (j = 0; j < 3; j++)
             if (e[j] != c->ev[3 * i + j])
                 ok = 0;

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The SLOOP Next apps (z88dk in Docker, through platform/mk/next.mk) and the host tests of their portable C. Run by
-# the root Makefile (firmware/sloop/module.mk: `make sloop-next`, `make sloop-next-test`, `make run-next
-# APP=nextbox-sloop`), which passes BUILD, NB_MOUNT (the repo root) and GEN (the generated headers). Output goes to
+# the root Makefile (firmware/sloop/module.mk: `make fm1-next`, `make fm1-next-test`, `make run-next
+# APP=nextbox`), which passes BUILD, NB_MOUNT (the repo root) and GEN (the generated headers). Output goes to
 # $(BUILD)/next like the platform apps, the host tests to $(BUILD)/host.
-#   nextbox-sloop  the SLOOP app (main.c)
+#   nextbox  the SLOOP app (main.c)
 #   tilespike      the tilemap spike of T13 (tilespike.c), with the font comparison of plan 3 task 13F
 BUILD    ?= $(abspath ../../../build)
 NB_MOUNT ?= $(abspath ../../..)
@@ -20,14 +20,14 @@ APP_FLAGS := -DMB_SLOT=1 -I$(PNC) -I$(ZGEN)
 COMMON_SRC := $(PNC)/mailbox.c $(PNC)/pages.c $(PNC)/pages_next.c $(PNC)/cmdring.c $(PNC)/stread.c $(PNC)/evring.c \
   $(PNC)/kbd.asm
 COMMON_DEP := $(COMMON_SRC) $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PNC)/stread.h \
-  $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/slnx.h ../../../platform/next/Z88DK_IMAGE
+  $(PNC)/evring.h $(PNC)/nextreg.h $(PPROTO)/nbnx.h ../../../platform/next/Z88DK_IMAGE
 FONTS := $(addprefix $(GEN)/,sloop_font8.h sloop_font8_or.h sloop_font8_orfixed.h sloop_font8_unscii.h \
   sloop_font8_font8x8.h)
 
-APPS := nextbox-sloop tilespike
+APPS := nextbox tilespike
 .PHONY: all test $(APPS) clean
 all: $(APPS)
-nextbox-sloop: $(OUT)/nextbox-sloop.nex
+nextbox: $(OUT)/nextbox.nex
 tilespike: $(OUT)/tilespike.nex
 
 # -startup=31: no stdio (z88dk terminal output reads the ROM font, and the ROM is not in reach after mb_open).
@@ -37,8 +37,8 @@ tilespike: $(OUT)/tilespike.nex
 # 5a (lpunch.c, lroll.c, lkey.c, lmix.c, and keybed.c) to 30 (with the variables of savel.c and song.c, song_ram.asm), files.c to 31 (with its variables, files_ram.asm, and the platform farea.c, which it
 # includes: only the file job uses it), open.c and saveas.c to 32 (with the variables of open.c, open_ram.asm), pages.c to
 # 33 (with its image and variables, pages_ram.asm), home.c to 34 (HOME, ABOUT and the logo, with its image and variables,
-# home_ram.asm); names.c, shared.c, applink.c, hold.c and vals.c to the shared page (PAGE_56, bank 28),
-# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy) and esx.asm (esx_call: files.c,
+# home_ram.asm); names.c, shared.c, applink.c and vals.c to the shared page (PAGE_56, bank 28),
+# by the codeseg and constseg pragmas of each file. bulk.c (the platform bk_copy), hold.c and esx.asm (esx_call: files.c,
 # open.c and saveas.c call it from two banks) stay resident. The IM2 table
 # moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag both, or kbd.asm keeps 0xFE00),
 # since slot 7 is now the screen window. mapcheck.py checks the budget after the link (resident under 0xBF00, each
@@ -49,8 +49,8 @@ tilespike: $(OUT)/tilespike.nex
 # PAGES_CANNED=1 builds the dev hook of plan 5b task 4 (owner checkpoint O1): pages.c draws canned page images
 # ($(GEN)/sloop_canned.h, tools/gen_canned.py: ENV + LFO, FX, EDIT ANALOG and GLO of the mockups) in place of
 # the Pi's, on the row of TRACKS (screentab.c), so the app starts on them; SPACE shows the next. A change of the flag
-# builds the app again (nextbox-sloop.canned holds the value it was built with): `make run-next APP=nextbox-sloop
-# PAGES_CANNED=1` to run it, a plain `make sloop-next` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
+# builds the app again (nextbox.canned holds the value it was built with): `make run-next APP=nextbox
+# PAGES_CANNED=1` to run it, a plain `make fm1-next` to go back. CANNED=FX,ENVLFO,EDIT,GLO puts another first (the
 # screens and their order, gen_canned.py --screens), to time each full draw on the KS3. That build never copies from
 # the Pi.
 # The launch of a release (launch.h, spec 7, plan 6 task 6): launch.c to bank 35, with the platform nbboot.c, uart.c,
@@ -58,8 +58,8 @@ tilespike: $(OUT)/tilespike.nex
 # most 8 KB (mapcheck); their state nbb and the launch block in bank 5 under the IM2 jump (launch.h). The version on
 # ABOUT and the installed file come from $(GEN)/nb_release.h (platform/mk/pi.mk, made by the root Makefile before the
 # app). LAUNCH_DEVFILE=<path> (spec row 240, empty: off) builds the dev hook: a pushed app (no NEX handle) opens that
-# file on the card and takes it as its own, so `make run-next APP=nextbox-sloop
-# LAUNCH_DEVFILE=C:/DEV/nextbox-sloop.nex` runs an install, and LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It
+# file on the card and takes it as its own, so `make run-next APP=nextbox
+# LAUNCH_DEVFILE=C:/DEV/nextbox.nex` runs an install, and LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It
 # joins the stamp of PAGES_CANNED (a change builds the app again) and reaches launch.c as $(GEN)/sloop_launch.h. A
 # release is built with it empty (module.mk NB_RELEASE_MAKEFLAGS).
 SLOOP_SRC := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm rec.c \
@@ -72,7 +72,7 @@ SLOOP_DEP := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h re
   lkey.h lmix.h keybed.h pages.h home.h theme.h tiletext.h $(GEN)/nextbox_logo.h $(PNC)/bulk.h \
   $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h ../proto/sloop_page.h $(GEN)/sloop_bank.h \
-  $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py $(OUT)/nextbox-sloop.canned \
+  $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h ../tools/mapcheck.py $(OUT)/nextbox.canned \
   launch.h $(GEN)/nb_release.h $(GEN)/sloop_launch.h $(PNC)/nbboot.c $(PNC)/nbboot.h $(PNC)/nbboot_next.c \
   $(PNC)/uart.c $(PNC)/uart.h $(PPROTO)/nbver.c $(PPROTO)/nbver.h $(PPROTO)/nbpl.h
 SLOOP_FLAGS := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
@@ -86,23 +86,23 @@ ifeq ($(PAGES_CANNED),1)
 SLOOP_FLAGS += -DPAGES_CANNED
 SLOOP_DEP += $(GEN)/sloop_canned.h
 endif
-$(OUT)/nextbox-sloop.canned: FORCE
+$(OUT)/nextbox.canned: FORCE
 	@mkdir -p $(OUT)
 	@echo $(PAGES_CANNED) $(CANNED) $(LAUNCH_DEVFILE) | cmp -s - $@ || \
 	  echo $(PAGES_CANNED) $(CANNED) $(LAUNCH_DEVFILE) > $@
-$(GEN)/sloop_launch.h: $(OUT)/nextbox-sloop.canned
+$(GEN)/sloop_launch.h: $(OUT)/nextbox.canned
 	@mkdir -p $(GEN)
 	@{ echo '/* Generated by firmware/sloop/next/Makefile: LAUNCH_DEVFILE (launch.h), not defined when off */'; \
 	  $(if $(LAUNCH_DEVFILE),echo '#define LAUNCH_DEVFILE "$(LAUNCH_DEVFILE)"';) true; } > $@
-$(GEN)/sloop_canned.h: ../tools/gen_canned.py $(OUT)/nextbox-sloop.canned
+$(GEN)/sloop_canned.h: ../tools/gen_canned.py $(OUT)/nextbox.canned
 	@mkdir -p $(GEN)
 	python3 ../tools/gen_canned.py $@ --screens $(CANNED)
 .PHONY: FORCE
 FORCE:
-$(OUT)/nextbox-sloop.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
-	$(call build,$(SLOOP_SRC) $(SLOOP_FLAGS),nextbox-sloop,31)
+$(OUT)/nextbox.nex: $(SLOOP_SRC) $(SLOOP_DEP) $(COMMON_DEP)
+	$(call build,$(SLOOP_SRC) $(SLOOP_FLAGS),nextbox,31)
 	@mv -f $(PNC)/*.lis $(OUT)/ 2>/dev/null || true
-	@python3 ../tools/mapcheck.py $(OUT)/nextbox-sloop.map || { rm -f $@; exit 1; }
+	@python3 ../tools/mapcheck.py $(OUT)/nextbox.map || { rm -f $@; exit 1; }
 
 TILESPIKE_SRC := tilespike.c scr.c $(COMMON_SRC)
 $(OUT)/tilespike.nex: $(TILESPIKE_SRC) scr.h $(COMMON_DEP) $(FONTS)
@@ -117,7 +117,7 @@ HOST  := $(BUILD)/host
 HOSTCC := cc -O2 -Wall -Wextra -Werror -I$(PT) -Itests
 HOST_TESTS := test_model test_scr test_keys test_dials test_tracks test_cards test_mouse test_applink test_vals \
   test_hold test_rec test_steps test_notes test_drums test_erase test_screens test_savel test_song test_fname \
-  test_files test_open test_saveas test_lpunch test_lmix test_lroll test_lkey test_sloop_pages test_theme test_home \
+  test_files test_open test_saveas test_lpunch test_lmix test_lroll test_lkey test_fm1_pages test_theme test_home \
   test_launch
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 HOSTCC_APP := $(HOSTCC) -I$(PNC) -I$(GEN) -D__z88dk_fastcall=
@@ -131,7 +131,7 @@ $(HOST)/test_scr: tests/test_scr.c tests/scr_host.c tests/scr_host.h scr.h $(GEN
 	$(HOSTCC) -I$(GEN) -o $@ tests/test_scr.c tests/scr_host.c
 
 $(HOST)/test_keys: tests/test_keys.c keys.c keys.h lmap.c cards.h model.h $(PNC)/kbd.h $(PNC)/evring.h \
-  $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
+  $(PPROTO)/nbnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -o $@ tests/test_keys.c keys.c lmap.c
 
@@ -141,7 +141,7 @@ $(HOST)/test_dials: tests/test_dials.c dials.c dials.h ../proto/sloop_cmd.h $(GE
 
 # Before the first rule that names it: a prerequisite list expands when its rule is read (final review)
 LINK_DEP := applink.c applink.h hold.c hold.h shared.c shared.h scr.h tests/scr_host.c tests/scr_host.h \
-  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
+  $(PNC)/bulk.c $(PNC)/bulk.h $(PPROTO)/nbnx.h ../proto/sloop_cmd.h ../proto/sloop_pattern.h $(GEN)/sloop_font8.h \
   $(PT)/t.h
 SCREEN_DEP := tracks.c tracks.h names.c names.h shared.c shared.h layout.h model.h dials.h scr.h tests/scr_host.c \
   tests/scr_host.h screens.h applink.h hold.h vals.h keys.h \
@@ -225,8 +225,8 @@ $(HOST)/test_screens: tests/test_screens.c screentab.c screens.c screens.h rec.c
 	  shared.c applink.c hold.c tests/scr_host.c $(PNC)/bulk.c tests/esx_fake.c
 
 # pages.c with pg_fetch (applink.c) on the host second bulk page (tests/scr_host.c host_bulk1), bk_copy with its
-# test hook (BK_TEST: a copy the Pi tears). test_sloop_pages: the platform has a test_pages of its own in $(HOST).
-$(HOST)/test_sloop_pages: tests/test_pages.c pages.c pages.h theme.h tiletext.h cards.h keys.h mouse.h $(PNC)/kbd.h \
+# test hook (BK_TEST: a copy the Pi tears). test_fm1_pages: the platform has a test_pages of its own in $(HOST).
+$(HOST)/test_fm1_pages: tests/test_pages.c pages.c pages.h theme.h tiletext.h cards.h keys.h mouse.h $(PNC)/kbd.h \
   ../proto/sloop_page.h $(SCREEN_DEP) $(LINK_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DBK_TEST -o $@ tests/test_pages.c pages.c names.c shared.c applink.c hold.c tests/scr_host.c \
@@ -249,7 +249,7 @@ $(HOST)/test_home: tests/test_home.c home.c home.h theme.h tiletext.h keys.c key
 # has its own test in platform/next/tests); MB is the host page host_mb
 LAUNCH_DEP := launch.c launch.h lscreen.c keys.h applink.h hold.h scr.h tests/scr_host.c tests/scr_host.h \
   $(PNC)/nbboot.h $(PNC)/uart.h $(PNC)/esx.h $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PPROTO)/nbpl.h \
-  $(PPROTO)/nbver.h $(PPROTO)/slnx.h $(GEN)/nb_release.h $(GEN)/sloop_font8.h $(PT)/t.h
+  $(PPROTO)/nbver.h $(PPROTO)/nbnx.h $(GEN)/nb_release.h $(GEN)/nextbox_logo.h $(GEN)/sloop_font8.h $(PT)/t.h
 $(HOST)/test_launch: tests/test_launch.c $(LAUNCH_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -DMB=host_mb -o $@ tests/test_launch.c launch.c lscreen.c tests/scr_host.c
@@ -274,7 +274,7 @@ $(HOST)/test_fname: tests/test_fname.c fname.h $(PT)/t.h
 # in the test
 FILES_DEP := files.c files.h fname.h open.h model.h applink.h hold.h keys.h cards.h screens.h tests/esx_fake.c \
   tests/esx_fake.h $(PNC)/esx.h $(PNC)/farea.h $(PNC)/cmdring.h $(PNC)/kbd.h $(PPROTO)/crc32.c $(PPROTO)/crc32.h \
-  $(PPROTO)/slnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
+  $(PPROTO)/nbnx.h ../proto/sloop_cmd.h ../proto/sloop_state.h $(GEN)/sloop_ids.h $(PT)/t.h
 $(HOST)/test_files: tests/test_files.c $(FILES_DEP)
 	@mkdir -p $(HOST)
 	$(HOSTCC_APP) -I$(PPROTO) -o $@ tests/test_files.c files.c tests/esx_fake.c $(PPROTO)/crc32.c
@@ -299,4 +299,4 @@ test: $(addprefix $(HOST)/,$(HOST_TESTS))
 	@for t in $(HOST_TESTS); do echo $(HOST)/$$t; $(HOST)/$$t || exit 1; done
 
 clean:
-	rm -f $(OUT)/nextbox-sloop.* $(OUT)/tilespike.* $(addprefix $(HOST)/,$(HOST_TESTS))
+	rm -f $(OUT)/nextbox.* $(OUT)/tilespike.* $(addprefix $(HOST)/,$(HOST_TESTS))

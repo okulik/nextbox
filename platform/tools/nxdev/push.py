@@ -4,7 +4,7 @@
 The launcher (next/launcher/nbdev.c) allocates one 8 KB "dev page" from
 NextZXOS and publishes its page number in NR 0x7F. Dev page layout:
 
-  +0x000  magic "SLDV"
+  +0x000  magic "NBDV"
   +0x004  state: 0 ready, 1 load requested, 2 jumped, 3 parked
   +0x005  number of reserved pages (0..16)
   +0x006  up to 16 reserved page numbers (just the dev page today)
@@ -53,7 +53,7 @@ from collections import namedtuple
 from pidbg import page_phys, REG_SPH, REG_SPL
 
 NR_DEV_PAGE = 0x7F
-DEV_MAGIC = b"SLDV"
+DEV_MAGIC = b"NBDV"
 OFF_STATE = 0x004
 OFF_NRES = 0x005
 OFF_RES = 0x006

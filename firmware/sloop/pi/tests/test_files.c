@@ -127,7 +127,7 @@ static uint64_t make_layout_body(void)
     CHECK(off == n);
     CHECK(img[8] == 1 && img[9] == 0x05);                        /* fmt 1, mask: A and C */
     CHECK(img[10] == (SLA_VERSION & 0xFF) && img[11] == SLA_VERSION >> 8);
-    CHECK(!memcmp(img + 12, "sloop\0\0\0", 8) && rd32(img + 20) == 0);
+    CHECK(!memcmp(img + 12, "fm1\0\0\0\0\0", 8) && rd32(img + 20) == 0);
     CHECK(!memcmp(img + 24 + 8, core_song(), NXB_SONG_LEN));
     CHECK(rd32(img + n - 4) == crc_of(img, n - 12u));
     return fresh_ok();
@@ -341,7 +341,7 @@ static uint64_t cfg_body(void)
     }
     CHECK(off == n);
     CHECK(img[8] == 1 && img[9] == 0 && img[10] == (SLA_VERSION & 0xFF) && img[11] == SLA_VERSION >> 8);
-    CHECK(!memcmp(img + 12, "sloop\0\0\0", 8));
+    CHECK(!memcmp(img + 12, "fm1\0\0\0\0\0", 8));
 
     cfg_clear();
     CHECK(!core_user_used(5) && core_fav(0) == 0xFFFF);
@@ -556,7 +556,7 @@ static void test_accept_host_build(void)
     CHECK(ours != silence);
 }
 
-/* test_sloop_files --accept FILE SECONDS (make filesmoke): the acceptance test on a song from the card. A fresh core
+/* test_fm1_files --accept FILE SECONDS (make filesmoke): the acceptance test on a song from the card. A fresh core
  * takes FILE and renders it in song mode for SECONDS, SLOOP's own host build (nxb_render) renders FILE for SECONDS:
  * the same hash, and not silence. Both from power-on, as test_accept_host_build. */
 static const char *card_file;
@@ -580,7 +580,7 @@ static int accept_card(const char *file, const char *secs)
     card_secs = (uint32_t)atoi(secs);
     if (card_secs < 1 || card_secs > 600 || snprintf(cmd, sizeof cmd, "%s '%s' %u", NXB_RENDER, file,
                                                      (unsigned)card_secs) >= (int)sizeof cmd) {
-        fprintf(stderr, "usage: test_sloop_files --accept FILE SECONDS (1..600)\n");
+        fprintf(stderr, "usage: test_fm1_files --accept FILE SECONDS (1..600)\n");
         return 2;
     }
     uint64_t ours = in_fresh_process(card_take_render), silence = 1469598103934665603ULL;

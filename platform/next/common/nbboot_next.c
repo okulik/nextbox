@@ -21,7 +21,7 @@
 #include "kbd.h"
 #include "mailbox.h"
 #include "nextreg.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 /* The ports as sfr: IN and OUT inline (z80_inp and z80_outp would add library code to the resident memory) */
 __sfr __banked __at 0x133B nbb_io_uart;     /* read: the status; write: a byte to send */
@@ -215,7 +215,7 @@ nbb_crc_end:
 
 uint16_t nbb_hw_pihb(void)
 {
-    return MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8;
+    return MB[NBNX_OFF_PI_HB] | (uint16_t)MB[NBNX_OFF_PI_HB + 1] << 8;
 }
 
 void nbb_hw_nr7f(uint8_t page)

@@ -1,16 +1,16 @@
 # The development loop
 
-How to build, run and debug nextbox (and the SLOOP module on it) on the KS3 from the Mac. The Z80 app runs on the Next. `nextboxd` runs on the Pi
-Zero inside it and talks to the Next over the SPI debug link. The Mac reaches the Pi over USB (`ssh nextpi`); see
+How to build, run and debug nextbox (and a firmware module on it) on the KS3 from the Mac. The Z80 app runs on the
+Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SPI debug link. The Mac reaches the Pi over USB (`ssh nextpi`); see
 [pi-access.md](pi-access.md) for the link itself.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `make test` | All host tests on the Mac: the SLOOP core and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
-| `make run-pi` | Cross-builds nextboxd in Docker, sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. It first stops a release's nextboxd, if one runs (one nextboxd per Pi); the installed release stays on the Pi's card. |
-| `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app. |
+| `make test` | All host tests on the Mac: the modules' engines and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
+| `make run-pi` | Cross-builds nextboxd in Docker (`build/pi/nextboxd-<variant>`, the variant being the engine names: `nextboxd-testeng` on the platform alone, `nextboxd-fm1` at the repo root), sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. It first stops a release's nextboxd, if one runs (one nextboxd per Pi); the installed release stays on the Pi's card. |
+| `make run-next APP=spike` | Builds the app (z88dk in Docker), copies it to the Pi, and `nxdev push` loads and starts it through the resident launcher. It prints the elapsed time: 3–6 s. `APP=hello` is the minimal app; at the repo root `APP=nextbox` is the module's app (`make ghostcheck APP=nextbox` copies its map to `/opt/nextbox/nextbox.map`). |
 | `make smoke` | End-to-end check. Needs the spike app running and nextboxd attached. Plays a short four-track loop (lead, bass, chords, drums on tracks 0–3; about 7 s, 216 note events) into the event ring from the Pi, then checks `events +216`, `xruns=0`, `ev_dropped=0`. Prints `smoke OK` or the failing counter. **Don't play keys while it runs**: only the Z80 writes the ring head normally. |
 | `make tune FILE=song.mid` | Plays a Standard MIDI File on the app's four tracks through the event ring: the drum channel (10) to track 3, the three busiest other channels to tracks 0–2, or `TUNE_ARGS="--map 1:0,2:1,10:3"`. More options (`--transpose`, `--speed`, `--start`, `--length`): `python3 platform/tools/tune.py --help`; `--list` shows the channels without a Pi. Ctrl-C stops and lets every note go. **Don't play keys while it runs.** |
 | `make debug-pi ARGS="--demo"` | gdb on the Mac, gdbserver on the Pi through an ssh pipe. `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` is the non-interactive version. Both stop the service first. |
@@ -19,13 +19,13 @@ Zero inside it and talks to the Next over the SPI debug link. The Mac reaches th
 | `nxdev status` / `nxdev reset` | The debug link's version and CPU state / a SYSTEM soft reset of the Next (then see "After a soft reset"). Run them as `ssh nextpi python3 /opt/nextbox/nxdev/nxdev.py <cmd>`. |
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
 | `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
-| `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. |
-| `make release` | The release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"). `make release-check` verifies it; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). |
-| `make dzrp-bench APP=spike`, `make bench-pi` | Measurements: the breakpoint method on the running app; SLOOP's CPU cost on the Pi (spike 1a). |
+| `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. Example: `make sd-put FILE=dist/nextbox-installer.nex DEST=C:/DEV/nextbox-installer.nex`, which a pushed app built with `LAUNCH_DEVFILE=C:/DEV/nextbox-installer.nex` takes as its own file (a test of the install). |
+| `make release` | The release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"). `make release-check` verifies it; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may run extra checks after it (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
+| `make dzrp-bench APP=spike`, `make bench-pi` | Measurements: the breakpoint method on the running app; the module engine's CPU cost on the Pi. |
 
 **nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
 - empty: attach mode, waiting for a Next app's mailbox. This is the normal setting;
-- `--demo`: plays the spike 1b load with no Next app;
+- `--demo`: plays the engine's demo load with no Next app;
 - `--preset ANALOG:17`: attach mode, with that sound on track 0.
 
 The audio defaults are 4 periods x 64 frames. nextboxd is **not** in a runlevel: start and stop it by hand.
@@ -53,9 +53,9 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
   closed the Mac sleeps (`caffeinate` cannot stop that), and the USB link drops.
 - **The SPI clock stays at 2 MHz.** At 4 or 8 MHz every read is corrupt on this KS3, and nothing notices: the link
   has no integrity check.
-- **Audio from the Pi comes out of the Next's 3.5 mm jack only,** not the built-in speaker or HDMI. The cause is not
-  known (an open issue).
-- Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without the owner's OK.
+- **Audio from the Pi** goes into the Next's mixer, so it reaches the 3.5 mm jack, the internal speaker and HDMI,
+  as the Next's own sound does: the path is in the "Sound" section of the root README.
+- Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without agreeing it first with whoever looks after the Pi.
 
 ## Making a release
 
@@ -69,8 +69,8 @@ version either, so installs over or under that build ask too. Tag releases `vX.Y
 2. `make test lint`, then `make release release-check`. A test build with a version that orders:
    `make release release-check VERSION=v0.5.98` (the same `VERSION=` for both targets); `DIST=<absolute path>`
    writes it elsewhere than `dist/`.
-3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex`, then start it from the
-   Browser.
+3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex` (at the repo root
+   `FILE=dist/nextbox-installer.nex DEST=C:/DOWNLOAD/nextbox-installer.nex`), then start it from the Browser.
 4. Push the branch first (`git push origin <branch>`) and wait for CI: its `package` job must be green before you
    tag that commit.
 5. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
@@ -81,7 +81,7 @@ version either, so installs over or under that build ask too. Tag releases `vX.Y
 
 CI's `package` job builds and checks the release on every push and keeps `dist/` as an artifact.
 
-## The owner's setup
+## The workstation
 
 - **VSCodium** (CLI `codium`) with **DeZog 3.7.0** from the GitHub release `.vsix` (DeZog is not on Open VSX). The
   "KS3 (DZRP)" entry in `.vscode/launch.json` uses `remoteType` `"cspect"`, because DeZog 3.7's `zxnext` remote is
@@ -92,15 +92,13 @@ CI's `package` job builds and checks the release on every push and keeps `dist/`
   BASIC statements. To change it in NextBASIC: `NEW`, then `MERGE "c:/nextzxos/autoexec.bas"` (LOAD would run it),
   `LIST`, then retype the whole line with its number (the cursor cannot move up into the listing there), `LIST` to
   check, and save as above.
-- **Switch-over, 2026-12-02:** sloopd became nextboxd. The Pi now has `/opt/nextbox/{nextboxd,nxdev,smoke.py}`,
-  `/etc/init.d/nextboxd`, `/etc/conf.d/nextboxd` (`NEXTBOXD_ARGS`), `/var/log/nextboxd.log`, `/run/nextboxd.sock`;
-  `/opt/sloopd`, `/etc/init.d/sloopd`, `/etc/conf.d/sloopd` and the old log were removed. On the card,
-  AUTOEXEC.BAS loads `nbdev.nex` and `C:/DEV/sloopdev.nex` was deleted. Checked: smoke OK, keys with
-  `--preset ANALOG:17`, a 20 s `--demo` with 0 xruns, `--engine nosuch` (exit 2), the new launcher, DeZog on
-  `hello.c`. Without `--preset`, track 0 plays SLOOP's start-up sound, which is close to silent: use a preset to
-  listen.
-- **ZEsarUX** (`/Applications/zesarux.app`) runs only after its macOS quarantine flag was cleared
-  (`xattr -dr com.apple.quarantine /Applications/zesarux.app`). The ZRCP spike notes of the repo this platform lives in have the details.
+- **The Pi's dev files:** `/opt/nextbox/{nextboxd,nxdev,smoke.py}`, `/etc/init.d/nextboxd`, `/etc/conf.d/nextboxd`
+  (`NEXTBOXD_ARGS`), `/var/log/nextboxd.log`, `/run/nextboxd.sock`. On the Next's card, AUTOEXEC.BAS loads
+  `C:/DEV/nbdev.nex`. Without `--preset`, track 0 plays the engine's start-up sound, which may be close to silent: use
+  a preset to listen.
+- **ZEsarUX** (`/Applications/zesarux.app`) runs only with its macOS quarantine flag cleared
+  (`xattr -dr com.apple.quarantine /Applications/zesarux.app`). The ZRCP spike notes of the repo this platform lives
+  in have the details.
 
 ## Recovery
 
@@ -115,7 +113,7 @@ What it does from the Pi:
 
 Never press D at the Welcome screen.
 
-The launcher counts as up only when NR 0x7F names a page that starts with `SLDV` **and** has state 0. NR 0x7F and
+The launcher counts as up only when NR 0x7F names a page that starts with `NBDV` **and** has state 0. NR 0x7F and
 the old dev page both survive a soft reset, so the magic alone can be stale. `RESET=1` marks the old page stale
 before resetting. Without it, a launcher that was idle when the Next reset can look up already.
 
@@ -129,7 +127,7 @@ before resetting. Without it, a launcher that was idle when the Next reset can l
   The dev service then refuses to start (`/run/nextboxd.lock`); `make run-pi` stops the release's daemon first.
 - Read `/var/log/nextboxd.log`.
 - "player lock busy": another program holds `/run/nextpi-player.lock`.
-- No `attached` line: the app is not publishing a mailbox. Check that NR 0x7F names a page with `SLNX`.
+- No `attached` line: the app is not publishing a mailbox. Check that NR 0x7F names a page with `NBNX`.
 - `link_errors` above 0: look at the SPI clock.
 
 **The DeZog bridge is still running:** `ssh nextpi "pkill -HUP -f '[n]xdev.py dzrp'"` (quoted exactly like this).

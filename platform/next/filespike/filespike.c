@@ -46,7 +46,7 @@
 #include "../common/kbd.h"
 #include "../common/mailbox.h"
 #include "../common/esx.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 /* The stack in bank 5 between the tilemap and the definitions, as the tilemap apps have it */
 #pragma output REGISTER_SP = 0x6000
@@ -402,8 +402,8 @@ static void frame(void)
         ;
     t0 = *(volatile uint8_t *)&kbd_ticks;
     fs_frames++;
-    MB[SLNX_OFF_APP_HB] = (uint8_t)fs_frames;
-    MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(fs_frames >> 8);
+    MB[NBNX_OFF_APP_HB] = (uint8_t)fs_frames;
+    MB[NBNX_OFF_APP_HB + 1] = (uint8_t)(fs_frames >> 8);
     put32(FS_NOW, elapsed());
     if ((kbd_held(0) & 0x01) && (kbd_held(7) & 0x01)) {   /* Caps Shift + Space */
         mb_close();
@@ -689,7 +689,7 @@ int main(void)
     ZXN_WRITE_MMU0(mb_bulk[0]);                   /* a page of its own over the ROM, as the apps have */
     esx_mmu0 = mb_bulk[0];
     esx_mmu1 = page;
-    esx_flags = MB + SLNX_OFF_FLAGS;
+    esx_flags = MB + NBNX_OFF_FLAGS;
     clk_start();
     clk0 = clk();
     screen_init();
@@ -703,10 +703,10 @@ int main(void)
 #endif
     t0 = *(volatile uint8_t *)&kbd_ticks;
 
-    hb = MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8;
+    hb = MB[NBNX_OFF_PI_HB] | (uint16_t)MB[NBNX_OFF_PI_HB + 1] << 8;
     for (i = 0; i < ATTACH_FRAMES; i++) {
         frame();
-        if ((MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8) != hb) {
+        if ((MB[NBNX_OFF_PI_HB] | (uint16_t)MB[NBNX_OFF_PI_HB + 1] << 8) != hb) {
             MB[FS_OFF + FS_STATE] |= FS_ST_ATTACHED;
             break;
         }

@@ -4,7 +4,7 @@
 #include <pthread.h>
 #include <string.h>
 #include "t.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 #include "../src/evq.h"
 
 static void fifo_order_and_full(void)
@@ -61,10 +61,10 @@ static void rec_note(void *ctx, uint32_t k, uint32_t note, uint32_t on)
 static void events_map_to_notes(void)
 {
     notes_t r; memset(&r, 0, sizeof r);
-    mb_event_t on = { SLNX_EV_ON | 2, 60, 100, 0, 0 }, off = { SLNX_EV_OFF | 2, 60, 0, 0, 0 };
-    mb_event_t on_v0 = { SLNX_EV_ON | 3, 36, 0, 0, 0 };          /* MIDI: note on, velocity 0 = note off */
+    mb_event_t on = { NBNX_EV_ON | 2, 60, 100, 0, 0 }, off = { NBNX_EV_OFF | 2, 60, 0, 0, 0 };
+    mb_event_t on_v0 = { NBNX_EV_ON | 3, 36, 0, 0, 0 };          /* MIDI: note on, velocity 0 = note off */
     mb_event_t other = { 0xB0, 1, 2, 0, 0 };                      /* not a note: ignored */
-    mb_event_t key = { SLNX_EV_ON | 1, 0x85, 100, 0, 0 };         /* data1 bit 7: a key number, not a pitch */
+    mb_event_t key = { NBNX_EV_ON | 1, 0x85, 100, 0, 0 };         /* data1 bit 7: a key number, not a pitch */
     CHECK(evq_apply(&on, rec_note, &r) == 1);
     CHECK(evq_apply(&off, rec_note, &r) == 1);
     CHECK(evq_apply(&on_v0, rec_note, &r) == 1);

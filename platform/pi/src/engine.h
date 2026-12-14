@@ -5,7 +5,7 @@
 #define ENGINE_H
 #include <stdint.h>
 #include "stats.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 typedef struct engine {
     const char *name;            /* --engine NAME */
@@ -13,10 +13,10 @@ typedef struct engine {
     unsigned block_frames;       /* render() writes this many interleaved L,R frames; the period is a multiple */
     int  (*init)(void);          /* 0 ok */
     void (*render)(int16_t *out);
-    void (*note)(uint32_t part, uint32_t note, uint32_t on);   /* part 0..3, from SLNX_EV_ON/OFF | part */
+    void (*note)(uint32_t part, uint32_t note, uint32_t on);   /* part 0..3, from NBNX_EV_ON/OFF | part */
     /* The raw event hook, optional. When set, attach mode passes it every event of the attach (status, data1,
      * data2, tick), in ring order, on the audio thread before each block, and calls note for none of them.
-     * NULL: the daemon decodes SLNX_EV_ON / SLNX_EV_OFF into note and ignores every other event. */
+     * NULL: the daemon decodes NBNX_EV_ON / NBNX_EV_OFF into note and ignores every other event. */
     void (*event)(const uint8_t ev[4]);
     void (*panic)(void);         /* all notes off */
     /* Engine options: called for each argument the daemon does not know, argv[i]. Returns how many argv entries
@@ -30,16 +30,16 @@ typedef struct engine {
     /* The demo load comes as a pair: both set, or the engine has no demo load and --demo is refused. */
     int  (*demo_init)(stats_t *st);       /* --demo, after init; 0 ok */
     void (*demo_tick)(void);              /* --demo: once per block, before render */
-    /* Attach mode, the command ring and the state block (proto/slnx.h). All three may be NULL. */
+    /* Attach mode, the command ring and the state block (proto/nbnx.h). All three may be NULL. */
     const char *fwid;                     /* the firmware id its app writes (FWID); NULL: generic apps only */
     /* One command entry (seq, op, a0..a4, sum; the sum already checked), on the audio thread between blocks, in
-     * ring order. Never called for SLNX_OP_PING, which the daemon answers itself. Returns an SLNX_RS_* code.
-     * NULL: every op but PING is answered SLNX_RS_BADOP. */
-    uint8_t (*command)(const uint8_t cmd[SLNX_CMD_LEN]);
+     * ring order. Never called for NBNX_OP_PING, which the daemon answers itself. Returns an NBNX_RS_* code.
+     * NULL: every op but PING is answered NBNX_RS_BADOP. */
+    uint8_t (*command)(const uint8_t cmd[NBNX_CMD_LEN]);
     /* The state block: on the audio thread once per period, after that period's commands; writes at most max
      * bytes into buf and the layout version into *ver, returns the length (0: no state). */
     uint16_t (*state)(uint8_t *buf, uint16_t max, uint8_t *ver);
-    /* Bulk images (slots 0..SLNX_BULK_SLOTS-1), all three optional. bulk_dirty: on the audio thread once per period,
+    /* Bulk images (slots 0..NBNX_BULK_SLOTS-1), all three optional. bulk_dirty: on the audio thread once per period,
      * after state; bit k set = slot k changed since the last call. bulk: slot's image into buf (at most max
      * bytes), its layout version into *ver, returns the length (0: none); called for each dirty bit, and for
      * every slot once after each attach. detached: on the audio thread, once per attach, after the all-notes-off
@@ -49,7 +49,7 @@ typedef struct engine {
     void     (*detached)(void);
     /* The file area (one image at a time, either way), both optional. file_poll: on the audio thread once per
      * period, after bulk_dirty, and never while a send or a take it asked for is in flight. Returns NB_FILE_NONE;
-     * NB_FILE_SEND with an image in buf (*len bytes, at most max = SLNX_FILE_MAX) and its kind in *kind, which the
+     * NB_FILE_SEND with an image in buf (*len bytes, at most max = NBNX_FILE_MAX) and its kind in *kind, which the
      * daemon writes into the file area (the send ends when the image has landed, when the mailbox drops it, or at a detach); or NB_FILE_TAKE:
      * read the image the Next wrote. file_taken: on the audio thread, once per take: ok 1 with the image (buf, len,
      * kind; buf is valid only during the call), ok 0 with len 0 when the take failed (a bad CRC, no image from the

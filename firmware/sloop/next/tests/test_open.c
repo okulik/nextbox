@@ -32,7 +32,7 @@ uint8_t app_again;
 uint8_t app_list_page = 70;
 uint8_t files_host_list[OL_PAGE];
 
-#define DIR "C:/NEXTBOX/SLOOP/"
+#define DIR "C:/NEXTBOX/SONGS/"
 
 /* main.c app_file: records the job, its arg and the screen at the call; answers file_ret */
 static int n_files;
@@ -63,7 +63,7 @@ static void nxb(const char *name, uint8_t m)
     b[9] = m;
     b[10] = 0x00;
     b[11] = 0x04;
-    memcpy(b + 12, "sloop", 5);
+    memcpy(b + 12, "fm1", 3);
     snprintf(p, sizeof p, DIR "%s", name);
     esx_fake_put(p, b, sizeof b);
 }
@@ -80,7 +80,7 @@ static void card(void)
 {
     esx_fake_reset();
     esx_fake_mkdir("C:/NEXTBOX");
-    esx_fake_mkdir("C:/NEXTBOX/SLOOP");
+    esx_fake_mkdir("C:/NEXTBOX/SONGS");
 }
 
 /* ---- the list page ---- */
@@ -183,6 +183,28 @@ static void test_list_only_nxb(void)
     CHECK(open_list_build() == 0);
     CHECK(esx_fake_calls == 0);
     app_list_page = 70;
+}
+
+/* Only C:/NEXTBOX on the card (no SONGS yet): an empty list, no error. The folder of before (C:/NEXTBOX/SLOOP) is
+ * never listed: its songs do not show, and nothing there changes */
+static void test_open_without_songs_folder_lists_nothing(void)
+{
+    const uint8_t *d;
+    uint32_t len;
+
+    esx_fake_reset();
+    esx_fake_mkdir("C:/NEXTBOX");
+    CHECK(open_list_build() == 0);
+    CHECK(esx_fake_open_handles() == 0);
+    esx_fake_mkdir("C:/NEXTBOX/SLOOP");
+    esx_fake_put("C:/NEXTBOX/SLOOP/OLD.nxb", (const uint8_t *)"NXB1", 4);
+    show(5);
+    CHECK(open_list_build() == 0);
+    CHECK(has(LV_SUB_Y, LV_SUB_X, "C:/NEXTBOX/SONGS/"));
+    CHECK(n_files == 0);
+    CHECK(esx_fake_open_handles() == 0);
+    CHECK(esx_fake_get("C:/NEXTBOX/SLOOP/OLD.nxb", &d, &len) && len == 4 && memcmp(d, "NXB1", 4) == 0);
+    CHECK(!esx_fake_exists("C:/NEXTBOX/SONGS"));
 }
 
 /* By name, no case, a name before the longer one it starts; comma and full stop sort again */
@@ -557,7 +579,7 @@ static void test_keys_taken(void)
     CHECK(host_pal[LO_ROW_Y(1)][1] == PO_CURW && host_pal[LO_ROW_Y(0)][1] == PAL_G4);
     /* the screen: OPEN at 2 x, the folder, the headings, the help line */
     CHECK(host_glyph[OT_TITLE] == 'O' && host_glyph[OT_TITLE + 12] == 'N');
-    CHECK(has(LV_SUB_Y, LV_SUB_X, "C:/NEXTBOX/SLOOP/"));
+    CHECK(has(LV_SUB_Y, LV_SUB_X, "C:/NEXTBOX/SONGS/"));
     CHECK(has(LO_HEAD_Y, 1, "NAME") && has(LO_HEAD_Y, LO_SEC_X, "SECTIONS") && has(LO_HEAD_Y, LO_DATE_X, "SAVED"));
     CHECK(row_has(LV_HELP_Y, "ENTER LOAD"));
     CHECK(has(0, LV_BPM_X, "92 BPM"));
@@ -658,6 +680,7 @@ static void test_steps_bounded(void)
 int main(void)
 {
     RUN(test_list_only_nxb);
+    RUN(test_open_without_songs_folder_lists_nothing);
     RUN(test_sort_name);
     RUN(test_sort_date_newest_first);
     RUN(test_list_cap_255);

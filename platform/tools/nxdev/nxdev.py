@@ -45,7 +45,7 @@ BOOT_S = 2.0              # after a soft reset, before the first press
 
 
 def launcher_up(dbg):
-    """Dev page number if the launcher is ready (NR 0x7F names a page that starts "SLDV" with state 0), else None.
+    """Dev page number if the launcher is ready (NR 0x7F names a page that starts "NBDV" with state 0), else None.
     The magic alone is not enough: NR 0x7F and the old dev page survive a soft reset."""
     page = dbg.nr_read(pushmod.NR_DEV_PAGE)
     try:

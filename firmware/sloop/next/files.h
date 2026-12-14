@@ -5,24 +5,25 @@
  * (no code calls between two banks).
  *
  * A job is a list of phases, one esxDOS call (or a short batch of folder reads) per frame:
- *   - a song save: SLC_FILE SLF_MAKE_SONG; MADE trusted only after MAKING or the ack of this request, F_SEQ moved
- *     since the request, F_WHO the Pi, the kind and the result right (else SAVE ERROR after a bounded wait); the
- *     folders made once a run; ~SAVING.TMP created, one F_WRITE of at most 512 bytes a frame (the CRC-32 of the
- *     image checked against the one of the Pi as it goes, before anything is renamed), closed; then, when the name
- *     is new to the settings file (SAVE AS; a SONG-nnn the folder scan picked), the song takes the name and the
- *     settings file is saved naming it (a failure there removes the temp file and ends the save: the song keeps
- *     the new name, unsaved, and the settings file follows by itself); the old file removed, the temp file renamed
- *     to it; SLF_SAVED with the counter the image was made at (sent again while the
- *     ring is full); then the settings file when the settings changed and were not saved with the name. So a power
- *     cut or a restart never finds the settings naming another song than the file being replaced. OPEN names its
- *     song in the settings after the load, as a failed load keeps the old song;
- *   - the settings save: the same with SLF_MAKE_CFG, ~SETTING.TMP and SETTINGS.CFG, the Pi image followed by the
- *     OPTS, NAME and CRC chunks of the Next (the CRC over the whole file before it); SLF_CFG_SAVED. None starts
- *     while OPEN is on screen (its rename would move the folder places of the rows of OPEN): the one files.c starts by
- *     itself waits, and that of a job is left to it. It waits too for 10 frames with no key (a play key that
- *     cancelled it reaches the state first). After a failure it starts again by itself only when the settings do
- *     not name the song (after 10 s with no key), otherwise after the next attach or save;
- *   - a load: F_OPEN, F_FSTAT (over SLNX_FILE_MAX or under 64 bytes: BAD FILE before any read), fa_begin, F_READ of
+ *   - a song save: SLC_FILE SLF_MAKE_SONG; MADE trusted only after MAKING or the ack of this request, F_SEQ moved since
+ *     the request, F_WHO the Pi, the kind and the result right (else SAVE ERROR after a bounded wait); the folders
+ *     C:/NEXTBOX and C:/NEXTBOX/SONGS made once a run; ~SAVING.TMP created, one F_WRITE of at most 512 bytes a frame
+ *     (the CRC-32 of the image checked against the one of the Pi as it goes, before anything is renamed), closed; then,
+ *     when the name is new to the settings file (SAVE AS; a SONG-nnn the folder scan picked), the song takes the name
+ *     and the settings file is saved naming it (a failure there removes the temp file and ends the save: the song keeps
+ *     the new name, unsaved, and the settings file follows by itself); the old file removed, the temp file renamed to
+ *     it; SLF_SAVED with the counter the image was made at (sent again while the ring is full); then the settings file
+ *     when the settings changed and were not saved with the name. So a power cut or a restart never finds the settings
+ *     naming another song than the file being replaced. OPEN names its song in the settings after the load, as a failed
+ *     load keeps the old song;
+ *   - the settings save: the same with SLF_MAKE_CFG, ~SETTING.TMP and SETTINGS.CFG in C:/NEXTBOX, the one folder it
+ *     makes (each time until a song save has made both), the Pi image followed by the OPTS, NAME and CRC chunks of the
+ *     Next (the CRC over the whole file before it); SLF_CFG_SAVED. None starts while OPEN is on screen (its rename
+ *     would move the folder places of the rows of OPEN): the one files.c starts by itself waits, and that of a job is
+ *     left to it. It waits too for 10 frames with no key (a play key that cancelled it reaches the state first). After
+ *     a failure it starts again by itself only when the settings do not name the song (after 10 s with no key),
+ *     otherwise after the next attach or save;
+ *   - a load: F_OPEN, F_FSTAT (over NBNX_FILE_MAX or under 64 bytes: BAD FILE before any read), fa_begin, F_READ of
  *     512 bytes a frame into the area, F_CLOSE, fa_end with the CRC-32, SLF_TAKE_SONG; TAKEN trusted only after
  *     TAKING was seen; OK takes the name, BAD FILE or NEWER FILE keep the song.
  * An error closes what is open and removes the temp file, but not once the old file is gone (the temp file holds

@@ -15,8 +15,9 @@
 #include "../applink.h"
 #include "../cards.h"
 #include "../open.h"
+#include "../fname.h"
 #include "../../proto/sloop_cmd.h"
-#include "../../../../platform/proto/slnx.h"
+#include "../../../../platform/proto/nbnx.h"
 
 /* What main.c, the mailbox and the platform own on the Next */
 sl_view_t app_view;
@@ -28,20 +29,22 @@ char app_msg[SLS_MSG_LEN + 1];
 uint8_t app_again;
 uint16_t app_frames;
 uint8_t app_list_page = 70;
-uint8_t mb_file[SLNX_FILE_PAGES] = { 1, 2, 3 };
-volatile uint8_t files_host_ctl[SLNX_HDR_LEN + 16];
-uint8_t files_host_list[SLNX_FILE_PAGE];
+uint8_t mb_file[NBNX_FILE_PAGES] = { 1, 2, 3 };
+volatile uint8_t files_host_ctl[NBNX_HDR_LEN + 16];
+uint8_t files_host_list[NBNX_FILE_PAGE];
 
-#define DIR   "C:/NEXTBOX/SLOOP"
+#define HOME  "C:/NEXTBOX"
+#define DIR   HOME "/SONGS"
 #define SONG1 DIR "/SONG-001.nxb"
-#define CFG   DIR "/SETTINGS.CFG"
+#define CFG   HOME "/SETTINGS.CFG"
 #define TMP   DIR "/~SAVING.TMP"
-#define TMPC  DIR "/~SETTING.TMP"
+#define TMPC  HOME "/~SETTING.TMP"
+#define OLD   HOME "/SLOOP"           /* the folder of before: never read, written, listed or removed */
 #define CTL   files_host_ctl
 
 /* ---- the file area (farea.h), over files_host_ctl ---- */
 
-static uint8_t area[SLNX_FILE_PAGES][SLNX_FILE_PAGE];
+static uint8_t area[NBNX_FILE_PAGES][NBNX_FILE_PAGE];
 static uint8_t area_cur;
 
 void fa_map(uint8_t i)
@@ -52,53 +55,53 @@ void fa_map(uint8_t i)
 uint8_t *fa_ptr(uint16_t off)
 {
     fa_map((uint8_t)(off >> 13));
-    return &area[area_cur][off & (SLNX_FILE_PAGE - 1)];
+    return &area[area_cur][off & (NBNX_FILE_PAGE - 1)];
 }
 
 void fa_begin(void)
 {
-    CTL[SLNX_OFF_F_SEQ] |= 1;
-    CTL[SLNX_OFF_F_WHO] = SLNX_FW_NONE;
+    CTL[NBNX_OFF_F_SEQ] |= 1;
+    CTL[NBNX_OFF_F_WHO] = NBNX_FW_NONE;
 }
 
 static void fields(uint16_t len, uint32_t crc, uint8_t kind, uint8_t who)
 {
-    CTL[SLNX_OFF_F_LEN] = (uint8_t)len;
-    CTL[SLNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
-    CTL[SLNX_OFF_F_CRC] = (uint8_t)crc;
-    CTL[SLNX_OFF_F_CRC + 1] = (uint8_t)(crc >> 8);
-    CTL[SLNX_OFF_F_CRC + 2] = (uint8_t)(crc >> 16);
-    CTL[SLNX_OFF_F_CRC + 3] = (uint8_t)(crc >> 24);
-    CTL[SLNX_OFF_F_KIND] = kind;
-    CTL[SLNX_OFF_F_WHO] = who;
+    CTL[NBNX_OFF_F_LEN] = (uint8_t)len;
+    CTL[NBNX_OFF_F_LEN + 1] = (uint8_t)(len >> 8);
+    CTL[NBNX_OFF_F_CRC] = (uint8_t)crc;
+    CTL[NBNX_OFF_F_CRC + 1] = (uint8_t)(crc >> 8);
+    CTL[NBNX_OFF_F_CRC + 2] = (uint8_t)(crc >> 16);
+    CTL[NBNX_OFF_F_CRC + 3] = (uint8_t)(crc >> 24);
+    CTL[NBNX_OFF_F_KIND] = kind;
+    CTL[NBNX_OFF_F_WHO] = who;
 }
 
 static void seq_even(void)
 {
-    uint8_t s = (uint8_t)((CTL[SLNX_OFF_F_SEQ] + 1) & 0xFE);
+    uint8_t s = (uint8_t)((CTL[NBNX_OFF_F_SEQ] + 1) & 0xFE);
 
-    CTL[SLNX_OFF_F_SEQ] = s ? s : 2;
+    CTL[NBNX_OFF_F_SEQ] = s ? s : 2;
 }
 
 static int n_fa_end;
 
 void fa_end(uint16_t len, uint32_t crc, uint8_t kind)
 {
-    fields(len, crc, kind, SLNX_FW_NEXT);
+    fields(len, crc, kind, NBNX_FW_NEXT);
     seq_even();
     n_fa_end++;
 }
 
 uint8_t fa_ready(uint16_t *len, uint32_t *crc, uint8_t *kind)
 {
-    uint8_t s = CTL[SLNX_OFF_F_SEQ];
+    uint8_t s = CTL[NBNX_OFF_F_SEQ];
 
-    if (s == 0 || (s & 1) || CTL[SLNX_OFF_F_WHO] != SLNX_FW_PI)
+    if (s == 0 || (s & 1) || CTL[NBNX_OFF_F_WHO] != NBNX_FW_PI)
         return 0;
-    *len = (uint16_t)(CTL[SLNX_OFF_F_LEN] | CTL[SLNX_OFF_F_LEN + 1] << 8);
-    *crc = (uint32_t)CTL[SLNX_OFF_F_CRC] | (uint32_t)CTL[SLNX_OFF_F_CRC + 1] << 8 |
-           (uint32_t)CTL[SLNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[SLNX_OFF_F_CRC + 3] << 24;
-    *kind = CTL[SLNX_OFF_F_KIND];
+    *len = (uint16_t)(CTL[NBNX_OFF_F_LEN] | CTL[NBNX_OFF_F_LEN + 1] << 8);
+    *crc = (uint32_t)CTL[NBNX_OFF_F_CRC] | (uint32_t)CTL[NBNX_OFF_F_CRC + 1] << 8 |
+           (uint32_t)CTL[NBNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[NBNX_OFF_F_CRC + 3] << 24;
+    *kind = CTL[NBNX_OFF_F_KIND];
     return 1;
 }
 
@@ -131,7 +134,7 @@ static uint8_t pi_take_res;                       /* SLF_R_* of the next take */
 static uint8_t pi_dead;                           /* the Pi takes the commands but never answers them */
 static uint8_t pi_cfg_bad;                        /* the Pi answers a settings make with SLF_R_NOROOM */
 static uint8_t ring_full_a0, ring_full_n;         /* the ring refuses the next ring_full_n SLC_FILE ring_full_a0 */
-static uint8_t taken[SLNX_FILE_MAX];
+static uint8_t taken[NBNX_FILE_MAX];
 static uint16_t taken_len;
 static uint8_t taken_kind;
 static int n_taken;
@@ -217,25 +220,25 @@ static void pi_step(void)
     }
     if (pi_cmd == SLF_MAKE_SONG || pi_cmd == SLF_MAKE_CFG) {
         len = kind == SLF_K_SONG ? SONG_LEN : CFGI_LEN;
-        CTL[SLNX_OFF_F_SEQ] |= 1;
+        CTL[NBNX_OFF_F_SEQ] |= 1;
         area_put(kind == SLF_K_SONG ? pi_song : pi_cfg, len);
         fields(len, crc32_final(crc32_update(CRC32_INIT, kind == SLF_K_SONG ? pi_song : pi_cfg, len)), kind,
-               SLNX_FW_PI);
+               NBNX_FW_PI);
         seq_even();
         app_view.job = SLS_J_MADE;
         app_view.job_res = kind == SLF_K_CFG && pi_cfg_bad ? SLF_R_NOROOM : SLF_R_OK;
         app_view.job_chg = kind == SLF_K_SONG ? app_view.chg : app_view.cfg_chg;
     } else {
-        len = (uint16_t)(CTL[SLNX_OFF_F_LEN] | CTL[SLNX_OFF_F_LEN + 1] << 8);
-        crc = (uint32_t)CTL[SLNX_OFF_F_CRC] | (uint32_t)CTL[SLNX_OFF_F_CRC + 1] << 8 |
-              (uint32_t)CTL[SLNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[SLNX_OFF_F_CRC + 3] << 24;
+        len = (uint16_t)(CTL[NBNX_OFF_F_LEN] | CTL[NBNX_OFF_F_LEN + 1] << 8);
+        crc = (uint32_t)CTL[NBNX_OFF_F_CRC] | (uint32_t)CTL[NBNX_OFF_F_CRC + 1] << 8 |
+              (uint32_t)CTL[NBNX_OFF_F_CRC + 2] << 16 | (uint32_t)CTL[NBNX_OFF_F_CRC + 3] << 24;
         area_get(taken, len);
         taken_len = len;
-        taken_kind = CTL[SLNX_OFF_F_KIND];
+        taken_kind = CTL[NBNX_OFF_F_KIND];
         n_taken++;
         app_view.job = SLS_J_TAKEN;
         app_view.job_res = pi_take_res;
-        if ((CTL[SLNX_OFF_F_SEQ] & 1) || CTL[SLNX_OFF_F_WHO] != SLNX_FW_NEXT || taken_kind != kind ||
+        if ((CTL[NBNX_OFF_F_SEQ] & 1) || CTL[NBNX_OFF_F_WHO] != NBNX_FW_NEXT || taken_kind != kind ||
             crc32_final(crc32_update(CRC32_INIT, taken, len)) != crc)
             app_view.job_res = SLF_R_BAD;
         if (app_view.job_res == SLF_R_OK) {
@@ -461,6 +464,12 @@ static void unsaved(void)
     app_view.chg = 5;
 }
 
+static void attach(uint8_t fresh)
+{
+    app_view.song = fresh ? SLS_G_FRESH : 0;
+    app_link.attached = 1;
+}
+
 /* ---- saving ---- */
 
 static void test_save_writes_file(void)
@@ -505,6 +514,113 @@ static void test_save_makes_folders(void)
     CHECK(same(SONG1, pi_song, SONG_LEN));
     CHECK(strcmp(files_title, "SONG-001") == 0);
     CHECK(esx_fake_exists(CFG));               /* the new name goes into the settings */
+}
+
+/* The settings file is in C:/NEXTBOX itself, the songs in SONGS: the paths of fname.h are those the tests see written */
+static void test_paths(void)
+{
+    CHECK(strcmp(CFG, FN_HOME "/SETTINGS.CFG") == 0);
+    CHECK(strcmp(DIR, FN_FOLDER) == 0);
+    CHECK(strcmp(DIR "/", FN_DIR) == 0);
+}
+
+/* A settings write on a bare card makes C:/NEXTBOX alone; a song save after it makes SONGS */
+static void test_settings_write_makes_only_nextbox_folder(void)
+{
+    setup_bare();
+    files_start();
+    app_view.cfg_chg++;
+    CHECK(files_request(FJ_CFG, 0) == FR_STARTED);
+    run(200);
+    CHECK(esx_fake_exists(CFG));
+    CHECK(!esx_fake_exists(TMPC));
+    CHECK(!esx_fake_exists(DIR));
+    CHECK(esx_fake_count(ESX_F_MKDIR) == 1);
+    CHECK(count_op(SLC_FILE, SLF_CFG_SAVED) == 1);
+    CHECK(!files_say);
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    run(300);
+    CHECK(same(SONG1, pi_song, SONG_LEN));
+    CHECK(!files_say);
+}
+
+/* NEW SONG with no SONGS folder yet: SONG-001, no error, the folder not made for it */
+static void test_new_song_without_songs_folder_is_001(void)
+{
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    files_start();
+    CHECK(files_request(FJ_NEW, 0) == FR_STARTED);
+    run(300);
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(!files_say);
+    CHECK(esx_fake_exists(CFG));
+    CHECK(!esx_fake_exists(DIR));
+}
+
+/* The entries of a folder (. and .. too), through the fake itself */
+static uint16_t entries(const char *dir)
+{
+    esx_regs_t r;
+    uint8_t buf[300] = { 0 }, h;
+    uint16_t n = 0, calls = esx_fake_calls;
+
+    r.a = ESX_DRIVE_DEFAULT;
+    r.ix = esx_host_ptr(dir);
+    r.bc = ESX_DIR_LFN << 8;
+    if (esx_call(ESX_F_OPENDIR, &r))
+        return 0xFFFF;
+    h = r.a;
+    for (;;) {
+        r.a = h;
+        r.ix = esx_host_ptr(buf);
+        esx_call(ESX_F_READDIR, &r);
+        if (!r.a)
+            break;
+        n++;
+    }
+    r.a = h;
+    esx_call(ESX_F_CLOSE, &r);
+    esx_fake_calls = calls;
+    return n;
+}
+
+/* The folder of before (C:/NEXTBOX/SLOOP) is never read, written or removed: the settings there are not taken (a
+ * fresh Pi gets a new SONG-001), its temp song is not recovered, and a save goes into SONGS */
+static void test_old_sloop_folder_ignored(void)
+{
+    static uint8_t cfg[8000];
+    uint32_t n;
+    uint16_t k;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(OLD);
+    n = make_cfg(cfg, 2, "OLD");
+    esx_fake_put(OLD "/SETTINGS.CFG", cfg, n);
+    esx_fake_put(OLD "/OLD.nxb", old_song, sizeof old_song);
+    esx_fake_put(OLD "/~SAVING.TMP", pi_song, 100);
+    k = entries(OLD);
+    CHECK(k == 5);
+    files_start();
+    CHECK(files_title[0] == 0);
+    attach(1);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 0 && count_op(SLC_FILE, SLF_TAKE_SONG) == 0);
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    run(300);
+    CHECK(same(SONG1, pi_song, SONG_LEN));
+    CHECK(esx_fake_exists(CFG));
+    CHECK(same(OLD "/SETTINGS.CFG", cfg, n));
+    CHECK(same(OLD "/OLD.nxb", old_song, sizeof old_song));
+    CHECK(same(OLD "/~SAVING.TMP", pi_song, 100));
+    CHECK(entries(OLD) == k);
+    CHECK(!files_say);
 }
 
 /* The calls of a clean save: MKDIR, MKDIR, OPEN, WRITE x 18, CLOSE, UNLINK, RENAME (24) */
@@ -596,9 +712,9 @@ static void test_save_stale_made_refused(void)
     unsaved();
     app_view.job = SLS_J_MADE;
     app_view.job_kind = SLF_K_SONG;
-    CTL[SLNX_OFF_F_SEQ] = 4;
-    CTL[SLNX_OFF_F_WHO] = SLNX_FW_PI;
-    CTL[SLNX_OFF_F_KIND] = SLF_K_SONG;
+    CTL[NBNX_OFF_F_SEQ] = 4;
+    CTL[NBNX_OFF_F_WHO] = NBNX_FW_PI;
+    CTL[NBNX_OFF_F_KIND] = SLF_K_SONG;
     pi_dead = 1;
     files_request(FJ_SAVE, 0);
     run(400);
@@ -642,12 +758,6 @@ static void test_recover_tmp_removed_when_file_there(void)
     CHECK(!esx_fake_exists(TMP));
     CHECK(!esx_fake_exists(TMPC));
     CHECK(esx_fake_exists(CFG));
-}
-
-static void attach(uint8_t fresh)
-{
-    app_view.song = fresh ? SLS_G_FRESH : 0;
-    app_link.attached = 1;
 }
 
 static void test_start_fresh_loads_song_and_cfg(void)
@@ -823,7 +933,7 @@ static void test_open_bad_keeps_song(void)
 
 static void test_open_too_big_refused_before_read(void)
 {
-    static uint8_t big[SLNX_FILE_MAX + 1];
+    static uint8_t big[NBNX_FILE_MAX + 1];
     uint16_t reads;
 
     setup();
@@ -1616,6 +1726,10 @@ int main(void)
 {
     RUN(test_save_writes_file);
     RUN(test_save_makes_folders);
+    RUN(test_paths);
+    RUN(test_settings_write_makes_only_nextbox_folder);
+    RUN(test_new_song_without_songs_folder_is_001);
+    RUN(test_old_sloop_folder_ignored);
     RUN(test_save_fails_at_each_call);
     RUN(test_card_full_message);
     RUN(test_no_card_message);

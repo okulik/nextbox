@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* The file area of the SLNX file block, Next side (proto/slnx.h): three 8 KB pages the Pi and the Next hand file
+/* The file area of the NBNX file block, Next side (proto/nbnx.h): three 8 KB pages the Pi and the Next hand file
  * images across, and the sequence rules of the block. Portable C: built by z88dk and by cc for the host test
  * (next/tests/test_farea.c). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef FAREA_H
@@ -8,7 +8,7 @@
 
 /* Maps file page i (0..2) into MMU slot 7 (0xE000-0xFFFF). Callers put slot 7 back with screen_bank afterwards. */
 void fa_map(uint8_t i);
-/* Maps the page that holds image offset off (0..SLNX_FILE_MAX - 1) and returns its address in slot 7. */
+/* Maps the page that holds image offset off (0..NBNX_FILE_MAX - 1) and returns its address in slot 7. */
 uint8_t *fa_ptr(uint16_t off);
 /* Starts a write: F_SEQ goes odd (from its current value), F_WHO to none. A write the Next never ends with fa_end
  * is allowed: the chunks it adds after a Pi image before saving it, a load that fails, a file read only to check it.

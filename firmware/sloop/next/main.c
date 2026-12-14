@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* nextbox-sloop: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the sloop engine); this app
- * talks to it through the SLNX mailbox (v3): key events on the event ring (the keyboard ISR, kbd.h; their flags
+/* nextbox: the SLOOP app on the Next. The engine runs on the Pi (nextboxd with the fm1 engine); this app
+ * talks to it through the NBNX mailbox (v5): key events on the event ring (the keyboard ISR, kbd.h; their flags
  * byte keys.h keys_flags), commands on the
  * command ring (cmdring.h), the state on the state block (stread.h, model.h), the pattern images in the bulk pages
  * (applink.h al_slots). This file keeps the Z80 parts: the mailbox reads, the mapping, the frame wait, and the
  * dispatch of the keys into the screens; the link logic is applink.c (host-tested).
  *
- * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5400-0x5FFF, the
+ * Memory: docs/next-memory.md (the mailbox in MMU slot 1, the screen in bank 5, the stack at 0x5900-0x5FFF, the
  * IM2 table at 0x5800). mb_open, then kbd_start, then shared_map (the shared page over the ROM in slot 0: shared.h),
  * then scr_init; no ROM call after that. The screens run in banks seen through slots 6 and 7 (screens.h): main
  * calls a screen through its row of screen_tab, whose bank screen_map maps first, the screen shown last in each
@@ -67,7 +67,7 @@
 #include "mailbox.h"
 #include "cmdring.h"
 #include "stread.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "../proto/sloop_cmd.h"
 #include "scr.h"
 #include "model.h"
@@ -97,6 +97,7 @@
 #include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
 #include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
 #include "launch.h"              /* the launch of a release: banks 35 and 36 */
+#include "nb_release.h"          /* NB_FWID: the firmware id of mb_open */
 
 /* The stack: bank 5 between the tilemap and the tile definitions (docs/next-memory.md) */
 #pragma output REGISTER_SP = 0x6000
@@ -109,7 +110,7 @@
 #define SEL_WAIT    25            /* frames (500 ms) the state may lag behind a SLC_SELECT */
 #define SEL_NONE    0xFF
 
-static const char FWID[] = "sloop";
+static const char FWID[] = NB_FWID;
 static const char NOTYET[] = "NOT YET";
 static const char DRUMTRK[] = "DRUM TRACK";   /* ENV, LFO, SEL, ARP on the drum track (row 175) */
 
@@ -568,8 +569,8 @@ static void frame_wait(void)
         ;
     t0 = *(volatile uint8_t *)&kbd_ticks;
     app_frames++;
-    MB[SLNX_OFF_APP_HB] = (uint8_t)app_frames;
-    MB[SLNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
+    MB[NBNX_OFF_APP_HB] = (uint8_t)app_frames;
+    MB[NBNX_OFF_APP_HB + 1] = (uint8_t)(app_frames >> 8);
 }
 
 int main(void)
@@ -591,10 +592,10 @@ int main(void)
     if (app_list_page == 0xFF)
         app_list_page = 0;
     /* mb_open clears the header, not the state block: a page used before may hold an old state */
-    MB[SLNX_OFF_STATE_SEQ] = 0;
-    MB[SLNX_OFF_STATE_LEN] = 0;
-    MB[SLNX_OFF_STATE_LEN + 1] = 0;
-    MB[SLNX_OFF_STATE_VER] = 0;
+    MB[NBNX_OFF_STATE_SEQ] = 0;
+    MB[NBNX_OFF_STATE_LEN] = 0;
+    MB[NBNX_OFF_STATE_LEN + 1] = 0;
+    MB[NBNX_OFF_STATE_VER] = 0;
     nr_write(0x07, 0x03);        /* 28 MHz */
     kbd_fe = 0;                  /* border black */
     kbd_track = 0;
@@ -631,7 +632,7 @@ int main(void)
             if (rec_follow(app_view.rec))
                 switched();
         }
-        al_frame(&app_link, MB[SLNX_OFF_PI_HB] | (uint16_t)MB[SLNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
+        al_frame(&app_link, MB[NBNX_OFF_PI_HB] | (uint16_t)MB[NBNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
         diff |= slots();
         if ((diff & SLD_MSG) && !full && app_view.msg[0]) {   /* a new SLOOP message (not the one of the start) */
             memcpy(app_msg, app_view.msg, sizeof app_msg);

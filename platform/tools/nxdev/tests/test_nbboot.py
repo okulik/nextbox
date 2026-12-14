@@ -161,9 +161,9 @@ def test_binary(n=45000, seed=1):
 test_binary.__test__ = False
 
 
-def current_line(ver, binary, fwid=FWID):
+def current_line(ver, binary):
     """The `current` file of an install: the version, the SHA-256 in hex, the file name, a newline."""
-    return "%s %s nextboxd-%s-%s\n" % (ver, hashlib.sha256(binary).hexdigest(), fwid, ver)
+    return "%s %s nextboxd-%s\n" % (ver, hashlib.sha256(binary).hexdigest(), ver)
 
 
 class NextModel:
@@ -274,10 +274,9 @@ class LoaderCase(unittest.TestCase):
         self.stubborn = set()
         self.rc = None
         self.bin = test_binary()
-        self.folder = os.path.join(self.home, FWID)
-        self.name = "nextboxd-%s-%s" % (FWID, VER)
-        self.path = os.path.join(self.folder, self.name)
-        self.current = os.path.join(self.folder, "current")
+        self.name = "nextboxd-%s" % VER
+        self.path = os.path.join(self.home, self.name)
+        self.current = os.path.join(self.home, "current")
 
     def set_mounts(self, text):
         with open(self.mounts, "w") as f:
@@ -288,18 +287,35 @@ class LoaderCase(unittest.TestCase):
         self.model = NextModel(self.fake, hdr, self.z, **kw)
         return self.model
 
-    def install(self, ver=VER, binary=None, line=None, fwid=FWID):
-        """An earlier install in the folder: the binary and `current` (line: its text, default the right one)."""
+    def install(self, ver=VER, binary=None, line=None):
+        """An earlier install in home: the binary and `current` (line: its text, default the right one)."""
         binary = self.bin if binary is None else binary
-        folder = os.path.join(self.home, fwid)
-        os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, "nextboxd-%s-%s" % (fwid, ver))
+        os.makedirs(self.home, exist_ok=True)
+        path = os.path.join(self.home, "nextboxd-%s" % ver)
         with open(path, "wb") as f:
             f.write(binary)
         os.chmod(path, 0o755)
-        with open(os.path.join(folder, "current"), "w") as f:
-            f.write(current_line(ver, binary, fwid) if line is None else line)
+        with open(self.current, "w") as f:
+            f.write(current_line(ver, binary) if line is None else line)
         return path
+
+    def old_folder(self):
+        """A folder inside home as the earlier per-firmware layout left it: {path: bytes} of its files."""
+        d = os.path.join(self.home, "otherfw")
+        os.makedirs(d, exist_ok=True)
+        files = {os.path.join(d, "nextboxd-otherfw-v0.5.99"): b"old layout", os.path.join(d, "current"): b"v0.5.99"}
+        for p, b in files.items():
+            with open(p, "wb") as f:
+                f.write(b)
+        os.chmod(os.path.join(d, "nextboxd-otherfw-v0.5.99"), 0o755)
+        return files
+
+    def assert_files(self, files):
+        for p, b in files.items():
+            with open(p, "rb") as f:
+                self.assertEqual(f.read(), b, p)
+        self.assertEqual(sorted(os.listdir(os.path.dirname(next(iter(files))))),
+                         sorted(os.path.basename(p) for p in files))
 
     def popen(self, args, **kw):
         self.popens.append((args, kw))
@@ -343,17 +359,18 @@ class LoaderCase(unittest.TestCase):
         self.assertTrue(kw["close_fds"])
         self.assertEqual(kw["stdin"], subprocess.DEVNULL)
         self.assertEqual(kw["stderr"], subprocess.STDOUT)
-        self.assertEqual(kw["stdout"].name, os.path.join(self.tmp, "nextboxd-%s.log" % FWID))
+        self.assertEqual(kw["stdout"].name, os.path.join(self.tmp, "nextboxd.log"))
 
     def assert_installed(self):
         with open(self.path, "rb") as f:
             self.assertEqual(f.read(), self.bin)
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o755)
         self.assertEqual(self.read_current(), current_line(VER, self.bin))
-        self.assertEqual(self.listing(), sorted(["current", self.name]))
+        files = [n for n in self.listing() if not os.path.isdir(os.path.join(self.home, n))]
+        self.assertEqual(files, sorted(["current", self.name]))           # folders inside home: assert_files
 
     def listing(self):
-        return sorted(os.listdir(self.folder)) if os.path.isdir(self.folder) else []
+        return sorted(os.listdir(self.home)) if os.path.isdir(self.home) else []
 
     def read_current(self):
         with contextlib.suppress(OSError), open(self.current) as f:
@@ -389,7 +406,7 @@ class TestFormat(unittest.TestCase):
             self.assertNotIn(name, c)
         for py, cname in PY_NAMES.items():
             self.assertEqual(getattr(nbboot, py), c[cname], py)
-        self.assertEqual(c["NBPL_H_FWID"] + 8, c["NBPL_H_VER"])          # SLNX_FWID_LEN
+        self.assertEqual(c["NBPL_H_FWID"] + 8, c["NBPL_H_VER"])          # NBNX_FWID_LEN
         self.assertEqual(c["NBB_S2"] + c["NBPL_S2_MAX"] + 1, c["NBB_S1_READ"])
         self.assertLessEqual(c["NBB_S1_READ"] + 7, c["NBB_XFER_MAX"])
         self.assertEqual(c["NBB_ERR"] + 1, c["NBB_RO"])
@@ -428,13 +445,21 @@ class TestLoader(LoaderCase):
         m = self.stage()
         self.assertGreater(m.chunks, len(RING))                    # the ring wraps
         self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(sorted(os.listdir(self.home)), ["current", "nextboxd-" + VER])
+        with open(os.path.join(self.home, "current")) as f:
+            self.assertEqual(f.read(), "%s %s nextboxd-%s\n" % (VER, hashlib.sha256(self.bin).hexdigest(), VER))
         self.assert_installed()
         self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
         self.assertEqual(self.sram(0x10A1), 6)
         self.assertEqual(self.sram(0x10A2), 0)
         self.assertEqual(self.sram(0x10A0), m.chunks)
         self.assert_started()
-        self.assertEqual(os.listdir(self.tmp), ["nextboxd-%s.log" % FWID])
+
+    def test_log_is_tmp_nextboxd_log(self):
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(self.popens[0][1]["stdout"].name, os.path.join(self.tmp, "nextboxd.log"))
+        self.assertEqual(os.listdir(self.tmp), ["nextboxd.log"])
 
     def test_gzip_payload(self):
         self.stage(comp=2)
@@ -449,13 +474,13 @@ class TestLoader(LoaderCase):
 
     def test_installed_and_current_just_starts(self):
         self.install()
-        before = {n: os.stat(os.path.join(self.folder, n)).st_mtime_ns for n in self.listing()}
+        before = {n: os.stat(os.path.join(self.home, n)).st_mtime_ns for n in self.listing()}
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
         self.assertEqual(self.ring_reads(), [])
         self.assertEqual(m.filled, 0)
         self.assertEqual(m.states, [1, 3, 5, 6])
-        self.assertEqual({n: os.stat(os.path.join(self.folder, n)).st_mtime_ns for n in self.listing()}, before)
+        self.assertEqual({n: os.stat(os.path.join(self.home, n)).st_mtime_ns for n in self.listing()}, before)
         self.assertEqual((self.syncs, self.calls), (0, []))
         self.assert_started()
 
@@ -468,7 +493,7 @@ class TestLoader(LoaderCase):
         for (_, ino, name), size in zip(replaces, (len(self.bin), len(current_line(VER, self.bin))), strict=True):
             i = ev.index(("replace", ino, name))
             self.assertIn(("fsync", ino, size, False), ev[:i], name)         # the whole file, before its rename
-            folder = os.stat(self.folder).st_ino
+            folder = os.stat(self.home).st_ino
             self.assertIn(("fsync", folder, mock.ANY, True), ev[i:], name)    # the folder, after it
         self.assert_installed()
 
@@ -503,7 +528,7 @@ class TestLoader(LoaderCase):
         self.assert_started()
 
     def test_current_names_missing_file(self):
-        os.makedirs(self.folder)
+        os.makedirs(self.home)
         with open(self.current, "w") as f:
             f.write(current_line(VER, self.bin))
         m = self.stage()
@@ -581,7 +606,7 @@ class TestLoader(LoaderCase):
     def test_stray_part_ignored(self):
         self.install()
         for n in (self.name + ".part", "current.part"):
-            with open(os.path.join(self.folder, n), "wb") as f:
+            with open(os.path.join(self.home, n), "wb") as f:
                 f.write(b"half")
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
@@ -604,16 +629,49 @@ class TestLoader(LoaderCase):
         self.assert_installed()
         self.assert_started()
 
-    def test_old_binaries_of_this_fwid_removed(self):
-        other = self.install("v9", b"other firmware", fwid="otherfw")
-        os.makedirs(self.folder)
-        for v in ("v0.1", "v0.2.part"):
-            with open(os.path.join(self.folder, "nextboxd-%s-%s" % (FWID, v)), "wb") as f:
+    def test_other_binaries_of_the_folder_removed(self):
+        os.makedirs(self.home)
+        for n in ("nextboxd-v1", "nextboxd-v2.part", "nextboxd-x"):
+            with open(os.path.join(self.home, n), "wb") as f:
                 f.write(b"x")
+        files = self.old_folder()
         self.stage()
         self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(self.listing(), sorted(["current", self.name, "otherfw"]))
+        self.assert_files(files)                                     # a folder inside home is left alone
+
+    def test_release_subfolders_left_alone(self):
+        files = self.old_folder()
+        for step, ver, states in (("install", VER, [1, 2, 4, 7, 5, 6]), ("start", VER, [1, 3, 5, 6]),
+                                  ("upgrade", "v9.9.9", [1, 2, 4, 7, 5, 6])):
+            with self.subTest(step):
+                self.popens = []
+                if step == "upgrade":
+                    self.bin = test_binary(seed=2)
+                m = self.stage(ver=ver)
+                self.assertEqual(self.run_loader(), 0)
+                self.assertEqual(m.states, states)
+                self.assertEqual(self.listing(), sorted(["current", "nextboxd-" + ver, "otherfw"]))
+                self.assert_files(files)
+
+    def test_daemon_in_release_subfolder_stopped(self):
+        files = self.old_folder()
+        exe = os.path.join(self.home, "otherfw", "nextboxd-otherfw-v0.5.99")
+        self.running(91, exe)
+        self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual([k[:2] for k in self.kills], [(91, signal.SIGTERM)])
+        self.assert_files(files)                                     # stopped, its file kept
+        self.assert_started()
+
+    def test_same_version_other_binary_sent_again(self):
+        self.install(binary=b"another build")                       # `current` names VER with its hash
+        m = self.stage()
+        self.assertEqual(self.run_loader(), 0)
+        self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
+        self.assertEqual(m.filled, m.chunks)
         self.assert_installed()
-        self.assertTrue(os.path.exists(other))                        # another firmware's install stays
+        self.assert_started()
 
     def test_rw_mode_syncs_without_persist(self):
         self.install("v1.0.0", b"version A")
@@ -628,6 +686,7 @@ class TestLoader(LoaderCase):
     def test_ro_mode_runs_persist_and_stages_deletes(self):
         self.set_mounts(MOUNTS_RO)
         old = self.install("v1.0.0", b"version A")
+        files = self.old_folder()
         m = self.stage()
         self.fake.sram[BASE + 0x10A3] = 0
         self.assertEqual(self.run_loader(), 0)
@@ -636,10 +695,11 @@ class TestLoader(LoaderCase):
         self.assertEqual(args, list(PERSIST))
         for k in ("stdin", "stdout", "stderr"):
             self.assertEqual(kw[k], subprocess.DEVNULL, k)               # the console carries only NB-E
-        self.assertEqual(listing, sorted(["current", self.name]))        # persisted after the install and removal
+        self.assertEqual(listing, sorted(["current", self.name, "otherfw"]))  # persisted after the install, removal
         self.assertEqual(cur, current_line(VER, self.bin))
         with open(self.deletes) as f:
-            self.assertEqual(f.read(), old + "\n")
+            self.assertEqual(f.read(), old + "\n")                       # the flat file only, not the folder
+        self.assert_files(files)
         self.assertEqual(self.syncs, 0)
         self.assertEqual(self.sram(0x10A3), 1)
         self.assertEqual(m.states, [1, 2, 4, 7, 5, 6])
@@ -787,14 +847,17 @@ class TestLoader(LoaderCase):
         self.assertEqual((self.kills, self.popens), ([], []))
 
     def test_other_release_dir_daemon_killed(self):
-        other = self.install("v9", b"other firmware", fwid="otherfw")
-        self.running(89, other)
+        # any executable under home, at any depth and by any name, but ours
+        exes = {87: os.path.join(self.home, "nextboxd-v9"), 88: os.path.join(self.home, "a", "b", "tool")}
+        for pid, exe in exes.items():
+            self.running(pid, exe)
         self.running(90, "/usr/bin/python3")
+        self.running(92, self.home + "x/nextboxd-v1")           # beside home, not under it
         self.stage()
         self.assertEqual(self.run_loader(), 0)
-        self.assertEqual([k[:2] for k in self.kills], [(89, signal.SIGTERM)])
-        self.assertTrue(os.path.exists(other))                  # stopped, its install kept
+        self.assertEqual(sorted(k[:2] for k in self.kills), [(87, signal.SIGTERM), (88, signal.SIGTERM)])
         self.assertTrue(os.path.isdir(os.path.join(self.proc, "90")))
+        self.assertTrue(os.path.isdir(os.path.join(self.proc, "92")))
         self.assert_started()
 
     def test_tmp_daemon_of_old_model_killed(self):
@@ -826,10 +889,11 @@ class TestLoader(LoaderCase):
         self.running(60, self.path + " (deleted)")              # not the installed file: stopped
         self.running(61, os.path.join(self.tmp, "nextboxd-%s-v0 (deleted)" % FWID))
         self.running(62, os.path.join(self.home, "otherfw", "nextboxd-otherfw-v1 (deleted)"))
+        self.running(63, os.path.join(self.home, "nextboxd-v0 (deleted)"))
         m = self.stage()
         self.assertEqual(self.run_loader(), 0)
         self.assertEqual(sorted(k[:2] for k in self.kills),
-                         [(60, signal.SIGTERM), (61, signal.SIGTERM), (62, signal.SIGTERM)])
+                         [(60, signal.SIGTERM), (61, signal.SIGTERM), (62, signal.SIGTERM), (63, signal.SIGTERM)])
         self.assertEqual(m.states, [1, 3, 6])
         self.assertEqual(self.popens, [])
 
@@ -877,9 +941,9 @@ class TestLoader(LoaderCase):
 
     @unittest.skipIf(os.geteuid() == 0, "root writes anywhere")
     def test_install_folder_read_only_exit_8(self):
-        os.makedirs(self.folder)
-        os.chmod(self.folder, 0o555)
-        self.addCleanup(os.chmod, self.folder, 0o755)
+        os.makedirs(self.home)
+        os.chmod(self.home, 0o555)
+        self.addCleanup(os.chmod, self.home, 0o755)
         self.stage()
         self.assertEqual(self.run_loader(), 8)
         self.assertEqual(self.ring_reads(), [])
@@ -895,12 +959,9 @@ class TestLoader(LoaderCase):
                 self.assertEqual(m.states, [1])
                 self.assertEqual(self.sram(0x10A2), 9)
         with self.subTest("8 characters"):
-            self.folder = os.path.join(self.home, "Ab3_5678")
-            self.name = "nextboxd-Ab3_5678-%s" % VER
-            self.path = os.path.join(self.folder, self.name)
             self.stage(fwid="Ab3_5678")
             self.assertEqual(self.run_loader(), 0)
-            self.assertTrue(os.path.exists(self.path))
+            self.assert_installed()                             # the firmware id names no path
         self.assertFalse(os.path.exists(os.path.join(self.dir, "x")))
 
     def test_unknown_format_exit_9(self):
@@ -1103,10 +1164,12 @@ def fresh_via_line(test, src, blob=pack_loader):
         with open(pidf) as f, contextlib.suppress(OSError, ValueError):
             os.kill(int(f.read()), signal.SIGTERM)
     test.assertTrue(r.stdout.endswith("NB-E0\n"), r.stdout + r.stderr)
-    folder = os.path.join(paths["home"], FWID)
-    with open(os.path.join(folder, "nextboxd-%s-%s" % (FWID, VER)), "rb") as f:
+    home = paths["home"]
+    with open(os.path.join(home, "nextboxd-%s" % VER), "rb") as f:
         test.assertEqual(f.read(), binary)
-    with open(os.path.join(folder, "current")) as f:
+    test.assertEqual(sorted(os.listdir(home)), ["current", "nextboxd-%s" % VER])
+    test.assertTrue(os.path.exists(os.path.join(paths["tmp"], "nextboxd.log")))
+    with open(os.path.join(home, "current")) as f:
         test.assertEqual(f.read(), current_line(VER, binary))
     test.assertFalse(os.path.exists(paths["persist"]) or os.path.exists(paths["deletes"]))
     test.assertGreater(m.chunks, 1)

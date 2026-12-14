@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* lscreen: see launch.h. Bank 36 (SB_LSCREEN): the texts of spec 7 (rows 227-244, its failure table in both columns)
  * and the install screen, from the launch block LV in bank 5, which bank 35 (launch.c) fills; this bank reads no
- * other state and calls only scr.h (resident). The install screen: 80 x 32, the app font, the styles of SLOOP
- * default (scr_styles_m2, MONO): NEXTBOX SLOOP and the version on row 1 over a rule, the lines from row 6, the keys
- * on row 30.
+ * other state and calls only resident code (scr.h, nr_write16). The install screen: 80 x 32, the app font, the
+ * default styles (scr_styles_m2, MONO), under the header of ABOUT (home.c): the logo of Nextbox (12 x 6 tiles, its
+ * colours in the style PAL_MSG), NEXTBOX at 2 x beside it, VERSION and the version under that, a rule on row 8; the
+ * lines from row 10, the keys on row 30. Once the screen is gone the default styles come back (lscreen_frame).
  *
  * zsdcc: the table of this bank is reached through a function and its strings go straight to the calls (a banked
  * address split into bytes is refused by z80asm, docs/next-memory.md); no division (library code would go resident).
@@ -17,14 +18,26 @@
 #include "launch.h"
 #include "scr.h"
 #include "nbboot.h"               /* NBB_S_*, and through it nbpl.h: NBB_E_* */
+#include "kbd.h"                  /* nr_write */
 #include "nb_release.h"           /* NB_VERSION_UC, NB_INSTALL_NEX */
+#include "nextbox_logo.h"         /* after the pragmas: its tables in this bank */
 #include "../../../platform/proto/nbver.h"
 
-#define LS_X      2               /* the text */
-#define LS_HEAD_Y 1               /* NEXTBOX SLOOP and the version */
-#define LS_VER_X  (LS_X + 16)
-#define LS_RULE_Y 2
+#define LS_X      2               /* the lines */
+#define LS_LOGO_X 2               /* the header (as ABOUT, home.h AB_*): the logo, NB_LOGO_W x NB_LOGO_H tiles */
+#define LS_LOGO_Y 1
+#define LS_NAME_X 16              /* NEXTBOX at 2 x beside it, on 2 rows */
+#define LS_NAME_Y 1
+#define LS_VER_X  16              /* VERSION and the version, cut at LS_VER_N characters */
+#define LS_VER_Y  4
+#define LS_VER_N  40
+#define LS_RULE_Y 8
 #define LS_KEYS_Y 30
+#define LS_TNAME  ((uint8_t)164)  /* + 4 k: the letter k of NEXTBOX at 2 x (N E X T B O), as scr_glyph_big lays it */
+#define LS_NAME_N 7               /* the letters of NEXTBOX, 6 kinds: the second X has the tiles of the first */
+#define LS_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))   /* + t: the different tiles of the logo, to tile 255 */
+#define LS_LOGO_PAL PAL_MSG       /* the style the logo is drawn in: its colours go there */
+typedef char ls_tiles_fit[LS_TNAME + 4 * 6 <= LS_TLOGO ? 1 : -1];
 #define CH_0      48
 #define CH_LA     97              /* a */
 #define CH_LZ     122             /* z */
@@ -33,7 +46,7 @@
  * Code 1 and the codes not here: THE PI LOADER FAILED (E<n>), PI: LOADER FAILED E<n>. NBB_E_PERSIST is no failure
  * (nextboxd still runs): its lines show under INSTALLED, and its status text if it ever comes as one. */
 typedef struct { uint8_t code; const char *bar, *a, *b; } ls_fail_t;
-static const char LS_LOG[] = "ITS LOG: /TMP/NEXTBOXD-SLOOP.LOG ON THE PI";
+static const char LS_LOG[] = "ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI";
 static const char LS_NDNA[] = "NEXTBOXD DOES NOT ANSWER";
 static const char LS_NDNS[] = "NEXTBOXD DID NOT START";
 static const char LS_TS[] = "TRANSFER STOPPED";
@@ -188,10 +201,82 @@ static void ls_line(uint8_t y, const char *s, uint8_t pal)
 }
 
 /* The rows of the lines (the keys on LS_KEYS_Y); a row without text in a state is written blank */
-#define LS_Y0 6
-#define LS_Y1 8
-#define LS_Y2 10
-#define LS_Y3 11
+#define LS_Y0 10
+#define LS_Y1 12
+#define LS_Y2 14
+#define LS_Y3 15
+
+/* The tables of the logo, through functions (a banked address kept in a local may be split into bytes) */
+static const uint8_t *ls_logo_tiles(void)
+{
+    return NB_LOGO_TILES;
+}
+
+static const uint8_t *ls_logo_map(void)
+{
+    return NB_LOGO_MAP;
+}
+
+static const uint16_t *ls_logo_rgb(void)
+{
+    return NB_LOGO_RGB;
+}
+
+/* s (NEXTBOX) at 2 x at the place of the name: each letter the tiles of the first like it, defined with it (s comes
+ * as an argument: zsdcc splits the banked address of a string indexed in place into bytes, which z80asm refuses) */
+static void ls_name(const char *s)
+{
+    uint8_t b[4 * LS_NAME_N], i, j;
+
+    for (i = 0; i < LS_NAME_N; i++) {
+        for (j = 0; s[j] != s[i]; j++)
+            ;
+        if (j == i)
+            scr_glyph_big((uint8_t)(LS_TNAME + 4 * i), (uint8_t)s[i], ART_INK, ART_BG);
+        j = (uint8_t)(LS_TNAME + 4 * j);
+        b[2 * i] = j;
+        b[2 * i + 1] = (uint8_t)(j + 1);
+        b[2 * LS_NAME_N + 2 * i] = (uint8_t)(j + 2);
+        b[2 * LS_NAME_N + 2 * i + 1] = (uint8_t)(j + 3);
+    }
+    scr_tiles(LS_NAME_X, LS_NAME_Y, b, 2 * LS_NAME_N, PAL_WHITE);
+    scr_tiles(LS_NAME_X, LS_NAME_Y + 1, b + 2 * LS_NAME_N, 2 * LS_NAME_N, PAL_WHITE);
+}
+
+/* The header, on a blank screen: the logo (its tiles and its colours, LV.logo), NEXTBOX at 2 x, the version, the
+ * rule */
+static void ls_header(void)
+{
+    const uint8_t *t = ls_logo_tiles(), *m = ls_logo_map();
+    const uint16_t *c = ls_logo_rgb();
+    const char *s;
+    char *d;
+    uint8_t b[LS_VER_N + 1], i, j;
+
+    nr_write(0x43, 0x30);         /* the first tilemap palette, auto-increment (scr.c PAL_CTRL_TM1) */
+    nr_write(0x40, LS_LOGO_PAL << 4);
+    for (i = 0; i < NB_LOGO_NCOL; i++, c++) {
+        nr_write(0x44, (uint8_t)(*c >> 1));
+        nr_write(0x44, (uint8_t)(*c & 1));
+    }
+    LV.logo = 1;
+    for (i = 0; i < NB_LOGO_NT; i++, t += 32)
+        memcpy(scr_tiledef((uint8_t)(LS_TLOGO + i)), t, 32);
+    for (j = 0; j < NB_LOGO_H; j++, m += NB_LOGO_W) {
+        for (i = 0; i < NB_LOGO_W; i++)
+            b[i] = (uint8_t)(LS_TLOGO + m[i]);
+        scr_tiles(LS_LOGO_X, (uint8_t)(LS_LOGO_Y + j), b, NB_LOGO_W, LS_LOGO_PAL);
+    }
+    ls_name("NEXTBOX");
+    s = "VERSION " NB_VERSION_UC;
+    d = (char *)b;
+    i = LS_VER_N;
+    while (i-- && (*d = *s++) != 0)
+        d++;
+    *d = 0;
+    scr_text(LS_VER_X, LS_VER_Y, (const char *)b, PAL_G4);
+    scr_tfill(0, LS_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
+}
 
 void lscreen_draw(void)
 {
@@ -203,9 +288,7 @@ void lscreen_draw(void)
         return;
     if (LV.full) {
         scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
-        scr_text(LS_X, LS_HEAD_Y, "NEXTBOX SLOOP", PAL_WHITE);
-        scr_text(LS_VER_X, LS_HEAD_Y, NB_VERSION_UC, PAL_G3);
-        scr_tfill(0, LS_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
+        ls_header();
         LV.full = 0;
         LV.dirty = 1;
     }
@@ -273,8 +356,13 @@ void lscreen_draw(void)
 
 void lscreen_frame(uint8_t r) __z88dk_fastcall
 {
-    if (LV.ui == LV_ASK || LV.ui == LV_KEPT || LV.ui == LV_INSTALL)
+    if (LV.ui == LV_ASK || LV.ui == LV_KEPT || LV.ui == LV_INSTALL) {
         lscreen_draw();
-    else
-        lscreen_status(r);
+        return;
+    }
+    if (LV.logo) {                    /* the install screen is gone: PAL_MSG as it was */
+        scr_styles(scr_styles_m2);
+        LV.logo = 0;
+    }
+    lscreen_status(r);
 }

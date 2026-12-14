@@ -3,7 +3,7 @@
 """make filesmoke: a song saved to the Next's card, a new song, the song opened again from the card, saved again; run on
 the Pi (plan 4 task 16, spec 13 row 110).
 
-Needs nextbox-sloop running on the Next, attached, stopped and on TRACKS (or a screen BREAK leaves), nobody at the
+Needs nextbox running on the Next, attached, stopped and on TRACKS (or a screen BREAK leaves), nobody at the
 keys, and nextboxd started with --dump-dir DIR (NEXTBOXD_ARGS="--dump-dir /tmp/nbdump"): nextboxd then writes every
 song image it makes as DIR/made-N.nxb and every one it takes as DIR/took-N.nxb (engine_sloop.c). filesmoke types keys
 into the app as a person would: with the Z80 paused (pidbg), it appends UI key codes to the app's key ring at
@@ -24,7 +24,7 @@ the song name, the file job, OPEN's list) at the addresses of the build's map
   5. SAVE again: one new made-N.nxb.
 Expected: the image taken equals the first one made, byte for byte (the card gave back what was written), and the
 second one made equals the first (load and save change nothing). The image taken, the card's bytes as the app read
-them, is copied to --out for the acceptance test on the Mac (make filesmoke: test_sloop_files --accept).
+them, is copied to --out for the acceptance test on the Mac (make filesmoke: test_fm1_files --accept).
 
 It also prints what it measured: each job's time (from the key to the end of the file job, and SAVING to SAVED as the
 corner shows it), the longest frame while it ran (the app's heartbeat, polled: a frame is 20 ms of kbd_ticks, which
@@ -56,7 +56,7 @@ PERIOD_NS = 1451247          # 64 frames at 44,100 Hz: render CPU = period_ns_av
 POLL_S = 0.002
 STATS_S = 0.1
 
-# The mailbox (platform/proto/slnx.h)
+# The mailbox (platform/proto/nbnx.h)
 OFF_APP_HB = 0x06
 OFF_STATE_SEQ, OFF_STATE = 0x700, 0x710
 # The state block (firmware/sloop/proto/sloop_state.h)
@@ -142,7 +142,7 @@ def tm_jobs_text(tm):
 
 
 def args_from_map(lines):
-    """filesmoke's address arguments from the lines of nextbox-sloop.map. Refuses a map without one of them, or whose
+    """filesmoke's address arguments from the lines of nextbox.map. Refuses a map without one of them, or whose
     key ring is not laid out as kbd.asm has it (head, tail, the drop count, then the ring after them)."""
     sym = {}
     for ln in lines:

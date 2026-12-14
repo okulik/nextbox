@@ -9,20 +9,22 @@ and payload layouts, the states and the codes are nbpl.h's (the tests check the 
 run() returns the exit code, which stage 1 passes on as `NB-E<n>`, and writes it to ERR. Its order:
 1. STATE 1; the header copy: an unknown format or compression, a firmware id that is not [A-Za-z0-9_]{1,8} or a
    version that is not [A-Za-z0-9._-]{1,32}: 9. lzma for an xz payload (none: 2, before any process is touched).
-2. The running nextboxd processes (spec 7, row 237): ours is <home>/<fwid>/nextboxd-<fwid>-<version> running with the
-   header's hash; the dev service is left alone; any other <home>/*/nextboxd-* or <tmp>/nextboxd-* (the earlier
-   model, whose file is removed too) gets SIGTERM, then SIGKILL after 3 s.
-3. Installed and current: <home>/<fwid>/current names this version, the header's SHA-256 and the file, and the file
-   has that SHA-256 (hashed at every run, row 235): STATE 3, the other nextboxd-<fwid>-* of the folder removed.
-   Otherwise: the install folder made and writable (else 8, before the transfer). Only when the file lacks that
-   SHA-256: STATE 2 and the chunks as the Next puts them in the ring (no new chunk for 10 s: 5), STATE 4, unpacked in
-   memory and hashed (a broken stream or another SHA-256: 6). Then NBB_RO and STATE 7: the binary written to .part
-   (mode 755, fsynced) and renamed (when the file has the SHA-256 already: only its mode set), `current` the same way,
-   the folder fsynced after each rename, the other nextboxd-<fwid>-* of the folder removed; RW mode: sync(); RO
-   overlay mode: `persist` (AlpineNext's nextpi-admin_persist --yes), a failure remembered as 10. A write that fails:
-   8. In RO overlay mode every removed path is also added to `deletes`, which the persist applies.
+2. The running nextboxd processes (spec 7, rows 237, 259): ours is <home>/nextboxd-<version> running with the
+   header's hash; the dev service is left alone; any other executable under <home>/ (at any depth) or a
+   <tmp>/nextboxd-* (whose file is removed too) gets SIGTERM, then SIGKILL after 3 s. One release per Pi.
+3. Installed and current: <home>/current names this version, the header's SHA-256 and the file, and the file has
+   that SHA-256 (hashed at every run, row 235): STATE 3, the other nextboxd-* files of <home> removed.
+   Otherwise: <home> made and writable (else 8, before the transfer). Only when the file lacks that SHA-256: STATE 2
+   and the chunks as the Next puts them in the ring (no new chunk for 10 s: 5), STATE 4, unpacked in memory and
+   hashed (a broken stream or another SHA-256: 6). Then NBB_RO and STATE 7: the binary written to .part (mode 755,
+   fsynced) and renamed (when the file has the SHA-256 already: only its mode set), `current` the same way, the
+   folder fsynced after each rename, the other nextboxd-* files of <home> removed; RW mode: sync(); RO overlay mode:
+   `persist` (AlpineNext's nextpi-admin_persist --yes), a failure remembered as 10. A write that fails: 8. In RO
+   overlay mode every removed path is also added to `deletes`, which the persist applies. Folders inside <home> are
+   never touched.
 4. The dev service or ours running: STATE 6, nothing started. Otherwise STATE 5 and the start in its own session with
-   a new log in <tmp>; alive after 1 s: STATE 6, else 7 (noexec: 8). The result is 0, or 10 after a failed persist.
+   a new log, <tmp>/nextboxd.log; alive after 1 s: STATE 6, else 7 (noexec: 8). The result is 0, or 10 after a failed
+   persist.
 Any other exception: 1. A .part is never left behind. Every SPI transaction holds `lock`, runs at 2 MHz and is at
 most 4,096 bytes.
 
@@ -132,13 +134,13 @@ def write_file(path, data, mode, parts):
     fsync_dir(os.path.dirname(path))
 
 
-def clean(folder, fw, path, ro, deletes):
-    """Removes every nextboxd-<fwid>-* of the folder but `path` (the one `current` names): older versions, stray
-    .part files. In RO overlay mode each removed path is also added to `deletes`, AlpineNext's staged deletion list,
-    which the next persist applies to the card."""
+def clean(folder, path, ro, deletes):
+    """Removes every nextboxd-* file of the folder but `path` (the one `current` names): older versions, other
+    firmware, stray .part files; folders are left alone. In RO overlay mode each removed path is also added to
+    `deletes`, AlpineNext's staged deletion list, which the next persist applies to the card."""
     removed = []
-    for e in glob.glob(f"{folder}/nextboxd-{fw}-*"):
-        if e != path:
+    for e in glob.glob(f"{folder}/nextboxd-*"):
+        if e != path and os.path.isfile(e):
             with suppress(OSError):
                 os.unlink(e)
                 removed.append(e)
@@ -221,17 +223,15 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
         except ImportError:
             return E_NOLZMA
         unpack = lzma.decompress
-    fw, ver = fw.decode(), ver.decode()
-    folder = f"{home}/{fw}"
-    name = f"nextboxd-{fw}-{ver}"
-    path = f"{folder}/{name}"
+    ver = ver.decode()
+    name = f"nextboxd-{ver}"
+    path = f"{home}/{name}"
     line = f"{ver} {sha.hex()} {name}\n"
 
     # the running nextboxd processes (row 237); readlink gives "<path> (deleted)" for a file gone or replaced, so
     # ours must be the exact path (and the running inode must have the hash)
     ours = dev = False
     old = []
-    other = re.compile(re.escape(home) + "/[^/]+/nextboxd-|" + re.escape(tmp) + "/nextboxd-")
     for x in glob.glob(proc + "/*/exe"):
         pid = x.split("/")[-2]
         if not pid.isdigit():
@@ -244,25 +244,25 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
             dev = True
         elif e == path and file_sha(x) == sha:
             ours = True
-        elif other.match(e):
+        elif e.startswith((home + "/", tmp + "/nextboxd-")):
             old.append(int(pid))
             if e.startswith(tmp + "/"):
                 with suppress(OSError):
-                    os.unlink(e)            # the earlier model kept its binary in /tmp: RAM
+                    os.unlink(e)            # a binary in /tmp: RAM
     stop(old, proc, clock, sleep, kill)
 
     r = 0
-    cur = f"{folder}/current"
+    cur = f"{home}/current"
     have = file_sha(path) == sha
     if have and read_text(cur) == line:
         boot.put(STATE, ST_HAVE)
-        clean(folder, fw, path, ro_mode(mounts), deletes)
+        clean(home, path, ro_mode(mounts), deletes)
     else:
         try:
-            os.makedirs(folder, exist_ok=True)
+            os.makedirs(home, exist_ok=True)
         except OSError:
             return E_WRITE
-        if not os.access(folder, os.W_OK):
+        if not os.access(home, os.W_OK):
             return E_WRITE
         if not have:
             # the binary is pulled only when the file is missing or another; with the right file and a wrong
@@ -289,7 +289,7 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
             write_file(cur, line.encode(), 0o644, parts)
         except OSError:
             return E_WRITE
-        clean(folder, fw, path, ro, deletes)
+        clean(home, path, ro, deletes)
         if ro:
             # the writes went to the overlay; the persist copies them to the card and applies the staged deletions
             # (it skips the overlay whiteouts of the removed files)
@@ -309,7 +309,7 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
         return r
     boot.put(STATE, ST_START)
     try:
-        log = open(f"{tmp}/nextboxd-{fw}.log", "wb")
+        log = open(f"{tmp}/nextboxd.log", "wb")
     except OSError:
         return E_START
     with log:
@@ -317,7 +317,7 @@ def go(boot, parts, home, tmp, proc, mounts, dev_exe, persist, deletes, popen, c
             p = popen([path], stdin=DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                       close_fds=True)
         except PermissionError:
-            return E_WRITE          # the install folder is noexec
+            return E_WRITE          # the release folder is noexec
         except OSError:
             return E_START
     sleep(T_ALIVE)

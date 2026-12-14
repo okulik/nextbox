@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The SLOOP state block: what the Pi engine writes into the SLNX state block (platform proto/slnx.h) once per
+/* The SLOOP state block: what the Pi engine writes into the NBNX state block (platform proto/nbnx.h) once per
  * period and the Next app copies. Shared by the Z80 app (z88dk) and the Pi engine: plain C, no includes, and no
  * apostrophes anywhere in this file.
  *
@@ -156,7 +156,7 @@
  * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, a key down in KEY (the
  * key of the song), a MUTE tile of MIX, a tap of MIX that set the tempo, SLC_PAGE (but on HOME), and TAKEN OK of a
  * song (which also sets SLS_CHG_SAVED to it); not a solo of MIX (as SLC_SOLO) nor its fills. An op answered
- * SLNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked
+ * NBNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked
  * AGAIN or said STOP FIRST, EMPTY or NOTHING TO UNDO; the other ops listed move it whenever taken (an SLC_EDIT field
  * off its screen too). SLS_CFG_CHG moves at SLC_USER SAVE and ERASE, an SLC_FAV that added or removed, an SLC_PAGE on
  * HOME that changed a setting, and TAKEN OK of the settings (which also sets SLS_CFG_SAVED to it). Both wrap at

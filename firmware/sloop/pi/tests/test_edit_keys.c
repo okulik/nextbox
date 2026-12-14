@@ -8,7 +8,7 @@
 #include <string.h>
 #include "t.h"
 #include "fresh.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_pattern.h"
@@ -41,10 +41,10 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 static uint8_t g_seq;
 static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
 {
-    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
-    unsigned sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
-    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    uint8_t c[NBNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
+    c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
     return sloop_command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
@@ -53,7 +53,7 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define VIEW(v)        slc(SLC_VIEW, (v), 0, 0, 0, 0)
 #define SEL(k)         slc(SLC_SELECT, (k), 0, 0, 0, 0)
 #define STEP(i, d)     slc(SLC_STEP, (i), (d), 0, 0, 0)
-#define OK             SLNX_RS_OK
+#define OK             NBNX_RS_OK
 
 static uint8_t g_s[SLS_LEN];
 static const uint8_t *st(void)
@@ -90,7 +90,7 @@ static void ev(uint8_t status, uint8_t d1, uint8_t d2)
  * and pad() events each come in a block of their own: an up in the block of its down waits for the block) */
 static void key(uint8_t p, int down, int oct, int holds)
 {
-    ev(down ? SLNX_EV_ON : SLNX_EV_OFF, p, flags(SLK_L_PLAY, oct, holds));
+    ev(down ? NBNX_EV_ON : NBNX_EV_OFF, p, flags(SLK_L_PLAY, oct, holds));
     blocks(1);
 }
 static void down(uint8_t p) { key(p, 1, 0, 0); }
@@ -103,7 +103,7 @@ static uint8_t key_of_lane(uint32_t l)
 }
 static void pad(uint32_t lane, int down_, int holds)
 {
-    ev(down_ ? SLNX_EV_ON | SLC_DRUMS : SLNX_EV_OFF | SLC_DRUMS, key_of_lane(lane) | SLK_KEY,
+    ev(down_ ? NBNX_EV_ON | SLC_DRUMS : NBNX_EV_OFF | SLC_DRUMS, key_of_lane(lane) | SLK_KEY,
        flags(SLK_L_PLAY, 0, holds));
     blocks(1);
 }
@@ -384,11 +384,11 @@ static uint64_t level_from_hold_at_hit_body(void)
     pad(0, 1, SLK_H0); blocks(2); pad(0, 0, SLK_H0);
     pad(1, 1, SLK_H1); blocks(2); pad(1, 0, SLK_H1);
     pad(2, 1, 0);                                     /* NORM, then hold 1 goes down while the pad is held */
-    ev(SLNX_EV_CTL | SLC_DRUMS, 0, flags(SLK_L_PLAY, 0, SLK_H1));
+    ev(NBNX_EV_CTL | SLC_DRUMS, 0, flags(SLK_L_PLAY, 0, SLK_H1));
     blocks(2);
     pad(2, 0, SLK_H1);
     pad(3, 1, SLK_H1);                                /* hold 1 still down: HARD; it goes up under the pad */
-    ev(SLNX_EV_CTL | SLC_DRUMS, 0, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_CTL | SLC_DRUMS, 0, flags(SLK_L_PLAY, 0, 0));
     pad(3, 0, 0);
     pad(6, 1, 0); pad(6, 0, 0);                       /* the CTL left no hold behind */
     pad(7, 1, SLK_H0 | SLK_H1); pad(7, 0, 0);         /* both: GHOST, as seq.c key_lvl reads OCT- first */
@@ -511,11 +511,11 @@ static uint64_t erase_chord_erases_all_notes_body(void)
     core_set_param(0, P_CHORD, 1);                    /* TRIAD, SCL off: C4 is C D# G */
     put_note(0, 0, 60); put_note(0, 1, 63); put_note(0, 2, 67); put_note(0, 3, 64);
     CHECK(VIEW(SLV_ERASE) == OK);
-    ev(SLNX_EV_ON, 60, flags(SLK_L_ERASE, 0, 0));
+    ev(NBNX_EV_ON, 60, flags(SLK_L_ERASE, 0, 0));
     CHECK(!on(0, 0) && !on(0, 1) && !on(0, 2) && on(0, 3) && note(0, 3, 0) == 64);
     CHECK(none_held(0));                              /* nothing played */
     CHECK(st()[SLS_ER] & SLS_ER_NOW);
-    ev(SLNX_EV_OFF, 60, flags(SLK_L_ERASE, 0, 0));
+    ev(NBNX_EV_OFF, 60, flags(SLK_L_ERASE, 0, 0));
     blocks(1);
     CHECK(!(st()[SLS_ER] & SLS_ER_NOW));
     CHECK(slc(SLC_UNDO, 0, 0, 0, 0, 0) == OK && on(0, 0) && on(0, 1) && on(0, 2));   /* one erase, one undo */
@@ -529,16 +529,16 @@ static uint64_t erase_drum_black_toggles_mute_body(void)
     uint8_t e = flags(SLK_L_ERASE, 0, 0);
     setup();
     CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_ERASE) == OK);
-    ev(SLNX_EV_ON | SLC_DRUMS, 1 | SLK_KEY, e);
+    ev(NBNX_EV_ON | SLC_DRUMS, 1 | SLK_KEY, e);
     CHECK(st()[SLS_ER] & SLS_ER_MUTE);
-    ev(SLNX_EV_OFF | SLC_DRUMS, 1 | SLK_KEY, e);
+    ev(NBNX_EV_OFF | SLC_DRUMS, 1 | SLK_KEY, e);
     CHECK(st()[SLS_ER] & SLS_ER_MUTE);                /* (the key up: nothing) */
-    ev(SLNX_EV_ON | SLC_DRUMS, key_of_lane(2) | SLK_KEY, e);
+    ev(NBNX_EV_ON | SLC_DRUMS, key_of_lane(2) | SLK_KEY, e);
     CHECK(i16(st(), SLS_DMUTE) == 1 << 2);
-    ev(SLNX_EV_OFF | SLC_DRUMS, key_of_lane(2) | SLK_KEY, e);
+    ev(NBNX_EV_OFF | SLC_DRUMS, key_of_lane(2) | SLK_KEY, e);
     CHECK(i16(st(), SLS_DMUTE) == 1 << 2);
-    ev(SLNX_EV_ON | SLC_DRUMS, 1 | SLK_KEY, e);       /* back to erasing */
-    ev(SLNX_EV_OFF | SLC_DRUMS, 1 | SLK_KEY, e);
+    ev(NBNX_EV_ON | SLC_DRUMS, 1 | SLK_KEY, e);       /* back to erasing */
+    ev(NBNX_EV_OFF | SLC_DRUMS, 1 | SLK_KEY, e);
     CHECK(!(st()[SLS_ER] & SLS_ER_MUTE) && i16(st(), SLS_DMUTE) == 1 << 2);
     return fresh_ok();
 }
@@ -553,8 +553,8 @@ static uint64_t down_up_same_block_hits_body(void)
     pad(3, 1, 0); pad(3, 0, 0);                       /* starts the loop */
     CHECK(peak(40) > 0);
     blocks(400);
-    ev(SLNX_EV_ON | SLC_DRUMS, key_of_lane(9) | SLK_KEY, flags(SLK_L_PLAY, 0, SLK_H1));   /* the same block */
-    ev(SLNX_EV_OFF | SLC_DRUMS, key_of_lane(9) | SLK_KEY, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_ON | SLC_DRUMS, key_of_lane(9) | SLK_KEY, flags(SLK_L_PLAY, 0, SLK_H1));   /* the same block */
+    ev(NBNX_EV_OFF | SLC_DRUMS, key_of_lane(9) | SLK_KEY, flags(SLK_L_PLAY, 0, 0));
     CHECK(peak(40) > 0);
     blocks(4);
     CHECK(lane_lvl(3) == SLP_LV_NORM && lane_lvl(9) == SLP_LV_HARD);
@@ -563,8 +563,8 @@ static uint64_t down_up_same_block_hits_body(void)
     blocks(200);
     CHECK((st()[SLS_REC] & SLS_R_REC) && st()[SLS_REC_TRK] == 0);
     uint32_t before = core_track_digest(0);
-    ev(SLNX_EV_ON, 67, flags(SLK_L_PLAY, 0, 0));      /* the same block */
-    ev(SLNX_EV_OFF, 67, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_ON, 67, flags(SLK_L_PLAY, 0, 0));      /* the same block */
+    ev(NBNX_EV_OFF, 67, flags(SLK_L_PLAY, 0, 0));
     CHECK(HELD(67) && core_keys_down() == 1u << 14);  /* its up waits for the block */
     blocks(1);
     CHECK(none_held(0) && core_keys_down() == 0);
@@ -573,8 +573,8 @@ static uint64_t down_up_same_block_hits_body(void)
     CHECK(slc(SLC_TRANSPORT, SLC_TR_STOP, 0, 0, 0, 0) == OK);
     blocks(4000);                                     /* (every tail gone) */
     CHECK(peak(20) == 0);
-    ev(SLNX_EV_ON, 67, flags(SLK_L_PLAY, 0, 0));
-    ev(SLNX_EV_OFF, 67, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_ON, 67, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_OFF, 67, flags(SLK_L_PLAY, 0, 0));
     CHECK(peak(40) > 0);
     return fresh_ok();
 }
@@ -725,24 +725,24 @@ static uint64_t other_layers_ignored_body(void)
     setup();
     uint32_t d = core_state_digest();
     for (int i = 0; i < 3; i++) {
-        ev(SLNX_EV_ON, 60, flags(L[i], 0, 0));
+        ev(NBNX_EV_ON, 60, flags(L[i], 0, 0));
         CHECK(none_held(0) && core_keys_down() == 0 && core_octave() == 0);
-        ev(SLNX_EV_OFF, 60, flags(L[i], 0, 0));
+        ev(NBNX_EV_OFF, 60, flags(L[i], 0, 0));
     }
     down(60);                                         /* its up in another layer still ends it */
-    ev(SLNX_EV_OFF, 60, flags(SLK_L_FX, 0, 0));
+    ev(NBNX_EV_OFF, 60, flags(SLK_L_FX, 0, 0));
     blocks(1);
     CHECK(none_held(0) && core_keys_down() == 0);
     ev(0xA0, 60, flags(SLK_L_PLAY, 0, 0));            /* not a key event */
-    ev(SLNX_EV_ON, 12 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_ON, 12 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));
     CHECK(HELD(65));                                  /* (a key number is a key on a synth track too) */
-    ev(SLNX_EV_OFF, 12 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_OFF, 12 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));
     blocks(1);
-    ev(SLNX_EV_ON, 27 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));    /* no such key */
-    ev(SLNX_EV_ON, 100, flags(SLK_L_PLAY, 0, 0));     /* out of the 27 keys at octave 0 */
-    ev(SLNX_EV_OFF, 30, flags(SLK_L_PLAY, 0, 0));     /* an up with no down */
-    ev(SLNX_EV_ON, 101, flags(SLK_L_PLAY, 4, 0));     /* octave 4 (SLK_OCT 7, never sent): SLOOP stops at 3 */
-    ev(SLNX_EV_ON, 12, flags(SLK_L_PLAY, -3, 0));     /* C3 at octave -3 (SLK_OCT 0, never sent): would be -4 */
+    ev(NBNX_EV_ON, 27 | SLK_KEY, flags(SLK_L_PLAY, 0, 0));    /* no such key */
+    ev(NBNX_EV_ON, 100, flags(SLK_L_PLAY, 0, 0));     /* out of the 27 keys at octave 0 */
+    ev(NBNX_EV_OFF, 30, flags(SLK_L_PLAY, 0, 0));     /* an up with no down */
+    ev(NBNX_EV_ON, 101, flags(SLK_L_PLAY, 4, 0));     /* octave 4 (SLK_OCT 7, never sent): SLOOP stops at 3 */
+    ev(NBNX_EV_ON, 12, flags(SLK_L_PLAY, -3, 0));     /* C3 at octave -3 (SLK_OCT 0, never sent): would be -4 */
     CHECK(none_held(0) && core_keys_down() == 0 && core_state_digest() == d);
     return fresh_ok();
 }
@@ -770,7 +770,7 @@ static uint64_t erase_op_retired_body(void)
     setup();
     put_note(0, 0, 60);
     CHECK(VIEW(SLV_ERASE) == OK);
-    CHECK(slc(SLC_ERASE, 0, 60, 1, 0, 0) == SLNX_RS_BADOP && on(0, 0));
+    CHECK(slc(SLC_ERASE, 0, 60, 1, 0, 0) == NBNX_RS_BADOP && on(0, 0));
     return fresh_ok();
 }
 static void test_erase_op_retired(void) { CHECK_FRESH(erase_op_retired_body); }

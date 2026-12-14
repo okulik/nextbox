@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* CRC-32 (IEEE 802.3, reflected, polynomial 0xEDB88320) of the SLNX file images: plain C99, shared by the Next app
+/* CRC-32 (IEEE 802.3, reflected, polynomial 0xEDB88320) of the NBNX file images: plain C99, shared by the Next app
  * (z88dk) and nextboxd. No apostrophes in this file (z88dk pragma pre-pass). Start with CRC32_INIT, feed the bytes
  * in any pieces, end with crc32_final. */
 #ifndef CRC32_H

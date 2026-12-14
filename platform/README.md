@@ -11,7 +11,7 @@ root).
   line and the debug server. The sound comes from an engine it links in.
 - **Next apps and libraries** (`next/`): the dev launcher, spike, hello, mbtest, and the shared pieces (keyboard
   scan, event ring, mailbox, frame helpers). Built with z88dk.
-- **The wire protocol** (`proto/slnx.h`): the frames and MIDI-shaped events both sides share.
+- **The wire protocol** (`proto/nbnx.h`): the frames and MIDI-shaped events both sides share.
 - **Dev tools** (`tools/`, `mk/devloop.mk`): `nxdev` (push, run, debug the Next over DZRP), `smoke.py`, the Pi
   helpers, the lint tools. See `docs/devloop.md` and `docs/pi-access.md`.
 
@@ -43,38 +43,38 @@ It registers its engine by appending to these variables (paths absolute, so the 
 | `MODULE_PY_TESTS` | directories of Python unit tests, run by the root `make test` |
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
 
-The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck. A module's `module.mk` in the repo this platform lives
-in is a worked example. The module's licence is its own; the platform never refers to a module (the boundary rule in
-LICENSING.md).
+The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck, and its guides to
+`DOCMETA_FILES` for `make lint-docs`. A module's `module.mk` in the repo this platform lives in is a worked example.
+The module's licence is its own; the platform never refers to a module (the boundary rule in LICENSING.md).
 
-## Mailbox v2 and engine hooks
+## The mailbox and engine hooks
 
-The Next app publishes an SLNX v2 mailbox page (`proto/slnx.h`); nextboxd attaches when its magic, version and
+The Next app publishes an NBNX v5 mailbox page (`proto/nbnx.h`); nextboxd attaches when its magic, version and
 firmware id fit (FWID all zero for a generic app, or equal to the engine's `fwid`) and APP_HB moves. The
 transports, all in that page:
 
 - **Event ring** (Z80 to Pi): MIDI-shaped events (status, d1, d2, tick), played through the engine's `note`, or passed raw to its `event` hook when it has one.
 - **Command ring** (Z80 to Pi): 8-byte entries (seq, op, five argument bytes, sum). The Pi answers each in
   REPLY_ST and REPLY_SEQ (status first); only the latest answer is kept. Commands still in the ring at an attach
-  are answered `SLNX_RS_DROPPED`, a bad sum `SLNX_RS_BADSUM`.
-- **State block** (Pi to Z80): up to `SLNX_STATE_MAX` bytes with a length and a layout version, written under
+  are answered `NBNX_RS_DROPPED`, a bad sum `NBNX_RS_BADSUM`.
+- **State block** (Pi to Z80): up to `NBNX_STATE_MAX` bytes with a length and a layout version, written under
   STATE_SEQ (odd while the Pi writes), at most every 20 ms and only the bytes that changed.
 
 The hook contract (`pi/src/engine.h`, each hook optional):
 
 - `fwid`: the firmware id the engine's app writes. NULL: nextboxd serves generic apps only.
 - `event(ev)`: one raw 4-byte event (status, d1, d2, tick), on the audio thread before each block, in ring order.
-  When set, nextboxd calls `note` for none of them; NULL: it decodes `SLNX_EV_ON` and `SLNX_EV_OFF` into `note` and
+  When set, nextboxd calls `note` for none of them; NULL: it decodes `NBNX_EV_ON` and `NBNX_EV_OFF` into `note` and
   ignores the rest. The Next's key scan puts the app's flags byte in d2 and sends
-  `SLNX_EV_CTL` when a hold key changes.
+  `NBNX_EV_CTL` when a hold key changes.
 - `command(cmd)`: one sum-checked entry, called on the audio thread between blocks, in ring order, with only the
-  current attach's commands. Returns an `SLNX_RS_*` code. NULL: every op but PING is answered `SLNX_RS_BADOP`.
+  current attach's commands. Returns an `NBNX_RS_*` code. NULL: every op but PING is answered `NBNX_RS_BADOP`.
 - `state(buf, max, ver)`: called on the audio thread once per period, after that period's commands; fills the
   state block and its version, returns the length (0: no state).
-- `file_poll(buf, max, len, kind)` and `file_taken(buf, len, kind, ok)`: the file area (`proto/slnx.h`, mailbox v4),
+- `file_poll(buf, max, len, kind)` and `file_taken(buf, len, kind, ok)`: the file area (`proto/nbnx.h`, mailbox v5),
   one image at a time either way. `file_poll` is called on the audio thread once per period, after `bulk_dirty`,
   and never while a send or a take it asked for is in flight. It returns `NB_FILE_NONE`; `NB_FILE_SEND` with an
-  image in `buf` (`*len` bytes, at most `max` = `SLNX_FILE_MAX`) and its kind in `*kind`, which nextboxd writes
+  image in `buf` (`*len` bytes, at most `max` = `NBNX_FILE_MAX`) and its kind in `*kind`, which nextboxd writes
   into the file area (WHO PI); or `NB_FILE_TAKE`, to read the image the Next wrote there (WHO NEXT). The engine
   learns that a send has ended from the next `file_poll` call: the image has landed, the mailbox dropped it (a file
   page the image needs is none), or a detach dropped it (the `detached` hook comes first). `file_taken` is called on the audio thread once per take: `ok` 1 with the image
@@ -83,10 +83,10 @@ The hook contract (`pi/src/engine.h`, each hook optional):
   just after it when nextboxd drops the attach itself, e.g. on an audio failure). nextboxd copies each image
   between the audio thread and the mailbox thread through one 24 KB buffer each way.
 
-**PING (`SLNX_OP_PING`, op 0x00) is the platform's**: nextboxd answers it `SLNX_RS_OK` itself and never passes it
+**PING (`NBNX_OP_PING`, op 0x00) is the platform's**: nextboxd answers it `NBNX_RS_OK` itself and never passes it
 to the engine. Modules use ops 0x10 and up.
 
-## Rule for the command channel (Plan 2)
+## Rule for the command channel
 
 The platform defines **transports**: the event ring, the command ring, the state block, bulk pages. A module defines
 **what its commands mean**. A module-defined command set rides the command ring and reaches the engine through its
@@ -104,9 +104,10 @@ A module's release is one Next file, an **installer**: the module's Next app wit
 
 Run from the Next's card, the app (`next/common/nbboot.c`, `nbboot_next.c`, `uart.c`; one step a frame, so the UI
 runs meanwhile) types one line on the Pi's console. The line's stage 1 reads the loader from a boot page over SPI and
-runs it. The loader pulls nextboxd through a ring of pages, checks its SHA-256, installs it in
-`/opt/nextbox/release/<fwid>/` (`nextboxd-<fwid>-<version>` and `current`), saves it to the Pi's card (`sync`, or
-AlpineNext's `nextpi-admin_persist` in its RO overlay mode) and starts it as a plain process. Then the app copies its
+runs it. The loader pulls nextboxd through a ring of pages, checks its SHA-256, installs it flat in
+`/opt/nextbox/release/` (`nextboxd-<version>` and `current`, which names it; any other `nextboxd-*` there is
+removed, so a Pi holds one release), saves it to the Pi's card (`sync`, or AlpineNext's `nextpi-admin_persist` in its
+RO overlay mode) and starts it as a plain process with its log in `/tmp/nextboxd.log`. Then the app copies its
 own file to the module's installed name. A later start of that file runs the loader again, which finds the binary
 installed (its hash is checked every time) and only starts it. Nothing of the platform starts at the Pi's boot.
 
@@ -126,6 +127,7 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_FWID` | the firmware id in the payload header (`[A-Za-z0-9_]{1,8}`), as in the mailbox |
 | `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
+| `NB_RELEASE_CHECKS` | extra commands `make release-check` runs last (empty by default), e.g. a check of the names |
 
 `make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
 tree with its submodules); `make release-check` verifies it again; `make release-broken` makes a copy whose nextboxd

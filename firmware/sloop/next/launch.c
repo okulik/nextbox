@@ -21,8 +21,8 @@
 #include "applink.h"
 #include "cmdring.h"              /* cr_send: ENTER is SLC_REC when connected */
 #include "../proto/sloop_cmd.h"   /* SLC_REC */
-#include "nb_release.h"           /* NB_INSTALL_NEX */
-#include "../../../platform/proto/slnx.h"
+#include "nb_release.h"           /* NB_INSTALL_NEX, NB_FWID */
+#include "../../../platform/proto/nbnx.h"
 #ifdef __SDCC
 #include "sloop_launch.h"         /* LAUNCH_DEVFILE (the Makefile): a path, or not defined */
 #else
@@ -52,7 +52,7 @@ typedef char l_im2[(KBD_IM2_I - 1) * 0x101 == LV_END ? 1 : -1];   /* LV_END is t
 #define nbb (*(nbb_t *)NBB_ADDR)
 #endif
 
-static const char L_FWID[] = "sloop";
+static const char L_FWID[] = NB_FWID;
 static const char L_INST[] = NB_INSTALL_NEX;
 static const uint8_t L_REC[5] = { 0, 0, 0, 0, 0 };   /* SLC_REC SLR_TOGGLE */
 #ifdef LAUNCH_DEVFILE
@@ -162,7 +162,7 @@ uint8_t launch_choose(void)
         else
             nbb.ring[nbb.nring++] = p;
     }
-    MB[SLNX_OFF_FLAGS] &= (uint8_t)~SLNX_FLAG_DEV;   /* launched from its payload (spec row 216) */
+    MB[NBNX_OFF_FLAGS] &= (uint8_t)~NBNX_FLAG_DEV;   /* launched from its payload (spec row 216) */
     nbb.mb = app_page;
     if (LV.ui == LV_START) {          /* else the file error of launch_mode */
         m = nbb_choose(L_INST);

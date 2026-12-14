@@ -218,7 +218,7 @@ void keys_apply_track(uint8_t track);
 
 /* The flags byte of app_screen: kbd_ev_d2 = its layer (SLK_L_*: TRACKS, NOTES, DRUMS, REC and every other screen
  * SLK_L_PLAY; ERASE SLK_L_ERASE; PUNCH SLK_L_FX; ROLL SLK_L_ROLL; KEY SLK_L_SCALE; MIX SLK_L_MIX) | the octave
- * ((kbd_base - 48) / 12 + 3 << SLK_OCT_SHIFT). When that changes it, it pushes one SLNX_EV_CTL | kbd_track, 0,
+ * ((kbd_base - 48) / 12 + 3 << SLK_OCT_SHIFT). When that changes it, it pushes one NBNX_EV_CTL | kbd_track, 0,
  * kbd_ev_d2 | the hold bits held now onto the event ring (with interrupts off: the ISR is its other producer), so
  * the layer, the octave and the hold keys of the Pi are current even after keys that sent nothing (the notes off).
  * Main calls it after every key, the octave keys included, and every frame (main.c switched). Call it only once the

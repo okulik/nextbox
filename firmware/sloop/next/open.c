@@ -255,7 +255,7 @@ static void begin(void)
     if (!app_list_page)
         return;
     S.clock = !call(ESX_M_GETDATE, 0, 0, 0);
-    if (call(ESX_F_OPENDIR, ESX_DRIVE_DEFAULT, "C:/NEXTBOX/SLOOP", (uint16_t)ESX_DIR_LFN << 8))
+    if (call(ESX_F_OPENDIR, ESX_DRIVE_DEFAULT, FN_FOLDER, (uint16_t)ESX_DIR_LFN << 8))
         return;
     S.fh = R.a;
     S.st = OS_READ;

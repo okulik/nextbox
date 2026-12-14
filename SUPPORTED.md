@@ -1,6 +1,6 @@
-# What this release was tested on
+# What this release is tested on
 
-Nextbox SLOOP (`nextbox-sloop.nex`) was tested on the setup below, and on nothing else. Other versions may work; this
+Nextbox (`nextbox-installer.nex`) is tested on the setup below, and on nothing else. Other versions may work; this
 list says only what was checked. How to install it: the Install section of the
 [README](https://github.com/okulik/nextbox#install).
 
@@ -31,14 +31,16 @@ older than Nextbox needs, and the app says `ALPINENEXT IS TOO OLD`.
 
 ## What the install writes
 
-Running `nextbox-sloop.nex` once installs two things:
+Running `nextbox-installer.nex` once installs two things:
 
 - on the Next's card, a copy of itself as `C:/NEXTBOX/NEXTBOX.NEX`, which you start from then on;
-- on the Pi's own card, nextboxd (the sound engine) in `/opt/nextbox/release/sloop/`: the program
-  `nextboxd-sloop-<version>` and a file `current` that names it.
+- on the Pi's own card, nextboxd (the sound engine) in `/opt/nextbox/release/`: the program `nextboxd-<version>`
+  and a file `current` that names it. The Pi holds one release; an install removes any other `nextboxd-*` there.
+
+The app keeps your settings in `C:/NEXTBOX/SETTINGS.CFG` and your songs in `C:/NEXTBOX/SONGS/`.
 
 The Pi's copy survives a power-off. nextboxd never starts when the Pi boots: only the app starts it. Its log is
-`/tmp/nextboxd-sloop.log` on the Pi (in RAM, new at each start).
+`/tmp/nextboxd.log` on the Pi (in RAM, new at each start).
 
-If AlpineNext runs in its read-only overlay mode, the install saves the folder to the card through AlpineNext's own
+If AlpineNext runs in its read-only overlay mode, the install saves these files to the card through AlpineNext's own
 `nextpi-admin_persist`, which also saves any other change waiting in the overlay at that moment.

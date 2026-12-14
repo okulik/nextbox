@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import mapcheck  # noqa: E402
 
-# Lines as z88dk writes them in nextbox-sloop.map (the section symbols, and two that are not checked).
+# Lines as z88dk writes them in nextbox.map (the section symbols, and two that are not checked).
 MAP = """\
 _tracks_draw                    = $30D9AF ; addr, public, , tracks_c, BANK_24, tracks.c:4905
 __BANK_24_head                  = $30C000 ; const, public, def, , BANK_24,

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* nextboxd: synth daemon for the Pi inside the Next.
- * Default (attach mode, Task 12): idle until a Next app publishes an SLNX mailbox (spec 5.2), then take the
+ * Default (attach mode, Task 12): idle until a Next app publishes an NBNX mailbox (spec 5.2), then take the
  * player lock, open ALSA and play the app's note events and commands; on detach silence, release, go back to idle.
  * --demo (Task 11): the engine's fixed heavy load on ALSA, for the soak.
  * The sound comes from an engine (engine.h), --engine NAME, default nb_engines[0]; the arguments the daemon does
@@ -213,7 +213,7 @@ static int run_demo(const nb_opts_t *o)
  * mailbox re-attaches once APP_HB moves, and the refusal is logged once per streak. stats_t fields each have one writer: the main thread (blocks,
  * xruns, events, render/period, key_to_dac_us_max, attached, page), the mailbox thread (ev_dropped, poll_us_max, spi_us_max,
  * link_errors, bad, cmds, state_writes).
- * Files (the engine's file_poll and file_taken): one SLNX_FILE_MAX hand-off buffer each way and two flags, g_fsend and
+ * Files (the engine's file_poll and file_taken): one NBNX_FILE_MAX hand-off buffer each way and two flags, g_fsend and
  * g_ftake, each set by the audio thread (a send or a take asked) and cleared by the mailbox thread (it has ended), as
  * the slots go from one thread to the other without either waiting. A send: file_poll fills g_fsend_buf, the audio
  * thread writes g_fsend_len, g_fsend_kind and the attach number g_fsend_gen, then sets g_fsend; the mailbox thread
@@ -232,13 +232,13 @@ static int run_demo(const nb_opts_t *o)
 static evq_t g_q;
 static cmdq_t g_cq;
 static stlock_t g_stl;
-static slotlock_t g_slot[SLNX_BULK_SLOTS];
+static slotlock_t g_slot[NBNX_BULK_SLOTS];
 static atomic_int g_attached, g_refuse, g_page, g_dev;
 static atomic_uint g_gen, g_cgen, g_reply;
 #define NB_CMDS_PER_PERIOD 16                  /* commands applied per period; the rest wait for the next one */
 #define K2S_KNOWN_US 200000u                   /* a key older than this when read: its time is unknown */
 #define REPLY_SET (1u << 16)                   /* g_reply holds an answer (0 = none) */
-static uint8_t g_fsend_buf[SLNX_FILE_MAX], g_ftake_buf[SLNX_FILE_MAX];
+static uint8_t g_fsend_buf[NBNX_FILE_MAX], g_ftake_buf[NBNX_FILE_MAX];
 static uint16_t g_fsend_len, g_ftake_len;
 static uint8_t g_fsend_kind, g_ftake_kind;
 static unsigned g_fsend_gen, g_ftake_gen;
@@ -316,8 +316,8 @@ static void *mailbox_thread(void *arg)
     static uint8_t sbuf[STLOCK_MAX];
     uint16_t slen; uint8_t sver;
     static uint8_t slbuf[SLOTLOCK_MAX];
-    uint32_t z80_dropped = 0, gen = 0, cgen = 0, sseq = 0, slseq[SLNX_BULK_SLOTS] = {0};
-    int handed[SLNX_BULK_SLOTS] = {0};
+    uint32_t z80_dropped = 0, gen = 0, cgen = 0, sseq = 0, slseq[NBNX_BULK_SLOTS] = {0};
+    int handed[NBNX_BULK_SLOTS] = {0};
     fhand_t fh = {0, 0};
     struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     while (!g_stop) {
@@ -377,7 +377,7 @@ static void *mailbox_thread(void *arg)
         unsigned rep = atomic_exchange(&g_reply, 0);
         if (rep) mb_reply(a->mb, (uint8_t)(rep >> 8), (uint8_t)rep);
         if (stl_read(&g_stl, sbuf, &slen, &sver, &sseq)) mb_put_state(a->mb, sbuf, slen, sver);
-        for (int k = 0; k < SLNX_BULK_SLOTS; k++) {
+        for (int k = 0; k < NBNX_BULK_SLOTS; k++) {
             uint16_t blen; uint8_t bver;
             if (!sll_read(&g_slot[k], slbuf, &blen, &bver, &slseq[k])) continue;
             if (!blen && !handed[k]) continue;      /* no image and never had one: nothing to write */
@@ -413,7 +413,7 @@ typedef struct { audio_t *au; uint32_t gen; long delay; int demo; } attach_ctx_t
 static void bulk_snapshot(unsigned mask)
 {
     static uint8_t buf[SLOTLOCK_MAX];
-    for (unsigned k = 0; k < SLNX_BULK_SLOTS; k++) {
+    for (unsigned k = 0; k < NBNX_BULK_SLOTS; k++) {
         if (!(mask >> k & 1u)) continue;
         uint8_t ver = 0;
         uint16_t n = g_eng->bulk((uint8_t)k, buf, SLOTLOCK_MAX, &ver);
@@ -436,9 +436,9 @@ static void file_service(unsigned gen)
     file_taken_check();
     if (!g_eng->file_poll || g_ftake_out || atomic_load(&g_fsend)) return;
     uint16_t len = 0; uint8_t kind = 0;
-    int r = g_eng->file_poll(g_fsend_buf, SLNX_FILE_MAX, &len, &kind);
+    int r = g_eng->file_poll(g_fsend_buf, NBNX_FILE_MAX, &len, &kind);
     if (r == NB_FILE_SEND) {
-        g_fsend_len = len > SLNX_FILE_MAX ? SLNX_FILE_MAX : len; g_fsend_kind = kind; g_fsend_gen = gen;
+        g_fsend_len = len > NBNX_FILE_MAX ? NBNX_FILE_MAX : len; g_fsend_kind = kind; g_fsend_gen = gen;
         atomic_store(&g_fsend, 1);
     } else if (r == NB_FILE_TAKE) {
         g_ftake_gen = gen; g_ftake_out = 1;
@@ -458,7 +458,7 @@ static void apply_commands(unsigned gen)
     while (applied < NB_CMDS_PER_PERIOD && cmdq_pop(&g_cq, &it)) {
         if (it.gen != cgen) continue;
         const uint8_t *b = it.c.b;
-        uint8_t st = b[1] == SLNX_OP_PING ? SLNX_RS_OK : g_eng->command ? g_eng->command(b) : SLNX_RS_BADOP;
+        uint8_t st = b[1] == NBNX_OP_PING ? NBNX_RS_OK : g_eng->command ? g_eng->command(b) : NBNX_RS_BADOP;
         atomic_store(&g_reply, (unsigned)b[0] << 8 | st | REPLY_SET);
         applied++;
     }
@@ -485,7 +485,7 @@ static void attach_block(void *ctx, unsigned f, uint64_t p0_ns)
             const uint8_t ev[4] = { it.ev.status, it.ev.data1, it.ev.data2, it.ev.tick };
             g_eng->event(ev);
             g_st.events++;
-            if ((it.ev.status & 0xF0) != SLNX_EV_ON) continue;   /* the latency figures follow the key downs */
+            if ((it.ev.status & 0xF0) != NBNX_EV_ON) continue;   /* the latency figures follow the key downs */
         } else {
             if (!evq_apply(&it.ev, note_cb, NULL)) continue;
             g_st.events++;

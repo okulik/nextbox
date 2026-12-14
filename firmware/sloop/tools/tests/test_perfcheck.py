@@ -221,7 +221,7 @@ class FakeMailbox:
 
 class ReadState(unittest.TestCase):
     def test_real_read_state_reads_the_state_block(self):
-        """The real read_state, against the layout of platform/proto/slnx.h and proto/sloop_state.h."""
+        """The real read_state, against the layout of platform/proto/nbnx.h and proto/sloop_state.h."""
         self.assertEqual((perfcheck.OFF_STATE, perfcheck.SLS_SEL, perfcheck.SLS_VIEW), (0x710, 1, 123))
         mb = FakeMailbox(sel=2, view=5)
         self.assertEqual(perfcheck.read_state(mb, 7, lambda s: None), (2, 5))

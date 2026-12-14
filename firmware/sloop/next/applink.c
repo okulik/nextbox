@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "bulk.h"
-#include "../../../platform/proto/slnx.h"
+#include "../../../platform/proto/nbnx.h"
 #include "../proto/sloop_cmd.h"
 #include "../proto/sloop_pattern.h"
 #include "applink.h"
@@ -79,8 +79,8 @@ uint8_t al_slots(al_t *s, const volatile uint8_t *bulk)
     uint16_t len;
 
     IN(s);
-    for (k = 0, b = 1; k < 4; k++, b <<= 1, bulk += SLNX_BULK_SLOT) {
-        seq = bulk[SLNX_SLOT_SEQ];
+    for (k = 0, b = 1; k < 4; k++, b <<= 1, bulk += NBNX_BULK_SLOT) {
+        seq = bulk[NBNX_SLOT_SEQ];
         if (!seq || (seq & 1) || seq == w.seq[k])
             continue;                 /* bk_copy would not take it: PAT(k) stays as it is */
         w.pat_ok &= (uint8_t)~b;      /* it may write PAT(k) now: whole again only if the copy is */

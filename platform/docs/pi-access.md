@@ -1,7 +1,7 @@
 # Reaching and debugging the Next's Pi Zero from the Mac
 
-This is how the development Mac talks to the Pi Zero on the KS3 (AlpineNext). It was set up and checked on
-2026-11-30. For the day-to-day build, run and debug commands, see [devloop.md](devloop.md).
+This is how the development Mac talks to the Pi Zero on the KS3 (AlpineNext). For the day-to-day build, run and
+debug commands, see [devloop.md](devloop.md).
 
 ## The link
 
@@ -16,8 +16,8 @@ Pi:  usb0                          10.55.0.2/24   (MAC 02:5e:00:00:00:02)
 **Never** plug anything into the Next's other, unlabelled micro-USB port. It is the Pi's power input.
 
 **Cable rule:** plug the cable in **before** powering on the Next, and never unplug it or replug it while the
-Next is running. A hot replug crashed the Pi's kernel (data abort in the USB driver, followed by a panic and a
-reboot 120 s later). Crash logs are now kept, see below.
+Next is running. A hot replug crashes the Pi's kernel (a data abort in the USB driver, then a panic and a reboot
+120 s later). The crash logs are kept, see below.
 
 ## Logging in
 
@@ -26,8 +26,8 @@ ssh nextpi                 # alias in ~/.ssh/config → root@10.55.0.2, key ~/.s
 ssh nextpi 'uptime'        # one-off command
 ```
 
-The root password is still the AlpineNext default (`nextpi`). Only the key is needed from the Mac. Changing it
-(`ssh nextpi passwd`) is the last open milestone 0a item, left to the owner.
+The root password is the AlpineNext default (`nextpi`). Only the key is needed from the Mac; `ssh nextpi passwd`
+changes it.
 
 If `ssh nextpi` times out:
 
@@ -37,13 +37,12 @@ If `ssh nextpi` times out:
 3. On the Next, run `ip addr show usb0` in `.term`. It should show `10.55.0.2`. If it doesn't, run
    `ip link set usb0 up; ip addr add 10.55.0.2/24 dev usb0`.
 4. If `ifconfig en11` shows `status: inactive`, or it is active but the Pi never answers (`arp` shows `(incomplete)`),
-   the USB network link has wedged. This happened on 2026-11-30 with the Pi healthy (no reboot, no crash log) and
-   `usb0` up on its side. Toggling the Mac's service with `networksetup` and toggling `usb0` on the Pi did **not**
-   help. Cause (likely): macOS suspends the idle USB device and the Pi's dwc2 gadget never resumes. It happened
-   after 5-10 quiet minutes, twice. **Prevention:** `/etc/local.d/usb0-keepalive.start` on the Pi (installed with the
-   owner's OK on 2026-11-30) pings the Mac every 2 s, so the link never idles (pid in `/run/usb0-keepalive.pid`;
-   delete the file to undo). **Fix if it still wedges: type `reboot` in `.term` on the Next.** The Pi is back in about 2 minutes and the link comes up
-   clean. Never replug the cable.
+   the USB network link has wedged, with the Pi healthy (no reboot, no crash log) and `usb0` up on its side.
+   Toggling the Mac's service with `networksetup` and toggling `usb0` on the Pi do **not** help. The likely cause:
+   macOS suspends the idle USB device and the Pi's dwc2 gadget never resumes, after 5-10 quiet minutes.
+   **Prevention:** `/etc/local.d/usb0-keepalive.start` on the Pi pings the Mac every 2 s, so the link never idles
+   (pid in `/run/usb0-keepalive.pid`; delete the file to undo). **Fix if it still wedges: type `reboot` in `.term`
+   on the Next.** The Pi is back in about 2 minutes and the link comes up clean. Never replug the cable.
 5. If the Mac slept (on battery with the lid closed, which `caffeinate` cannot prevent), the link drops too. Keep the
    Mac on power with the lid open during hardware sessions and soaks.
 6. If the Mac's packet counters stop moving (`netstat -I en11 -b`), the Mac's adapter has hung. Power-cycle the
@@ -51,13 +50,13 @@ If `ssh nextpi` times out:
 
 ## Pi-side setup that makes this work
 
-- `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral` and `dtoverlay=ramoops`, and (since
-  2026-12-01, with the owner's OK) `[pi0] arm_freq=1000 [all]`: the Pi runs at up to 1 GHz under `ondemand`, and
+- `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral`, `dtoverlay=ramoops` and
+  `[pi0] arm_freq=1000 [all]`: the Pi runs at up to 1 GHz under `ondemand`, and
   nextboxd holds the `performance` governor while it plays. `/boot` is mounted read-only, so remount it with
   `mount -o remount,rw /boot` before editing.
 - `/etc/local.d/` (run by the `local` service in the default runlevel): `pstore-save.start` (crash logs, below)
   and `usb0-keepalive.start`, which pings the Mac every 2 s so the USB link never idles (pid file
-  `/run/usb0-keepalive.pid`; installed with the owner's OK on 2026-11-30; delete the file to undo).
+  `/run/usb0-keepalive.pid`; delete the file to undo).
 - `/etc/modules` loads `dwc2`, `g_ether` and `ramoops`.
 - `/etc/modprobe.d/g_ether.conf` sets the fixed MAC addresses above.
 - `/etc/network/interfaces` has a static `auto usb0` stanza. The `networking` and `sshd` services run in the
@@ -66,16 +65,15 @@ If `ssh nextpi` times out:
   `nextpi-admin_persist`.
 - **`/etc/ssh/sshd_config` has `AllowTcpForwarding local`.** AlpineNext 0.5.9 ships `no`, which makes every
   `ssh -L` channel fail ("administratively prohibited"; the client sees ECONNRESET). `make dzrp`'s tunnel to
-  the DZRP bridge needs it. It was changed on 2026-11-30 with the owner's OK, and sshd reloaded; the original
-  is in `/etc/ssh/sshd_config.orig-0.5.9`. After an AlpineNext update, check it again:
+  the DZRP bridge needs it. The original is in `/etc/ssh/sshd_config.orig-0.5.9`. After an AlpineNext update,
+  check it again:
   `ssh nextpi 'sshd -T | grep -i allowtcpforwarding'` should print `allowtcpforwarding local`.
 
 ## AlpineNext version and the SPI link
 
-- **AlpineNext version:** 0.5.9, installed on 2026-11-30.
-  - Done over SSH: copy the zip to `/ram/update.zip`, then run `/opt/nextpi/bin/update --yes`.
-  - The offline updater skips the Next-side dot commands, so they were pushed with `nextspi fs put` into
-    `C:/DOT/`.
+- **AlpineNext version:** 0.5.9.
+  - To update over SSH: copy the zip to `/ram/update.zip`, then run `/opt/nextpi/bin/update --yes`.
+  - The offline updater skips the Next-side dot commands: put them into `C:/DOT/` with `nextspi fs put`.
   - A backup of 0.5.8's `/opt/nextpi` is in `/root/nextpi-0.5.8-backup`.
 - **The Next's SPI slave is off after power-on.** The card's `.spiserve` (1.1) does not turn it on: every reply is
   `00`. To turn it on, type `REG 160,2` in NextBASIC, or let a program set NR 0xA0 bit 1.
@@ -120,18 +118,17 @@ If `ssh nextpi` times out:
   - It builds `build/pi-sysroot` from the Pi's own libraries (not the image's, which are newer), so gdb's
     view of musl matches the target.
 - **Interactive:** `make debug-pi ARGS=--demo`. It builds, deploys the stripped binary, then runs on the Mac
-  `gdb build/pi/nextboxd-sloop` with `target remote | ssh nextpi gdbserver - /opt/nextbox/nextboxd $ARGS`.
-  The unstripped `build/pi/nextboxd-sloop` is built with `-g`, which provides symbols and source.
+  `gdb build/pi/nextboxd-<variant>` (at the repo root `build/pi/nextboxd-fm1`) with
+  `target remote | ssh nextpi gdbserver - /opt/nextbox/nextboxd $ARGS`.
+  The unstripped `build/pi/nextboxd-<variant>` is built with `-g`, which provides symbols and source.
   `platform/tools/pi/gdbinit` holds the shared settings; the Makefile adds the sysroot and
-  `set substitute-path /src <repo>`, since the build ran at `/src` in the container.
+  `set substitute-path /src <repo>`, because the build runs at `/src` in the container.
   The program stops at the first instruction; type `break core_render` and `continue`.
 - **Non-interactive:** `make debug-pi-batch BREAK=core_render ARGS="--demo --device null --seconds 3"` prints the
-  stop, a backtrace and the source, then kills the program (checked on 2026-12-02: it stops in
-  `core_render` called from `play_period`).
+  stop, a backtrace and the source, then kills the program (it stops in `core_render` called from
+  `play_period`).
 - **Transport:** gdb talks to gdbserver through an ssh pipe, not TCP port 2345. The Homebrew gdb fails with
-  "No route to host" to `10.55.0.2` (plain `nc` works, probably macOS local-network privacy for that binary),
-  and an ssh port forward gave "connection reset" (the cause, found in Task 9: `AllowTcpForwarding no` in
-  sshd, since changed to `local`, see above). The pipe has no port and leaves no gdbserver behind;
-  check with `ssh nextpi pgrep gdbserver`.
+  "No route to host" to `10.55.0.2` (plain `nc` works, probably macOS local-network privacy for that binary). The
+  pipe has no port and leaves no gdbserver behind; check with `ssh nextpi pgrep gdbserver`.
 - **gdb:** Homebrew `/opt/homebrew/bin/gdb` (all targets) works against the ARM remote; `gdb-multiarch` is not needed.
 - **VS Code:** `.vscode/tasks.json` has a `debug-pi` task that runs `make debug-pi`.

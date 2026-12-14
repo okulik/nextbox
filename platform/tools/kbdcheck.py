@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "nxd
 import pidbg  # noqa: E402
 
 NR_MAILBOX = 0x7F
-MAGIC = b"SLNX"
+MAGIC = b"NBNX"
 RESULT_OFF = 0x1F00
 RESULT_MAGIC = b"KBDT"
 TRIES = 20           # the result is read up to this often, 0.1 s apart (kbdtest writes it right after mb_open)
@@ -42,7 +42,7 @@ def find_page(dbg):
         raise KbdcheckError("NR 0x7F = %d: %s" % (page, e)) from e
     magic = dbg.mem_read(page, 0, 4)
     if magic != MAGIC:
-        raise KbdcheckError("no SLNX mailbox at NR 0x7F = page %d (found %r): is kbdtest running?" % (page, magic))
+        raise KbdcheckError("no NBNX mailbox at NR 0x7F = page %d (found %r): is kbdtest running?" % (page, magic))
     return page
 
 

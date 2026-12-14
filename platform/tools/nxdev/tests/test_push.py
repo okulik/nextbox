@@ -192,7 +192,7 @@ class PushTest(unittest.TestCase):
                 self.assert_refused([5, 2, 0, bank], bank)
 
     def test_no_launcher(self):
-        self.seed(magic=b"SLNX")
+        self.seed(magic=b"NBNX")
         with self.assertRaises(PushError) as cm:
             push(self.dbg, self.nex([5, 2, 0]))
         self.assertEqual(str(cm.exception), "launcher not running")

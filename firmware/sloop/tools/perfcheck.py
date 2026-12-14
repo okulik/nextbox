@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """make perfcheck: the render CPU with punches and rolls running; run on the Pi (plan 5a task 9).
 
-Needs nextbox-sloop running on the Next and attached, nextboxd attached with the demo playing (the Pi has a song to
+Needs nextbox running on the Next and attached, nextboxd attached with the demo playing (the Pi has a song to
 render), nobody at the keys and the mouse (as smoke.py: the tool is a second producer on the event ring and the
 command ring, each write with the Z80 paused). It samples render CPU (period_ns_avg / one 64-frame period) from
 nextboxd's stats socket every 100 ms, as filesmoke.py does, through five phases:
@@ -52,7 +52,7 @@ LIMIT_PCT = 60.0
 SLC_SELECT, SLC_VIEW, SLC_PAGE, SLV_TRACKS, SLV_PUNCH, SLV_PAGES = 0x11, 0x17, 0x25, 0, 11, 15
 SLG_B_FX = 2                 # sloop_page.h: the FX button; its card 0 is FX (DIST CHOR DLY REV) on a synth track
 PAGE_VALUE = 0               # card 0 x 4 + place 0: DIST
-OFF_STATE = 0x710               # SLNX_OFF_STATE (platform/proto/slnx.h): the state block data
+OFF_STATE = 0x710               # NBNX_OFF_STATE (platform/proto/nbnx.h): the state block data
 SLS_SEL, SLS_VIEW = 1, 123      # the state block (proto/sloop_state.h): the selected track, the screen
 EV_ON, EV_OFF, EV_CTL = 0x90, 0x80, 0xB0
 SLK_KEY, SLK_H0, SLK_H1 = 0x80, 0x08, 0x10

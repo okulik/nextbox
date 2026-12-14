@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX state block reader, Z80 side: see stread.h. ST_AFTER_COPY runs after each copy (test hook only).
+/* NBNX state block reader, Z80 side: see stread.h. ST_AFTER_COPY runs after each copy (test hook only).
  * No apostrophes in this file (z88dk pragma pre-pass). */
 #include "stread.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 #ifndef ST_AFTER_COPY
 #define ST_AFTER_COPY()
@@ -30,21 +30,21 @@ uint16_t st_read(uint8_t *dst, uint16_t max, uint8_t *ver)
     uint16_t len, i;
 
     for (tries = 0; tries < 4; tries++) {
-        s1 = pg[SLNX_OFF_STATE_SEQ];
+        s1 = pg[NBNX_OFF_STATE_SEQ];
         if (s1 & 1)
             continue;
         if (st_have && s1 == st_last)
             return 0;
-        len = (uint16_t)(pg[SLNX_OFF_STATE_LEN] | ((uint16_t)pg[SLNX_OFF_STATE_LEN + 1] << 8));
-        v = pg[SLNX_OFF_STATE_VER];
-        if (len > SLNX_STATE_MAX)
-            len = SLNX_STATE_MAX;
+        len = (uint16_t)(pg[NBNX_OFF_STATE_LEN] | ((uint16_t)pg[NBNX_OFF_STATE_LEN + 1] << 8));
+        v = pg[NBNX_OFF_STATE_VER];
+        if (len > NBNX_STATE_MAX)
+            len = NBNX_STATE_MAX;
         if (len > max)
             len = max;
         for (i = 0; i < len; i++)
-            dst[i] = pg[SLNX_OFF_STATE + i];
+            dst[i] = pg[NBNX_OFF_STATE + i];
         ST_AFTER_COPY();
-        if (pg[SLNX_OFF_STATE_SEQ] != s1)
+        if (pg[NBNX_OFF_STATE_SEQ] != s1)
             continue;
         *ver = v;
         st_last = s1;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Host test of proto/crc32.c, the CRC-32 of the file images (proto/slnx.h). */
+/* Host test of proto/crc32.c, the CRC-32 of the file images (proto/nbnx.h). */
 #include <stdint.h>
 #include <string.h>
 #include "../../pi/tests/t.h"

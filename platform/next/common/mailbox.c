@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX mailbox v4, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
+/* NBNX mailbox v5, Next side: see mailbox.h. No apostrophes in this file (z88dk pragma pre-pass). */
 #include <arch/zxn.h>
 #include <arch/zxn/esxdos.h>
 #include "mailbox.h"
@@ -9,7 +9,7 @@
 #include "evring.h"
 #include "kbd.h"
 #include "nextreg.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 #if MB_SLOT < 2
 #include <intrinsic.h>
 #endif
@@ -96,7 +96,7 @@ uint8_t mb_open(const char *fwid)
         return 0xFF;
     mb_bulk[0] = mb_alloc();
     mb_bulk[1] = mb_alloc();
-    for (i = 0; i < SLNX_FILE_PAGES; i++)
+    for (i = 0; i < NBNX_FILE_PAGES; i++)
         mb_file[i] = mb_alloc();
 
 #if MB_SLOT < 2
@@ -107,39 +107,39 @@ uint8_t mb_open(const char *fwid)
         if (mb_bulk[n] == 0xFF)
             continue;
         MB_MAP1(MB_SLOT, mb_bulk[n]);
-        for (j = 0; j < SLNX_BULK_SLOTS / 2; j++)
-            for (i = 0; i < SLNX_BULK_HDR; i++)
-                MB[(unsigned int)j * SLNX_BULK_SLOT + i] = 0;
+        for (j = 0; j < NBNX_BULK_SLOTS / 2; j++)
+            for (i = 0; i < NBNX_BULK_HDR; i++)
+                MB[(unsigned int)j * NBNX_BULK_SLOT + i] = 0;
     }
     MB_MAP1(MB_SLOT, p);
-    for (k = 0; k < SLNX_OFF_EVRING; k++)
+    for (k = 0; k < NBNX_OFF_EVRING; k++)
         MB[k] = 0;
-    MB[SLNX_OFF_VERSION] = SLNX_VERSION;
-    MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;
+    MB[NBNX_OFF_VERSION] = NBNX_VERSION;
+    MB[NBNX_OFF_FLAGS] = NBNX_FLAG_DEV;
     do {
         s = (uint16_t)nr_read(0x1E) << 8 | nr_read(0x1F);
         s ^= (uint16_t)mb_rreg() << 8 | p;
     } while (s == 0);
     mb_session = s;
-    MB[SLNX_OFF_SESSION] = (uint8_t)s;
-    MB[SLNX_OFF_SESSION + 1] = (uint8_t)(s >> 8);
-    MB[SLNX_OFF_BULK0] = mb_bulk[0];
-    MB[SLNX_OFF_BULK1] = mb_bulk[1];
-    for (i = 0; i < SLNX_FILE_PAGES; i++)
-        MB[SLNX_OFF_FILE0 + i] = mb_file[i];
-    MB[SLNX_OFF_F_SEQ] = 0;           /* the whole header was cleared above; the file block starts with no image */
-    MB[SLNX_OFF_F_WHO] = SLNX_FW_NONE;
-    kbd_tick_out = MB + SLNX_OFF_TICK;
+    MB[NBNX_OFF_SESSION] = (uint8_t)s;
+    MB[NBNX_OFF_SESSION + 1] = (uint8_t)(s >> 8);
+    MB[NBNX_OFF_BULK0] = mb_bulk[0];
+    MB[NBNX_OFF_BULK1] = mb_bulk[1];
+    for (i = 0; i < NBNX_FILE_PAGES; i++)
+        MB[NBNX_OFF_FILE0 + i] = mb_file[i];
+    MB[NBNX_OFF_F_SEQ] = 0;           /* the whole header was cleared above; the file block starts with no image */
+    MB[NBNX_OFF_F_WHO] = NBNX_FW_NONE;
+    kbd_tick_out = MB + NBNX_OFF_TICK;
     if (fwid != 0)
-        for (i = 0; i < SLNX_FWID_LEN && fwid[i] != 0; i++)
-            MB[SLNX_OFF_FWID + i] = (uint8_t)fwid[i];   /* the rest stays NUL from the clear above */
+        for (i = 0; i < NBNX_FWID_LEN && fwid[i] != 0; i++)
+            MB[NBNX_OFF_FWID + i] = (uint8_t)fwid[i];   /* the rest stays NUL from the clear above */
     evr_init((uint8_t *)MB);
     cr_init((uint8_t *)MB);
     st_init((uint8_t *)MB);
-    MB[1] = SLNX_MAGIC1;
-    MB[2] = SLNX_MAGIC2;
-    MB[3] = SLNX_MAGIC3;
-    MB[0] = SLNX_MAGIC0;              /* magic last: the header is complete */
+    MB[1] = NBNX_MAGIC1;
+    MB[2] = NBNX_MAGIC2;
+    MB[3] = NBNX_MAGIC3;
+    MB[0] = NBNX_MAGIC0;              /* magic last: the header is complete */
     nr_write(NR_PI_PERIPH, nr_read(NR_PI_PERIPH) | PI_PERIPH_SPI_SLAVE);
     nr_write(NR_PI_I2S, PI_I2S_ROUTE);
     nr_write(NR_USER_7F, p);          /* last: nextboxd can find the page */

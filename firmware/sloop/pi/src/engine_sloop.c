@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The SLOOP engine: sloop_core.h (and demo.c for --demo) behind engine.h, with the command set, the state block and
- * the file job of sloop_engine_cmd.c (firmware id "sloop"). It starts on a new project (TOOLS > NEW).
+ * the file job of sloop_engine_cmd.c (engine name and firmware id "fm1"). It starts on a new project (TOOLS > NEW).
  * --preset ENGINE:N (Task 13): attach mode plays track 0 with that preset (spike 1c used ANALOG:17, FAT LEAD).
  * --dump-dir DIR (attach mode, off by default): each file image made or taken is also written to DIR, as made-N.nxb
  * and took-N.nxb (a settings image: .cfg), N counting from 1 for each of the four. A debug aid (the files smoke): the
@@ -32,7 +32,7 @@ static int sloop_init(void)
 {
     core_init();
     if (sloop_cmd_init() < 0) {
-        fprintf(stderr, NB_DAEMON ": sloop: a preset bank row names no preset (sloop_bank.h and SLOOP disagree)\n");
+        fprintf(stderr, NB_DAEMON ": a preset bank row names no preset (the preset bank and the engine disagree)\n");
         return -1;
     }
     core_new_project();   /* nothing wipes the project on an attach, so a fresh process starts with this (row 66) */
@@ -67,7 +67,7 @@ static int sloop_check_options(int demo)
  * g_dump[tail % DUMP_SLOTS] (to NAME.tmp, then renamed) and moves tail. */
 #define DUMP_SLOTS 4u
 typedef struct {
-    uint8_t img[SLNX_FILE_MAX];
+    uint8_t img[NBNX_FILE_MAX];
     uint16_t len;
     char name[24];
 } dump_t;
@@ -81,7 +81,7 @@ static void dump_put(int took, const uint8_t *buf, uint16_t len, uint8_t kind)
     unsigned t = atomic_load_explicit(&g_dump_tail, memory_order_acquire);
     unsigned k = kind == SLF_K_SONG ? 1u : kind == SLF_K_CFG ? 2u : 0u;
     unsigned n = ++g_dump_n[took][k];
-    if (h - t >= DUMP_SLOTS || len > SLNX_FILE_MAX) {
+    if (h - t >= DUMP_SLOTS || len > NBNX_FILE_MAX) {
         atomic_fetch_add(&g_dump_lost, 1u);
         return;
     }
@@ -179,15 +179,15 @@ static const char *sloop_describe(void)
 static int sloop_demo_init(stats_t *st) { return demo_init(&g_demo, st); }
 static void sloop_demo_tick(void) { demo_tick(&g_demo); }
 
-const engine_t sloop_engine = {
-    .name = "sloop", .rate = CORE_RATE, .block_frames = CORE_FRAMES,
+const engine_t fm1_engine = {
+    .name = "fm1", .rate = CORE_RATE, .block_frames = CORE_FRAMES,
     .init = sloop_init, .render = core_render, .note = core_note, .event = sloop_event, .panic = core_panic,
     .option = sloop_option,
     .usage = "  --preset ENGINE:N  attach mode: track 0 plays that preset (e.g. ANALOG:10)\n"
              "  --dump-dir DIR     attach mode: each file image made or taken also to DIR (made-N.nxb, took-N.cfg, ...)\n",
     .check_options = sloop_check_options, .attach_setup = sloop_attach_setup, .describe = sloop_describe,
     .demo_init = sloop_demo_init, .demo_tick = sloop_demo_tick,
-    .fwid = "sloop", .command = sloop_command, .state = sloop_state,
+    .fwid = "fm1", .command = sloop_command, .state = sloop_state,
     .bulk_dirty = sloop_bulk_dirty, .bulk = sloop_bulk, .detached = sloop_detached,
     .file_poll = sloop_file_poll_hook, .file_taken = sloop_file_taken_hook,
 };

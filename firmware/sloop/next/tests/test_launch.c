@@ -17,7 +17,8 @@
 #include "mailbox.h"
 #include "pages.h"
 #include "nb_release.h"
-#include "../../../../platform/proto/slnx.h"
+#include "nextbox_logo.h"
+#include "../../../../platform/proto/nbnx.h"
 #include "../../../../platform/proto/nbver.h"
 #include "../../proto/sloop_cmd.h"
 #include "../keys.h"
@@ -35,6 +36,9 @@ uint16_t app_launch_ms;
 uint8_t pg_banks[PG_NEX_BANKS];
 const uint8_t *mb_nex_banks;
 static uint16_t nr_last = 0xFFFF;
+#define NR_LOG 64
+static uint16_t nr_log[NR_LOG];       /* the first NR_LOG writes since fresh, and how many there were */
+static int nr_n;
 static int recs, cmds;
 
 uint8_t cr_send(uint8_t op, const uint8_t *a5)
@@ -48,6 +52,9 @@ uint8_t cr_send(uint8_t op, const uint8_t *a5)
 void nr_write16(uint16_t reg_val)
 {
     nr_last = reg_val;
+    if (nr_n < NR_LOG)
+        nr_log[nr_n] = reg_val;
+    nr_n++;
 }
 
 static uint8_t ring[32];
@@ -83,7 +90,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
     probes++;
     nbb.fd = fd;
     memcpy(nbb.hdr + NBPL_H_VER, dl_ver, NBPL_VER_LEN);
-    CHECK(!strcmp(fwid, "sloop"));
+    CHECK(!strcmp(fwid, NB_FWID) && !strcmp(NB_FWID, "fm1"));
     if (banks && probe_ret != NBB_NOBANKS)
         banks[0] = 0x42;              /* the table read: launch_mode points mb_nex_banks at it */
     return probe_ret;
@@ -173,10 +180,11 @@ static void fresh(void)
     kbd_ticks = 0;
     app_launch_ms = 0;
     nr_last = 0xFFFF;
+    nr_n = 0;
     nr7f = 0;
     nr7f_n = 0;
     ring_n = ring_i = 0;
-    host_mb[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* as mb_open leaves it */
+    host_mb[NBNX_OFF_FLAGS] = NBNX_FLAG_DEV;   /* as mb_open leaves it */
     clear();
 }
 
@@ -211,6 +219,14 @@ static const char *rowtext(uint8_t y)
     for (n = SCR_W; n > 0 && b[n - 1] == ' '; n--)
         b[n - 1] = 0;
     return b;
+}
+
+/* The text of row y from column 2, where the lines of the install screen start ("" for a blank row) */
+static const char *line(uint8_t y)
+{
+    const char *r = rowtext(y);
+
+    return strlen(r) > 2 ? r + 2 : "";
 }
 
 /* 1 when some row of the screen reads s (from its first non-space cell) */
@@ -263,6 +279,93 @@ static const char *bg(uint8_t filebusy)
     return lframe(filebusy) ? LV.status : 0;
 }
 
+/* The header of the install screens (lscreen.c, as ABOUT): the logo, NEXTBOX at 2 x, the version, the rule. Its
+ * places and tiles as lscreen.c has them (they are not in launch.h) */
+#define LS_LOGO_X 2
+#define LS_LOGO_Y 1
+#define LS_NAME_X 16
+#define LS_NAME_Y 1
+#define LS_VER_X  16
+#define LS_VER_Y  4
+#define LS_RULE_Y 8
+#define LS_Y0     10
+#define LS_Y1     12
+#define LS_Y2     14
+#define LS_Y3     15
+#define LS_KEYS_Y 30
+#define LS_TNAME  164
+#define LS_TLOGO  (256 - NB_LOGO_NT)
+#define NR(r, v)  ((uint16_t)((v) << 8 | (r)))
+
+/* "VERSION " and the version, cut at 40 characters */
+static const char *ver_line(void)
+{
+    static char b[64];
+
+    snprintf(b, sizeof b, "%.40s", "VERSION " NB_VERSION_UC);
+    return b;
+}
+
+/* 1 when the screen shows the header: the logo (its tiles defined), NEXTBOX at 2 x, the version on row 4, the rule
+ * on row 8, and nothing else above row 10 */
+static int header_ok(void)
+{
+    static const char NAME[] = "NEXTBOX", KINDS[] = "NEXTBO";
+    int ok = 1, r, i, x, j, k;
+    uint8_t want;
+
+    for (r = 0; r < NB_LOGO_H; r++)
+        for (i = 0; i < NB_LOGO_W; i++)
+            ok &= host_ch[LS_LOGO_Y + r][LS_LOGO_X + i] == LS_TLOGO + NB_LOGO_MAP[NB_LOGO_W * r + i] &&
+                  host_pal[LS_LOGO_Y + r][LS_LOGO_X + i] == PAL_MSG;
+    for (i = 0; i < NB_LOGO_NT; i++)
+        ok &= !memcmp(host_tdef[LS_TLOGO + i], NB_LOGO_TILES + 32 * i, 32);
+    for (k = 0; k < 6; k++)
+        ok &= host_glyph[LS_TNAME + 4 * k] == (uint8_t)KINDS[k];
+    for (r = 0; r < 2; r++)
+        for (i = 0; i < 7; i++) {
+            for (j = 0; NAME[j] != NAME[i]; j++)
+                ;
+            want = (uint8_t)(LS_TNAME + 4 * j + 2 * r);   /* the second X: the tiles of the first */
+            x = LS_NAME_X + 2 * i;
+            ok &= host_ch[LS_NAME_Y + r][x] == want && host_ch[LS_NAME_Y + r][x + 1] == want + 1;
+            ok &= host_pal[LS_NAME_Y + r][x] == PAL_WHITE && host_pal[LS_NAME_Y + r][x + 1] == PAL_WHITE;
+        }
+    ok &= !strcmp(rowtext(LS_VER_Y) + LS_VER_X, ver_line()) && host_pal[LS_VER_Y][LS_VER_X] == PAL_G4;
+    for (x = 0; x < SCR_W; x++)
+        ok &= host_ch[LS_RULE_Y][x] == TL_RULE && host_pal[LS_RULE_Y][x] == PAL_WHITE;
+    for (r = 0; r < LS_Y0; r++)                         /* nothing else */
+        for (x = 0; x < SCR_W; x++) {
+            if (r == LS_RULE_Y || (r == LS_VER_Y && x >= LS_VER_X && x < LS_VER_X + (int)strlen(ver_line())))
+                continue;
+            if (r >= LS_LOGO_Y && r < LS_LOGO_Y + NB_LOGO_H && x >= LS_LOGO_X && x < LS_LOGO_X + NB_LOGO_W)
+                continue;
+            if (r >= LS_NAME_Y && r < LS_NAME_Y + 2 && x >= LS_NAME_X && x < LS_NAME_X + 14)
+                continue;
+            ok &= host_ch[r][x] == 0;
+        }
+    if (!ok)
+        printf("  header: %s\n", rowtext(LS_VER_Y));
+    return ok;
+}
+
+/* Every cell above the lines (row LS_Y0) set to 0xFF, no tile drawn there; header_untouched: none written since */
+static void mark_header(void)
+{
+    memset(host_ch, 0xFF, (size_t)LS_Y0 * SCR_W);
+}
+
+static int header_untouched(void)
+{
+    const uint8_t *p = &host_ch[0][0];
+    int i;
+
+    for (i = 0; i < LS_Y0 * SCR_W; i++)
+        if (p[i] != 0xFF)
+            return 0;
+    return 1;
+}
+
 /* ---- the tests ---- */
 
 /* A pushed app (no handle) is dev: nothing read from a file, no pages, no launch; a NEX without a payload of this
@@ -274,7 +377,7 @@ static void test_pushed_release_is_dev(void)
     CHECK(probes == 0 && mb_nex_banks == 0);
     CHECK(launch_choose() == LAUNCH_NONE);
     CHECK(chooses == 0 && begins == 0);
-    CHECK(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV);     /* still the dev flag of mb_open */
+    CHECK(host_mb[NBNX_OFF_FLAGS] & NBNX_FLAG_DEV);     /* still the dev flag of mb_open */
     CHECK(kbd_flags & KBD_F_NOTES);
     CHECK(lframe(0) == 0 && frames == 0);            /* the status bar as before: app_link.nopi */
     app_link.nopi = 1;
@@ -299,7 +402,7 @@ static void test_pushed_release_is_dev(void)
     CHECK(nbb.boot == 100 && nbb.nring == 4 && nbb.ring[0] == 101 && nbb.ring[3] == 104);
     CHECK(chooses == 1 && !strcmp(chosen, NB_INSTALL_NEX) && !strcmp(chosen, "C:/NEXTBOX/NEXTBOX.NEX"));
     CHECK(nbb.mb == 77);                                /* the mailbox page, for NR 0x7F after NB-E0 */
-    CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));  /* a release: not launched as dev */
+    CHECK(!(host_mb[NBNX_OFF_FLAGS] & NBNX_FLAG_DEV));  /* a release: not launched as dev */
 }
 
 /* A start shows TRACKS at once: no install screen, the notes on, the launch begun and run a step a frame in the
@@ -518,11 +621,10 @@ static void test_enter_is_rec_when_connected(void)
     CHECK(launch_enter() == 0 && recs == 1);
 }
 
-/* The install screen while it runs: NEXTBOX SLOOP and the version, INSTALLING and the step; the RO line only in
- * the RO overlay mode during STATE 7; the notes off while it shows */
+/* The install screen while it runs: the header, INSTALLING and the step on rows 10 and 12; the RO line (row 14)
+ * only in the RO overlay mode during STATE 7; the notes off while it shows */
 static void test_install_step_texts(void)
 {
-    char ver[64];
     static const struct { uint8_t step, pct, secs; const char *s; } S[] = {
         { NBB_S_WAIT, 0, 42, "WAITING FOR THE PI 42 S" },
         { NBB_S_CHECK, 0, 0, "CHECKING THE PI" },
@@ -538,9 +640,8 @@ static void test_install_step_texts(void)
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
     CHECK(begins == 1 && !(kbd_flags & KBD_F_NOTES));
     CHECK(iframe() == LAUNCH_BUSY && frames == 1 && frame_fb == 0);
-    snprintf(ver, sizeof ver, "NEXTBOX SLOOP   %s", NB_VERSION_UC);
-    CHECK(shows(ver));
-    CHECK(shows("INSTALLING") && shows("WAITING FOR THE PI 0 S"));
+    CHECK(header_ok());
+    CHECK(!strcmp(rowtext(LS_Y0), "  INSTALLING") && !strcmp(rowtext(LS_Y1), "  WAITING FOR THE PI 0 S"));
     for (i = 0; i < sizeof S / sizeof S[0]; i++) {
         nbb.step = S[i].step;
         nbb.pct = S[i].pct;
@@ -555,7 +656,8 @@ static void test_install_step_texts(void)
     nbb.step = NBB_S_SAVE;
     nbb.ro = 1;                                         /* the Pi in RO overlay mode, STATE 7 */
     iframe();
-    CHECK(shows("SAVING ON THE PI CARD") && shows("ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD"));
+    CHECK(shows("SAVING ON THE PI CARD"));
+    CHECK(!strcmp(rowtext(LS_Y2), "  ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD"));
     nbb.step = NBB_S_START;                             /* past STATE 7: the line goes */
     iframe();
     CHECK(!has("ALPINENEXT SAVES"));
@@ -574,7 +676,7 @@ static void test_install_failure_texts(void)
         { NBB_E_NOMEM, "NOT ENOUGH MEMORY", "NEXTZXOS HAS NO 8K PAGE FREE" },
         { NBB_E_FILE, "CANNOT READ OR WRITE THE .NEX FILE", "COPY THE DOWNLOAD TO THE CARD AGAIN" },
         { NBB_E_NOREPLY, "THE PI STOPPED ANSWERING", 0 },
-        { NBB_E_NOATTACH, "NEXTBOXD DOES NOT ANSWER", "ITS LOG: /TMP/NEXTBOXD-SLOOP.LOG ON THE PI" },
+        { NBB_E_NOATTACH, "NEXTBOXD DOES NOT ANSWER", "ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI" },
         { NBB_E_NSTALL, "THE TRANSFER STOPPED", 0 },
         { NBB_E_PY, "THE PI LOADER FAILED (E1)", 0 },
         { NBB_E_NOLZMA, "THE PI HAS NO PYTHON WITH SPIDEV AND LZMA", 0 },
@@ -582,7 +684,7 @@ static void test_install_failure_texts(void)
         { NBB_E_SPI, "THE PI CANNOT READ THE NEXT OVER SPI", 0 },
         { NBB_E_STALL, "THE TRANSFER STOPPED", 0 },
         { NBB_E_DAMAGED, "NEXTBOXD ARRIVED DAMAGED", "IF IT HAPPENS AGAIN, COPY THE DOWNLOAD AGAIN" },
-        { NBB_E_START, "NEXTBOXD DID NOT START", "ITS LOG: /TMP/NEXTBOXD-SLOOP.LOG ON THE PI" },
+        { NBB_E_START, "NEXTBOXD DID NOT START", "ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI" },
         { NBB_E_WRITE, "THE PI CANNOT WRITE ITS CARD", 0 },
         { NBB_E_FORMAT, "THE PI LOADER DOES NOT KNOW THIS FILE", 0 },
         { 42, "THE PI LOADER FAILED (E42)", 0 },
@@ -596,7 +698,8 @@ static void test_install_failure_texts(void)
         nbb.step = NBB_S_FAIL;
         nbb.err = F[i].code;
         CHECK(iframe() == LAUNCH_BUSY);
-        CHECK(shows(F[i].a) && (!F[i].b || shows(F[i].b)));
+        CHECK(!strcmp(line(LS_Y0), F[i].a) && !strcmp(line(LS_Y1), F[i].b ? F[i].b : ""));
+        CHECK(host_pal[LS_Y0][2] == PAL_RED && !strcmp(line(LS_KEYS_Y), "ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
         if (!shows(F[i].a))
             printf("  code %u: %s\n", F[i].code, F[i].a);
         CHECK(shows("ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
@@ -631,7 +734,7 @@ static void test_install_failure_texts(void)
     iframe();
     CHECK(shows("CANNOT READ OR WRITE THE .NEX FILE") && shows("COPY THE DOWNLOAD TO THE CARD AGAIN"));
     CHECK(shows("BREAK GO ON WITHOUT THE PI") && !has("TRY AGAIN"));   /* nothing to try again: BREAK only */
-    CHECK(!(host_mb[SLNX_OFF_FLAGS] & SLNX_FLAG_DEV));
+    CHECK(!(host_mb[NBNX_OFF_FLAGS] & NBNX_FLAG_DEV));
     clear();
     keys(1, KC_ENTER);
     CHECK(iframe() == LAUNCH_BUSY && begins == 0 && frames == 0 && host_cells == 0);   /* ENTER: nothing */
@@ -772,18 +875,21 @@ static void test_ask_enter_installs(void)
  * CHANGED; its release does nothing; the next key soft-resets the Next (NR 0x02 = 1) */
 static void test_ask_break_writes_nothing(void)
 {
+    int n;
+
     ask();
+    n = nr_n;                                           /* the colours of the logo, on the first frame */
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_BUSY);
     CHECK(answer == 0 && nbb.mode == NBB_M_KEEP && begins == 0 && frames == 0);
     CHECK(shows("NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX") && shows("ANY KEY RESTARTS THE NEXT"));
     CHECK(!has("ENTER INSTALL") && !has("OLDER"));
     keys(1, KC_BREAK | KC_REL);
-    CHECK(iframe() == LAUNCH_BUSY && nr_last == 0xFFFF);
+    CHECK(iframe() == LAUNCH_BUSY && nr_n == n);       /* no reset */
     CHECK(iframe() == LAUNCH_BUSY && frames == 0);
     keys(1, KC_Q);
     CHECK(iframe() == LAUNCH_RESET);
-    CHECK(nr_last == (1 << 8 | 0x02));                  /* NR 0x02 = 1: on the Next it never returns */
+    CHECK(nr_n == n + 1 && nr_last == NR(0x02, 1));   /* NR 0x02 = 1: on the Next it never returns */
     CHECK(frames == 0 && begins == 0);
 }
 
@@ -864,6 +970,179 @@ static void test_nr7f_published_when_decided(void)
     CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 1 && nr7f == 0xFF);
 }
 
+/* The first frame of an install draws the header, as ABOUT: the logo of 12 x 6 tiles (its 37 tiles defined), NEXTBOX
+ * at 2 x (six kinds of letter), VERSION and the version, the rule on row 8; no SLOOP */
+static void test_install_header(void)
+{
+    memset(host_tdef, 0, sizeof host_tdef);
+    memset(host_glyph, 0, sizeof host_glyph);
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    CHECK(iframe() == LAUNCH_BUSY);
+    CHECK(header_ok());
+    CHECK(host_glyph[LS_TNAME + 4 * 6] == 0);          /* no seventh letter */
+    CHECK(!strcmp(rowtext(0), "") && !strcmp(rowtext(9), ""));
+    CHECK(!has("SLOOP"));
+}
+
+/* The colours of the logo go into the style it is drawn in (PAL_MSG), once, on the first frame */
+static void test_logo_palette_written(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL && nr_n == 0 && LV.logo == 0);
+    iframe();
+    CHECK(nr_n == 2 + 2 * NB_LOGO_NCOL);
+    CHECK(nr_log[0] == NR(0x43, 0x30) && nr_log[1] == NR(0x40, PAL_MSG << 4));
+    for (i = 0; i < NB_LOGO_NCOL; i++)
+        CHECK(nr_log[2 + 2 * i] == NR(0x44, (NB_LOGO_RGB[i] >> 1) & 0xFF) &&
+              nr_log[3 + 2 * i] == NR(0x44, NB_LOGO_RGB[i] & 1));
+    CHECK(LV.logo == 1);
+    nbb.step = NBB_S_SEND;                              /* a line draw: no more writes */
+    iframe();
+    CHECK(nr_n == 2 + 2 * NB_LOGO_NCOL && LV.logo == 1);
+}
+
+/* Every install screen is under the header: the question (both reasons), NOTHING CHANGED, a failure, INSTALLED; a
+ * line draw (LV.dirty) writes no cell above row 10 */
+static void test_header_on_every_install_screen(void)
+{
+    ask();                                              /* IT IS OLDER */
+    CHECK(header_ok() && shows("IT IS OLDER"));
+    mark_header();
+    LV.dirty = 1;
+    lscreen_draw();
+    CHECK(header_untouched() && shows("IT IS OLDER"));
+    keys(1, KC_BREAK);                                  /* NOTHING CHANGED */
+    CHECK(iframe() == LAUNCH_BUSY && header_untouched());
+    CHECK(!strcmp(line(LS_Y0), "NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX"));
+
+    fresh();                                            /* THEIR ORDER IS UNKNOWN */
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, "v0.6.0", 6);
+    ask_why = NBV_UNKNOWN;
+    launch_mode(3);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+    CHECK(header_ok() && !strcmp(line(LS_Y2), "THEIR ORDER IS UNKNOWN"));
+    mark_header();
+    keys(1, KC_ENTER);                                  /* the install on the same screen */
+    CHECK(iframe() == LAUNCH_BUSY && header_untouched() && !strcmp(line(LS_Y0), "INSTALLING"));
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* a failure */
+    iframe();
+    CHECK(header_ok());
+    mark_header();
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOATTACH;
+    iframe();
+    CHECK(header_untouched() && !strcmp(line(LS_Y0), "NEXTBOXD DOES NOT ANSWER"));
+
+    fresh();                                            /* a failure first: its own NEX unreadable */
+    probe_ret = NBB_E_FILE;
+    launch_mode(3);
+    pages(LAUNCH_REL);
+    CHECK(launch_choose() == LAUNCH_INSTALL);
+    iframe();
+    CHECK(header_ok() && !strcmp(line(LS_Y0), "CANNOT READ OR WRITE THE .NEX FILE"));
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* INSTALLED */
+    iframe();
+    mark_header();
+    nbb.step = NBB_S_DONE;
+    nbb.warn = NBB_E_PERSIST;
+    iframe();
+    CHECK(header_untouched() && !strcmp(line(LS_Y0), "INSTALLED"));
+    CHECK(!strcmp(line(LS_Y1), "FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX"));
+    CHECK(!strcmp(line(LS_Y2), "ALPINENEXT COULD NOT SAVE TO ITS CARD"));
+    CHECK(!strcmp(line(LS_Y3), "NEXTBOXD RUNS UNTIL THE PI RESTARTS"));
+    CHECK(!strcmp(line(LS_KEYS_Y), "ENTER GO ON"));
+}
+
+/* No SLOOP on any install screen: each step (and the RO line), each failure code, the question, NOTHING CHANGED,
+ * INSTALLED (and its NB-E10 lines) */
+static void test_no_sloop_on_any_install_screen(void)
+{
+    static const uint8_t S[] = { NBB_S_WAIT, NBB_S_CHECK, NBB_S_SEND, NBB_S_SAVE, NBB_S_START, NBB_S_ATTACH,
+                                 NBB_S_COPY };
+    unsigned i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    CHECK(!has("SLOOP"));
+    nbb.ro = 1;
+    for (i = 0; i < sizeof S; i++) {
+        nbb.step = S[i];
+        iframe();
+        CHECK(!has("SLOOP"));
+    }
+    for (i = 1; i < 256; i++) {
+        CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+        iframe();
+        nbb.step = NBB_S_FAIL;
+        nbb.err = (uint8_t)i;
+        iframe();
+        CHECK(!has("SLOOP"));
+    }
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    nbb.step = NBB_S_DONE;
+    nbb.warn = NBB_E_PERSIST;
+    iframe();
+    CHECK(shows("INSTALLED") && !has("SLOOP"));
+    ask();
+    CHECK(!has("SLOOP"));
+    keys(1, KC_BREAK);
+    iframe();
+    CHECK(shows("ANY KEY RESTARTS THE NEXT") && !has("SLOOP"));
+}
+
+/* ENTER on INSTALLED: the frame that ends the screen loads the default styles again (the logo colours were in
+ * PAL_MSG), once */
+static void test_styles_restored_after_install_done(void)
+{
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    nbb.step = NBB_S_DONE;
+    iframe();
+    host_styles = 0;
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_DONE);
+    CHECK(host_styles == scr_styles_m2 && LV.logo == 0);
+    host_styles = 0;
+    lframe(0);
+    CHECK(host_styles == 0);                            /* once */
+}
+
+/* BREAK on a failure: the same; a start (no install screen) and dev never write the logo palette */
+static void test_styles_restored_after_go_on(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOUART;
+    iframe();
+    host_styles = 0;
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON);
+    CHECK(host_styles == scr_styles_m2 && LV.logo == 0);
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    host_styles = 0;
+    for (i = 0; i < 5; i++)
+        lframe(0);
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOUART;
+    lframe(0);
+    CHECK(nr_n == 0 && host_styles == 0 && LV.logo == 0);
+    fresh();
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV && launch_choose() == LAUNCH_NONE);
+    host_styles = 0;
+    lframe(0);
+    CHECK(nr_n == 0 && host_styles == 0 && LV.logo == 0);
+}
+
 int main(void)
 {
     RUN(test_pushed_release_is_dev);
@@ -881,5 +1160,11 @@ int main(void)
     RUN(test_ask_enter_installs);
     RUN(test_ask_break_writes_nothing);
     RUN(test_nr7f_published_when_decided);
+    RUN(test_install_header);
+    RUN(test_logo_palette_written);
+    RUN(test_header_on_every_install_screen);
+    RUN(test_no_sloop_on_any_install_screen);
+    RUN(test_styles_restored_after_install_done);
+    RUN(test_styles_restored_after_go_on);
     T_DONE();
 }

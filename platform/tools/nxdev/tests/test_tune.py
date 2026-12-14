@@ -115,7 +115,7 @@ class PlayTest(unittest.TestCase):
         self.dbg = PiDbg(self.fake)
         self.fake.nr[0x7F] = PAGE
         self.phys = page_phys(PAGE)
-        self.fake.sram[self.phys:self.phys + 8] = b"SLNX\x01\x01\x00\x00"
+        self.fake.sram[self.phys:self.phys + 8] = b"NBNX\x01\x01\x00\x00"
         self.stub = StatsStub()
         self.out = io.StringIO()
         fd, self.path = tempfile.mkstemp(suffix=".mid")

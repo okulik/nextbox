@@ -81,6 +81,8 @@ typedef struct {
     uint8_t dirty;            /* something shown changed: the install screen draws its lines again */
     uint8_t tag;              /* launch_bg: 2..254, a new value at each change of the status text */
     uint8_t hold;             /* LV_LINKED: frames the warning of NB-E10 stays in the status bar */
+    uint8_t logo;             /* the colours of the logo are in the style PAL_MSG (lscreen.c): the default styles
+                                 come back once the install screen is gone */
     uint8_t page[LAUNCH_REL]; /* the pages main took (mb_alloc_page, 0xFF none): page[LAUNCH_REL - 1] the boot page,
                                  the others the ring */
     uint8_t mode, step, err, warn, pct, secs, ro;   /* nbb (nbboot.h) */
@@ -108,7 +110,7 @@ typedef char lv_fits[LV_ADDR + sizeof(lv_t) <= NBB_ADDR ? 1 : -1];
  * whenever the NEX header was read (nbboot.h nbb_probe). A file error is LAUNCH_REL with NBB_E_FILE pending: the
  * install screen shows it. */
 uint8_t launch_mode(uint8_t fd) __z88dk_fastcall;
-/* After files_start: LAUNCH_NONE (dev), else the pages of LV.page into nbb, SLNX_FLAG_DEV cleared, nbb.mb set, and
+/* After files_start: LAUNCH_NONE (dev), else the pages of LV.page into nbb, NBNX_FLAG_DEV cleared, nbb.mb set, and
  * nbb_choose: LAUNCH_START (the start begun), LAUNCH_INSTALL (begun; also a failure before it: no boot or ring page,
  * NBB_E_NOMEM, or the file error of launch_mode) or LAUNCH_ASK (nothing begun). For the last two the notes go off
  * and the install screen is drawn whole (lscreen_draw). */

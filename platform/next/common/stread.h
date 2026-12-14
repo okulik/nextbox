@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* SLNX state block reader, Z80 side (proto/slnx.h): portable C, built by z88dk and by cc for the host test
+/* NBNX state block reader, Z80 side (proto/nbnx.h): portable C, built by z88dk and by cc for the host test
  * (next/tests/test_stread.c). No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef STREAD_H
 #define STREAD_H

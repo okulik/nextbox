@@ -977,6 +977,22 @@ static void test_choose_not_a_release_asks(void)
     CHECK(card_writes() == 0);
 }
 
+/* the installed file is a release of another firmware id with the same version and the same app bytes: the order is
+ * unknown, so it asks (a renamed firmware id never takes the old file as its own) */
+static void test_choose_other_fwid_asks(void)
+{
+    uint32_t n;
+
+    card("v0.6.0", 1, 0, 0);
+    n = make_nex(tmpnex, "other", "v0.6.0", 0, 1, 1);
+    fput(INST, tmpnex, n);
+    CHECK(launch() == NBB_M_ASK);
+    CHECK(B.ask == NBV_UNKNOWN);
+    CHECK(!memcmp(B.inst + NBPL_H_VER, "v0.6.0", 7));   /* its version, for the question */
+    CHECK(!memcmp(B.inst + NBPL_H_FWID, "other", 6));
+    CHECK(card_writes() == 0);
+}
+
 static void test_choose_lower_asks(void)
 {
     card("v0.5.9", 1, "v0.6.0", 1);
@@ -1715,6 +1731,7 @@ int main(void)
     RUN(test_choose_different_is_install);
     RUN(test_choose_missing_is_install);
     RUN(test_choose_not_a_release_asks);
+    RUN(test_choose_other_fwid_asks);
     RUN(test_choose_lower_asks);
     RUN(test_choose_unparseable_asks);
     RUN(test_ask_nothing_written_before_answer);

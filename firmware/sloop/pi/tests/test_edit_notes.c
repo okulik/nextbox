@@ -8,7 +8,7 @@
 #include <string.h>
 #include "t.h"
 #include "fresh.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_pattern.h"
@@ -36,10 +36,10 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 static uint8_t g_seq;
 static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
 {
-    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
-    unsigned sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
-    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    uint8_t c[NBNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
+    c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
     return sloop_command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
@@ -48,8 +48,8 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define EDIT_ADD(f, v) slc(SLC_EDIT, (f), SLC_MODE_ADD, LO(v), HI(v), 0)
 #define PARAM_SET(k, id, v) slc(SLC_PARAM, (k), (id), SLC_MODE_SET, LO(v), HI(v))
 #define VIEW(v)        slc(SLC_VIEW, (v), 0, 0, 0, 0)
-#define OK             SLNX_RS_OK
-#define BAD            SLNX_RS_BADARG
+#define OK             NBNX_RS_OK
+#define BAD            NBNX_RS_BADARG
 
 static uint8_t g_s[SLS_LEN];
 static const uint8_t *st(void)
@@ -112,7 +112,7 @@ static void put_tie(uint32_t k, uint32_t i) { put(k, i, 1, 0, 0, 0, 0, 0); }
  * 0, then a block (each key event in a block of its own) */
 static void play(uint32_t n, uint32_t o)
 {
-    uint8_t e[4] = { o ? SLNX_EV_ON : SLNX_EV_OFF, (uint8_t)n, SLK_L_PLAY | 3 << SLK_OCT_SHIFT, 0 };
+    uint8_t e[4] = { o ? NBNX_EV_ON : NBNX_EV_OFF, (uint8_t)n, SLK_L_PLAY | 3 << SLK_OCT_SHIFT, 0 };
     sloop_event(e);
     blocks(1);
 }

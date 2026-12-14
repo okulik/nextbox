@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of fname.h: the names typed (Global Constraints, spec 10.5), the paths in C:/NEXTBOX/SLOOP/, names
+/* Host test of fname.h: the names typed (Global Constraints, spec 10.5), the paths in C:/NEXTBOX/SONGS/, names
  * equal without case, SONG-nnn. */
 #include <stdint.h>
 #include <string.h>
@@ -32,11 +32,10 @@ static void test_path(void)
     char b[300];
 
     fn_path(b, "MY SONG", ".nxb");
-    CHECK(strcmp(b, "C:/NEXTBOX/SLOOP/MY SONG.nxb") == 0);
-    fn_path(b, "SETTINGS", ".CFG");
-    CHECK(strcmp(b, "C:/NEXTBOX/SLOOP/SETTINGS.CFG") == 0);
+    CHECK(strcmp(b, "C:/NEXTBOX/SONGS/MY SONG.nxb") == 0);
     fn_path(b, "X", "");
-    CHECK(strcmp(b, "C:/NEXTBOX/SLOOP/X") == 0);
+    CHECK(strcmp(b, "C:/NEXTBOX/SONGS/X") == 0);
+    CHECK(strlen(FN_DIR) == FN_DIR_N);
 }
 
 static void test_eq_no_case(void)

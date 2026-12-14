@@ -10,7 +10,7 @@
 #include <string.h>
 #include "t.h"
 #include "fresh.h"
-#include "slnx.h"
+#include "nbnx.h"
 #include "sloop_cmd.h"
 #include "sloop_state.h"
 #include "sloop_pattern.h"
@@ -26,10 +26,10 @@ static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1
 static uint8_t g_seq;
 static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, uint8_t a4)
 {
-    uint8_t c[SLNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
-    unsigned sum = SLNX_CMD_SUM_SEED;
-    for (int i = 0; i < SLNX_CMD_LEN - 1; i++) sum += c[i];
-    c[SLNX_CMD_LEN - 1] = (uint8_t)sum;
+    uint8_t c[NBNX_CMD_LEN] = { g_seq++, op, a0, a1, a2, a3, a4, 0 };
+    unsigned sum = NBNX_CMD_SUM_SEED;
+    for (int i = 0; i < NBNX_CMD_LEN - 1; i++) sum += c[i];
+    c[NBNX_CMD_LEN - 1] = (uint8_t)sum;
     return sloop_command(c);
 }
 #define LO(v) ((uint8_t)((uint16_t)(int16_t)(v) & 0xFF))
@@ -42,8 +42,8 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define TRANSPORT(op)          slc(SLC_TRANSPORT, (op), 0, 0, 0, 0)
 #define SET                    SLC_MODE_SET
 #define ADD                    SLC_MODE_ADD
-#define OK                     SLNX_RS_OK
-#define BAD                    SLNX_RS_BADARG
+#define OK                     NBNX_RS_OK
+#define BAD                    NBNX_RS_BADARG
 
 static uint8_t g_s[SLS_LEN];
 static const uint8_t *st(void)
@@ -79,18 +79,18 @@ static void ev(uint8_t status, uint8_t d1, uint8_t d2)
 /* a key by its number k (a pad or a tile) down or up in the layer with the hold bits, then a block */
 static void knum(uint32_t k, int down, int layer, int holds)
 {
-    ev(down ? SLNX_EV_ON : SLNX_EV_OFF, (uint8_t)(k | SLK_KEY), flags(layer, 0, holds));
+    ev(down ? NBNX_EV_ON : NBNX_EV_OFF, (uint8_t)(k | SLK_KEY), flags(layer, 0, holds));
     blocks(1);
 }
 static void tile(uint32_t k, int down, int holds) { knum(k, down, SLK_L_FX, holds); }
 /* a piano key: pitch p down or up in the layer at octave 0, then a block */
 static void pkey(uint8_t p, int down, int layer)
 {
-    ev(down ? SLNX_EV_ON : SLNX_EV_OFF, p, flags(layer, 0, 0));
+    ev(down ? NBNX_EV_ON : NBNX_EV_OFF, p, flags(layer, 0, 0));
     blocks(1);
 }
-/* a hold key changed (SLNX_EV_CTL): the hold bits now, in the layer */
-static void ctl(int layer, int holds) { ev(SLNX_EV_CTL, 0, flags(layer, 0, holds)); }
+/* a hold key changed (NBNX_EV_CTL): the hold bits now, in the layer */
+static void ctl(int layer, int holds) { ev(NBNX_EV_CTL, 0, flags(layer, 0, holds)); }
 /* ported from drums.c:132 key_of_lane: the white key of lane l (the pads send it) */
 static uint32_t key_of_lane(uint32_t l)
 {
@@ -412,7 +412,7 @@ static uint64_t throw_with_punch_body(void)
     ctl(SLK_L_FX, SLK_H0);
     tile(white_key(5), 1, SLK_H0);
     CHECK(punch_now() == 5 && throws_now() == 1);
-    ev(SLNX_EV_ON, (uint8_t)(white_key(6) | SLK_KEY), flags(SLK_L_FX, 0, SLK_H0));   /* the same scan as hold 1 */
+    ev(NBNX_EV_ON, (uint8_t)(white_key(6) | SLK_KEY), flags(SLK_L_FX, 0, SLK_H0));   /* the same scan as hold 1 */
     ctl(SLK_L_FX, SLK_H0 | SLK_H1);
     blocks(1);
     CHECK(punch_now() == 6 && throws_now() == 3);
@@ -477,7 +477,7 @@ static uint64_t roll_repeats_at_rate_body(void)
             uint32_t u = roll_units(r);
             CHECK(GLOBAL(SL_G_ROLL, SET, r) == OK && val(0) == (int)r);
             hits();
-            ev(SLNX_EV_ON | SLC_DRUMS, (uint8_t)(key_of_lane(2) | SLK_KEY), flags(SLK_L_ROLL, 0, 0));
+            ev(NBNX_EV_ON | SLC_DRUMS, (uint8_t)(key_of_lane(2) | SLK_KEY), flags(SLK_L_ROLL, 0, 0));
             uint32_t h = hits();                      /* (playing: at once, or at the grid just ahead) */
             if (!playing) CHECK(h == 1u << SLC_DRUMS);        /* stopped: at once */
             CHECK(hits_every(SLC_DRUMS, u, roll_window(r, 4), &n));
@@ -690,8 +690,8 @@ static uint64_t view_change_releases_layer_keys_body(void)
     CHECK(VIEW(SLV_ROLL) == OK && core_keys_down() == 1u << 7);
     CHECK(VIEW(SLV_PUNCH) == OK && punch_now() == -1 && VIEW(SLV_ROLL) == OK);
     CHECK(SEL(SLC_DRUMS) == OK);
-    ev(SLNX_EV_ON | SLC_DRUMS, (uint8_t)(key_of_lane(8) | SLK_KEY), flags(SLK_L_ROLL, 0, 0));   /* two at once */
-    ev(SLNX_EV_ON | SLC_DRUMS, (uint8_t)(key_of_lane(9) | SLK_KEY), flags(SLK_L_ROLL, 0, 0));
+    ev(NBNX_EV_ON | SLC_DRUMS, (uint8_t)(key_of_lane(8) | SLK_KEY), flags(SLK_L_ROLL, 0, 0));   /* two at once */
+    ev(NBNX_EV_ON | SLC_DRUMS, (uint8_t)(key_of_lane(9) | SLK_KEY), flags(SLK_L_ROLL, 0, 0));
     hits();
     int n;
     CHECK(hits_every(SLC_DRUMS, roll_units(1), roll_window(1, 3), &n) && n >= 3);
@@ -771,12 +771,12 @@ static uint64_t key_sets_root_every_synth_track_body(void)
         CHECK(core_keys_down() == 0 && none_held(0));
         pkey(p, 0, SLK_L_SCALE);
     }
-    ev(SLNX_EV_ON, 86, flags(SLK_L_SCALE, 3, 0));    /* D at octave 3, C# at octave -2 */
-    ev(SLNX_EV_OFF, 86, flags(SLK_L_SCALE, 3, 0));
+    ev(NBNX_EV_ON, 86, flags(SLK_L_SCALE, 3, 0));    /* D at octave 3, C# at octave -2 */
+    ev(NBNX_EV_OFF, 86, flags(SLK_L_SCALE, 3, 0));
     blocks(1);
     CHECK(core_param(0, SL_P_ROOT) == 2 && core_param(2, SL_P_ROOT) == 2);
-    ev(SLNX_EV_ON, 25, flags(SLK_L_SCALE, -2, 0));
-    ev(SLNX_EV_OFF, 25, flags(SLK_L_SCALE, -2, 0));
+    ev(NBNX_EV_ON, 25, flags(SLK_L_SCALE, -2, 0));
+    ev(NBNX_EV_OFF, 25, flags(SLK_L_SCALE, -2, 0));
     blocks(1);
     CHECK(core_param(1, SL_P_ROOT) == 1 && core_octave() == 0);
     CHECK(hits() == 0 && core_keys_down() == 0 && none_held(0));
@@ -820,11 +820,11 @@ static uint64_t key_from_drum_track_body(void)
     CHECK(PARAM(0, SL_P_CHORD, SET, 1) == OK);
     CHECK(SEL(SLC_DRUMS) == OK && VIEW(SLV_KEY) == OK);
     hits();
-    ev(SLNX_EV_ON | SLC_DRUMS, 67, flags(SLK_L_SCALE, 0, 0));
+    ev(NBNX_EV_ON | SLC_DRUMS, 67, flags(SLK_L_SCALE, 0, 0));
     blocks(1);
     for (uint32_t k = 0; k < 3; k++) CHECK(core_param(k, SL_P_ROOT) == 7);
     CHECK(core_param(SLC_DRUMS, SL_P_ROOT) == 0 && core_keys_down() == 0);
-    ev(SLNX_EV_OFF | SLC_DRUMS, 67, flags(SLK_L_SCALE, 0, 0));
+    ev(NBNX_EV_OFF | SLC_DRUMS, 67, flags(SLK_L_SCALE, 0, 0));
     blocks(1);
     for (uint32_t i = 0; i < 24; i++)                 /* (SCALE CHR: every note in) */
         CHECK(code_of(i) == code(i % 12u, 0, 1, i % 12u == 7));
@@ -912,10 +912,10 @@ static uint64_t key_codes_follow_octave_body(void)
     CHECK(PARAM(0, SL_P_SCALE, SET, 1) == OK && PARAM(0, SL_P_CHORD, SET, 1) == OK);
     CHECK(PARAM(0, SL_P_TRANS, SET, 24) == OK && VIEW(SLV_KEY) == OK);
     CHECK(code_of(23) == code(11, SLS_KC_M, 1, 0) && code_of(0) == code(0, 0, 1, 1));
-    ev(SLNX_EV_CTL, 0, flags(SLK_L_SCALE, 3, 0));
+    ev(NBNX_EV_CTL, 0, flags(SLK_L_SCALE, 3, 0));
     CHECK(code_of(23) == code(7, 0, 1, 0) && code_of(0) == code(0, 0, 1, 1));
-    ev(SLNX_EV_ON, 60, flags(SLK_L_PLAY, 0, 0));      /* an event of another layer at octave 0 */
-    ev(SLNX_EV_OFF, 60, flags(SLK_L_PLAY, 0, 0));
+    ev(NBNX_EV_ON, 60, flags(SLK_L_PLAY, 0, 0));      /* an event of another layer at octave 0 */
+    ev(NBNX_EV_OFF, 60, flags(SLK_L_PLAY, 0, 0));
     blocks(1);
     CHECK(code_of(23) == code(11, SLS_KC_M, 1, 0));
     return fresh_ok();
@@ -1105,8 +1105,8 @@ static void until_ms(uint32_t t) { while (now_ms() < t) blocks(1); }
 /* V (key 9 of the third row: tile 15) tapped, down and up in one block */
 static void tap(void)
 {
-    ev(SLNX_EV_ON, (uint8_t)(white_key(15) | SLK_KEY), flags(SLK_L_MIX, 0, 0));
-    ev(SLNX_EV_OFF, (uint8_t)(white_key(15) | SLK_KEY), flags(SLK_L_MIX, 0, 0));
+    ev(NBNX_EV_ON, (uint8_t)(white_key(15) | SLK_KEY), flags(SLK_L_MIX, 0, 0));
+    ev(NBNX_EV_OFF, (uint8_t)(white_key(15) | SLK_KEY), flags(SLK_L_MIX, 0, 0));
 }
 static int bpm(void) { return i16(st(), SLS_BPM); }
 /* taps at t[i] ms from the first, the tempo after each into out[i] */

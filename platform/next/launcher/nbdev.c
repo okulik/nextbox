@@ -16,7 +16,7 @@
  *      byte, sets state 2 and resumes the CPU at the program's entry point.
  *
  * Dev page layout (must match tools/nxdev/push.py):
- *   +0x000 "SLDV"
+ *   +0x000 "NBDV"
  *   +0x004 state: 0 ready, 1 load requested, 2 jumped, 3 parked
  *   +0x005 number of reserved pages (1)
  *   +0x006 reserved page numbers (the dev page)
@@ -176,10 +176,10 @@ int main(void)
     DEV[OFF_RES] = page;
     DEV[OFF_SPIN] = (unsigned int)nbdev_spin & 0xFF;
     DEV[OFF_SPIN + 1] = (unsigned int)nbdev_spin >> 8;
-    DEV[1] = 'L';
+    DEV[1] = 'B';
     DEV[2] = 'D';
     DEV[3] = 'V';
-    DEV[0] = 'S';                     /* magic last: the page is complete */
+    DEV[0] = 'N';                     /* magic last: the page is complete */
     ZXN_WRITE_REG(NR_USER_7F, page);
 
     printf("dev page %u\n", page);

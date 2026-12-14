@@ -31,7 +31,7 @@ _Atomic unsigned testeng_bulk_mask, testeng_dirty_calls, testeng_bulk_calls[8], 
 /* file hooks: the test sets testeng_file_ask; file_taken's arguments land in testeng_taken_* before the count moves */
 _Atomic unsigned testeng_file_ask, testeng_file_polls, testeng_taken_n;
 unsigned testeng_taken_len, testeng_taken_kind, testeng_taken_ok, testeng_taken_det;   /* det: detached calls then */
-uint8_t testeng_taken_buf[SLNX_FILE_MAX];
+uint8_t testeng_taken_buf[NBNX_FILE_MAX];
 /* the event log of testev: the bytes of each event land before the count moves */
 uint8_t testeng_ev[64][4];
 _Atomic unsigned testeng_ev_n;
@@ -57,15 +57,15 @@ static void te_note(uint32_t part, uint32_t note, uint32_t on)
 }
 static void te_panic(void) { testeng_panics++; notes_on = 0; }
 
-static uint8_t te_command(const uint8_t cmd[SLNX_CMD_LEN])
+static uint8_t te_command(const uint8_t cmd[NBNX_CMD_LEN])
 {
-    if (cmd[1] != 0x10) return SLNX_RS_BADOP;
-    if (cmd[2] == 0xFF) return SLNX_RS_BADARG;
+    if (cmd[1] != 0x10) return NBNX_RS_BADOP;
+    if (cmd[2] == 0xFF) return NBNX_RS_BADARG;
     atomic_store(&testeng_counter, cmd[2]);
     unsigned i = atomic_load(&testeng_cmd_n);
     if (i < 256) { testeng_cmd_a0[i] = cmd[2]; testeng_cmd_blk[i] = atomic_load(&testeng_blocks); }
     atomic_store(&testeng_cmd_n, i + 1);
-    return SLNX_RS_OK;
+    return NBNX_RS_OK;
 }
 
 static uint16_t te_state(uint8_t *buf, uint16_t max, uint8_t *ver)
@@ -109,7 +109,7 @@ static int te_file_poll(uint8_t *buf, uint16_t max, uint16_t *len, uint8_t *kind
 }
 static void te_file_taken(const uint8_t *buf, uint16_t len, uint8_t kind, int ok)
 {
-    if (len > SLNX_FILE_MAX) len = SLNX_FILE_MAX;
+    if (len > NBNX_FILE_MAX) len = NBNX_FILE_MAX;
     memcpy(testeng_taken_buf, buf, len);
     testeng_taken_len = len; testeng_taken_kind = kind; testeng_taken_ok = (unsigned)ok;
     testeng_taken_det = atomic_load(&testeng_detached_calls);

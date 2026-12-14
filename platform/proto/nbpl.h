@@ -17,7 +17,7 @@
 #define NBPL_H_COMP     5              /* u8: NBPL_COMP_XZ or NBPL_COMP_GZ */
 #define NBPL_COMP_XZ    1
 #define NBPL_COMP_GZ    2
-#define NBPL_H_FWID     8              /* the firmware id, NUL padded, SLNX_FWID_LEN (8) bytes, [A-Za-z0-9_] */
+#define NBPL_H_FWID     8              /* the firmware id, NUL padded, NBNX_FWID_LEN (8) bytes, [A-Za-z0-9_] */
 #define NBPL_H_VER      16             /* the version, NUL padded, [A-Za-z0-9._-] */
 #define NBPL_VER_LEN    32
 #define NBPL_H_S2LEN    48             /* u16: the compressed loader length */
@@ -90,11 +90,12 @@
 #define NBB_SPI_HZ      2000000UL
 #define NBB_XFER_MAX    4096
 
-/* Paths on the Pi. The install: NBB_RELEASE_DIR/FWID/nextboxd-FWID-VERSION (.part while written) and
- * NBB_RELEASE_DIR/FWID/current (the version, the SHA-256 in hex and the file name, spaced, and a newline;
- * current.part while written). The log: /tmp/nextboxd-FWID.log (new each start). In the AlpineNext RO overlay mode
- * (the first mount on / of type overlay, and /media/root-ro mounted) the loader adds each binary it removes to
- * NBB_PERSIST_DELETES and runs NBB_PERSIST --yes; in RW mode it syncs. */
+/* Paths on the Pi, one release per Pi. The install: NBB_RELEASE_DIR/nextboxd-VERSION (.part while written) and
+ * NBB_RELEASE_DIR/current (the version, the SHA-256 in hex and the file name, spaced, and a newline; current.part
+ * while written); an install removes every other nextboxd-* file of NBB_RELEASE_DIR and leaves its folders alone.
+ * The log: /tmp/nextboxd.log (new each start). In the AlpineNext RO overlay mode (the first mount on / of type
+ * overlay, and /media/root-ro mounted) the loader adds each binary it removes to NBB_PERSIST_DELETES and runs
+ * NBB_PERSIST --yes; in RW mode it syncs. */
 #define NBB_RELEASE_DIR "/opt/nextbox/release"
 #define NBB_PERSIST     "/opt/nextpi/bin/nextpi-admin_persist"
 #define NBB_PERSIST_DELETES "/run/nextpi-persist-deletes"

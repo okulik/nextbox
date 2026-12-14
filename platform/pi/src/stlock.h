@@ -9,9 +9,9 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
-#define STLOCK_MAX SLNX_STATE_MAX
+#define STLOCK_MAX NBNX_STATE_MAX
 
 typedef struct {
     _Atomic uint32_t seq;      /* 0: nothing written yet */
@@ -49,9 +49,9 @@ static inline int stl_read(stlock_t *s, uint8_t *b, uint16_t *len, uint8_t *ver,
     return 1;
 }
 
-/* The same for a bulk slot image: up to SLNX_BULK_SLOT - SLNX_BULK_HDR bytes. A write that changes nothing is
+/* The same for a bulk slot image: up to NBNX_BULK_SLOT - NBNX_BULK_HDR bytes. A write that changes nothing is
  * skipped, so the reader hands the mailbox only images that differ from the last. */
-#define SLOTLOCK_MAX (SLNX_BULK_SLOT - SLNX_BULK_HDR)
+#define SLOTLOCK_MAX (NBNX_BULK_SLOT - NBNX_BULK_HDR)
 typedef struct {
     _Atomic uint32_t seq;
     uint16_t len;

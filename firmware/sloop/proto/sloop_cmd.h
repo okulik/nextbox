@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The SLOOP command set: the ops the Next app puts on the SLNX command ring (platform proto/slnx.h) and the engine
+/* The SLOOP command set: the ops the Next app puts on the NBNX command ring (platform proto/nbnx.h) and the engine
  * answers through its command hook. Shared by the Z80 app (z88dk) and the Pi engine: plain C, no includes, and no
  * apostrophes anywhere in this file.
  *
  * Each entry is seq, op, a0..a4, sum; the arguments below are the bytes a0..a4. An i16 is two argument bytes,
- * little-endian (low byte first). A track, a mode or an id out of range is answered SLNX_RS_BADARG and changes
+ * little-endian (low byte first). A track, a mode or an id out of range is answered NBNX_RS_BADARG and changes
  * nothing. Ids are SLOOP ids (sloop_ids.h); only the ids sloop_ids.h names are taken (a whitelist).
  *
  *   SLC_TRANSPORT  a0: SLC_TR_STOP, SLC_TR_PLAY or SLC_TR_TOGGLE. In song mode a song with an empty section does not
@@ -44,13 +44,13 @@
  *                  step_down / step_up). Down on an empty step sets it (synth: the pen, the notes played last;
  *                  drums: the pen lane at NORM); down on a set step marks it to clear when it goes up, unless an
  *                  edit touches it while held. Up to 4 steps are held at once (a fifth down does nothing). A step
- *                  at or past the track length is answered SLNX_RS_BADARG. Only on SLV_STEPS: on another screen
+ *                  at or past the track length is answered NBNX_RS_BADARG. Only on SLV_STEPS: on another screen
  *                  it does nothing.
  *   SLC_GRID       a0: step 0..63 of the drum track (a key of the DRUMS GRID, SLOOP grid_key): the pen lane at the step
  *                  goes on (NORM) or off; a step left empty loses its locks, nudge and fill condition. The grid cursor
  *                  moves to the step. Each key is one undo. Only on SLV_DRUMS with the group SLV_D_GRID and the drum
- *                  track selected, and inside its length: else SLNX_RS_BADARG.
- *   SLC_ERASE      retired (plan 5a): answered SLNX_RS_BADOP. The ERASE keys are key events (below, SLK_L_ERASE);
+ *                  track selected, and inside its length: else NBNX_RS_BADARG.
+ *   SLC_ERASE      retired (plan 5a): answered NBNX_RS_BADOP. The ERASE keys are key events (below, SLK_L_ERASE);
  *                  ERASED says a key took something out.
  *   SLC_SECTION    a0: SLS_SEC_* (below); a1: the section 0..3 (A..D); a2: SLS_SEC_STORE only, 0 or 1 (below),
  *                  ignored by the others. SLOOP ui_layers.c LY_SONG and the SECTION page.
@@ -68,7 +68,7 @@
  *                  page card (SLOOP ui_input.c edit_param, without MIDI LEARN and accel): the value moves by the
  *                  steps, clamped to its range; a name list (ENV SYNC note values, INSERT BITS and RATE) moves one
  *                  name a step. A card of the track acts on the selected track, a global card (SLG_CF_GLOBAL) on
- *                  the song. SLNX_RS_BADARG for a bad button or value, an empty place (SLG_VF_EMPTY), an action row
+ *                  the song. NBNX_RS_BADARG for a bad button or value, an empty place (SLG_VF_EMPTY), an action row
  *                  (SLG_VF_ACTION), a page not shown for the selected track (ENV on the drum track), or steps 0
  *                  or -128. The page image (bulk slot SLG_SLOT) follows at once. On HOME a setting moves as in the
  *                  SLOOP menu (ui_menu.c mi_set): by the sign of the steps, one value an op; COLOR goes round,
@@ -94,7 +94,7 @@
 #define SLC_CLEAR     0x1B
 #define SLC_STEP      0x1C
 #define SLC_GRID      0x1D
-#define SLC_ERASE     0x1E   /* retired: answered SLNX_RS_BADOP, the op reserved */
+#define SLC_ERASE     0x1E   /* retired: answered NBNX_RS_BADOP, the op reserved */
 #define SLC_SECTION   0x1F
 #define SLC_SONG      0x20
 #define SLC_TOOL      0x21
@@ -135,9 +135,9 @@
 #define SLV_D_KIT     1
 #define SLV_D_SOUND   2
 
-/* The key event (plan 5a, spec 10.19 row 147): every Next key goes to the Pi on the SLNX event ring (not a command)
+/* The key event (plan 5a, spec 10.19 row 147): every Next key goes to the Pi on the NBNX event ring (not a command)
  * and the Pi runs the key code of SLOOP for it (seq.c key_down / key_up), as the FM-1 keybed. Four bytes:
- *   status  SLNX_EV_ON | track: a key down; SLNX_EV_OFF | track: its up; SLNX_EV_CTL | track: a hold key changed (d1 0,
+ *   status  NBNX_EV_ON | track: a key down; NBNX_EV_OFF | track: its up; NBNX_EV_CTL | track: a hold key changed (d1 0,
  *           no key pressed). The keys play the selected track, as on the FM-1.
  *   d1      bit 7 clear: a pitch (kbd_base + the kbd_map entry: the piano rows). SLK_KEY set: SLOOP key number k in
  *           bits 0..6 (0..26, key 0 = F3): the pads (lane l sends drums.c key_of_lane(l), its double the same; in
@@ -155,7 +155,7 @@
  * w 0..3 MUTE of track w on or off, 4..7 the solo of track w - 4, 8 a fill while it is held (its up ends it), 9 a fill
  * for the next bar on or off (FILL: NEXT BAR, FILL BAR OFF), 15 tap tempo (the mean of the last three gaps, 40..240
  * BPM; a gap over 2 s starts again); key 1 (SLOOP MIDI LEARN) and the others nothing. The hold keys have no part in
- * either: their SLNX_EV_CTL there does nothing. An up in either ends what its down started in another layer. */
+ * either: their NBNX_EV_CTL there does nothing. An up in either ends what its down started in another layer. */
 #define SLK_KEY       0x80  /* d1: a SLOOP key number, not a pitch */
 #define SLK_LAYER     0x07  /* d2 bits 0..2: the layer */
 #define SLK_L_PLAY    0     /* the keys play (TRACKS, NOTES, DRUMS, REC) */
@@ -169,7 +169,7 @@
 #define SLK_OCT       0xE0  /* d2 bits 5..7: the Next octave + 3, the octave being (kbd_base - 48) / 12 */
 #define SLK_OCT_SHIFT 5
 
-/* SLC_ERASE (0x1E) is retired (plan 5a): the Pi answers it SLNX_RS_BADOP, and the op stays reserved. The ERASE keys
+/* SLC_ERASE (0x1E) is retired (plan 5a): the Pi answers it NBNX_RS_BADOP, and the op stays reserved. The ERASE keys
  * are key events with SLK_L_ERASE (SLOOP seq.c key_down, LY_ERASE): a note key or pad takes its note or sound out of
  * the pattern while held (stopped: every step; playing: each step the sequencer enters), the keys down together one
  * erase and one undo; on the drum track a black key (every double: 1 | SLK_KEY) turns MUTE mode on or off
@@ -190,10 +190,10 @@
 #define SLE_REC_LEN   1
 #define SLE_REC_START 2
 #define SLE_REC_QUANT 3
-/* SLC_EDIT fields of the SEQ layer (SLOOP ui_layers.c). SET takes a value in range (else SLNX_RS_BADARG); ADD moves
+/* SLC_EDIT fields of the SEQ layer (SLOOP ui_layers.c). SET takes a value in range (else NBNX_RS_BADARG); ADD moves
  * by the value, clamped (VEL and the lock value accelerate as a fast knob turn does).
  *   SLE_PEN        no step needed: the note a tap sets (synth, 0..127), the pen lane (drums, 0..15).
- * The held fields act on every step held and are answered SLNX_RS_BADARG while no step is held. An edit keeps the
+ * The held fields act on every step held and are answered NBNX_RS_BADARG while no step is held. An edit keeps the
  * steps when they go up.
  *   SLE_H_NOTE     synth: every note of the steps (SET: the first note to the value); drums: the pen lane.
  *   SLE_H_VEL      synth: the velocity 1..127; drums: the pen lane level 0 GHOST, 1 SOFT, 2 NORM, 3 HARD.
@@ -213,8 +213,8 @@
 #define SLE_H_FILL    11
 #define SLE_H_CLEAR   12
 /* SLC_EDIT fields of SEQ > NOTES (SLOOP ui.c, ui_input.c step_edit and the note sheet), on the note under edit: the
- * cursor step, note k of its chord. Synth tracks only: on the drum track each is answered SLNX_RS_BADARG. A value
- * out of range is SLNX_RS_BADARG too; otherwise, while the applied view is not SLV_NOTES, they change nothing.
+ * cursor step, note k of its chord. Synth tracks only: on the drum track each is answered NBNX_RS_BADARG. A value
+ * out of range is NBNX_RS_BADARG too; otherwise, while the applied view is not SLV_NOTES, they change nothing.
  *   SLE_N_CURSOR   ADD walks the notes (a chord note by note, the empty steps; the TIEs of a note are its length,
  *                  not stops), wrapping in the pattern; SET puts the cursor on a step 0..length-1 (note 0).
  *   SLE_N_PITCH    the pitch 1..127 (ADD clamps). An empty step gets the note played last (SET: the value).
@@ -224,7 +224,7 @@
  *   SLE_N_SLIDE    0 off, 1 on (ADD: on by a plus, off by a minus).
  *   SLE_N_NUDGE    the nudge of the step, -32..31.
  *   SLE_N_FILL     the fill condition 0 NORMAL, 1 FILL ONLY, 2 NO FILL (ADD by the sign, no wrap).
- *   SLE_N_MOVE     the value -1 or 1 (else SLNX_RS_BADARG): the note, its TIEs, nudge, fill and locks a step back or
+ *   SLE_N_MOVE     the value -1 or 1 (else NBNX_RS_BADARG): the note, its TIEs, nudge, fill and locks a step back or
  *                  on, the cursor with it. Messages NO ROOM, NO NOTE.
  *   SLE_N_COPY     the mode and value are ignored: the note copied to just after it, the cursor on the copy (COPIED).
  *   SLE_N_DELETE   the mode and value are ignored: the note under edit deleted (a chord: that note), one undo
@@ -243,7 +243,7 @@
 #define SLE_N_COPY    21
 #define SLE_N_DELETE  22
 /* SLC_EDIT fields of DRUMS (SLOOP ui_studio.c drum_screen_input, the GRID knobs and sheet, SOUND), on the drum track:
- * on a synth track each is answered SLNX_RS_BADARG. A value out of range is SLNX_RS_BADARG too; otherwise, while the
+ * on a synth track each is answered NBNX_RS_BADARG. A value out of range is NBNX_RS_BADARG too; otherwise, while the
  * applied view is not SLV_DRUMS, they change nothing. The hit is the pen lane on the grid cursor step. The KIT values
  * are SLC_SOUND (the kit), SLC_GLOBAL SL_G_DRLVL and SL_G_DRREV, and SLC_PARAM track 3 SL_P_PAN.
  *   SLE_D_SOUND    the pen lane 0..15 (the SEQ layer and the grid share it; ADD clamps).
@@ -256,7 +256,7 @@
  *   SLE_D_RAT      the ratchet of the hit 0..3 (x1..x4).
  *   SLE_D_NUDGE    the nudge of the cursor step -32..31 (every sound in it).
  *   SLE_D_FILL     its fill condition 0 NORMAL, 1 FILL ONLY, 2 NO FILL (ADD by the sign, no wrap).
- *   SLE_D_MOVE     the value -1 or 1 (else SLNX_RS_BADARG): the hit a step back or on, the cursor with it. Messages
+ *   SLE_D_MOVE     the value -1 or 1 (else NBNX_RS_BADARG): the hit a step back or on, the cursor with it. Messages
  *                  NO ROOM, NO HIT.
  *   SLE_D_COPY     the mode and value are ignored: the hit copied to the next step, the cursor on it (COPIED, NO ROOM,
  *                  NO HIT).
@@ -274,18 +274,18 @@
 #define SLE_D_COPY    33
 #define SLE_D_DELETE  34
 /* SLC_EDIT fields of the ERASE layer (SLOOP ui_layers.c, the pattern tools), on the selected track. The value is -1
- * or 1 in either mode (else SLNX_RS_BADARG); while the applied view is not SLV_ERASE they change nothing. The edits of
+ * or 1 in either mode (else NBNX_RS_BADARG); while the applied view is not SLV_ERASE they change nothing. The edits of
  * one opening of the layer are one undo.
  *   SLE_E_SHIFT    every step one later (1) or earlier (-1), round the pattern.
  *   SLE_E_LENGTH   1: the pattern again after itself (twice as long, up to 64 steps); -1: half as long (down to 1).
  *                  Message STEPS n.
- *   SLE_E_TRANSP   every note a semitone up or down. Synth tracks only: SLNX_RS_BADARG on the drum track. */
+ *   SLE_E_TRANSP   every note a semitone up or down. Synth tracks only: NBNX_RS_BADARG on the drum track. */
 #define SLE_E_SHIFT   35
 #define SLE_E_LENGTH  36
 #define SLE_E_TRANSP  37
 
 /* SLC_EDIT fields of SONG (SLOOP ui_song.c, the knobs ENTRY SECTION BARS LENGTH), on the song order. SET takes a value
- * in range (else SLNX_RS_BADARG), ADD moves by the value, clamped; while the applied view is not SLV_SONG they change
+ * in range (else NBNX_RS_BADARG), ADD moves by the value, clamped; while the applied view is not SLV_SONG they change
  * nothing. Every field but SLE_S_ENTRY needs the transport stopped: playing, STOP FIRST and nothing changes.
  *   SLE_S_ENTRY    the cursor, the entry 0..15 (past the count: on the last entry).
  *   SLE_S_SECTION  the section of the cursor entry, 0..3 (A..D).
@@ -307,7 +307,7 @@
  *                  a used section the first op says AGAIN: A and a second within 3 s stores. a2 1 (confirmed: the
  *                  SECTION card after its own GO, SLOOP project.c project_save): stopped only (STOP BEFORE SAVE),
  *                  stores at once with no AGAIN (SAVED SECTION A), and the section is not lit. Another a2 is
- *                  SLNX_RS_BADARG.
+ *                  NBNX_RS_BADARG.
  *   SLS_SEC_LOAD   the SECTION page LOAD: the section is the loop (LOADED SECTION A). Stopped only (STOP BEFORE
  *                  LOAD); EMPTY SECTION A.
  *   SLS_SEC_ERASE  the SECTION page ERASE: the section empty again, and the song entries that play it taken out
@@ -356,7 +356,7 @@
 #define SLU_SAVE      1
 #define SLU_ERASE     2
 
-/* SLC_FILE ops. One file job at a time (sloop_state.h SLS_JOB): a MAKE or a TAKE is answered SLNX_RS_BADARG while
+/* SLC_FILE ops. One file job at a time (sloop_state.h SLS_JOB): a MAKE or a TAKE is answered NBNX_RS_BADARG while
  * the transport plays or a PLAY is asked, while REC is armed, a track records, the count-in or a free take runs, or
  * while a job is MAKING or TAKING (a job MADE or TAKEN is over: a new one may start).
  *   SLF_MAKE_SONG  the song image (.nxb) made now and written by the Pi into the file area (kind SLF_K_SONG): the
@@ -377,7 +377,7 @@
 #define SLF_TAKE_CFG  3
 #define SLF_SAVED     4
 #define SLF_CFG_SAVED 5
-/* the kinds of image in the file area (platform proto/slnx.h F_KIND) */
+/* the kinds of image in the file area (platform proto/nbnx.h F_KIND) */
 #define SLF_K_SONG    1
 #define SLF_K_CFG     2
 

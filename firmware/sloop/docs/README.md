@@ -1,18 +1,17 @@
-# nextbox-sloop: build, run and keys
+# SLOOP on the Next: build, run and keys
 
-nextbox-sloop is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry
-Pi Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon). The Next runs the interface, a
-Z80 app, `nextbox-sloop.nex`, and the two talk over the SPI mailbox (SLNX v4). Built: TRACKS, playing notes on
-four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps (STEPS),
-NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and files (milestone 4), and the performance layers PUNCH,
-ROLL, KEY and MIX (milestone 5a), and the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, HOME and ABOUT
-(milestone 5b); milestones 2 to 6 are done and accepted on the hardware. Milestone 6 is the release: one
-installer, `nextbox-sloop.nex`, for a stock AlpineNext (below, and the root README's Install section for users).
-Design: `docs/superpowers/specs/2026-11-30-next-sloop-design.md`.
+This module is SLOOP, the open firmware of the M-VAVE FM-1 synth, on the ZX Spectrum Next KS3 with its Raspberry Pi
+Zero. The Pi runs SLOOP's sound engines inside `nextboxd` (the platform's daemon, with the engine `fm1`). The Next
+runs the interface, a Z80 app, `nextbox.nex`, and the two talk over the SPI mailbox (NBNX v5). The app has TRACKS,
+playing notes on four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps
+(STEPS), NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and its files, the performance layers PUNCH, ROLL,
+KEY and MIX, the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, and HOME and ABOUT. Users get it as one installer,
+`nextbox-installer.nex`, for a stock AlpineNext (below, and the root README's Install section).
 
 Other documents here:
 - [next-memory.md](next-memory.md): the Z80 memory map and the screen;
-- [ui-inventory.md](ui-inventory.md): what SLOOP 2.8.5 shows on the FM-1, as input for the Next screens.
+- [ui-inventory.md](ui-inventory.md): what SLOOP 2.8.5 shows on the FM-1, as input for the Next screens (a
+  record, as made).
 
 ## Build
 
@@ -21,11 +20,12 @@ From the repo root. The Pi and Z80 builds run in Docker (see `platform/docs/devl
 | Target | Does |
 |---|---|
 | `make gen` | SLOOP's generated tables, the sound bank and the font, in `build/gen` |
-| `make pi` | cross-builds nextboxd for the Pi, with the SLOOP engine |
-| `make nextbox-sloop` | builds the Next app, `nextbox-sloop.nex`, with z88dk in Docker (`make sloop-next` builds every Next app of the module) |
-| `make sloop-next-test` | the host tests of the app's portable C, without Docker |
-| `make test` | all host tests (Pi side, Next side, nxdev, lint, SLOOP's) |
-| `make lint` | ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, C warnings |
+| `make pi` | cross-builds nextboxd for the Pi, with the SLOOP engine (`build/pi/nextboxd-fm1`, `--engine fm1`) |
+| `make nextbox` | builds the Next app, `build/next/nextbox.nex`, with z88dk in Docker (`make fm1-next` builds every Next app of the module) |
+| `make fm1-test` | the module's host tests (SLOOP's core on the Pi side, `test_fm1_files` and the others) |
+| `make fm1-next-test` | the host tests of the app's portable C, without Docker |
+| `make test` | all host tests (Pi side, Next side, nxdev, lint, the module's) |
+| `make lint` | ruff, cppcheck, shellcheck, SPDX, the platform boundary, JSONC, the docs (`lint-docs`), GitHub Actions |
 | `make check-standalone` | builds the platform alone, without the modules |
 
 ## Run
@@ -36,18 +36,18 @@ The Mac is joined to the Pi by the USB gadget link (`ssh nextpi`); see `platform
    the log.
 2. `make welcome RESET=1` soft-resets the Next and presses Space on the Welcome screen, so the dev launcher comes up.
    Needed after a reset or after another app ran.
-3. `make run-next APP=nextbox-sloop` builds the app and loads it through the launcher (3 to 6 s).
+3. `make run-next APP=nextbox` builds the app and loads it through the launcher (3 to 6 s).
 4. `make smoke` (with the app running) writes 16 notes into the ring from the Pi and checks that nextboxd played them.
-5. `make filesmoke` (milestone 4): the save and load through the card. Run it with the app from this build running
-   (it reads the addresses from `build/next/nextbox-sloop.map`), stopped, nobody at the keys, and nextboxd started
-   with `--dump-dir /tmp/nbdump` for the run only:
+5. `make filesmoke`: the save and load through the card. Run it with the app from this build running (it reads
+   the addresses from `build/next/nextbox.map`), stopped, nobody at the keys, and nextboxd started with
+   `--dump-dir /tmp/nbdump` for the run only:
    `ssh nextpi 'printf "NEXTBOXD_ARGS=\"--dump-dir /tmp/nbdump\"\n" > /etc/conf.d/nextboxd; rc-service nextboxd restart'`,
    and after it `ssh nextpi 'printf "NEXTBOXD_ARGS=\n" > /etc/conf.d/nextboxd; rc-service nextboxd restart'`.
    On the Pi, `tools/filesmoke.py` types keys into the app: a pattern on track 1, the sections A-D, SAVE, NEW SONG,
    OPEN and Enter on the saved song, SAVE again. It checks that the image read back from the card equals the one
    written and that the second save writes it again, and prints the times, the longest frames, render CPU, and what
    files.c timed itself (`files_tm`: each job and the longest esxDOS call, in CTC ticks). Then
-   the card's file comes to the Mac, and `test_sloop_files --accept` plays it for 20 s (`FILESMOKE_SECONDS`) in
+   the card's file comes to the Mac, and `test_fm1_files --accept` plays it for 20 s (`FILESMOKE_SECONDS`) in
    SLOOP's own host build (`nxb_render`) and in a fresh core: the same hash. It ends with `accept OK`. It stores into
    the sections and saves the current song: run it on a song you can lose.
 
@@ -56,25 +56,29 @@ attaches again.
 
 ## The release and the install
 
-`make release` (root) writes `dist/nextbox-sloop.nex`: the app `nextbox-sloop` built with its dev hooks off
-(`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-sloop and the platform's Pi loader as its payload; firmware id
-`sloop`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). `make release-check` verifies it, `make
-release-broken` writes `dist-test/nextbox-sloop-broken.nex` (version `<VERSION>-broken`, nextboxd damaged on
-arrival). The version is `git describe --tags --always --dirty` unless `VERSION=` is given; ABOUT shows it in
-capitals (`VERSION V0.6.0`), and so does the install screen's first row. Making a release:
-`platform/docs/devloop.md`. Design: spec 7; the code: `next/launch.c` (bank 35, with the platform's `nbboot.c`),
+`make release` (root) writes `dist/nextbox-installer.nex` and `dist/nextbox-installer.nex.sha256`: the app
+`nextbox` built with its dev hooks off (`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-fm1 and the platform's Pi
+loader as its payload; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). `make
+release-check` verifies it and runs `tools/namecheck.py` (`NB_RELEASE_CHECKS`), which fails on a release file name
+holding `sloop`, and on a string of the app or nextboxd holding it (ABOUT's credit lines excepted) or naming an older
+wire magic. `make release-broken` writes `dist-test/nextbox-installer-broken.nex` (version
+`<VERSION>-broken`, nextboxd damaged on arrival). The version is `git describe --tags --always --dirty` unless
+`VERSION=` is given; ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a
+release: `platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`),
 `next/lscreen.c` (bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The
-launch of a release".
+release's pages" and "What the draw times limit".
 
 **At start** the app reads the NEX loader's handle (`__z_fd_nex`):
-- **no handle** (pushed by `make run-next`), or a NEX without a `sloop` payload: **dev**, it attaches to the
-  running service as before;
+- **no handle** (pushed by `make run-next`), or a NEX without an `fm1` payload: **dev**, it attaches to the
+  running service;
 - **a payload:** it compares its payload header with that of `C:/NEXTBOX/NEXTBOX.NEX`. The same header: **a start**.
   No file: **an install**. Another header: an install, but first **the question** when the download is older than
-  the installed version, or when either version is not `vX.Y.Z` (with `-N-gHASH` or `-dirty` at most).
+  the installed version, or when either version is not `vX.Y.Z` (with `-N-gHASH` or `-dirty` at most), or when the installed
+  file is another firmware's or not a release.
 
-**The install screen** (blocking; no notes play). Row 1: `NEXTBOX SLOOP` and the running file's version. Then
-`INSTALLING` and the step:
+**The install screen** (blocking; no notes play). Its header is the one of ABOUT: the Nextbox logo at the top left,
+`NEXTBOX` in letters twice the size beside it, and `VERSION` with the running file's version under that, then a rule
+on row 8. From row 10 it shows `INSTALLING` and the step, and the keys on row 30:
 
 | Step | Text |
 |---|---|
@@ -87,7 +91,7 @@ launch of a release".
 | the copy to the card, then its read back | `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %` |
 | done | `INSTALLED`, `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`; `ENTER GO ON` goes to TRACKS |
 
-A failure shows its two lines of spec 7's table (the first in red) and
+A failure shows its two lines (the first in red; the table in the root README, "If something goes wrong") and
 `ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`: ENTER starts again from the console step; BREAK goes to TRACKS
 without the Pi (`NO PI`, ENTER is REC). When the app cannot read its own file the keys are
 `BREAK GO ON WITHOUT THE PI` only. After NB-E10 (`nextpi-admin_persist` failed) INSTALLED also shows
@@ -103,7 +107,7 @@ before the loader decides.
 **A start:** TRACKS at once, and the launch runs in the background, one step a frame. Until the app is connected the
 status bar shows `PI: ` and the step: `PI: WAITING FOR ALPINENEXT 12 S`, `PI: CHECKING THE PI`, `PI: SENDING
 NEXTBOXD 45 %` (a repair: the Pi's copy was missing or wrong), `PI: SAVING ON THE PI CARD`, `PI: STARTING
-NEXTBOXD`, `PI: WAITING FOR NEXTBOXD`. A failure shows its status text (spec 7's table) and `ENTER RETRY`, for
+NEXTBOXD`, `PI: WAITING FOR NEXTBOXD`. A failure shows its status text and `ENTER RETRY`, for
 example `PI: NO ANSWER   ENTER RETRY`. When the release's nextboxd already runs it attaches at once, before the
 console step. After NB-E10, `PI: NOT SAVED ON THE PI CARD` shows for 3 s once connected.
 
@@ -111,13 +115,14 @@ console step. After NB-E10, `PI: NOT SAVED ON THE PI CARD` shows for 3 s once co
 not connected it is the retry: after a failure, or after the link was lost, it starts the launch again from the
 console step; while the launch is still running it does nothing.
 
-**`LAUNCH_DEVFILE=<path>`** (a dev hook, never in a release): `make run-next APP=nextbox-sloop
+**`LAUNCH_DEVFILE=<path>`** (a dev hook, never in a release): `make run-next APP=nextbox
 LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX` makes the pushed app take that file as its own, so it tests a start;
-another installer on the card tests an install or the question. The file must hold the same app as the push (the
+`LAUNCH_DEVFILE=C:/DEV/nextbox-installer.nex` (put there with `make sd-put FILE=dist/nextbox-installer.nex
+DEST=C:/DEV/nextbox-installer.nex`) tests an install or the question. The file must hold the same app as the push (the
 app takes its bank table from it). Without the hook a push is always dev.
 
-**On the Pi** the release lives in `/opt/nextbox/release/sloop/` (`nextboxd-sloop-<version>`, `current`) and runs
-as a plain process with its log in `/tmp/nextboxd-sloop.log`. `make run-pi` stops it before it starts the dev
+**On the Pi** the release lives flat in `/opt/nextbox/release/` (`nextboxd-<version>` and `current`, one release
+per Pi) and runs as a plain process with its log in `/tmp/nextboxd.log`. `make run-pi` stops it before it starts the dev
 service; the installed files stay.
 
 ## Keys
@@ -172,6 +177,6 @@ cards; the REC and layer screens take keys only.
 
 **The note keys** play like the FM-1 keybed: each is a key press that SLOOP's own key code turns into notes, so the song key, SCALE, KEYS, CHORD and TRANSP change what they play (with KEYS OFF, CHORD OFF and TRANSP 0, Z is C3 and Q is C4 at octave 0). Layers toggle: a layer key opened over another layer replaces it. A held punch and rolls survive STOP.
 
-**The page screens** (milestone 5b) show what the Pi sends as finished text: each card has a title, its values with their units and, for ENV, LFO, SLICER and SEL, a graph (SEL's scale is a small piano keyboard: the root white, the notes of the scale in the track colour). ENV and LFO share one screen, SEL and ARP another; FX, EDIT and GLO have one each. A page and its second page are one card of up to two rows of values, every card is 11 rows high, and every value has one tall size and a fixed place. A value changes without flicker: only its own cells are rewritten. On the KS3 a page screen draws in full in 93 ms at worst, a value step in 4-5 ms; HOME in 47-50 ms, ABOUT in 43-44 ms. The song's values are the same as on the FM-1 (the pages do what SLOOP's pages do). COLOR in HOME recolours the page screens, SAVE's pages, HOME and ABOUT; MONO is the plain greys. STEP ADVANCE OFF keeps the NOTES cursor on the same step after a note is written (ON moves it on); DRUM PREVIEW ON sounds a drum as the cursor moves in DRUMS and the SEQ layer; FILTER RESO sets the track filter's resonance. The settings are kept in `SETTINGS.CFG` and come back after a power cycle.
+**The page screens** show what the Pi sends as finished text: each card has a title, its values with their units and, for ENV, LFO, SLICER and SEL, a graph (SEL's scale is a small piano keyboard: the root white, the notes of the scale in the track colour). ENV and LFO share one screen, SEL and ARP another; FX, EDIT and GLO have one each. A page and its second page are one card of up to two rows of values, every card is 11 rows high, and every value has one tall size and a fixed place. A value changes without flicker: only its own cells are rewritten. On the KS3 a page screen draws in full in 93 ms at worst, a value step in 4-5 ms; HOME in 47-50 ms, ABOUT in 43-44 ms. The song's values are the same as on the FM-1 (the pages do what SLOOP's pages do). COLOR in HOME recolours the page screens, SAVE's pages, HOME and ABOUT; MONO is the plain greys. STEP ADVANCE OFF keeps the NOTES cursor on the same step after a note is written (ON moves it on); DRUM PREVIEW ON sounds a drum as the cursor moves in DRUMS and the SEQ layer; FILTER RESO sets the track filter's resonance. The settings are kept in `C:/NEXTBOX/SETTINGS.CFG` and come back after a power cycle; the songs are in `C:/NEXTBOX/SONGS/`.
 
-**NOT YET:** these show the message `NOT YET`, as they belong to later milestones: GRAPH (visualiser), and SONG (C+S again on PATTERN). MIDI (MIDI LEARN, GLO's MIDI pages) comes last.
+**NOT YET:** GRAPH (the visualiser) and SONG (C+S again on PATTERN) show the message `NOT YET`; they are planned. MIDI (MIDI LEARN, GLO's MIDI pages) is planned too.

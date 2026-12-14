@@ -62,7 +62,7 @@ void al_frame(al_t *s, uint16_t pi_hb, uint8_t state_new);
  * al_frame. */
 void al_view(al_t *s, uint8_t view, uint8_t group);
 
-/* bulk: the bulk area as mapped (slot k at bulk + k * SLNX_BULK_SLOT; slots 0..3 are page BULK0). Copies each of
+/* bulk: the bulk area as mapped (slot k at bulk + k * NBNX_BULK_SLOT; slots 0..3 are page BULK0). Copies each of
  * slots 0..3 whose seq moved (even, nonzero, not the one copied last) into PAT(k), and returns bit k for each
  * track copied (SLD_PAT(k) in the screen diff). A slot the Pi is writing waits for a later frame. pat_ok bit k
  * goes before a copy into PAT(k) starts and comes back only when that copy is whole, so a torn copy (the seq moved

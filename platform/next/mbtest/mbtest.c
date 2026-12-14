@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* mbtest: Task 12 hardware check for nextboxd attach/detach. Publishes an SLNX mailbox v2 header
- * (proto/slnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
+/* mbtest: Task 12 hardware check for nextboxd attach/detach. Publishes an NBNX mailbox v5 header
+ * (proto/nbnx.h, which this build also proves z88dk can compile) and keeps APP_HB moving; it writes no
  * events. Shows its heartbeat and the Pi heartbeat (PI_HB, bumped by nextboxd every 10 ms while attached).
  *
  * SPIKE ONLY: the mailbox is FIXED at page MB_PAGE instead of being allocated from NextZXOS (that is Task 13 /
@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include "../common/nextreg.h"
 #include "../common/frame.h"
-#include "../../proto/slnx.h"
+#include "../../proto/nbnx.h"
 
 #define MB_PAGE 120
 #define MB ((volatile unsigned char *)0x6000)
@@ -31,30 +31,30 @@ int main(void)
     ZXN_WRITE_REG(NR_PI_I2S, PI_I2S_ROUTE);
 
     ZXN_WRITE_MMU3(MB_PAGE);
-    for (i = 0; i < SLNX_OFF_EVRING; i++)
+    for (i = 0; i < NBNX_OFF_EVRING; i++)
         MB[i] = 0;
-    MB[SLNX_OFF_VERSION] = SLNX_VERSION;
-    MB[SLNX_OFF_FILE0] = 0xFF;            /* no file pages: the clear above would advertise pages 0, 1, 2 */
-    MB[SLNX_OFF_FILE1] = 0xFF;
-    MB[SLNX_OFF_FILE2] = 0xFF;
-    MB[SLNX_OFF_FLAGS] = SLNX_FLAG_DEV;   /* the FWID bytes stay zero from the clear above: a generic app */
-    MB[1] = SLNX_MAGIC1;
-    MB[2] = SLNX_MAGIC2;
-    MB[3] = SLNX_MAGIC3;
-    MB[0] = SLNX_MAGIC0;              /* magic last: the header is complete */
+    MB[NBNX_OFF_VERSION] = NBNX_VERSION;
+    MB[NBNX_OFF_FILE0] = 0xFF;            /* no file pages: the clear above would advertise pages 0, 1, 2 */
+    MB[NBNX_OFF_FILE1] = 0xFF;
+    MB[NBNX_OFF_FILE2] = 0xFF;
+    MB[NBNX_OFF_FLAGS] = NBNX_FLAG_DEV;   /* the FWID bytes stay zero from the clear above: a generic app */
+    MB[1] = NBNX_MAGIC1;
+    MB[2] = NBNX_MAGIC2;
+    MB[3] = NBNX_MAGIC3;
+    MB[0] = NBNX_MAGIC0;              /* magic last: the header is complete */
     ZXN_WRITE_REG(NR_USER_7F, MB_PAGE);
 
     printf("\x16\x01\x01mbtest %s %s\n", __DATE__, __TIME__);
-    printf("SLNX v%u page %u (fixed)\n", SLNX_VERSION, MB_PAGE);
+    printf("NBNX v%u page %u (fixed)\n", NBNX_VERSION, MB_PAGE);
     printf("BREAK = quit + reset\n");
 
     for (;;) {
         wait_frame();
         hb++;
-        MB[SLNX_OFF_APP_HB] = hb & 0xFF;
-        MB[SLNX_OFF_APP_HB + 1] = hb >> 8;
+        MB[NBNX_OFF_APP_HB] = hb & 0xFF;
+        MB[NBNX_OFF_APP_HB + 1] = hb >> 8;
         if ((hb & 7) == 0)
-            printf("\x16\x01\x06" "app hb %u   \n" "pi hb  %u   ", hb, rd16(SLNX_OFF_PI_HB));
+            printf("\x16\x01\x06" "app hb %u   \n" "pi hb  %u   ", hb, rd16(NBNX_OFF_PI_HB));
         if ((z80_inp(0xFEFE) & 0x01) == 0 && (z80_inp(0x7FFE) & 0x01) == 0) {
             MB[0] = 0;
             ZXN_WRITE_REG(NR_USER_7F, 0xFF);

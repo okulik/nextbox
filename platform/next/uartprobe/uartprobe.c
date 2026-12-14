@@ -6,8 +6,8 @@
  *   NR 0xA0 |= 0x02 (SPI slave, like every app) | 0x30 (UART on GPIO14/15, Rx=GPIO14 Tx=GPIO15: the Pi)
  *   port 0x153B <- 0x40            select the Pi UART
  *   port 0x143B <- 0x73, 0x81      115200 baud at the 28.0 MHz clock (NR 0x11 = 0): 243 = 0x73 | (1 << 7)
- *   drain Rx, then send "\r", wait, then "echo SLNX-$((6*7))\r"
- *   show everything received for 2 s (100 frames); PASS if "SLNX-42" appears.
+ *   drain Rx, then send "\r", wait, then "echo NBNX-$((6*7))\r"
+ *   show everything received for 2 s (100 frames); PASS if "NBNX-42" appears.
  * BREAK (Caps Shift + Space) soft-resets the Next. Sends nothing else to the Pi. */
 #include <arch/zxn.h>
 #include <z80.h>
@@ -83,15 +83,15 @@ int main(void)
 
     send("\r");
     wait_frames(10);
-    send("echo SLNX-$((6*7))\r");
+    send("echo NBNX-$((6*7))\r");
     wait_frames(100);  /* 2 s */
 
     found = 0;
     for (k = 0; k + 7 <= nrx; k++)
-        if (memcmp(rx + k, "SLNX-42", 7) == 0)
+        if (memcmp(rx + k, "NBNX-42", 7) == 0)
             found = 1;
 
-    printf("\x16\x01\x04" "rx %u bytes: %s\n", nrx, found ? "PASS SLNX-42" : "FAIL");
+    printf("\x16\x01\x04" "rx %u bytes: %s\n", nrx, found ? "PASS NBNX-42" : "FAIL");
     printf("\x16\x01\x05");
     for (k = 0; k < nrx && k < 600; k++) {
         i = rx[k];

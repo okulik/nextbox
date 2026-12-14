@@ -35,7 +35,7 @@ uint8_t app_again;
 uint8_t app_list_page = 70;
 uint8_t files_host_list[OL_PAGE];
 
-#define DIR "C:/NEXTBOX/SLOOP/"
+#define DIR "C:/NEXTBOX/SONGS/"
 
 /* main.c app_file: records the job, the name and the screen at the call */
 static int n_files;
@@ -77,7 +77,7 @@ static void card(void)
 {
     esx_fake_reset();
     esx_fake_mkdir("C:/NEXTBOX");
-    esx_fake_mkdir("C:/NEXTBOX/SLOOP");
+    esx_fake_mkdir("C:/NEXTBOX/SONGS");
 }
 
 /* ---- the screen ---- */
@@ -161,7 +161,7 @@ static void test_starts_with_name(void)
     CHECK(host_ch[LA_BOX_Y][1] == TL_FRAME_TL && host_ch[LA_BOX_Y][LA_BOX_X1] == TL_FRAME_TR);
     CHECK(host_ch[LA_NAME_Y][1] == TL_FRAME_L && host_ch[LA_NAME_Y][LA_BOX_X1] == TL_FRAME_R);
     CHECK(host_ch[LA_BOX_Y + 2][1] == TL_FRAME_BL && host_ch[LA_BOX_Y + 2][LA_BOX_X1] == TL_FRAME_BR);
-    CHECK(has(LV_SUB_Y, LA_SUB_X, "C:/NEXTBOX/SLOOP/"));
+    CHECK(has(LV_SUB_Y, LA_SUB_X, "C:/NEXTBOX/SONGS/"));
     CHECK(host_glyph[OT_TITLE] == 'S' && host_glyph[OT_TITLE + 4 * 6] == 'S');   /* SAVE AS at 2 x */
     CHECK(has(0, LV_BPM_X, "92 BPM"));
     CHECK(row_has(LA_NOTE_Y, "ENTER SAVES"));

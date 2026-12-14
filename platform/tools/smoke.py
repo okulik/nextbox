@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: MIT
 """make smoke: an end-to-end check of the Next -> Pi event path, run on the Pi.
 
-Needs: the spike app (or any app with an SLNX mailbox) running on the Next, and nextboxd running in attach mode
+Needs: the spike app (or any app with an NBNX mailbox) running on the Next, and nextboxd running in attach mode
 (NEXTBOXD_ARGS empty) and attached to it. Then smoke:
 
   1. reads nextboxd's stats socket and checks attached=1;
-  2. finds the mailbox page in NR 0x7F, checks its SLNX magic, and plays a short four-track loop (TUNE: lead,
+  2. finds the mailbox page in NR 0x7F, checks its NBNX magic, and plays a short four-track loop (TUNE: lead,
      bass, chords and drums on tracks 0..3, 4 bars at 140 BPM, about 7 s) by writing its note-on/off events
      straight into the event ring on time, as the Z80 does: the 4-byte entry at [head] first, then head + 1
-     (proto/slnx.h, next/common/evring.c). Each write runs with the CPU paused, so the app never runs between
+     (proto/nbnx.h, next/common/evring.c). Each write runs with the CPU paused, so the app never runs between
      the entry and the head store;
   3. waits 3 s;
   4. checks that `events` rose by the loop's event count (EXPECTED) and that xruns=0 and ev_dropped=0;
@@ -37,8 +37,8 @@ import pidbg  # noqa: E402
 
 STATS_SOCK = "/run/nextboxd.sock"
 NR_MAILBOX = 0x7F
-MAGIC = b"SLNX"
-OFF_TICK = 0x0E      # u16 LE, the Z80 1 ms tick (proto/slnx.h); an event carries its low byte
+MAGIC = b"NBNX"
+OFF_TICK = 0x0E      # u16 LE, the Z80 1 ms tick (proto/nbnx.h); an event carries its low byte
 OFF_HEAD, OFF_TAIL, OFF_RING = 0x10, 0x11, 0x100
 OFF_CMD_HEAD, OFF_CMD_TAIL, OFF_REPLY_ST, OFF_REPLY_SEQ = 0x13, 0x14, 0x15, 0x16
 OFF_CMDRING, CMD_N, CMD_LEN, CMD_SUM_SEED = 0x500, 64, 8, 0x5A
@@ -129,7 +129,7 @@ def find_mailbox(dbg, stats):
         raise SmokeError("NR 0x7F = %d: %s" % (page, e)) from e
     magic = dbg.mem_read(page, 0, 4)
     if magic != MAGIC:
-        raise SmokeError("no SLNX mailbox at NR 0x7F = page %d (found %r): is the app running?" % (page, magic))
+        raise SmokeError("no NBNX mailbox at NR 0x7F = page %d (found %r): is the app running?" % (page, magic))
     if "page" in stats and stats["page"] != page:
         raise SmokeError("nextboxd is attached to page %d, but NR 0x7F = page %d" % (stats["page"], page))
     return page

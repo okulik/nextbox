@@ -28,19 +28,20 @@ What it is built and tested on:
   to see which version you have);
 - [SUPPORTED.md](SUPPORTED.md) lists the exact setup it was tested on.
 
-**1. Download** `nextbox-sloop.nex` and `nextbox-sloop.nex.sha256` from the
+**1. Download** `nextbox-installer.nex` and `nextbox-installer.nex.sha256` from the
 [releases page](https://github.com/okulik/nextbox/releases). Check that the download is whole. In a terminal, in the
 folder you downloaded to:
-- on a Mac: `shasum -a 256 -c nextbox-sloop.nex.sha256`
-- on Linux: `sha256sum -c nextbox-sloop.nex.sha256`
+- on a Mac: `shasum -a 256 -c nextbox-installer.nex.sha256`
+- on Linux: `sha256sum -c nextbox-installer.nex.sha256`
 
-Both should print `nextbox-sloop.nex: OK`. On Windows, run `Get-FileHash nextbox-sloop.nex` in PowerShell and
-compare the hash with the one in `nextbox-sloop.nex.sha256`.
+Both should print `nextbox-installer.nex: OK`. On Windows, run `Get-FileHash nextbox-installer.nex` in PowerShell
+and compare the hash with the one in `nextbox-installer.nex.sha256`.
 
-**2. Copy** `nextbox-sloop.nex` to the Next's SD card, into any folder (for example `C:/DOWNLOAD/`).
+**2. Copy** `nextbox-installer.nex` to the Next's SD card, into any folder (for example `C:/DOWNLOAD/`).
 
 **3. Start it once from the Browser.** The file is an installer. It puts the app on the Next's card and nextboxd, the
-program that makes the sound, on the Pi's own card. Its screen shows each step:
+program that makes the sound, on the Pi's own card. Its screen has the Nextbox logo at the top, with NEXTBOX in large
+letters and `VERSION` and the version beside it; under them it shows each step:
 - `WAITING FOR THE PI 12 S`, only while the Pi is still starting up (it waits up to two minutes);
 - `CHECKING THE PI`;
 - `SENDING NEXTBOXD 45 %`, `SAVING ON THE PI CARD`, `STARTING NEXTBOXD` and `WAITING FOR NEXTBOXD`;
@@ -93,7 +94,7 @@ The install screen shows the first text; a start shows the second in the status 
 | `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press ENTER to try again. If it happens again, download the file again, check its SHA-256 and copy it again. If it happens every time `C:/NEXTBOX/NEXTBOX.NEX` sends nextboxd after an install, that copy is damaged (the install checks the rest of it, not nextboxd): delete `C:/NEXTBOX/NEXTBOX.NEX` and start the download again, which installs it afresh. |
 | `CANNOT READ OR WRITE THE .NEX FILE` (`PI: FILE ERROR`) | Copy the download to the card again, and check that the card has room (the app takes about 600 KB). |
 | `THE PI CANNOT WRITE ITS CARD` (`PI: CANNOT WRITE ITS CARD`) | The Pi's card is full or read-only. |
-| `NEXTBOXD DID NOT START` (`PI: NEXTBOXD DID NOT START`), `NEXTBOXD DOES NOT ANSWER` (`PI: NEXTBOXD DOES NOT ANSWER`) | Press ENTER to try again. nextboxd's log is `/tmp/nextboxd-sloop.log` on the Pi, until the Pi is switched off. |
+| `NEXTBOXD DID NOT START` (`PI: NEXTBOXD DID NOT START`), `NEXTBOXD DOES NOT ANSWER` (`PI: NEXTBOXD DOES NOT ANSWER`) | Press ENTER to try again. The install screen says `ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI`: nextboxd's log is `/tmp/nextboxd.log` on the Pi, until the Pi is switched off. |
 | `THE PI STOPPED ANSWERING` (`PI: STOPPED ANSWERING`), `THE TRANSFER STOPPED` (`PI: TRANSFER STOPPED`), `THE PI CANNOT READ THE NEXT OVER SPI` (`PI: CANNOT READ THE NEXT`), `THE PI LOADER FAILED (E1)` (`PI: LOADER FAILED E1`, or another number) | Press ENTER to try again. If it keeps failing, switch the Next off and on, and start again. |
 | `THE PI LOADER DOES NOT KNOW THIS FILE` (`PI: UNKNOWN FILE`) | The file is not a Nextbox release this loader knows. Download it again; if it still happens, use a matching release. |
 | `NOT ENOUGH MEMORY` (`PI: NO MEMORY`) | Switch the Next off and on, and start the app before anything else. |
@@ -102,12 +103,12 @@ The install screen shows the first text; a start shows the second in the status 
 ### What is written where
 
 - **On the Next's card:** `C:/NEXTBOX/NEXTBOX.NEX`, the app. It carries nextboxd too, so if the Pi's copy goes
-  missing, the next start puts it back (the status bar shows `PI: SENDING NEXTBOXD 45 %`). Your songs and settings
-  are in `C:/NEXTBOX/SLOOP/`.
-- **On the Pi's card:** the folder `/opt/nextbox/release/sloop/`, with nextboxd (`nextboxd-sloop-<version>`) and a
-  file `current` that names it. If AlpineNext runs in its read-only overlay mode, the install saves this folder to
-  the card with AlpineNext's own `nextpi-admin_persist`, which also saves any other change on the Pi that was not
-  saved yet.
+  missing, the next start puts it back (the status bar shows `PI: SENDING NEXTBOXD 45 %`). Your settings are in
+  `C:/NEXTBOX/SETTINGS.CFG` and your songs in `C:/NEXTBOX/SONGS/`.
+- **On the Pi's card:** in the folder `/opt/nextbox/release/`, nextboxd (`nextboxd-<version>`) and a file `current`
+  that names it. The Pi holds one release: an install removes any other `nextboxd-*` there. If AlpineNext runs in
+  its read-only overlay mode, the install saves these files to the card with AlpineNext's own
+  `nextpi-admin_persist`, which also saves any other change on the Pi that was not saved yet.
 - **nextboxd never starts when the Pi starts up**; only the app starts it. Once started, it stays running (idle when
   the app is not running) until the Pi is switched off, so the next start of the app connects at once.
 
@@ -205,9 +206,9 @@ sound card. The steps below are read from the Next's FPGA core,
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
 16 bits SLOOP renders. That is a limit of the Next's Pi audio input, not of SLOOP.
 
-## What SLOOP on the Next does today
+## What SLOOP on the Next does
 
-Milestones 2, 3, 4 (song and files), 5a (the performance layers), 5b (the sound pages) and 6 (the release: one file that installs itself, see Install) are done and accepted on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
+All of it runs on a KS3 with a Pi Zero, installed from one file (see Install); only the mouse is not checked on the hardware. Key by key: [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md).
 
 **Playing**
 - Four tracks through SLOOP 2.8.5's own engines, voices, FX and sequencer: three synth tracks and a drum track.
@@ -217,7 +218,7 @@ Milestones 2, 3, 4 (song and files), 5a (the performance layers), 5b (the sound 
 - Play / stop, tempo, and the metronome click.
 - Key to sound in about 10.5 ms on average, 12.8 ms at worst, measured end to end (7.5 / 9.7 ms from the key tick to the DAC), with the performance layers on.
 
-**Performance (milestone 5a)**
+**Performance**
 - PUNCH (S+F): SLOOP's 27 punch effects on the keys, one at a time, with REV and ECHO throws on the TRUE VIDEO and INV VIDEO keys, FADE on `;` and `"`, and the filter, dust, duck and track filter dials.
 - ROLL (S+A): hold pads or piano keys to repeat them at a chosen rate while the music plays or records.
 - KEY (S+K): press a piano key to set the song key; pick the scale, chord mode, the KEYS snap and the transpose, with the chord each key plays shown on it.
@@ -225,7 +226,7 @@ Milestones 2, 3, 4 (song and files), 5a (the performance layers), 5b (the sound 
 - On the drum track, hold TRUE VIDEO for a ghost hit and INV VIDEO for a hard one, while playing or recording.
 - The Pi keeps the render CPU under 52 % with a roll and under 42 % with a punch and both throws (the demo playing).
 
-**Sound (milestone 5b)**
+**Sound**
 - The ENV, LFO, FX, SEL, EDIT and ARP pages for every engine, and GLO (GLOBAL with the click, MASTER, DRUMS, TEXTURE), as screens of cards: ENV and LFO share one screen (C+N, C+L), SEL and ARP another (C+K, C+A), FX (C+F), EDIT (C+E) and GLO (C+G) have one each. A page and its second page (VOICE and VOICE 2, LFO and LFO 2 ...) are one card, and every value has one size and a fixed place.
 - The envelope, LFO waves, slicer pattern and the scale (a small piano keyboard) are drawn, and the values are SLOOP's, with SLOOP's units.
 - A value changes without flicker, and the note keys still play, so you hear a sound as you shape it. A page screen draws in full in under 100 ms (93 ms at worst on the KS3), a value step in 4-5 ms.
@@ -248,21 +249,29 @@ Milestones 2, 3, 4 (song and files), 5a (the performance layers), 5b (the sound 
 
 ## Coming next
 
-- **Milestone 7, MIDI:** an external MIDI keyboard on the Pi's USB port as a second source of notes, GLO's MIDI pages and MIDI LEARN. It gets its own design round first.
+- **MIDI:** an external MIDI keyboard on the Pi's USB port as a second source of notes, GLO's MIDI pages and MIDI LEARN. It gets its own design round first.
 - Later: the visualiser and more firmware modules (SIDOU, ChoralRoot, Hortator).
 
 Not planned: recording or exporting audio (only notes are stored), and running without the Pi.
 
 ## The repository
 
-It holds the **nextbox platform** (`platform/`, MIT): the Pi daemon `nextboxd`, the Next-side apps, the wire protocol and the dev tools, reusable for any synth engine. On top of it sits the **SLOOP module** (`firmware/sloop/`, GPL-3.0-only): the SLOOP engine and its screens. See [LICENSING.md](LICENSING.md) for which folder carries which licence and why; `platform/` is MIT, the SLOOP `.nex` and `nextboxd` with the SLOOP engine are GPL-3.0-only.
+It holds the **nextbox platform** (`platform/`, MIT): the Pi daemon `nextboxd`, the Next-side apps, the wire protocol and the dev tools, reusable for any synth engine. On top of it sits the **SLOOP module** (`firmware/sloop/`, GPL-3.0-only): the SLOOP engine and its screens. See [LICENSING.md](LICENSING.md) for which folder carries which licence and why; `platform/` is MIT, the release `nextbox-installer.nex` and `nextboxd` with the SLOOP engine are GPL-3.0-only.
 
 It builds on [SLOOP](https://github.com/isod89/sloop-fm1) by isod89 and on Felucca by Leo Kuroshita (Hügelton Instruments).
 
 - Licences: [LICENSING.md](LICENSING.md); the platform: [platform/README.md](platform/README.md)
 - SLOOP on the Next (build, run, keys): [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md)
-- Platform split design: [docs/superpowers/specs/2026-12-02-platform-split-design.md](docs/superpowers/specs/2026-12-02-platform-split-design.md)
-- Design: [docs/superpowers/specs/2026-11-30-next-sloop-design.md](docs/superpowers/specs/2026-11-30-next-sloop-design.md)
 - Development loop (build, run, debug, recovery, making a release): [platform/docs/devloop.md](platform/docs/devloop.md)
 - Pi access: [platform/docs/pi-access.md](platform/docs/pi-access.md)
-- Milestone 0/1 report (spike results, decisions, open issues): [docs/spikes/README.md](docs/spikes/README.md)
+
+### Records
+
+These are the project's history, kept as they were written; the guides above say how things are.
+
+- The design specs and the plans: the design
+  ([docs/superpowers/specs/2026-11-30-next-sloop-design.md](docs/superpowers/specs/2026-11-30-next-sloop-design.md)),
+  the platform split
+  ([docs/superpowers/specs/2026-12-02-platform-split-design.md](docs/superpowers/specs/2026-12-02-platform-split-design.md))
+  and the plans in [docs/superpowers/plans/](docs/superpowers/plans/).
+- [docs/spikes/](docs/spikes/README.md): the experiments, as run (results, decisions, open issues).

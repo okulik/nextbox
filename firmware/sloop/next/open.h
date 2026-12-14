@@ -3,7 +3,7 @@
  * layout.h (LO_*, the header LV_*). A in the SAVE layer opens it (app_file FJ_OPEN_SCREEN); BREAK goes back to the
  * screen it came from.
  *
- * The list: every .nxb (no case) in C:/NEXTBOX/SLOOP/, read once on opening through esxDOS (F_OPENDIR with long
+ * The list: every .nxb (no case) in C:/NEXTBOX/SONGS/, read once on opening through esxDOS (F_OPENDIR with long
  * names, then F_READDIR, OPEN_DIR_BATCH entries a frame, then sorted OPEN_SORT_BATCH records a frame: a full folder
  * never holds the frame loop for long), into the list page (below). Folders, other files, and names over 255 bytes are skipped (they still count in dirpos). The list
  * stops at OPEN_MAX files, or when the next record does not fit in the page: the title then says n SHOWN. Each row:
@@ -66,7 +66,7 @@ extern uint8_t app_list_page;     /* main.c: the page, 0 none */
 
 #define OPEN_DIR_BATCH    8       /* folder entries read a step (a frame) */
 #define OPEN_SORT_BATCH   12      /* records sorted in a step: the worst step measured with z88dk-ticks is in
-                                     firmware/sloop/docs/next-memory.md (plan 4 task 13) */
+                                     firmware/sloop/docs/next-memory.md */
 #define OPEN_HELP_FRAMES  75      /* a message shows 1.5 s */
 #define OPEN_AGAIN_FRAMES 150     /* ENTER AGAIN, DELETE AGAIN wait 3 s for the second key */
 
