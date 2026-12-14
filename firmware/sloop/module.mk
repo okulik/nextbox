@@ -133,7 +133,7 @@ $(BUILD)/host/sloop_core.o: $(SLOOP_CORE_DEP)
 	@mkdir -p $(@D)
 	$(NB_HOSTCC) $(NB_HOSTBASE) $(SLOOP_INC) -w -c -o $@ $(SLOOP_SRC)/sloop_core.c
 
-# For `make pi`: built by PI_CC (platform/mk/pi.mk) with paths relative to the top dir. Another compile line (the
+# For `make pi`: built by PI_CC (platform/mk/defs.mk) with paths relative to the top dir. Another compile line (the
 # compiler, the image tag, a flag) removes the object when this file is read (pi_flags_check).
 SLOOP_CORE_PI = $(PI_CC) $(NB_CROSSBASE) $(call pi_inc,$(SLOOP_INC)) -w
 $(call pi_flags_check,$(BUILD)/pi/sloop_core.flags,$(SLOOP_CORE_PI),$(BUILD)/pi/sloop_core.o)
