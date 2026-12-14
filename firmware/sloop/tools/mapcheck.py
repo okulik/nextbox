@@ -3,6 +3,7 @@
 """Check the memory budget of the SLOOP Next app from its z88dk map (docs/next-memory.md).
 
     mapcheck.py MAP [--limit BANK=BYTES]
+    mapcheck.py --symbols MAP
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
   of margin below the screen window at 0xC000.
@@ -18,6 +19,9 @@
   then, and the NEX loader writes the handle of the open file there (spec row 208).
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
   pattern copies start (shared.h PAT).
+
+--symbols MAP prints one line per symbol, "name VALUE kind scope def section" sorted, without the module and file
+columns (they name build paths), to compare the layout of two builds with diff.
 
 It prints the free bytes of each and exits 1 if any limit is broken, or a symbol is missing from the map.
 """
@@ -43,6 +47,17 @@ def parse(text):
         if m and m.group(1) not in syms:
             syms[m.group(1)] = int(m.group(2), 16)
     return syms
+
+
+def symbols(text):
+    """The sorted symbol lines of the map: name, value, kind, scope, def, section (no module, no file)."""
+    out = []
+    for line in text.splitlines():
+        m = LINE.match(line)
+        if m:
+            f = [x.strip() for x in line.split(";", 1)[1].split(",")] + [""] * 5
+            out.append(f"{m.group(1)} {m.group(2).upper()} {f[0]} {f[1]} {f[2]} {f[4]}")
+    return sorted(out)
 
 
 def check(syms, limits=None):
@@ -86,6 +101,11 @@ def check(syms, limits=None):
 
 
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--symbols":
+        with open(argv[2]) as f:
+            for line in symbols(f.read()):
+                print(line)
+        return 0
     limits = {}
     args = argv[2:]
     while len(args) >= 2 and args[0] == "--limit":
@@ -95,8 +115,8 @@ def main(argv):
         limits[int(m.group(1))] = int(m.group(2))
         args = args[2:]
     if len(argv) < 2 or args:
-        print("usage: mapcheck.py MAP [--limit BANK=BYTES] (BANK one of " + ", ".join(map(str, LIMITS)) +
-              f", BYTES up to {BANK_SIZE})", file=sys.stderr)
+        print("usage: mapcheck.py MAP [--limit BANK=BYTES] | --symbols MAP (BANK one of "
+              + ", ".join(map(str, LIMITS)) + f", BYTES up to {BANK_SIZE})", file=sys.stderr)
         return 2
     with open(argv[1]) as f:
         out, err = check(parse(f.read()), limits)

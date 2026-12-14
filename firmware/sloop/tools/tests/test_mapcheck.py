@@ -216,6 +216,42 @@ class MapcheckTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("__BSS_END_tail", err)
 
+    def test_symbols_drop_module_and_file(self):
+        a = "_f = $8123 ; addr, public, def, mod_a, CODE, /tmp/a/x.c:10\n"
+        b = "_f = $8123 ; addr, public, def, mod_b, CODE, /var/q/y.c:99\n"
+        self.assertEqual(mapcheck.symbols(a), mapcheck.symbols(b))
+        self.assertEqual(mapcheck.symbols(a), ["_f 8123 addr public def CODE"])
+
+    def test_symbols_keep_value_scope_section(self):
+        text = (
+            "__BANK_24_head = $C000 ; const, public, def, , BANK_24,\n"
+            "_x = $c001 ; const, local, def, m1, BANK_24,\n"
+            "_x = $c001 ; const, local, def, m2, BANK_24,\n"
+            "garbage line\n"
+        )
+        self.assertEqual(mapcheck.symbols(text), [
+            "__BANK_24_head C000 const public def BANK_24",
+            "_x C001 const local def BANK_24",
+            "_x C001 const local def BANK_24",
+        ])
+
+    def test_symbols_sorted(self):
+        text = "_b = $2 ; const, public, def, , CODE,\n_a = $9 ; const, public, def, , CODE,\n"
+        self.assertEqual(mapcheck.symbols(text), ["_a 9 const public def CODE", "_b 2 const public def CODE"])
+
+    def test_symbols_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "app.map")
+            with open(path, "w") as f:
+                f.write(MAP)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = mapcheck.main(["mapcheck.py", "--symbols", path])
+        out = buf.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("__BANK_24_head 30C000 const public def BANK_24\n", out)
+        self.assertEqual(out.splitlines(), sorted(out.splitlines()))
+
 
 if __name__ == "__main__":
     unittest.main()
