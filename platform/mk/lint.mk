@@ -74,8 +74,13 @@ LINT_C_INC := -I $(NB_PLATFORM)/pi/src -I $(NB_PLATFORM)/proto
 
 .SECONDEXPANSION:
 # exhaustive: at the default level cppcheck 2.18.3 exits 1 on the normalCheckLevelMaxBranches information message.
+# -j needs a build dir (the whole-program checks run from the dumps kept there; a re-run rereads only what
+# changed). It is under $(BUILD), relative to the mounted top dir, and made here so the caller owns it.
+LINT_C_BUILD := $(or $(patsubst $(CURDIR)/%,%,$(filter $(CURDIR)/%,$(BUILD))),build)/cppcheck
+
 lint-c: lint-image $$(NB_ENGINE_DEPS)
-	$(LINT_RUN) cppcheck --enable=warning,portability,performance --error-exitcode=1 --inline-suppr --std=c11 --check-level=exhaustive \
+	mkdir -p $(LINT_C_BUILD)
+	$(LINT_RUN) cppcheck -j $(NB_JOBS) --cppcheck-build-dir=$(LINT_C_BUILD) --enable=warning,portability,performance --error-exitcode=1 --inline-suppr --std=c11 --check-level=exhaustive \
 	  $(LINT_C_INC) $(LINT_C_SRC)
 
 # The lint tools' own tests.
