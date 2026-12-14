@@ -29,8 +29,14 @@ lint-json: lint-image
 	git ls-files '*.json' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py
 
 # GitHub Actions workflows (actionlint, which runs shellcheck on the run steps too).
+GHA_FILES := $(wildcard .github/workflows/*.yml)
+
 lint-gha: lint-image
-	$(LINT_RUN) actionlint .github/workflows/*.yml
+ifneq ($(GHA_FILES),)
+	$(LINT_RUN) actionlint $(GHA_FILES)
+else
+	@echo "lint-gha: no .github/workflows here; the repository root checks them"
+endif
 
 # SPDX (tools/lint/spdx.py): each tracked source file carries the licence of its area. Standalone, everything is
 # MIT. A top-level Makefile sets SPDX_DEFAULT and SPDX_AREAS (DIR=ID words) before including this file, and

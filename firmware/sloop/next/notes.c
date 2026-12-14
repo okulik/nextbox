@@ -466,7 +466,7 @@ static const uint8_t SH[5][4] = {
 /* The shape of class k at index i (SH) */
 static uint8_t sh_of(uint8_t k, uint8_t i)
 {
-    return SH[0][(k << 2) + i];
+    return ((const uint8_t *)SH)[(k << 2) + i];   /* SH as one array of 20 */
 }
 
 /* The step chain over step j (at s): its NOTE step (walking back over the TIEs), or 0 when j is a REST or empty */

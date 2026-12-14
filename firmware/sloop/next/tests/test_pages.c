@@ -1317,7 +1317,7 @@ static void test_tiles_within_budget(void)
             for (x = 0; x < SCR_W; x++) {
                 t = host_ch[y][x];
                 if (t >= TL_COUNT)
-                    CHECK(t >= PG_TBOX3 && t <= PG_TLAST);
+                    CHECK(t >= PG_TBOX3);   /* PG_TLAST is 255: no tile byte passes it */
             }
     }
     CHECK(memcmp(host_tdef, mark, sizeof mark) == 0);     /* none below TL_COUNT redefined */

@@ -698,7 +698,7 @@ uint8_t erase_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, erase_
     case ACT_LAYER:
         if (a.arg != LET_E)
             return 0;
-        /* fall through: S+E closes the layer, as BREAK */
+        /* fall through - S+E closes the layer, as BREAK */
     case ACT_HOME:
         app_screen = steps_from;
         memset(E.down, 0, sizeof E.down);

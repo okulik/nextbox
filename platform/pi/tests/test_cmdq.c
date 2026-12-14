@@ -77,7 +77,7 @@ static void stlock_threads_consistent(void)
     atomic_store(&writer_done, 0);
     pthread_t t;
     CHECK(pthread_create(&t, NULL, writer, NULL) == 0);
-    uint8_t b[STLOCK_MAX], ver;
+    uint8_t b[STLOCK_MAX], ver = 0;
     uint16_t len;
     uint32_t seq = 0;
     int reads = 0, torn = 0;

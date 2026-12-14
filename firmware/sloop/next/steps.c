@@ -793,7 +793,7 @@ uint8_t steps_key(act_t a, const sl_view_t *v, vals_t *vl, uint8_t track, steps_
     case ACT_LAYER:
         if (a.arg != LET_S)
             return 0;
-        /* fall through: S+S closes the layer, as BREAK */
+        /* fall through - S+S closes the layer, as BREAK */
     case ACT_HOME:
         app_screen = steps_from;
         steps_down = 0;

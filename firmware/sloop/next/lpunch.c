@@ -377,7 +377,7 @@ uint8_t lp_key(act_t a, uint8_t let)
     case ACT_LAYER:
         if ((uint8_t)a.arg != let)
             return 0;                     /* another layer: main opens it over this one */
-        /* fall through: its own S+ key closes the layer, as BREAK */
+        /* fall through - its own S+ key closes the layer, as BREAK */
     case ACT_HOME:
         app_screen = steps_from;
         return 1;
