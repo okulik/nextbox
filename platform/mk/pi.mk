@@ -51,7 +51,9 @@ pi_inc   = $(patsubst -I$(NB_MOUNT)/%,-I%,$(1))
 # compiler and strip lines, every flag, the version), is not the text in the file <record>, removes <files> and
 # writes <text> to <record>, when the makefile is read: make 3.81 compares whole seconds, so a stamp written in the
 # second of the last build would not be newer than its objects. The mount path is left out of the text (the objects
-# name only /src). The image's tag is its Dockerfile's hash, so another image is another compile line.
+# name only /src). The image's tag is its Dockerfile's hash, so another Dockerfile is another compile line. The same
+# Dockerfile built again later (newer clang or sysroot packages from v3.23/main) keeps its tag, so its objects are not
+# rebuilt, and CI's cached image and a local one can differ in package revisions.
 pi_flags_check = $(if $(call nb_same,$(call nb_pi_text,$(2)),$(strip $(shell cat $(1) 2>/dev/null))),,$(shell \
   rm -f $(3); mkdir -p $(dir $(1)); printf '%s\n' '$(subst ','\'',$(call nb_pi_text,$(2)))' > $(1)))
 nb_pi_text = $(strip $(subst -v $(NB_MOUNT):/src,-v TOP:/src,$(1)))

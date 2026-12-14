@@ -96,6 +96,12 @@ CI's `package` job builds and checks the release on every push and keeps `dist/`
   (`NEXTBOXD_ARGS`), `/var/log/nextboxd.log`, `/run/nextboxd.sock`. On the Next's card, AUTOEXEC.BAS loads
   `C:/DEV/nbdev.nex`. Without `--preset`, track 0 plays the engine's start-up sound, which may be close to silent: use
   a preset to listen.
+- **The Pi's build image** (`platform/docker/pi-cross.Dockerfile`, tag `make -s pi-image-tag`, the Dockerfile's
+  hash): clang for the build machine's own arch with Alpine 3.23's armhf sysroot (musl, ALSA, fortify-headers), no
+  QEMU. Its base is the `alpine:3.23` digest that `PI_RUN` (`platform/mk/pi.mk`) runs the armv6 builds in, and the
+  image build fails when the sysroot's musl (from the moving v3.23/main repo) is not that image's. Then
+  `docker buildx imagetools inspect alpine:3.23` gives the new digest; it goes in the Dockerfile's `FROM` line and in
+  `PI_ALPINE` in `platform/mk/pi.mk`. If `alpine:3.23` still carries the old musl, its rebuild is due: wait for it.
 - **ZEsarUX** (`/Applications/zesarux.app`) runs only with its macOS quarantine flag cleared
   (`xattr -dr com.apple.quarantine /Applications/zesarux.app`). The ZRCP spike notes of the repo this platform lives
   in have the details.

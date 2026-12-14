@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Settings read first by the top-level makefiles (root, platform/Makefile).
+# Settings read first by the top-level makefiles (root, platform/Makefile) and by platform/pi/Makefile.
 #
 # make runs NB_JOBS jobs at once (-j; the CPU count by default; `NB_JOBS=1 make test` for serial output). A -j in
 # the makefile wins over one on the command line (make 3.81), so NB_JOBS is the knob. Only goals that may run

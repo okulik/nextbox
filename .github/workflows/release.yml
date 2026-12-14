@@ -27,7 +27,10 @@ jobs:
       # The Pi's build image (native: clang cross-compiles, no QEMU) through the GHA cache, loaded under the tag
       # `make pi` looks for, the Dockerfile's hash.
       - id: pi-image
-        run: echo "tag=$(make -s --no-print-directory pi-image-tag)" >> "$GITHUB_OUTPUT"
+        run: |
+          tag=$(make -s --no-print-directory pi-image-tag)
+          test -n "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v7
         with:
           context: platform/docker
