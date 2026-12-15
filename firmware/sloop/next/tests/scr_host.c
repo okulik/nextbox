@@ -1,12 +1,25 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* scr.h on the host, for the tests (see scr_host.h): the same cells and clipping as scr.c on the Next, written
- * into host_ch and host_pal. The font and the art tiles of scr.c are not drawn: a test checks which tile went
- * where (scr_font8 gives the real font, for a screen that draws glyphs from it). Tiles a screen defines itself go to host_tdef (scr_tiledef). */
+ * into host_ch and host_pal. The font of scr.c is not drawn: a test checks which tile went where (scr_font8 gives
+ * the real font, for a screen that draws glyphs from it). The tile memory is host_tdef: scr_init draws the art tiles
+ * there, and scr_glyph_art and scr_glyph_big their glyphs, with the code of scr.c itself (SCR_HOST_ART, below);
+ * tiles a screen defines itself go there too (scr_tiledef). */
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "scr_host.h"
 #include "sloop_font8.h"
+
+/* scr.c with SCR_HOST_ART: def_art and scr_art_defs, and its scr_glyph_art and scr_glyph_big under the names
+ * scr_px_glyph_art and scr_px_glyph_big; those of this file record the character, then draw through them. */
+void scr_px_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg);
+void scr_px_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg);
+#define SCR_HOST_ART
+#define scr_glyph_art scr_px_glyph_art
+#define scr_glyph_big scr_px_glyph_big
+#include "../scr.c"
+#undef scr_glyph_art
+#undef scr_glyph_big
 
 uint8_t host_ch[SCR_H][SCR_W];
 uint8_t host_pal[SCR_H][SCR_W];
@@ -22,6 +35,7 @@ const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
 void scr_init(void)
 {
     scr_styles(scr_styles_m2);
+    scr_art_defs(host_tdef);
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
 }
 
@@ -62,19 +76,17 @@ uint8_t *scr_tiledef(uint8_t tile)
 
 void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
 {
-    (void)ink;
-    (void)bg;
     host_glyph[tile] = ch;
+    scr_px_glyph_art(tile, ch, ink, bg);
 }
 
 void scr_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
 {
     uint8_t i;
 
-    (void)ink;
-    (void)bg;
     for (i = 0; i < 4; i++)
         host_glyph[(uint8_t)(tile + i)] = ch;
+    scr_px_glyph_big(tile, ch, ink, bg);
 }
 
 void scr_tile(uint8_t x, uint8_t y, uint8_t tile, uint8_t pal)

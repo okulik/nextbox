@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* scr on the Next: see scr.h and docs/next-memory.md. No apostrophes in this file (z88dk pragma pre-pass).
  *
+ * SCR_HOST_ART (tests/scr_host.c, never on the Next): only the art tiles (def_art) and the glyph tiles (scr_glyph_art,
+ * scr_glyph_big) are built, drawn into the host tile memory, so the host screen has the pixels of this file.
+ *
  * Bank 5 (MMU slots 2 and 3, as the NEX loader leaves them): the tilemap at 0x4000 (80 x 32 x 2 bytes, tile then
  * attribute), the tile definitions at 0x6000 (256 tiles x 32 bytes, 4 bits per pixel, the left pixel in the high
  * nibble). The ULA screen and the ROM system variables lived there; the ULA is off and the ROM is not called after
@@ -8,15 +11,22 @@
  *
  * NextRegs are written with the NEXTREG instruction (ZXN_NEXTREGA) and read with nr_read: the keyboard ISR uses
  * the port pair 0x243B/0x253B (see kbd.h). */
+#ifndef SCR_HOST_ART
 #include <arch/zxn.h>
+#endif
 #include <stdint.h>
 #include <string.h>
 #include "scr.h"
+#ifndef SCR_HOST_ART
 #include "kbd.h"
 #include "sloop_font8.h"
 
 #define TMAP ((uint8_t *)0x4000)
 #define TDEF ((uint8_t *)0x6000)
+#else
+static uint8_t *scr_art_to;     /* the tile memory scr_art_defs draws into */
+#define TDEF scr_art_to
+#endif
 
 #define NR_CLIP_TILEMAP 0x1B
 #define NR_CLIP_CTRL    0x1C
@@ -40,7 +50,9 @@
 #define TM_BASE_OFF     0x00      /* tilemap at bank 5 + 0x0000 (0x4000) */
 #define TM_DEFS_OFF     0x20      /* definitions at bank 5 + 0x2000 (0x6000) */
 
+#ifndef SCR_HOST_ART
 const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
+#endif
 
 /* The top-left quarter ring: the eighth (1..8, from the left end to the top end) each pixel belongs to, 0 = none */
 static const uint8_t RING[64] = {
@@ -54,6 +66,7 @@ static const uint8_t RING[64] = {
     1, 1, 1, 1, 0, 0, 0, 0,
 };
 
+#ifndef SCR_HOST_ART
 static const uint8_t PAIR[4] = { 0x00, 0x01, 0x10, 0x11 };   /* 2 font bits to 2 pixels of index 1 */
 
 static void pal_write(uint16_t c)
@@ -115,6 +128,7 @@ const uint8_t *scr_font8(uint8_t ch)
 {
     return sl_font8[(ch < 32 || ch > 127) ? 0 : ch - 32];
 }
+#endif
 
 void scr_glyph_art(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg)
 {
@@ -220,6 +234,13 @@ static void def_art(void)
         rect(TL_SOLID + i, 0, 0, 7, 7, i);
 }
 
+#ifdef SCR_HOST_ART
+void scr_art_defs(uint8_t defs[256][32])
+{
+    scr_art_to = defs[0];
+    def_art();
+}
+#else
 void scr_init(void)
 {
     ZXN_NEXTREG(NR_TM_CTRL, 0x00);               /* off while it is set up */
@@ -448,3 +469,4 @@ void scr_tfill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t t, uint8_t pa
         }
     }
 }
+#endif

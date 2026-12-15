@@ -64,14 +64,15 @@ NB_RELEASE_H := $(GEN)/nb_release.h
 #             a new test source dir goes into it
 # and sets <T>_BINS, the tests in table order (the run order). A test may have T_FLAGS_<name>, its own flags (a -l
 # goes after the sources), T_CC_<name> in place of <T>_CC, and T_SRC_<name>, set before the call: its source is
-# tests/test_$(T_SRC_<name>).c. The compile line names every file relative to the top dir.
+# tests/test_$(T_SRC_<name>).c; or T_MAIN_<name>: its source is that file, relative to <T>_DIR (or absolute), for a
+# test that lives with the tool it tests. The compile line names every file relative to the top dir.
 nb_comma := ,
 nb_rel = $(patsubst $(CURDIR)/%,%,$(abspath $(1)))
 nb_test_name = $(firstword $(subst :, ,$(1)))
 nb_test_list = $(subst $(nb_comma), ,$(word 2,$(subst :, ,$(1))))
 # $(call nb_test_srcs,<T>,<word>,<name>): the sources of a test, its own first, relative to the top dir
-nb_test_srcs = $(call nb_rel,$(foreach s,tests/test_$(or $(T_SRC_$(3)),$(3)).c $(call nb_test_list,$(2)),$(if $(filter \
-  /%,$(s)),$(s),$($(1)_DIR)/$(s))))
+nb_test_srcs = $(call nb_rel,$(foreach s,$(or $(T_MAIN_$(3)),tests/test_$(or $(T_SRC_$(3)),$(3)).c) $(call \
+  nb_test_list,$(2)),$(if $(filter /%,$(s)),$(s),$($(1)_DIR)/$(s))))
 # $(call nb_host_test,<T>,<name>,<sources>), under $(eval): the rule of a test
 define nb_host_test
 $(HOSTDIR)/test_$(2): $(3) $($(1)_DEP)

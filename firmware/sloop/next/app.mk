@@ -125,16 +125,19 @@ $(GEN)/sloop_canned.h: $(SLOOP_MOD)/tools/gen_canned.py $(NEXTDIR)/nextbox.canne
 # (bank 35), lscreen.c (bank 36) and lfiles.c (bank 25) with a double of the nbboot.c and nbfiles.c APIs in the test
 # (both have their own tests in platform/next/tests); MB is the host page host_mb. files.c, open.c and saveas.c (with open.c: the names underneath,
 # its leave) on the fake card (tests/esx_fake.c); files.c with the real CRC-32, the file area and the command ring
-# doubles in the test.
+# doubles in the test. test_raster (in the tools of the screenshots, SN_SHOTS: T_MAIN_raster) turns the host screen
+# into pixels, with the art tiles of scr.c itself (tests/scr_host.c includes them).
 SN_SCR  := names.c,shared.c,tests/scr_host.c
+SN_SHOTS := ../tools/shots
 SN_SONG := savel.c,song.c,vals.c,$(SN_SCR)
 SN_BULK := names.c,shared.c,applink.c,hold.c,tests/scr_host.c,$(PNC)/bulk.c
 SN_LINK := applink.c,hold.c,shared.c,tests/scr_host.c,$(PNC)/bulk.c
 SN_ALL  := screentab.c screens.c tracks.c rec.c cards.c steps.c notes.c drums.c erase.c savel.c song.c open.c saveas.c \
   lpunch.c lroll.c lkey.c lmix.c keybed.c pages.c home.c vals.c names.c shared.c applink.c hold.c tests/scr_host.c \
   $(PNC)/bulk.c tests/esx_fake.c
-SN_TESTS := model:model.c scr:tests/scr_host.c keys:keys.c,lmap.c dials:dials.c \
-  tracks:tracks.c,cards.c,names.c,shared.c,screens.c,tests/scr_host.c cards:cards.c,$(SN_SCR) mouse:mouse.c \
+SN_TESTS := model:model.c scr:tests/scr_host.c raster:$(SN_SHOTS)/raster.c,tests/scr_host.c keys:keys.c,lmap.c \
+  dials:dials.c tracks:tracks.c,cards.c,names.c,shared.c,screens.c,tests/scr_host.c \
+  cards:cards.c,$(SN_SCR) mouse:mouse.c \
   applink:$(SN_LINK) vals:vals.c hold:$(SN_LINK) rec:rec.c,tracks.c,vals.c,$(SN_SCR) steps:steps.c,vals.c,$(SN_BULK) \
   notes:notes.c,vals.c,$(SN_SCR) drums:drums.c,vals.c,$(SN_BULK) erase:erase.c,vals.c,$(SN_SCR) \
   screens:$(subst $(nb_space),$(nb_comma),$(strip $(SN_ALL))) savel:$(SN_SONG) song:$(SN_SONG) fname \
@@ -148,8 +151,8 @@ SN_TESTS_DIR := $(SN)
 SN_HOSTCC    := $(NB_HOSTCC) -O2 $(NB_WARN) -I$(NB_PLATFORM)/pi/tests -I$(SN)/tests
 SN_TESTS_CC  := $(SN_HOSTCC) -I$(NB_PLATFORM)/next/common -I$(GEN) -D__z88dk_fastcall=
 SN_TESTS_DEP := $(wildcard $(addsuffix /*.[ch],$(SN) $(SN)/tests $(SLOOP_MOD)/proto $(NB_PLATFORM)/next/common \
-  $(NB_PLATFORM)/proto $(NB_PLATFORM)/pi/tests)) $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h $(NB_RELEASE_H) \
-  $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
+  $(NB_PLATFORM)/proto $(NB_PLATFORM)/pi/tests $(SLOOP_MOD)/tools/shots)) $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h \
+  $(NB_RELEASE_H) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
 T_CC_model         := $(SN_HOSTCC)
 T_CC_scr           := $(SN_HOSTCC) -I$(GEN)
 T_CC_fname         := $(SN_HOSTCC)
@@ -158,6 +161,7 @@ T_FLAGS_files      := -I$(NB_PLATFORM)/proto
 T_SRC_fm1_pages    := pages
 T_FLAGS_fm1_pages  := -DBK_TEST
 T_FLAGS_launch     := -DMB=host_mb
+T_MAIN_raster      := $(SN_SHOTS)/test_raster.c
 $(call nb_host_tests,SN_TESTS)
 
 .PHONY: fm1-next-test

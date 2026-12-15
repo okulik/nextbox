@@ -107,14 +107,20 @@ static void cursor(sl_view_t *v, uint8_t cur, uint8_t p, const char *nm, uint8_t
 
 static vals_t vl;
 
-static void show(const sl_view_t *v)
+/* A full draw of NOTES, on the screen as it is */
+static void draw_all(const sl_view_t *v)
 {
-    scr_init();
     memset(&vl, 0, sizeof vl);
     app_screen = SCREEN_TRACKS;
     notes_open();
     n_ops = 0;
     notes_draw(v, &vl, SLD_ALL, 1, 0x0F);
+}
+
+static void show(const sl_view_t *v)
+{
+    scr_init();
+    draw_all(v);
 }
 
 static void again(const sl_view_t *v, sl_diff_t diff)
@@ -680,8 +686,9 @@ static void test_tiles_fit(void)
     cursor(&v, 10, 60, "C4", 1, 2);
     v.flags = SLS_F_PLAYING;
     v.trk[1].pos = 13;
+    scr_init();                                     /* the art of scr_init, then a mark on every tile */
     memset(host_tdef, 0xEE, sizeof host_tdef);
-    show(&v);
+    draw_all(&v);
     for (t = 0; t < TL_COUNT; t++)
         bad += host_tdef[t][0] != 0xEE || host_tdef[t][31] != 0xEE;
     CHECK(bad == 0);

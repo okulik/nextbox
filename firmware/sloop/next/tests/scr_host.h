@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The host screen (scr_host.c): scr.h drawn into two arrays, for the tests of what the app draws.
  * host_ch holds the tile of each cell, as the tilemap on the Next does: tiles 0..95 are the glyphs of ASCII 32..127,
- * 96 and up the art tiles (TL_*). host_pal holds the text style (PAL_*). The pixels of the font and the art tiles
- * of scr.c are not drawn; those a screen writes through scr_tiledef are (host_tdef), and scr_glyph_art and
- * scr_glyph_big record their character in host_glyph. */
+ * 96 and up the art tiles (TL_*). host_pal holds the text style (PAL_*). host_tdef is the tile memory of tiles 96 and
+ * up, as on the Next: scr_init draws the art tiles of scr.c there, a screen writes its own through scr_tiledef, and
+ * scr_glyph_art and scr_glyph_big draw their glyphs there (scr.c) and record their character in host_glyph. The
+ * pixels of the font (tiles 0..95) are not drawn: scr_font8 gives them. */
 #ifndef SLOOP_SCR_HOST_H
 #define SLOOP_SCR_HOST_H
 #include <stdint.h>
@@ -14,7 +15,10 @@ extern uint8_t host_pal[SCR_H][SCR_W];
 extern const scr_style_t *host_styles;   /* the table of the last scr_styles (scr_init: scr_styles_m2) */
 extern uint16_t host_art[4];             /* the greys of the art tiles, ART_G1 .. ART_G4, as loaded last: those of
                                           * today by scr_styles, a theme its own after it (theme.h) */
-extern uint8_t host_tdef[256][32];       /* the tile definitions a screen writes itself (scr_tiledef) */
+extern uint8_t host_tdef[256][32];       /* the tile definitions: the art of scr_init, those a screen writes */
+/* The art tiles of scr.c (its def_art, SCR_HOST_ART): tiles TL_FIRST..255 of defs as scr_init defines them on the
+ * Next, the art up to TL_COUNT and the rest 0; tiles 0..95 of defs are left as they are. */
+void scr_art_defs(uint8_t defs[256][32]);
 extern uint8_t host_glyph[256];          /* the character of the last scr_glyph_art / scr_glyph_big of a tile */
 /* The drawing calls (scr_put, scr_text, scr_fill, scr_tile, scr_tiles, scr_tfill, scr_tiles_diff, scr_col_diff,
  * scr_row_diff) and the cells they wrote, since a test cleared them (the three diff calls count only the cells that

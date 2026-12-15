@@ -393,11 +393,12 @@ NB_ENGINE_DEPS += $(NB_RELEASE_H) $(GEN)/nextbox_logo.h
 # The module's goals that may run together under make's default -j (platform/mk/defs.mk).
 NB_PARALLEL_GOALS += gen nextbox fm1-test fm1-next-test fm1-golden-song
 
-# cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers).
+# cppcheck: the app's portable C and its host tests (the z88dk-only sources need the z88dk headers), and the host
+# tools of the screenshots.
 LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/next/dials.c $(SLOOP_MOD)/next/tracks.c \
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
   $(SLOOP_MOD)/next/screentab.c $(SLOOP_MOD)/next/notes.c \
   $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c $(SLOOP_MOD)/next/pages.c \
   $(SLOOP_MOD)/next/home.c $(SLOOP_MOD)/next/launch.c $(SLOOP_MOD)/next/lscreen.c $(SLOOP_MOD)/next/lfiles.c \
-  $(wildcard $(SLOOP_MOD)/next/tests/*.c)
+  $(wildcard $(SLOOP_MOD)/next/tests/*.c) $(wildcard $(SLOOP_MOD)/tools/shots/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common
