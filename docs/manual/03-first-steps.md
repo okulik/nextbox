@@ -33,7 +33,7 @@ House One, the demo song, playing; the last section of this chapter opens it.
   lit, red on the first beat. While the song is stopped, LOOP stands in place of the bar and beat;
 - SONG, with the four sections A to D in their colours, and under them the name of the song, HOUSE ONE. A white dot
   before the name means the song has changes that are not saved yet. Switching a song to play in song mode counts
-  as a change, which is why the pictures of House One show the dot;
+  as a change, which is why the pictures of House One, played in song mode, show the dot;
 - the name of the screen, TRACKS, on the right.
 
 **The four tracks**, one row each, in the colours they keep on every screen: track 1 blue, track 2 green, track 3
@@ -159,8 +159,19 @@ has a clock, the date it was saved.
 bottom line asks `ENTER AGAIN: LOSE CHANGES`: press `ENTER` again within 3 seconds to load House One anyway; any
 other key keeps your song. `BREAK` goes back to the SAVE layer without loading.
 
-Once it has loaded, Nextbox goes back to TRACKS, with HOUSE ONE in the header. Press `SPACE`: House One plays its
-sections in the order of its song, A, B, C, C, D and C, four bars each.
+Once it has loaded, Nextbox goes back to TRACKS, with HOUSE ONE in the header. `SPACE` would now play the loop that
+is loaded, over and over: song mode, which plays the sections in the song's order, is not saved with a song, so it
+is off after loading.
+
+To hear the whole song, switch song mode on:
+
+1. Press `S+O` to open the SAVE layer again.
+2. Press `Z`. Its tile, in the bottom row, reads LOOP and turns to SONG with a white band, and the line under the
+   title says SONG MODE. The picture of the SAVE layer above shows it on. `Z` again switches it off.
+3. Press `S+O` to close the layer.
+
+Press `SPACE`: House One plays its sections in the order of its song, A, B, C, C, D and C, four bars each. Switching
+song mode on counts as a change, so the white dot shows before HOUSE ONE in the header.
 
 While it plays, try `S+1` to `S+4` and the keys of each track, `,` and `.` for other sounds, and the tempo. Nextbox
 saves your changes into House One's file by itself, once the music is stopped and no key has been pressed for 10
