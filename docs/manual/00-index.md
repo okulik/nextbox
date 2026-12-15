@@ -5,3 +5,8 @@ Next supplies the keyboard and the screens. The firmware that runs on it is SLOO
 M-VAVE FM-1. This manual shows every screen as the app draws it, with the demo song House One loaded.
 
 ## Contents {.unnumbered .unlisted}
+
+1. [What Nextbox is](01-what-is-nextbox.md)
+2. [Installing](02-installing.md)
+3. [First steps](03-first-steps.md)
+4. [How the keys work](04-keys.md)

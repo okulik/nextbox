@@ -4,6 +4,10 @@
 # introduction and the contents.
 input-files:
   - 00-index.md
+  - 01-what-is-nextbox.md
+  - 02-installing.md
+  - 03-first-steps.md
+  - 04-keys.md
 from: markdown+smart
 resource-path:
   - .
