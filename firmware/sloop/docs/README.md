@@ -6,7 +6,7 @@ runs the interface, a Z80 app, `nextbox.nex`, and the two talk over the SPI mail
 playing notes on four tracks, sounds, tempo, play/stop, the click, the PRESETS card, recording (REC), the steps
 (STEPS), NOTES and PATTERN, DRUMS, ERASE, undo and clear, the song and its files, the performance layers PUNCH, ROLL,
 KEY and MIX, the sound pages ENV, LFO, FX, SEL, EDIT, ARP and GLO, and HOME and ABOUT. Users get it as one installer,
-`nextbox-installer.nex`, for a stock AlpineNext (below, and the root README's Install section).
+`nextbox-installer.nex`, for a stock AlpineNext (below, and the manual's chapter 2, `docs/manual/02-installing.md`).
 
 Other documents here:
 - [next-memory.md](next-memory.md): the Z80 memory map and the screen;
@@ -102,8 +102,8 @@ on row 8. From row 10 it shows `INSTALLING` and the step, and the keys on row 30
 | the copy to the card, then its read back | `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %` |
 | done | `INSTALLED`, `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`; `ENTER GO ON` goes to TRACKS |
 
-A failure shows its two lines (the first in red; the table in the root README, "If something goes wrong") and
-`ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`: ENTER starts again from the console step; BREAK goes to TRACKS
+A failure shows its two lines (the first in red; the table in the manual, `docs/manual/10-troubleshooting.md`,
+"When a step fails") and `ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`: ENTER starts again from the console step; BREAK goes to TRACKS
 without the Pi (`NO PI`, ENTER is REC). When the app cannot read its own file the keys are
 `BREAK GO ON WITHOUT THE PI` only. After NB-E10 (`nextpi-admin_persist` failed) INSTALLED also shows
 `ALPINENEXT COULD NOT SAVE TO ITS CARD` and `NEXTBOXD RUNS UNTIL THE PI RESTARTS`.

@@ -12,6 +12,8 @@ BOUNDARY_FORBID := --forbid firmware/ --forbid third_party/ --forbid-re '\b(from
 
 # The root's docs, checked by lint-docs (the platform's and the modules' add theirs).
 DOCMETA_FILES := README.md SUPPORTED.md LICENSING.md
+# and the README's relative links and images, checked by lint-links (the modules add their docs).
+LINKCHECK_FILES := README.md
 
 include $(wildcard firmware/*/module.mk)
 include platform/mk/rules.mk

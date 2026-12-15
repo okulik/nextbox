@@ -65,8 +65,69 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
 - **The SPI clock stays at 2 MHz.** At 4 or 8 MHz every read is corrupt on this KS3, and nothing notices: the link
   has no integrity check.
 - **Audio from the Pi** goes into the Next's mixer, so it reaches the 3.5 mm jack, the internal speaker and HDMI,
-  as the Next's own sound does: the path is in the "Sound" section of the root README.
+  as the Next's own sound does: see "The sound path" below.
 - Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without agreeing it first with whoever looks after the Pi.
+
+## The sound path
+
+None of the sound comes from the Next's own sound chips: the AY/Turbosound chips, the beeper and the 8-bit sample
+DACs stay silent, and the Z80 runs only the screens and the keys. The engines render on the Pi.
+
+**Why the Next has this path.** The Pi Zero has no analogue audio output of its own. The Next wires the Pi's digital
+audio interface (I2S, which the Pi calls PCM) to the FPGA, and the FPGA core gives it two routes (Next register 0xA2,
+"PI I2S Audio Control", in the core's `nextreg.txt`):
+- **Into the mixer**, next to the Next's own sound chips. That makes the Pi a sound card for the Next. The Pi's stock
+  OS uses this route: AlpineNext ships players for MOD, MP3, SID, SNDH, VGM and MIDI files (`nextpi-play_mod`,
+  `_mp3`, `_sid` and so on in `/opt/nextpi/bin`).
+- **Into the tape input.** Bit 0 of register 0xA2 sends the Pi's audio to the EAR bit of port 0xFE, the bit the ROM's
+  tape loader reads. The Pi can then play a tape file as a real cassette signal, and the Next loads it as it would
+  from a tape recorder ([The MagPi on the Next and the
+  Pi](https://magazine.raspberrypi.com/articles/zx-spectrum-next-raspberry-pi-project-showcase)). Because the
+  program's own loader runs, tapes with turbo or custom loaders, which the Next's quick tape-file loading cannot
+  handle, still load.
+
+**nextbox uses the first route:** a software synthesiser on the Pi, with the Next as its keyboard, screen and sound
+card. The steps below are read from the Next's FPGA core,
+[ZX_Spectrum_Next_FPGA](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA), `cores/zxnext/src`:
+
+1. **On the Pi.**
+   - nextboxd runs the engines on a real-time audio thread. Every 1.45 ms it renders a period of 64 frames as 16-bit
+     stereo at 44.1 kHz.
+   - It writes each period to ALSA's `hw:0`, which is the Pi's I2S interface. The device is opened for nextboxd
+     alone, so the stock players and nextboxd cannot play at the same time.
+   - The buffer is 4 periods (5.8 ms) long. This is the main part of the time from a key to its sound.
+2. **The I2S wires.** The Pi sends the samples digitally, and it drives the I2S clocks: the core's register 0xA2
+   fixes the FPGA as the clocked side, and the core's own clock setting (register 0xA3) is commented out. So the
+   Pi's 44.1 kHz sets the sample rate.
+3. **Turning the route on.** The Next app writes **0xD2** to register 0xA2 when it publishes its mailbox
+   (`PI_I2S_ROUTE` in `platform/next/common/nextreg.h`):
+   - bits 7–6 = 11: stereo;
+   - bit 4 = 1: data from the Pi;
+   - bit 1 = 1: required by the core;
+   - bits 3–2 = 00: neither side muted;
+   - bit 0 = 0: not into the tape input, so the sound never reaches the EAR bit.
+4. **The FPGA mixer.**
+   - The core keeps the **top 10 bits** of each Pi sample (`audio/i2s.vhd`).
+   - Its mixer (`audio/audio_mixer.vhd`, at 28 MHz) adds the Pi to the Next's other sources: the AY/Turbosound
+     chips, the 8-bit DACs, the beeper and the EAR/MIC sound. The app leaves those silent.
+   - The mix is an unsigned 13-bit value, 0–8191. The Pi's share of it is 0–1023.
+5. **The 3.5 mm jack and the internal speaker.**
+   - A first-order delta-sigma DAC inside the FPGA (`audio/dac.vhd`, after Xilinx XAPP154), clocked at 28 MHz,
+     turns the low 12 bits of the mix into a 1-bit stream on one pin per channel.
+   - An RC low-pass filter on the board makes it analogue. There is no separate DAC chip in this path.
+6. **HDMI.** The HDMI encoder (`video/hdmi/hdmidataencoder.v`, wired up in `zxnext_top_issue5.vhd`) sends the same
+   mix to the TV as 16-bit digital PCM at 48 kHz, and the TV does the conversion. The 10-bit limit applies here too,
+   and 48 kHz is only the rate of the HDMI stream, not a better copy of the Pi's sound:
+   - **No real rate conversion.** At each 48 kHz tick the encoder takes whatever value the mixer holds at that
+     moment; its averaging code is commented out. The Pi's samples change 44,100 times a second, so about one HDMI
+     sample in twelve repeats the one before. This sample-and-hold step adds a little distortion at high
+     frequencies.
+   - **Quiet, with an offset.** The 13-bit mix goes into the 16-bit word as `'0' & mix & "00"`, so it is always
+     positive: a constant DC offset, which carries no sound. The Pi's 0–1023 then peaks about 24 dB below HDMI's
+     full scale.
+
+So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
+16 bits nextboxd renders. That is a limit of the Next's Pi audio input, not of the engines.
 
 ## Making a release
 
