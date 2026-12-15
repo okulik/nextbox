@@ -44,7 +44,7 @@
   set page(paper: paper, margin: margin)
   set text(lang: lang, region: region, font: font, size: fontsize)
   set par(justify: true, leading: linestretch * 0.7em)
-  show raw: set text(font: codefont, size: 0.9em) if codefont != none
+  show raw: set text(font: codefont, size: 1.1em) if codefont != none
   set heading(numbering: sectionnumbering)
   show heading.where(level: 1): it => {
     pagebreak(weak: true)

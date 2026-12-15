@@ -448,7 +448,7 @@ screenshots-check: shot-raw
 MANUAL_DIR   := docs/manual
 MANUAL_BUILD := $(BUILD)/manual
 MANUAL_REL   := $(patsubst $(CURDIR)/%,%,$(MANUAL_BUILD))
-MANUAL_SRC   := $(wildcard $(MANUAL_DIR)/*.md $(MANUAL_DIR)/*.yaml $(MANUAL_DIR)/*.typ $(MANUAL_DIR)/images/*.png) \
+MANUAL_SRC   := $(wildcard $(MANUAL_DIR)/*.md $(MANUAL_DIR)/*.yaml $(MANUAL_DIR)/*.typ $(MANUAL_DIR)/*.lua $(MANUAL_DIR)/images/*.png) \
   docs/logo/nextbox.svg
 MANUAL_ARGS   = -d manual.yaml -M subtitle='Version $(VERSION)'
 .PHONY: manual manual-version-force
