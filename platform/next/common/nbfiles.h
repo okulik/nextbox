@@ -12,7 +12,7 @@
  *     it includes nbfiles.c and nbfiles_next.c, with a guard that NBF_RAM bytes fit there. The host test defines it.
  *   - NBF_BUF, the buffer of the reads and writes: NBF_CHUNK bytes, an address (a uint8_t pointer) at 0x4000 or
  *     above, not hidden while esx_call runs (not in MMU slots 0 and 1, which hold the ROM then), defined before
- *     nbfiles.c is included. It also holds the .TMP name while no file bytes are in it.
+ *     nbfiles.c is included. It also holds the temporary name while no file bytes are in it.
  *   - nbb (nbboot.h), as nbboot.c reads it: nbf_begin takes nbb.hdr, nbb.pay and nbb.fd from it.
  *
  * The own file: nbb.fd, the NEX handle nbb_probe was given. Nothing closes it (the launch neither), so it stays open
@@ -31,17 +31,18 @@
  *   the head  seek to the part (payload + NBPL_HDR + S2LEN + ZLEN), read the folder and the count. A short read is
  *             done: the installed copy ends after the binary. A folder or a count outside nbpl.h: done.
  *   a file    seek to its entry, read its name, length and CRC-32. A short read, or a length out of 1 to
- *             NBPL_FILE_MAX or past the part: done (no later offset is known). A name outside nbpl.h, one that
- *             starts with a dot (so no . or ..), or one with the extension TMP (its own .TMP): the file skipped.
- *             The path is the folder, a slash, the name.
+ *             NBPL_FILE_MAX or past the part: done (no later offset is known). A name outside nbpl.h (one that
+ *             starts with a dot, so no . or .., or ends with a space or a dot): the file skipped. The path is the
+ *             folder, a slash, the name.
  *   the probe the path opened to read. Opened: closed, the file skipped (never touched). ESX_ENOENT, or ESX_ENOTDIR
  *             (NextZXOS for a folder that is not there): missing. Any other error: the file skipped.
  *   the folder the first time a file is missing, F_MKDIR of the folder (the last level only), once a run; its result
  *             is not checked (already there is fine; any other error fails the create next).
- *   the copy  the .TMP (the path with TMP for the extension after its last dot, or .TMP added) created and truncated
- *             (a stale one goes too); then NBF_CHUNK bytes at most: a read, a frame of CRC, a write; closed; the CRC
- *             equal to the entry: the .TMP renamed to the path, counted. A failure of the create: the file skipped.
- *             Any later failure (an esxDOS error, a short read or write, the CRC): the .TMP closed and removed, the
+ *   the copy  the temporary file (NBF_TMP in the folder: a tilde, which no name of nbpl.h holds, so it is never a
+ *             file of the payload, nor one a user typed in the app) created and truncated (a stale one goes too);
+ *             then NBF_CHUNK bytes at most: a read, a frame of CRC, a write; closed; the CRC equal to the entry: the
+ *             temporary file renamed to the path, counted. A failure of the create: the file skipped. Any later
+ *             failure (an esxDOS error, a short read or write, the CRC): the temporary file closed and removed, the
  *             file skipped.
  *   then      the next file, until the count: NBF_DONE. */
 #ifndef NBFILES_H
@@ -52,7 +53,8 @@
 
 #define NBF_CHUNK  512                /* the most bytes a read or a write moves, and the size of NBF_BUF */
 #define NBF_PATH   (NBPL_FDIR_LEN + NBPL_FNAME_LEN)   /* the folder, a slash, the name, the NUL */
-#define NBF_RAM    112                /* the bytes an app reserves for nbf (checked against sizeof (nbf_t) in nbfiles.c) */
+#define NBF_RAM    112                /* the bytes an app reserves for nbf (nbfiles.c checks sizeof (nbf_t)) */
+#define NBF_TMP    "~NBF.TMP"         /* the temporary file of a copy, in the folder */
 
 /* nbf_frame */
 #define NBF_RUN    0
@@ -64,7 +66,7 @@ typedef struct {
     uint8_t  i, count;        /* the file, and the files of the part */
     uint8_t  copied;          /* files copied this run */
     uint8_t  fd;              /* the own NEX handle (nbb.fd) */
-    uint8_t  tfd;             /* the probed file or the .TMP, 0xFF none */
+    uint8_t  tfd;             /* the probed file or the temporary file, 0xFF none */
     uint8_t  dlen;            /* the length of the folder and its slash in path */
     uint32_t at;              /* the offset in the own file of the head, then of the entry of file i */
     uint32_t end;             /* the offset where the part ends */

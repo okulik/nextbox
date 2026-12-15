@@ -33,7 +33,9 @@
  * binary, so the installed copy, which ends after the binary, has none). The folder (NBPL_FDIR_LEN bytes, NUL
  * padded, 1 to 31 characters of [A-Za-z0-9:/ ._-]), a u8 count (1 to NBPL_FILES_MAX), then each file: its name
  * (NBPL_FNAME_LEN bytes, NUL padded, 1 to 31 characters of [A-Za-z0-9 ._-], no two the same ignoring case), a u32
- * length (1 to NBPL_FILE_MAX), a u32 CRC-32 (proto/crc32.h) of its bytes, then its bytes. The file ends there. */
+ * length (1 to NBPL_FILE_MAX), a u32 CRC-32 (proto/crc32.h) of its bytes, then its bytes. The file ends there. No
+ * part of the folder (what a colon or a slash separates) and no name starts with a dot (so no . or ..) or ends with
+ * a space or a dot (FAT drops those): the packer refuses them, the Next skips them. */
 #define NBPL_FDIR_LEN   32
 #define NBPL_FILES_MAX  8
 #define NBPL_FNAME_LEN  32

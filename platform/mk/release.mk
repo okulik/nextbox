@@ -31,9 +31,14 @@ NB_BROKEN_NEX  = $(DIST)-test/$(NB_RELEASE_NAME)-broken.nex
 NB_SRC_NAME    = nextbox-$(VERSION)
 SHA256SUM    ?= $(if $(shell command -v sha256sum 2>/dev/null),sha256sum,shasum -a 256)
 
-# $(error) in the recipe, so `make -n` refuses too.
+# $(error) in the recipe, so `make -n` refuses too. NB_RELEASE_FILES and NB_RELEASE_FILE_ARGS go together: the
+# arguments without the files would pack no files, the files without the arguments name none.
+NB_RELEASE_FILES_HALF = $(if $(strip $(NB_RELEASE_FILES)),$(if $(strip $(NB_RELEASE_FILE_ARGS)),,1),$(strip \
+  $(NB_RELEASE_FILE_ARGS)))
 NB_RELEASE_NEEDS = @$(if $(and $(NB_RELEASE_APP),$(NB_RELEASE_NAME),$(NB_FWID)),,$(error no module names a release: \
-  NB_RELEASE_APP, NB_RELEASE_NAME and NB_FWID are set by a module.mk (use the root Makefile)))true
+  NB_RELEASE_APP, NB_RELEASE_NAME and NB_FWID are set by a module.mk (use the root Makefile)))$(if \
+  $(NB_RELEASE_FILES_HALF),$(error NB_RELEASE_FILES and NB_RELEASE_FILE_ARGS go together (module.mk): one is set \
+  without the other))true
 
 # nextboxd and the app with this run's VERSION (the payload gets the same one): one sub-make, so the two build in
 # parallel. It joins this make's jobserver; when this make runs its goals in order (`make release release-broken`)

@@ -157,8 +157,8 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
 | `NB_RELEASE_CHECKS` | extra commands `make release` and `make release-broken` run last (empty by default) |
 | `NB_RELEASE_FILES` | the files the payload carries (paths without spaces), prerequisites of `make release` and `make release-broken`; empty by default: none |
-| `NB_RELEASE_FILE_ARGS` | one `--file 'NAME=PATH'` for each, quoted by the module (a name may hold a space); names are 1 to 31 characters of `[A-Za-z0-9 ._-]` |
-| `NB_RELEASE_FILES_DIR` | the folder on the Next's card they are for, such as `C:/NEXTBOX/STUFF` (1 to 31 characters of `[A-Za-z0-9:/ ._-]`) |
+| `NB_RELEASE_FILE_ARGS` | one `--file 'NAME=PATH'` for each, quoted by the module (a name may hold a space); names are 1 to 31 characters of `[A-Za-z0-9 ._-]`, not starting with a dot or ending with a space or a dot; set with `NB_RELEASE_FILES` or not at all |
+| `NB_RELEASE_FILES_DIR` | the folder on the Next's card they are for, such as `C:/NEXTBOX/STUFF` (1 to 31 characters of `[A-Za-z0-9:/ ._-]`; no part between the colons and slashes starts with a dot or ends with a space or a dot) |
 
 `make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
 tree with its submodules), then verifies the written file and its `.sha256` again; `make release-broken` makes a copy

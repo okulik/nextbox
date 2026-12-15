@@ -451,6 +451,11 @@ class TestFiles(PackCase):
             "a NUL inside the folder": with_files(plain, files_part("C:\0X", [one])),
             "files part too short": with_files(plain, good[:32]),
         }
+        # what the Next skips (nbfiles.c): a part that starts with a dot or ends with a space or a dot
+        for name in (".", "..", ".hidden", "song.", "song ", "song.nxb."):
+            bad["the name %r" % name] = with_files(plain, files_part(FOLDER, [(name, b"x")]))
+        for folder in ("C:/..", "C:/.", "C:/.x", "C:/A.", "C:/A ", "C:/A./B", "C:/A /B", "C:/../X", "C:."):
+            bad["the folder %r" % folder] = with_files(plain, files_part(folder, [one]))
         for what, data in bad.items():
             with self.subTest(what=what):
                 with self.assertRaises(ValueError):
@@ -459,10 +464,14 @@ class TestFiles(PackCase):
                                                                                   for i in range(8)])))["files"]), 8)
         self.assertEqual(nbpack.verify(with_files(plain, files_part("C:/" + "d" * 28, [("n" * 31, b"\1" * 32768)])))
                          ["files"], [("n" * 31, b"\1" * 32768)])
+        for folder, name in (("C:/NEXTBOX/STUFF", "ONE TUNE.nxb"), ("C:/A.B/", "a.b c"), ("C:/ A", " x")):
+            self.assertEqual(nbpack.verify(with_files(plain, files_part(folder, [(name, b"x")])))["files"],
+                             [(name, b"x")])
         for files_dir, files in (("", [one]), ("C:/A*", [one]), (FOLDER, []), (FOLDER, [("a/b", b"x")]),
                                  (FOLDER, [("e", b"")]), (FOLDER, [("big", bytes(32769))]),
                                  (FOLDER, [("A", b"x"), ("a", b"y")]), (FOLDER, [("f%d" % i, b"x") for i in range(9)]),
-                                 (None, [one])):
+                                 (FOLDER, [("..", b"x")]), (FOLDER, [("a.", b"x")]), (FOLDER, [("a ", b"x")]),
+                                 ("C:/A/..", [one]), ("C:/A.", [one]), ("C:/A /B", [one]), (None, [one])):
             with self.subTest(pack=(files_dir, [f[0] for f in files])):
                 with self.assertRaises(ValueError):
                     self.packed(files_dir=files_dir, files=files)

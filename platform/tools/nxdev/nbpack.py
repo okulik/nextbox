@@ -67,16 +67,27 @@ def check_version(version):
         raise ValueError("version %r holds '..' (AlpineNext's persist skips such paths)" % (version,))
 
 
+def _parts_ok(s):
+    """No part of s (what a colon or a slash separates) starts with a dot or ends with a space or a dot (nbpl.h): the
+    Next (next/common/nbfiles.c) skips such a name, as FAT would give it another one or none."""
+    return not any(p.startswith(".") or p.endswith((" ", ".")) for p in re.split(r"[:/]", s))
+
+
 def check_files(files_dir, files):
     """The folder and [(name, data)] of a files part, as nbpl.h allows them."""
     if not isinstance(files_dir, str) or not FDIR_RE.fullmatch(files_dir):
         raise ValueError("the files folder %r is not %s" % (files_dir, FDIR_RE.pattern))
+    if not _parts_ok(files_dir):
+        raise ValueError("the files folder %r has a part that starts with a dot or ends with a space or a dot"
+                         % files_dir)
     if not 1 <= len(files) <= FILES_MAX:
         raise ValueError("%d files, not 1 to %d (NBPL_FILES_MAX)" % (len(files), FILES_MAX))
     seen = set()
     for name, data in files:
         if not isinstance(name, str) or not FNAME_RE.fullmatch(name):
             raise ValueError("the file name %r is not %s" % (name, FNAME_RE.pattern))
+        if not _parts_ok(name):
+            raise ValueError("the file name %r starts with a dot or ends with a space or a dot" % name)
         if name.lower() in seen:
             raise ValueError("the file name %r is there twice (ignoring case)" % name)
         seen.add(name.lower())

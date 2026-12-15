@@ -24,7 +24,9 @@
  * while the app runs a file job (filebusy), at most NBB_LINE_STEP bytes of the line, the UART read without waiting,
  * the ring fed only while the Pi STATE is NBB_ST_NEED and never more than the ring holds ahead of TAKEN. Its times
  * count frames (NBB_FPS a second): a frame that runs late makes a wait longer, never shorter. The own file is read
- * in order (the loader, then the chunks; the copy from 0): only the launch moves its handle.
+ * in order: a seek, the loader, the chunks; for the copy a seek to 0, then the file. Between its seeks only the
+ * launch moves the handle; the files step of a release (nbfiles.h) moves it too, but never while nbb_frame runs, and
+ * a retry (nbb_begin) seeks again before it reads.
  *
  * What a frame does, by step:
  *   NBB_S_WAIT    CR, then CR again every NBB_T_RETRY_S while no prompt (uart.h) has come, for NBB_T_SILENT_S

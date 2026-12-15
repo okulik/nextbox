@@ -21,6 +21,7 @@ static uint8_t tbuf[NBF_CHUNK];
 
 #define DIR     "C:/NEXTBOX/STUFF"
 #define DIRSL   DIR "/"
+#define TMP     DIRSL "~NBF.TMP"
 #define OWN_FD  2
 #define PAY     (512 + 16384)
 #define S2LEN   200
@@ -38,7 +39,7 @@ static char dirs[4][64];
 static int ndirs;
 static char calls[4096][96];
 static int ncalls, frame_calls, max_calls;
-static int nwrites, fail_write_at, fail_rename, fail_create, enotdir;
+static int nwrites, fail_write_at, fail_rename, fail_create, fail_close, enotdir;
 static const char *fail_open_name;
 static uint8_t fail_open_code;
 
@@ -167,7 +168,7 @@ uint8_t nbf_hw_close(uint8_t fd)
     if (fd >= 8 || !hand[fd].used)
         return 11;
     hand[fd].used = 0;
-    return 0;
+    return fail_close && (hand[fd].mode & ESX_MODE_WRITE) ? 0xFF : 0;   /* the last bytes not flushed */
 }
 
 uint8_t nbf_hw_seek(uint8_t fd, uint32_t pos)
@@ -347,7 +348,7 @@ static void reset(void)
     ndirs = 0;
     ncalls = frame_calls = max_calls = 0;
     nwrites = 0;
-    fail_write_at = fail_rename = fail_create = enotdir = 0;
+    fail_write_at = fail_rename = fail_create = fail_close = enotdir = 0;
     fail_open_name = 0;
     fail_open_code = 0;
     memset(&nbf, 0xA5, sizeof nbf);     /* not zero at the start, as on the Next */
@@ -358,16 +359,20 @@ static void put_dir(const char *d)
     snprintf(dirs[ndirs++], 64, "%s", d);
 }
 
-/* frames until NBF_DONE (-1 when not within max); then one more frame: still NBF_DONE, with no call */
+/* frames until NBF_DONE (-1 when not within max), each with at most one call; then one more frame: still NBF_DONE,
+ * with no call */
 static int run(int max)
 {
     int n = 0, before;
+    uint8_t r;
 
     nbf_begin();
     while (n < max) {
         frame_calls = 0;
         n++;
-        if (nbf_frame() == NBF_DONE) {
+        r = nbf_frame();
+        CHECK(frame_calls <= 1);
+        if (r == NBF_DONE) {
             before = ncalls;
             frame_calls = 0;
             CHECK(nbf_frame() == NBF_DONE);
@@ -414,34 +419,49 @@ static void test_none(void)
 static void test_short_read_done(void)
 {
     tfile_t f[1] = { { "ONE TUNE.nxb", 700, 1 } };
+    int cut;
 
-    reset();
-    pack(DIR, f, 1, 1);                 /* the installed copy: its header names the part, its file ends before it */
-    CHECK(run(10) > 0);
-    /* one read finds nothing; the only other call is the seek to the part (F_READ has no position) */
-    CHECK(count_calls("read") == 1);
-    CHECK(ncalls == 2);
-    CHECK(find_call("seek", 0) == 0);
-    CHECK(atol(calls[0] + 5) == (long)part_at);
-    CHECK(nbf_copied() == 0);
-    CHECK(max_calls <= 1);
+    /* the installed copy: its header names the part, its file ends before it; then a file cut inside the head (a valid
+     * folder, the count missing): a read that is short but not empty */
+    for (cut = 0; cut < 2; cut++) {
+        reset();
+        put_dir(DIR);
+        pack(DIR, f, 1, !cut);
+        if (cut) {
+            files[ffind("C:/DEV/OWN.NEX")].len = part_at + NBPL_FDIR_LEN;
+            memset(tbuf, 1, sizeof tbuf);   /* a count of 1 left in the buffer: not to be taken */
+        }
+        CHECK(run(10) > 0);
+        /* one read, short; the only other call is the seek to the part (F_READ has no position) */
+        CHECK(count_calls("read") == 1);
+        CHECK(ncalls == 2);
+        CHECK(find_call("seek", 0) == 0);
+        CHECK(atol(calls[0] + 5) == (long)part_at);
+        CHECK(nbf_copied() == 0);
+        CHECK(max_calls <= 1);
+    }
 }
 
 static void test_copy_one(void)
 {
     tfile_t f[1] = { { "ONE TUNE.nxb", 700, 1 } };
+    uint8_t mine[50];
 
     reset();
     put_dir(DIR);
+    fill(mine, sizeof mine, 77);
+    fput(DIRSL "ONE TUNE.TMP", mine, sizeof mine);   /* a file of the user: never touched */
     pack(DIR, f, 1, 0);
     CHECK(run(200) > 0);
     CHECK(holds(DIRSL "ONE TUNE.nxb", 700, 1));
-    CHECK(ffind(DIRSL "ONE TUNE.TMP") < 0);
+    CHECK(ffind(TMP) < 0);
+    CHECK(holds(DIRSL "ONE TUNE.TMP", sizeof mine, 77));
+    CHECK(!any_call_names("ONE TUNE.TMP"));
     CHECK(nbf_copied() == 1);
     CHECK(max_calls <= 1);
     CHECK(count_calls("mkdir") == 1);   /* at the first missing file: already there (ESX_EEXIST) is fine */
-    CHECK(find_call("create " DIRSL "ONE TUNE.TMP", 0) >= 0);
-    CHECK(find_call("rename " DIRSL "ONE TUNE.TMP > " DIRSL "ONE TUNE.nxb", 0) >= 0);
+    CHECK(find_call("create " TMP, 0) >= 0);
+    CHECK(find_call("rename " TMP " > " DIRSL "ONE TUNE.nxb", 0) >= 0);
     CHECK(open_handles() == 0);
 }
 
@@ -506,9 +526,9 @@ static void test_write_fails(void)
     fail_write_at = 3;                  /* the third write: the card is full */
     CHECK(run(300) > 0);
     CHECK(ffind(DIRSL "ONE TUNE.nxb") < 0);
-    CHECK(ffind(DIRSL "ONE TUNE.TMP") < 0);
-    CHECK(find_call("unlink " DIRSL "ONE TUNE.TMP", 0) >= 0);
-    CHECK(find_call("rename " DIRSL "ONE TUNE.TMP", 0) < 0);
+    CHECK(ffind(TMP) < 0);
+    CHECK(find_call("unlink " TMP, 0) >= 0);
+    CHECK(find_call("rename " TMP " > " DIRSL "ONE TUNE.nxb", 0) < 0);
     CHECK(holds(DIRSL "TWO.nxb", 600, 2));
     CHECK(nbf_copied() == 1);
     CHECK(open_handles() == 0);
@@ -527,8 +547,8 @@ static void test_crc_mismatch(void)
     files[o].d[data_at[0] + 1100] ^= 0x01;   /* altered after packing */
     CHECK(run(300) > 0);
     CHECK(ffind(DIRSL "ONE TUNE.nxb") < 0);
-    CHECK(ffind(DIRSL "ONE TUNE.TMP") < 0);
-    CHECK(find_call("unlink " DIRSL "ONE TUNE.TMP", 0) >= 0);
+    CHECK(ffind(TMP) < 0);
+    CHECK(find_call("unlink " TMP, 0) >= 0);
     CHECK(count_calls("rename") == 1);
     CHECK(holds(DIRSL "TWO.nxb", 600, 2));
     CHECK(nbf_copied() == 1);
@@ -542,11 +562,11 @@ static void test_stale_tmp(void)
 
     reset();
     put_dir(DIR);
-    fput(DIRSL "ONE TUNE.TMP", "stale", 5);
+    fput(TMP, "stale", 5);
     pack(DIR, f, 1, 0);
     CHECK(run(200) > 0);
     CHECK(holds(DIRSL "ONE TUNE.nxb", 700, 1));
-    CHECK(ffind(DIRSL "ONE TUNE.TMP") < 0);
+    CHECK(ffind(TMP) < 0);
     CHECK(nbf_copied() == 1);
     CHECK(max_calls <= 1);
 }
@@ -561,30 +581,31 @@ static void test_two_files(void)
     pack(DIR, f, 2, 0);
     CHECK(run(1000) > 0);
     CHECK(holds(DIRSL "ONE TUNE.nxb", 700, 1));
-    CHECK(holds(DIRSL "two", 32768, 2));   /* NBPL_FILE_MAX; no extension: the .TMP added */
-    CHECK(ffind(DIRSL "two.TMP") < 0);
-    a = find_call("rename " DIRSL "ONE TUNE.TMP", 0);
-    b = find_call("rename " DIRSL "two.TMP > " DIRSL "two", 0);
+    CHECK(holds(DIRSL "two", 32768, 2));   /* NBPL_FILE_MAX; no extension */
+    CHECK(ffind(TMP) < 0);
+    a = find_call("rename " TMP " > " DIRSL "ONE TUNE.nxb", 0);
+    b = find_call("rename " TMP " > " DIRSL "two", 0);
     CHECK(a >= 0 && b > a);
     CHECK(nbf_copied() == 2);
     CHECK(max_calls <= 1);
 }
 
-/* names that would leave the folder, hide, or be their own .TMP: skipped, never named in a call */
+/* names that would leave the folder, hide, or that FAT would change (a space or a dot at the end): skipped, never
+ * named in a call. A name with the extension TMP is a name like any other. */
 static void test_bad_names_skipped(void)
 {
-    tfile_t f[6] = { { "..", 10, 1 }, { ".", 10, 2 }, { "a/b", 10, 3 }, { "X.tmp", 10, 4 },
-                     { "a*b", 10, 5 }, { "GOOD.nxb", 10, 6 } };
+    tfile_t f[8] = { { "..", 10, 1 }, { ".", 10, 2 }, { ".hid", 10, 3 }, { "a/b", 10, 4 }, { "tail.", 10, 5 },
+                     { "tail ", 10, 6 }, { "a*b", 10, 7 }, { "GOOD.tmp", 10, 8 } };
 
     reset();
     put_dir(DIR);
-    pack(DIR, f, 6, 0);
+    pack(DIR, f, 8, 0);
     CHECK(run(200) > 0);
-    CHECK(!any_call_names("/.."));
+    CHECK(!any_call_names("/."));
     CHECK(!any_call_names("a/b"));
-    CHECK(!any_call_names("X.tmp"));
+    CHECK(!any_call_names("tail"));
     CHECK(!any_call_names("a*b"));
-    CHECK(holds(DIRSL "GOOD.nxb", 10, 6));
+    CHECK(holds(DIRSL "GOOD.tmp", 10, 8));
     CHECK(nbf_copied() == 1);
     CHECK(count_calls("open") + count_calls("create") == 2);
     CHECK(max_calls <= 1);
@@ -607,13 +628,23 @@ static void test_name_without_nul_skipped(void)
 /* a folder outside the rules of nbpl.h: done after the head, nothing made */
 static void test_bad_folder_done(void)
 {
+    static const char *const bad[] = { "C:/A*B", "C:/..", "C:/A/..", "C:/.X", "C:/A.", "C:/A ", "C:/A./B",
+                                       "C:/A /B", "C:." };
     tfile_t f[1] = { { "GOOD.nxb", 10, 6 } };
+    unsigned i;
 
-    reset();
-    pack("C:/A*B", f, 1, 0);
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        reset();
+        pack(bad[i], f, 1, 0);
+        CHECK(run(50) > 0);
+        CHECK(ncalls == 2);             /* the seek, the read of the head */
+        CHECK(nbf_copied() == 0);
+    }
+    reset();                            /* the folder with its slash, and a dot inside a part: fine */
+    put_dir("C:/A.B");
+    pack("C:/A.B/", f, 1, 0);
     CHECK(run(50) > 0);
-    CHECK(ncalls == 2);                 /* the seek, the read of the head */
-    CHECK(nbf_copied() == 0);
+    CHECK(holds("C:/A.B/GOOD.nxb", 10, 6));
 }
 
 /* a count of 0 or over NBPL_FILES_MAX, or a length out of its range or past the part: done, no more file calls */
@@ -680,7 +711,28 @@ static void test_rename_fails(void)
     fail_rename = 1;
     CHECK(run(200) > 0);
     CHECK(ffind(DIRSL "ONE TUNE.nxb") < 0);
-    CHECK(ffind(DIRSL "ONE TUNE.TMP") < 0);
+    CHECK(ffind(TMP) < 0);
+    CHECK(nbf_copied() == 0);
+    CHECK(open_handles() == 0);
+}
+
+/* the close of the temporary file fails (its last bytes not on the card): removed, never renamed; the next file goes
+ * on */
+static void test_close_fails(void)
+{
+    tfile_t f[2] = { { "ONE TUNE.nxb", 700, 1 }, { "TWO.nxb", 60, 2 } };
+
+    reset();
+    put_dir(DIR);
+    pack(DIR, f, 2, 0);
+    fail_close = 1;
+    CHECK(run(200) > 0);
+    CHECK(count_calls("rename") == 0);
+    CHECK(count_calls("unlink " TMP) == 2);
+    CHECK(find_call("close", 0) < find_call("unlink", 0));
+    CHECK(ffind(TMP) < 0);
+    CHECK(ffind(DIRSL "ONE TUNE.nxb") < 0);
+    CHECK(ffind(DIRSL "TWO.nxb") < 0);
     CHECK(nbf_copied() == 0);
     CHECK(open_handles() == 0);
 }
@@ -732,6 +784,7 @@ int main(void)
     RUN(test_bad_lengths_done);
     RUN(test_open_error_skips);
     RUN(test_rename_fails);
+    RUN(test_close_fails);
     RUN(test_create_fails);
     RUN(test_crc_is_crc32);
     T_DONE();

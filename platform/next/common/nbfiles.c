@@ -36,7 +36,7 @@ typedef char nbf_fits[sizeof(nbf_t) <= NBF_RAM ? 1 : -1];
 #define NBF_S_WRITE  10
 #define NBF_S_CLOSE  11
 #define NBF_S_RENAME 12
-#define NBF_S_FCLOSE 13               /* a failure: the .TMP closed, */
+#define NBF_S_FCLOSE 13               /* a failure: the temporary file closed, */
 #define NBF_S_UNLINK 14               /* and removed */
 #define NBF_S_DONE   15
 
@@ -73,38 +73,40 @@ static uint32_t nbf_crc(uint32_t c, const uint8_t *p, uint16_t n)
 /* ---- names ---- */
 
 /* The name in a field of max bytes (NUL padded), as nbpl.h allows it: [A-Za-z0-9 ._-], and for a folder (dir) also
- * colon and slash; 1 to max - 1 characters. A file name may not start with a dot (no . or .., nothing hidden) nor
- * have the extension TMP (its .TMP would be itself). Its length, or 0 when refused. */
+ * colon and slash; 1 to max - 1 characters; no part (the name, or what a colon or a slash of a folder separates)
+ * starts with a dot (so no . or .., nothing hidden) or ends with a space or a dot (FAT drops those: another name).
+ * Its length, or 0 when refused. */
 static uint8_t nbf_name(const uint8_t *p, uint8_t max, uint8_t dir)
 {
-    uint8_t n, c, dot = 0xFF;
+    uint8_t n, c, b = NBF_SLASH;      /* the character before: a separator at the start */
 
     for (n = 0; n < max && (c = p[n]) != 0; n++) {
-        if (c == NBF_DOT)
-            dot = n;
-        else if ((uint8_t)((c | 0x20) - 0x61) >= 26 && (uint8_t)(c - 0x30) >= 10 && c != 0x20 && c != 0x5F &&
-                 c != 0x2D && !(dir && (c == 0x3A || c == NBF_SLASH)))
+        if (c == NBF_SLASH || c == 0x3A) {
+            if (!dir || b == NBF_DOT || b == 0x20)
+                return 0;
+            c = NBF_SLASH;
+        } else if (c == NBF_DOT) {
+            if (b == NBF_SLASH)
+                return 0;
+        } else if ((uint8_t)((c | 0x20) - 0x61) >= 26 && (uint8_t)(c - 0x30) >= 10 && c != 0x20 && c != 0x5F &&
+                   c != 0x2D) {
             return 0;
+        }
+        b = c;
     }
-    if (n == 0 || n == max)
-        return 0;
-    if (!dir && (p[0] == NBF_DOT || (n - dot == 4 && (p[dot + 1] | 0x20) == 0x74 && (p[dot + 2] | 0x20) == 0x6D &&
-                                     (p[dot + 3] | 0x20) == 0x70)))
+    if (n == 0 || n == max || b == NBF_DOT || b == 0x20)
         return 0;
     return n;
 }
 
-/* NBF_BUF: the .TMP name of nbf.path (TMP for the extension after the last dot of the name, else .TMP added) */
+/* NBF_BUF: the temporary name, NBF_TMP in the folder of nbf.path (no name of nbpl.h, nor one the app lets a user
+ * type, holds a tilde) */
 static void nbf_tmp(void)
 {
-    char *b = (char *)NBF_BUF, *dot = 0;
-    uint8_t i;
+    char *b = (char *)NBF_BUF;
 
     memcpy(b, F.path, F.dlen);
-    for (i = F.dlen; F.path[i]; i++)
-        if ((b[i] = F.path[i]) == NBF_DOT)
-            dot = b + i;
-    strcpy(dot ? dot : b + i, ".TMP");
+    strcpy(b + F.dlen, NBF_TMP);
 }
 
 /* ---- the run ---- */

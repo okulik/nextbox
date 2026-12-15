@@ -6,10 +6,11 @@
  * nbfiles_next.c) and reads nbb and LV in bank 5; it maps no bank and draws nothing.
  *
  * Its state nbf is in bank 5 at NBF_ADDR (launch.h), right after nbb: a fixed 16-bit address, at 0x4000 or above and
- * outside MMU slot 7, as nbfiles.h wants. Its buffer (NBF_BUF, NBF_CHUNK bytes, also the .TMP name) is lfiles_buf at
- * 0xFE00 in the second page of this bank (lfiles_ram.asm; mapcheck keeps the code under it): mapped whenever this
- * code runs, so also during its esxDOS calls, which map the ROM into slots 0 and 1 only. The static names here start
- * lf_, apart from those of the files included (nbf_, NBF_). No apostrophes in this file (z88dk pragma pre-pass). */
+ * outside MMU slot 7, as nbfiles.h wants. Its buffer (NBF_BUF, NBF_CHUNK bytes, also the temporary name) is
+ * lfiles_buf at 0xFE00 in the second page of this bank (lfiles_ram.asm; mapcheck keeps the code under it): mapped
+ * whenever this code runs, so also during its esxDOS calls, which map the ROM into slots 0 and 1 only. The static
+ * names here start lf_, apart from those of the files included (nbf_, NBF_). No apostrophes in this file (z88dk
+ * pragma pre-pass). */
 #ifdef __SDCC
 #pragma codeseg BANK_25
 #pragma constseg BANK_25
