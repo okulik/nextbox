@@ -30,6 +30,7 @@
 #include "../home.h"
 #include "../files.h"
 #include "../layout.h"
+#include "../launch.h"
 #include "../../proto/sloop_cmd.h"
 #define SL_IDS_NO_NAMES
 #define SL_IDS_NO_LANES
@@ -49,6 +50,8 @@ char files_cnr[6];
 uint8_t files_opts, files_age;
 char app_fname[33];
 uint8_t app_again;
+/* What launch.c owns on the Next: the launch block (LV.files: OPEN and SAVE AS read no card while it is LV_F_RUN) */
+lv_t launch_lv;
 /* The list page of OPEN (open.h): none here, so OPEN reads no card */
 uint8_t app_list_page;
 uint8_t files_host_list[OL_PAGE];

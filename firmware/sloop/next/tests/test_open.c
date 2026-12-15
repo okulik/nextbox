@@ -16,6 +16,7 @@
 #include "../cards.h"
 #include "../layout.h"
 #include "../screens.h"
+#include "../launch.h"
 #include "../../proto/sloop_cmd.h"
 
 /* What kbd.asm, main.c, cards.c and files.c own on the Next */
@@ -31,6 +32,7 @@ char app_fname[33];
 uint8_t app_again;
 uint8_t app_list_page = 70;
 uint8_t files_host_list[OL_PAGE];
+lv_t launch_lv;                       /* launch.c: LV.files, the files step of the launch */
 
 #define DIR "C:/NEXTBOX/SONGS/"
 
@@ -677,6 +679,44 @@ static void test_steps_bounded(void)
     CHECK(has(LO_PANEL_Y, 1, "SONG-001"));
 }
 
+/* While the files step of the launch runs (launch.h LAUNCH_FILES_RUN), OPEN reads neither the folder nor a header:
+ * the list waits, and goes on once the step ends; then the headers wait the same way */
+static void test_waits_for_files_step(void)
+{
+    uint16_t c;
+    int i;
+
+    card();
+    nxb("SONG-001.nxb", 1);
+    nxb("SONG-002.nxb", 3);
+    launch_lv.files = LV_F_RUN;
+    show(0);
+    c = esx_fake_calls;
+    frames(20);
+    CHECK(esx_fake_calls == c && c == 0);
+    CHECK(row_has(LO_COUNT_Y, "READING"));
+    launch_lv.files = LV_F_DONE;
+    for (i = 0; i < 20 && !row_has(LO_COUNT_Y, "2 SONGS"); i++)
+        frames(1);
+    CHECK(row_has(LO_COUNT_Y, "2 SONGS"));
+    CHECK(esx_fake_open_handles() == 0);
+
+    launch_lv.files = LV_F_NONE;                        /* listed, the headers still to read */
+    show(0);
+    for (i = 0; i < 20 && !row_has(LO_COUNT_Y, "2 SONGS"); i++)
+        frames(1);
+    c = esx_fake_count(ESX_F_OPEN);
+    launch_lv.files = LV_F_RUN;
+    i = esx_fake_calls;
+    frames(10);
+    CHECK(esx_fake_calls == i);
+    launch_lv.files = LV_F_DONE;
+    frames(10);
+    CHECK(esx_fake_count(ESX_F_OPEN) > c);           /* the headers read once it ended */
+    CHECK(esx_fake_open_handles() == 0);
+    launch_lv.files = LV_F_NONE;
+}
+
 int main(void)
 {
     RUN(test_list_only_nxb);
@@ -696,5 +736,6 @@ int main(void)
     RUN(test_open_song_cut_tail);
     RUN(test_keys_taken);
     RUN(test_steps_bounded);
+    RUN(test_waits_for_files_step);
     T_DONE();
 }

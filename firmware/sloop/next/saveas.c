@@ -20,6 +20,7 @@
 #include "scr.h"
 #include "layout.h"
 #include "cards.h"
+#include "launch.h"
 
 #define SD_NAME 1                 /* the parts to draw again */
 #define SD_LIST 2
@@ -133,7 +134,7 @@ void saveas_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
         full();
         d = SLD_ALL;
     }
-    if (!S.listed && open_list_step()) {
+    if (!S.listed && !LAUNCH_FILES_RUN && open_list_step()) {   /* not while the files step runs (launch.h) */
         S.listed = 1;
         S.dirty |= SD_LIST;
     }

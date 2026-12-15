@@ -1285,6 +1285,10 @@ static void test_launch_runs_files_on_start(void)
     for (i = 0; i < 10; i++)
         lframe(0);
     CHECK(nbb.step == NBB_S_FAIL && nbf_begins == 0);
+    app_link.pi_ok = 1;                                 /* then a nextboxd that ran already attaches: no line byte */
+    for (i = 0; i < 10; i++)                            /* was typed (lpos 0), but the start failed: never */
+        lframe(0);
+    CHECK(LV.ui == LV_LINKED && nbb.step == NBB_S_FAIL && !nbb.lpos && nbf_begins == 0);
 
     CHECK(release(NBB_M_START) == LAUNCH_START);        /* connected before the line: the start stops short */
     lframe(0);                                          /* a CR, no line byte */

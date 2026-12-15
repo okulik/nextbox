@@ -22,6 +22,7 @@
 #include "screens.h"
 #include "shared.h"
 #include "esx.h"
+#include "launch.h"
 #ifdef __SDCC
 #include <arch/zxn.h>
 #endif
@@ -600,10 +601,12 @@ void open_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
         full();
         d = SLD_ALL;
     }
-    if (S.st != OS_DONE)
-        open_list_step();
-    else
-        headers();
+    if (!LAUNCH_FILES_RUN) {      /* no folder or header read while the files step of the launch runs (launch.h) */
+        if (S.st != OS_DONE)
+            open_list_step();
+        else
+            headers();
+    }
     if (S.ask_t && !--S.ask_t)
         S.ask = 0;
     if (S.dirty) {

@@ -19,6 +19,7 @@
 #include "../cards.h"
 #include "../layout.h"
 #include "../screens.h"
+#include "../launch.h"
 #include "../../proto/sloop_cmd.h"
 
 /* What kbd.asm, main.c, cards.c and files.c own on the Next */
@@ -34,6 +35,7 @@ char app_fname[33];
 uint8_t app_again;
 uint8_t app_list_page = 70;
 uint8_t files_host_list[OL_PAGE];
+lv_t launch_lv;                       /* launch.c: LV.files, the files step of the launch */
 
 #define DIR "C:/NEXTBOX/SONGS/"
 
@@ -413,6 +415,27 @@ static void test_leave_mid_listing(void)
     CHECK(esx_fake_open_handles() == 0);
 }
 
+/* While the files step of the launch runs (launch.h LAUNCH_FILES_RUN), the names underneath are not read: READING
+ * stays, and the list comes once the step ends */
+static void test_waits_for_files_step(void)
+{
+    int i;
+
+    card();
+    nxb("S00.nxb");
+    nxb("S01.nxb");
+    launch_lv.files = LV_F_RUN;
+    show("S00", 20);
+    CHECK(esx_fake_calls == 0);
+    CHECK(has(LA_LIST_Y, 1, "READING"));
+    launch_lv.files = LV_F_DONE;
+    for (i = 0; i < 20 && !has(LA_LIST_Y, 1, "S00 "); i++)
+        frames(1);
+    CHECK(has(LA_LIST_Y, 1, "S00 ") && has(LA_LIST_Y + 1, 1, "S01 "));
+    CHECK(esx_fake_open_handles() == 0);
+    launch_lv.files = LV_F_NONE;
+}
+
 int main(void)
 {
     RUN(test_starts_with_name);
@@ -425,5 +448,6 @@ int main(void)
     RUN(test_break_keeps_name);
     RUN(test_keys_taken);
     RUN(test_leave_mid_listing);
+    RUN(test_waits_for_files_step);
     T_DONE();
 }
