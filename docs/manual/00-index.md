@@ -10,3 +10,7 @@ M-VAVE FM-1. This manual shows every screen as the app draws it, with the demo s
 2. [Installing](02-installing.md)
 3. [First steps](03-first-steps.md)
 4. [How the keys work](04-keys.md)
+5. [Playing live](05-playing-live.md)
+6. [Recording](06-recording.md)
+7. [Shaping sounds](07-sounds.md)
+8. [Songs and files](08-songs-and-files.md)

@@ -8,6 +8,10 @@ input-files:
   - 02-installing.md
   - 03-first-steps.md
   - 04-keys.md
+  - 05-playing-live.md
+  - 06-recording.md
+  - 07-sounds.md
+  - 08-songs-and-files.md
 from: markdown+smart
 file-scope: true
 filters:

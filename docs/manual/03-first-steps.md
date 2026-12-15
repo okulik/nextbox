@@ -104,8 +104,7 @@ To see the whole list, press `C+P`. This opens PRESETS, the first card of SAVE's
 ![The PRESETS card (C+P): the sounds of the selected track, with the other cards of SAVE beside it](images/presets.png)
 
 PRESETS lists SLOOP's sounds down the left, grouped by kind: BASS, KEYS, ORGN (organs), PAD, LEAD, PLCK (plucks),
-STAB and FX. Your favourites and your own sounds join the list too (chapter 7). On the drum track, the list holds the
-kits.
+STAB and FX. On the drum track, the list holds the kits. Your own sounds load from the USER card (chapter 7).
 
 The white bar marks a sound. `UP` and `DOWN` move it, and `ENTER`, `LEFT` or `RIGHT` loads it on the selected track.
 The piano keys still play, so you can try each sound as you go.
