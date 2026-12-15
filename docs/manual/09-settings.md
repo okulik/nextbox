@@ -36,9 +36,10 @@ The keys, as the two lines at the bottom list them:
 
 The piano keys play no notes on HOME, and the tempo keys pick the tab in place of the tempo.
 
-Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, so they come
-back at the next start. The autosave time is on SAVE's FILE card ([chapter 8](08-songs-and-files.md)), and the
-metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
+Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the song
+has a file name (after its first save, or once opened from the card), so they come back at the next start. The autosave
+time is on SAVE's FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO
+([chapter 7](07-sounds.md)).
 
 ## COLOR
 

@@ -70,9 +70,9 @@ An LFO, a low-frequency oscillator, is an oscillator too slow to hear: a wave th
 second, or once every few bars. It does not make sound; it moves a value up and down. Sent to the pitch it makes a
 vibrato, to the level a tremolo, to the filter a wobble or a slow sweep.
 
-Its RATE is how fast it moves, its WAVE the shape of the movement (a smooth sine, a ramp, a square that jumps between
-two values, or S&H, a random step each cycle), and its depth how far it moves the value. SYNC ties its speed to the
-tempo, so a wobble falls in time with the beat.
+Its RATE is how fast it moves, its WAVE the shape of the movement (a smooth sine, a triangle, a ramp, a square that
+jumps between two values, or S&H, a random step each cycle), and its depth how far it moves the value. SYNC ties its
+speed to the tempo, so a wobble falls in time with the beat.
 
 ## Effects
 
@@ -171,8 +171,8 @@ the next are an *octave*, and the number after a note's name says which octave i
 higher. On a piano the white keys are C, D, E, F, G, A and B, and the black keys the sharps (#) between them.
 
 *Velocity* is how hard a note is played, from 1 to 127 on SLOOP. On a keyboard that senses it, a harder press sounds
-louder and often brighter. The Next's keys do not sense it, so every note you play has the same velocity, and STEPS
-sets it note by note.
+louder and often brighter. The Next's keys do not sense it, so every note you play has the same velocity, except the
+ghost and hard hits on the pads, and STEPS sets it note by note.
 
 ## Keys, scales and chords
 

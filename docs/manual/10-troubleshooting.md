@@ -39,8 +39,9 @@ you:
 
 When the installed version is newer, or when the installer cannot tell, it asks first: the lines
 `C:/NEXTBOX/NEXTBOX.NEX HAS V0.6.1` (or `C:/NEXTBOX/NEXTBOX.NEX HAS NO VERSION`), `THIS FILE IS V0.6.0`, and
-`IT IS OLDER` or `THEIR ORDER IS UNKNOWN`. `ENTER INSTALL` installs the download; `BREAK KEEP` (`BREAK KEEP IT` when the
-installed file has no version) changes nothing. Then the screen says `NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX` and
+`IT IS OLDER` or `THEIR ORDER IS UNKNOWN`, and the keys `ENTER INSTALL V0.6.0   BREAK KEEP V0.6.1`, or
+`ENTER INSTALL V0.6.0   BREAK KEEP IT` when the installed file has no version. `ENTER` installs the download; `BREAK`
+changes nothing. Then the screen says `NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX` and
 `ANY KEY RESTARTS THE NEXT`: press a key, and start the installed app.
 
 When you start `C:/NEXTBOX/NEXTBOX.NEX`, TRACKS comes up at once and the same steps show on the bottom line, with
@@ -218,8 +219,8 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 
 ### Questions
 
-A value or key that changes much asks first. Press the same key again within the time to do it; any other key, or the
-wait, cancels it.
+A value or key that changes much asks first. Press the same key again within the time to do it. On SAVE's cards,
+`LEFT`, a move to another value or card, `BREAK`, or the wait cancels it; elsewhere any other key, or the wait, does.
 
 | Message | Where | Press again |
 |:---------------------------|:---------------------|:-----------------------------|

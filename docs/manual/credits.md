@@ -13,7 +13,7 @@ SLOOP and Felucca on the Next's screen too.
 SLOOP is an open firmware for the M-VAVE FM-1, written by isod89: the sound engines, the effects, the sequencer and
 the sounds that Nextbox plays, and the screens and pages it lays out on the Next. Nextbox runs SLOOP 2.8.5. Its
 source is at [github.com/isod89/sloop-fm1](https://github.com/isod89/sloop-fm1), under the GNU General Public
-License, version 3.
+License, version 3 only.
 
 ## Felucca
 
@@ -33,16 +33,17 @@ Teachie Beachie (original). The song is licensed GPL-3.0-only.
 ## The fonts
 
 - The app's font on the Next's screen is unscii-8, by viznut, in the public domain.
-- The source also carries font8x8_basic, by Daniel Hepper after the public domain IBM VGA fonts, in the public
-  domain; the app's font tool can read it.
+- The source also carries font8x8_basic, by Daniel Hepper after the public domain IBM VGA fonts by way of Marcel
+  Sondaar, in the public domain; the app's font tool can read it.
 - This manual is set in Inter, by Rasmus Andersson, under the SIL Open Font License 1.1, with keys and code in
   DejaVu Sans Mono, under the Bitstream Vera and DejaVu licences.
 
 ## Nextbox's licences
 
 What you download, `nextbox-installer.nex`, is licensed GPL-3.0-only as a whole: it combines the app with SLOOP's
-screens and nextboxd with SLOOP's engine. The release carries the whole source beside it. The nextbox platform inside
-it, the Pi daemon, the Next-side apps and the tools, is MIT.
+screens and nextboxd with SLOOP's engine. The release carries the whole source beside it. The nextbox platform's own
+source in `platform/` (the Pi daemon, the Next-side apps, the wire protocol and the tools) is MIT, and stays MIT inside
+the GPL whole; the Pi loader in the download is platform code too.
 [LICENSING.md](https://github.com/okulik/nextbox/blob/main/LICENSING.md) says which part carries which licence, and
 why.
 

@@ -129,7 +129,8 @@ order you played them).
 
 ## EDIT
 
-`C+E` opens EDIT: the values of the track's [engine](synthesis-basics.md#the-engines), and how its voices play.
+`C+E` opens EDIT: the values of the track's [engine](synthesis-basics.md#the-engines), and how its
+[voices](synthesis-basics.md#polyphony-and-voices) play.
 
 ![The EDIT page screen (C+E): the pages of the track's engine, and VOICE](images/page-edit.png)
 
@@ -138,7 +139,7 @@ values change with the engine:
 
 | Engine | Its sound | First card | Second card |
 |:-------|:----------|:-----------|:------------|
-| ANALOG | virtual analogue: two oscillators and a filter | OSC: WAVE, DTN, MIX, NOIS | FLT: CUT, RES, DRV, KTR |
+| ANALOG | virtual analogue: two [oscillators](synthesis-basics.md#oscillators) and a filter | OSC: WAVE, DTN, MIX, NOIS | FLT: CUT, RES, DRV, KTR |
 | DIGITAL | FM with four operators | OPS: ALG, R2, R3, R4 | MOD: IDX, MDEC, FB |
 | PHASE | phase distortion, as the Casio CZ | PHS: WAVE, WAVE2, DCW, ENV | LINE: DTN, LINE, SUB |
 | LOFI | an 8-bit sound chip | CHIP: CHIP, WAVE, DUTY, CRSH | MOTN: SWP, VIB, ARP, TONE |

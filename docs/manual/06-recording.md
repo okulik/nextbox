@@ -187,8 +187,8 @@ under edit. `1` and `0` move the octave; the top line shows it, as `OCT 0`.
 
 A tap of `DELETE` deletes the note under edit.
 
-`,` and `.` zoom out and in: 64, 32, 16 or 8 steps across. `C+S` again moves the frame to the PATTERN card; `C+S`
-does nothing more there. `BREAK` goes back to TRACKS.
+`,` and `.` zoom out and in: 64, 32, 16 or 8 steps across. `C+S` again moves the frame to the PATTERN card; there,
+`C+S` shows `NOT YET`. `BREAK` goes back to TRACKS.
 
 NOTES shows its messages over the top line. On the drum track, `C+S` opens DRUMS.
 

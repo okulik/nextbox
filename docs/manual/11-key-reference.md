@@ -17,7 +17,7 @@ Every key of Nextbox on one page. S+ is `SYMBOL SHIFT` held, C+ is `CAPS SHIFT` 
 | **Page screens** | `C+N` `S+N` ENV · `C+L` `S+L` LFO · `C+F` FX · `C+K` SEL · `C+A` ARP · `C+E` EDIT (drum track: DRUMS) · `C+G` GLO · `C+P` `S+P` SAVE's cards · `C+S` NOTES (drum track: DRUMS) · `C+O` SONG on TRACKS and DRUMS, else SAVE's cards · the same key again: the next card · `BREAK` TRACKS |
 | **SAVE's cards** | PRESETS: `UP` `DOWN` pick, `ENTER` `LEFT` `RIGHT` load · USER, SECTION, TOOLS, FILE: `LEFT` `RIGHT` change, `RIGHT` twice on GO |
 | **PUNCH** `S+F` | hold an effect: `1`-`4` `Q`-`R` `A`-`F` `Z`-`V` `5`-`7` `T`-`U` `G`-`J` `B` `N` · hold `TRUE VIDEO` REV THROW, `INV VIDEO` ECHO THROW · `;` `"` FADE · dials FILTER, DUST, DUCK, TRK FLT |
-| **ROLL** `S+A` | hold keys or pads: they repeat · `TRUE VIDEO` `INV VIDEO` ghost or hard roll · `LEFT` `RIGHT` RATE |
+| **ROLL** `S+A` | hold keys or pads: they repeat · on pads, hold `TRUE VIDEO` ghost, `INV VIDEO` hard roll · `LEFT` `RIGHT` RATE |
 | **KEY** `S+K` | a piano key sets the song's key · with CHORD on, hold a black key to change the chord · dials CHORD, SCALE, KEYS, TRANSP |
 | **MIX** `S+G` | `1`-`4` mute · `Q`-`R` solo · `A` fill while held · `S` fill the next bar · `V` tap the tempo · dials the four levels |
 | **STEPS** `S+S` | `1`-`4` `Q`-`R` `A`-`F` `Z`-`V` tap: set or clear a step, hold: edit it · `5`-`8` steps 1-16 to 49-64 · `DELETE` with a step held: clear its nudge, locks, fill |
@@ -33,6 +33,6 @@ Every key of Nextbox on one page. S+ is `SYMBOL SHIFT` held, C+ is `CAPS SHIFT` 
 | **COUNT-IN**, **FREE TAKE** | COUNT-IN: `ENTER` cancel · FREE TAKE: `ENTER` on the 1 close the loop, `SPACE` drop it |
 | **HOME** `S+BREAK` | `;` `"` tab · `UP` `DOWN` row · `LEFT` `RIGHT` set · `0` OK, or open ABOUT · `1` or `BREAK` close · ABOUT: `1` or `BREAK` back |
 | **Install screen** | `ENTER` go on, install, try again · `BREAK` keep the installed version, go on without the Pi · any key after NOTHING CHANGED: restart the Next |
-| **Starting** | `ENTER` on TRACKS: connect again, while the bottom line says `ENTER RETRY` or `NO PI` |
+| **Starting** | `ENTER` on TRACKS: connect again, while the bottom line says `ENTER RETRY` or `NO PI` (not after `BREAK` on the install screen) |
 
 </div>
