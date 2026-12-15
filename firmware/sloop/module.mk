@@ -456,7 +456,11 @@ manual: $(DIST)/nextbox-manual.pdf $(DIST)/nextbox-manual.html
 $(MANUAL_BUILD)/version: manual-version-force
 	@mkdir -p $(@D)
 	@echo '$(VERSION)' > $@.tmp; if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
-$(MANUAL_BUILD)/stage.stamp: $(MANUAL_SRC) $(MANUAL_BUILD)/version
+# The list of the sources, rewritten only when it changes, so that deleting a chapter or an image restages too.
+$(MANUAL_BUILD)/sources: manual-version-force
+	@mkdir -p $(@D)
+	@echo '$(MANUAL_SRC)' > $@.tmp; if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
+$(MANUAL_BUILD)/stage.stamp: $(MANUAL_SRC) $(MANUAL_BUILD)/version $(MANUAL_BUILD)/sources
 	rm -rf $(MANUAL_BUILD)/stage
 	mkdir -p $(MANUAL_BUILD)/stage/logo
 	cp -R $(MANUAL_DIR)/. $(MANUAL_BUILD)/stage
@@ -490,12 +494,16 @@ NB_RELEASE_FILES_DIR = C:/NEXTBOX/SONGS
 # of release and of release-broken.
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
   --strings $(NEXTDIR)/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py \
-  && $(SHOT_VERSION_GUARD)
+
 # The manual's PDF goes in dist/ beside the installer; its HTML too (`make manual` writes both).
 NB_RELEASE_EXTRA     := manual
 # The screenshots show SHOT_VERSION (ABOUT, the install screens), so a release made from a stale one would ship a
 # manual whose images name another version: with RELEASE_TAG set (a tagged release) the release fails unless
-# SHOT_VERSION is the VERSION; a release without a tag only warns.
+# SHOT_VERSION is the VERSION; a release without a tag only warns. It runs first, before the build.
+.PHONY: shot-version-guard
+shot-version-guard:
+	@$(SHOT_VERSION_GUARD)
+release release-broken: shot-version-guard
 SHOT_VERSION_GUARD   = if [ "$(SHOT_VERSION)" = "$(VERSION)" ]; then :; \
   elif [ -n "$(RELEASE_TAG)" ]; then echo "make release: SHOT_VERSION $(SHOT_VERSION) (firmware/sloop/module.mk) is not VERSION $(VERSION): set it, make screenshots, commit, then tag"; exit 1; \
   else echo "warning: SHOT_VERSION $(SHOT_VERSION) is not VERSION $(VERSION); a tagged release needs them equal"; fi

@@ -91,7 +91,8 @@ version either, so installs over or under that build ask too. Tag releases `vX.Y
    same version, but an annotated one records who tagged and when.
 7. `.github/workflows/release.yml` runs on the tag (one run per tag at a time): `make test` first, then it builds
    with `RELEASE_TAG` set (it refuses a version that is not the tag), checks the file, and makes a **draft** GitHub
-   release with the files of `dist/` (the installer, the manual's PDF and HTML, the source archive) and `SUPPORTED.md` as its notes. Read the draft, then publish it.
+   release with the files of `dist/` (the installer, the manual's PDF and HTML, the source archive) and
+   `SUPPORTED.md` as its notes. Read the draft, then publish it.
 
 CI's `package` job builds and checks the release on every push and keeps `dist/` as an artifact.
 

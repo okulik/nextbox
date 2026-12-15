@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The PDF layout of the manual: `conf` is what Pandoc's Typst writer calls (variables: template in manual.yaml). A4,
 // the cover with the logo (logo/nextbox.svg in the staging folder, see firmware/sloop/module.mk), the contents, and
 // page numbers that start at 1 after the cover. Screenshots print at the full text width.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # Pandoc defaults of the manual: `make manual` (firmware/sloop/module.mk) runs pandoc in a staging copy of this folder
 # with this file, for the PDF and the HTML. The chapters are listed in reading order; 00-index.md comes first: the
 # introduction and the contents.
