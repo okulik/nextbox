@@ -18,7 +18,7 @@ clean:
 define NB_HELP_PLATFORM
 Build
   make pi                      cross-build nextboxd for the Pi (clang, no QEMU)
-  make next                    build every Next app with z88dk in Docker
+  make next                    build the platform's Next apps with z88dk in Docker; modules add their own goals
   make clean                   remove build/ (dist/ and dist-test/ are removed by hand)
 Test
   make test                    all host tests on the Mac, no hardware
@@ -42,7 +42,8 @@ Checks on the hardware
 endef
 define NB_HELP_RELEASE
 Release
-  make release                 write dist/: the installer, its .sha256, the source archive, SUPPORTED.md, verified
+  make release                 write dist/: the installer, its .sha256, the source archive, SUPPORTED.md and the
+                               module's release extras, verified
   make release-broken          write dist-test/: a copy whose nextboxd arrives damaged
 endef
 export NB_HELP_PLATFORM NB_HELP_RELEASE NB_HELP

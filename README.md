@@ -101,7 +101,8 @@ make smoke                  # with the app running: a short loop through the eve
 **Making a release:**
 
 1. Set `SHOT_VERSION` in `firmware/sloop/module.mk` to the version you tag, run `make screenshots`, and commit.
-2. `make test lint`, then `make release`: it refuses a dirty tree, writes `dist/` and verifies what it writes.
+2. `make test lint`, then `make release`: it refuses a dirty tree, writes `dist/` and verifies what it writes. Then
+   try `dist/nextbox-installer.nex` on the Next ([devloop.md](platform/docs/devloop.md#making-a-release), step 4).
 3. Push the branch and wait for CI's `package` job to pass on that commit.
 4. Tag it and push the tag: `git tag -a vX.Y.Z -m vX.Y.Z`, then `git push origin vX.Y.Z`.
 5. The Release workflow (`.github/workflows/release.yml`) runs `make test`, builds the release with the tag as its

@@ -139,7 +139,8 @@ version either, so installs over or under that build ask too. Tag releases `vX.Y
 
 1. A module whose release carries documents that show the version (screenshots, say) sets that version before the tag,
    and its README gives the steps. A module may make `make release` fail, with `RELEASE_TAG` set (the release workflow
-   sets it), when that version is not the one it builds (`NB_RELEASE_CHECKS`).
+   sets it), when that version is not the one it builds (a goal the module makes a prerequisite of `release`, so it
+   fails before the build).
 2. Commit everything. `make release` refuses a dirty tree (`ALLOW_DIRTY=1` makes a test build from one).
 3. `make test lint`, then `make release`, which verifies what it writes. A test build with a version that orders:
    `make release VERSION=v0.5.98`, with the broken copy as well: `make release release-broken VERSION=v0.5.98` (the

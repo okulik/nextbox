@@ -161,7 +161,7 @@ screen. The white frame shows the choice. `LEFT` and `RIGHT` turn it.
 
 With `CAPS SHIFT` held, `LEFT` and `RIGHT` take steps of 10. Held down, the arrows repeat: the first repeat comes after
 400 ms, then one every 80 ms, still in steps of 10 if `CAPS SHIFT` was held at the press. On PRESETS, `LEFT` and
-`RIGHT` do not repeat, since each step loads a sound.
+`RIGHT` do not repeat, since each press loads the sound under the bar.
 
 `;` and `"`, the tempo keys, repeat the same way. No other key repeats.
 

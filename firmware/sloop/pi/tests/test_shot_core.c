@@ -153,7 +153,7 @@ static void test_section_playing(void)
            (unsigned)bars + 1, (unsigned)song[4 + 2 * entry + 1]);
 }
 
-/* every page button the app opens (SLG_B_ENV .. SLG_B_HOME): its image, for the selected track, not all zero */
+/* every page button the app opens (SLG_B_ENV .. SLG_B_HOME): its image, for the selected track, cards not all zero */
 static void test_pages(void)
 {
     uint32_t sn = 0;
@@ -167,7 +167,7 @@ static void test_pages(void)
         const uint8_t *p = chunk(g_a, g_a_len, tag, &n);
         CHECK(p && n > SLG_HDR);
         if (!p) continue;
-        for (uint32_t i = 0; i < n; i++) nz |= p[i];
+        for (uint32_t i = SLG_HDR; i < n; i++) nz |= p[i];
         CHECK(nz != 0);
         CHECK(p[SLG_H_VER] == SLG_VER && p[SLG_H_BTN] == SLG_SCREEN(b) && p[SLG_H_TRACK] == s[SLS_SEL]);
         CHECK(p[SLG_H_NCARDS] > 0);

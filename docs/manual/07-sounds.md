@@ -228,6 +228,6 @@ TOOLS holds three GO values, for the selected track or the loop:
 
 - CLRSQ: clears the selected track's pattern, as `DELETE` held does (`PATTERN CLEARED`). `EDIT` brings it back;
 - INIT: the selected track's sound back to its engine's first sound and its starting values (`SOUND INIT`);
-- NEW: a new loop: the four tracks back to their starting sounds, empty patterns and 90 BPM. It stops the song, and
-  in song mode it waits for you to stop it (`STOP THE SONG FIRST`). The sections A to D stay
+- NEW: a new loop: the four tracks back to their starting sounds, empty patterns and 90 BPM. It stops the song;
+  while the song plays in song mode it refuses instead (`STOP THE SONG FIRST`). The sections A to D stay
   (`NEW LOOP, A-D KEPT`). Chapter 8's NEW SONG empties those too.
