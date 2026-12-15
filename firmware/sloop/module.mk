@@ -159,7 +159,8 @@ SLOOP_TESTS := core demo:src/demo.c fm1_opts:$(SLOOP_OPTS),$(SLOOP_ENG) fm1_cmd:
   edit_rec:src/sloop_engine_cmd.c edit_steps:src/sloop_engine_cmd.c edit_notes:src/sloop_engine_cmd.c \
   edit_drums:src/sloop_engine_cmd.c edit_keys:src/sloop_engine_cmd.c edit_perf:src/sloop_engine_cmd.c \
   edit_song:src/sloop_engine_cmd.c pattern:$(SLOOP_OPTS),$(SLOOP_ENG) song_core fm1_files \
-  edit_files:$(SLOOP_OPTS),$(SLOOP_ENG) page edit_page:src/sloop_engine_cmd.c edit_home:src/sloop_engine_cmd.c
+  edit_files:$(SLOOP_OPTS),$(SLOOP_ENG) page edit_page:src/sloop_engine_cmd.c edit_home:src/sloop_engine_cmd.c \
+  fm1_song
 SLOOP_TESTS_DIR  := $(SLOOP_MOD)/pi
 SLOOP_TESTS_CC    = $(NB_HOSTCC) $(SLOOP_TFLAGS)
 SLOOP_TESTS_LINK := $(HOSTCORE_LINK) -lm
@@ -172,8 +173,19 @@ T_FLAGS_fm1_files    := -DNXB_RENDER='"$(abspath $(HOSTDIR))/nxb_render"' \
 T_FLAGS_fm1_opts     := -lpthread
 T_FLAGS_pattern      := -lpthread
 T_FLAGS_edit_files   := -lpthread
+SLOOP_SONGS := $(BUILD)/songs/house-one.nxb
+T_FLAGS_fm1_song     := -DSONG_NXB='"$(abspath $(SLOOP_SONGS))"'
 $(call nb_host_tests,SLOOP_TESTS)
 $(HOSTDIR)/test_fm1_files: $(HOSTDIR)/nxb_render
+$(HOSTDIR)/test_fm1_song: $(SLOOP_SONGS)
+
+# The demo songs: tools/song2nxb.py turns each songs/NAME.sloopsong into $(BUILD)/songs/NAME.nxb. test_fm1_song takes
+# the file with the core; fm1-test also runs the acceptance judge on it (10 s).
+.PHONY: songs
+songs: $(SLOOP_SONGS)
+$(BUILD)/songs/%.nxb: $(SLOOP_MOD)/songs/%.sloopsong $(SLOOP_MOD)/tools/song2nxb.py
+	@mkdir -p $(@D)
+	python3 $(SLOOP_MOD)/tools/song2nxb.py $< $@
 
 # nxb_render: SLOOP's own host build (tools/nxb_render.c), the judge of the acceptance test. Built as SLOOP builds its
 # tests/song_audio_test.c (run_tests.sh: -O2 -w -Ibuild/gen -Ifirmware/src), from the submodule's sources only: none
@@ -313,6 +325,7 @@ perfcheck:
 # After pi-test, which builds the same daemon and engine tables (so `make -j test` does not race).
 fm1-test: $(SLOOP_TESTS_BINS) pi-test
 	@for t in $(notdir $(SLOOP_TESTS_BINS)); do echo $(HOSTDIR)/$$t; $(HOSTDIR)/$$t || exit 1; done
+	$(HOSTDIR)/test_fm1_files --accept $(SLOOP_SONGS) 10
 	cd $(HOSTDIR) && ./$(notdir $(NB_HOST_DAEMON)) --engine $(NB_FWID) --demo --device null --seconds 1 --sock nextboxd-demo.sock \
 	  2> nextboxd-demo.log || { cat nextboxd-demo.log; exit 1; }
 
