@@ -47,33 +47,42 @@ def _check_project(i, d):
         raise SongError(f"object {i}: FNV")
 
 
+def _b64(what, v):
+    if not isinstance(v, str):
+        raise SongError(f"{what} is not a string")
+    try:
+        return base64.b64decode(v, validate=True)
+    except (binascii.Error, ValueError):
+        raise SongError(f"{what} is not base64") from None
+
+
 def song_to_nxb(song):
     if not isinstance(song, dict) or song.get("format") != "sloop-song":
         raise SongError("format is not sloop-song")
     if song.get("version") != 1:
         raise SongError("version is not 1")
+    objects = song.get("objects")
+    if not isinstance(objects, list):
+        raise SongError("objects is not a list")
     objs = {}
-    for o in song.get("objects") or []:
+    for o in objects:
+        if not isinstance(o, dict):
+            raise SongError("an object is not a dict")
         i = o.get("id")
         if i not in (0,) + SECTION_IDS:
             raise SongError(f"object id {i} is not 0 or 2..5")
-        try:
-            d = base64.b64decode(o.get("data") or "", validate=True)
-        except (binascii.Error, ValueError):
-            raise SongError(f"object {i}: data is not base64")
-        if d and len(d) != o.get("len"):
+        d = _b64(f"object {i}: data", o.get("data", ""))
+        if o.get("len") != len(d):
             raise SongError(f"object {i}: len {o.get('len')} is not {len(d)} bytes")
-        if d and zlib.crc32(d) != (o.get("crc") or 0) & 0xFFFFFFFF:
+        crc = o.get("crc")
+        if d and (not isinstance(crc, int) or zlib.crc32(d) != crc & 0xFFFFFFFF):
             raise SongError(f"object {i}: CRC")
         if d:
             _check_project(i, d)
         objs[i] = d
     if not objs.get(0):
         raise SongError("no object 0 (the loop)")
-    try:
-        order = base64.b64decode(song.get("order") or "", validate=True)
-    except (binascii.Error, ValueError):
-        raise SongError("order is not base64")
+    order = _b64("order", song.get("order") or "")
     if len(order) != ORDER_LEN:
         raise SongError(f"order is {len(order)} bytes, not {ORDER_LEN}")
     mask = sum(1 << s for s, i in enumerate(SECTION_IDS) if objs.get(i))
@@ -95,7 +104,7 @@ def main(argv):
             try:
                 song = json.loads(f.read())
             except ValueError:
-                raise SongError("not JSON")
+                raise SongError("not JSON") from None
         img = song_to_nxb(song)
     except (OSError, SongError) as e:
         sys.stderr.write(f"song2nxb: {src}: {e}\n")

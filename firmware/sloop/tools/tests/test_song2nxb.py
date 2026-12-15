@@ -12,7 +12,6 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, "..")
 sys.path.insert(0, TOOLS)
-import song2nxb  # noqa: E402
 from song2nxb import SongError, song_to_nxb  # noqa: E402
 
 HOUSE_ONE = os.path.join(HERE, "..", "..", "songs", "house-one.sloopsong")
@@ -82,28 +81,59 @@ class RefusedTest(unittest.TestCase):
             song_to_nxb(s)
         self.assertIn(what, str(cm.exception))
 
+    def bad_obj(self, i, raw, **kw):
+        s = song([0])
+        s["objects"].append({"id": i, "len": len(raw), "crc": zlib.crc32(raw), "data": b64(raw), **kw})
+        return s
+
     def test_refused(self):
-        s = song([0, 2]); s["format"] = "x"
+        s = song([0, 2])
+        s["format"] = "x"
         self.refuses(s, "format")
-        s = song([0, 2]); s["version"] = 2
+        s = song([0, 2])
+        s["version"] = 2
         self.refuses(s, "version")
         self.refuses(song([2, 3]), "object 0")
         self.refuses(song([0, 1]), "object id 1")
         self.refuses(song([0, 6]), "object id 6")
-        s = song([0, 2]); s["objects"][1]["len"] = 3815
+        s = song([0, 2])
+        s["objects"][1]["len"] = 3815
         self.refuses(s, "len")
-        s = song([0, 2]); s["objects"][1]["crc"] ^= 1
+        s = song([0, 2])
+        s["objects"][1]["crc"] ^= 1
         self.refuses(s, "CRC")
-        d = bytearray(proj(2)); d[0] = ord("X")
-        s = song([0]); s["objects"].append({"id": 2, "len": 3816, "crc": zlib.crc32(bytes(d)), "data": b64(bytes(d))})
-        self.refuses(s, "FUN6")
-        d = bytearray(proj(2)); d[100] ^= 1
-        s = song([0]); s["objects"].append({"id": 2, "len": 3816, "crc": zlib.crc32(bytes(d)), "data": b64(bytes(d))})
-        self.refuses(s, "FNV")
-        s = song([0, 2]); s["order"] = None
+        d = bytearray(proj(2))
+        d[0] = ord("X")
+        self.refuses(self.bad_obj(2, bytes(d)), "FUN6")
+        d = bytearray(proj(2))
+        d[100] ^= 1
+        self.refuses(self.bad_obj(2, bytes(d)), "FNV")
+        s = song([0, 2])
+        s["order"] = None
         self.refuses(s, "order")
-        s = song([0, 2]); s["order"] = b64(bytes(35))
+        s = song([0, 2])
+        s["order"] = b64(bytes(35))
         self.refuses(s, "order")
+
+    def test_empty_data(self):
+        s = song([0, 2])
+        s["objects"].append({"id": 3, "len": 0, "crc": 0, "data": ""})
+        self.assertEqual(song_to_nxb(s)[9], 0b0001)
+        s["objects"][-1]["len"] = 3816
+        self.refuses(s, "len")
+
+    def test_shapes(self):
+        for k, v in (("objects", {}), ("objects", None), ("order", 5)):
+            s = song([0, 2])
+            s[k] = v
+            self.refuses(s, k)
+        s = song([0, 2])
+        s["objects"].append(7)
+        self.refuses(s, "not a dict")
+        s = song([0, 2])
+        s["objects"][1]["data"] = 5
+        self.refuses(s, "data")
+        self.refuses([], "format")
 
 
 class CliTest(unittest.TestCase):
@@ -123,6 +153,13 @@ class CliTest(unittest.TestCase):
             self.assertEqual(os.listdir(d), ["b.sloopsong"])
             with open(good, "w") as f:
                 json.dump(song([0, 2, 3, 4, 5]), f)
+            shape = os.path.join(d, "s.sloopsong")
+            with open(shape, "w") as f:
+                json.dump({**song([0]), "objects": 5}, f)
+            r = self.run_cli(shape, out)
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual(r.stderr, f"song2nxb: {shape}: objects is not a list\n")
+            self.assertFalse(os.path.exists(out))
             self.assertEqual(self.run_cli(good, out).returncode, 0)
             self.assertEqual(os.path.getsize(out), 19200)
 
