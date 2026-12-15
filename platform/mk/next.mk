@@ -135,9 +135,9 @@ next: $(NEXT_APPS)
 
 # next/tests: the Next app's portable C (evring.c, cmdring.c, stread.c, pages.c, bulk.c, farea.c), the CRC-32 and the
 # version order (proto/nbver.c, on the table tools/nxdev/tests/test_nbpack.py reads too), the Pi console reader and
-# the launch of a release (uart.c, nbboot.c, through fakes of the console, the Pi loader and the card); host cc. Each
-# test includes the code it tests.
-NEXT_TESTS := evring cmdring stread pages bulk crc32 nbver farea uart nbboot
+# the launch of a release (uart.c, nbboot.c, through fakes of the console, the Pi loader and the card) and the copy of
+# the files of its payload (nbfiles.c, through a fake card); host cc. Each test includes the code it tests.
+NEXT_TESTS := evring cmdring stread pages bulk crc32 nbver farea uart nbboot nbfiles
 NEXT_TESTS_DIR := $(NX)
 NEXT_TESTS_CC  := $(NB_HOSTCC) -O2 $(NB_WARN)
 NEXT_TESTS_DEP := $(wildcard $(addsuffix /*.[ch],$(NX)/common $(NX)/tests $(PROTO) $(PTEST))) $(PROTO)/nbver_cases.txt
