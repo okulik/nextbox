@@ -20,6 +20,7 @@ void scr_px_glyph_big(uint8_t tile, uint8_t ch, uint8_t ink, uint8_t bg);
 #include "../scr.c"
 #undef scr_glyph_art
 #undef scr_glyph_big
+#undef TDEF                     /* the one macro of scr.c left: the rest are Next only */
 
 uint8_t host_ch[SCR_H][SCR_W];
 uint8_t host_pal[SCR_H][SCR_W];
@@ -57,11 +58,13 @@ void scr_font(void)
 {
 }
 
+/* No screen redefines the glyph tiles 0..95: the host screen (and the screenshots) take them from the font. One that
+ * did would show stale glyphs on the host, so it stops the test here. */
 void scr_glyphs(uint8_t first_tile, const uint8_t *glyphs, uint8_t n)
 {
-    (void)first_tile;
     (void)glyphs;
-    (void)n;
+    fprintf(stderr, "scr_glyphs(%u, .., %u): the host screen draws tiles 0..95 from the font only\n", first_tile, n);
+    abort();
 }
 
 const uint8_t *scr_font8(uint8_t ch)

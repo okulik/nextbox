@@ -23,10 +23,6 @@
 
 #define TMAP ((uint8_t *)0x4000)
 #define TDEF ((uint8_t *)0x6000)
-#else
-static uint8_t *scr_art_to;     /* the tile memory scr_art_defs draws into */
-#define TDEF scr_art_to
-#endif
 
 #define NR_CLIP_TILEMAP 0x1B
 #define NR_CLIP_CTRL    0x1C
@@ -50,8 +46,10 @@ static uint8_t *scr_art_to;     /* the tile memory scr_art_defs draws into */
 #define TM_BASE_OFF     0x00      /* tilemap at bank 5 + 0x0000 (0x4000) */
 #define TM_DEFS_OFF     0x20      /* definitions at bank 5 + 0x2000 (0x6000) */
 
-#ifndef SCR_HOST_ART
 const scr_style_t scr_styles_m2[16] = SCR_STYLES_M2_INIT;
+#else
+static uint8_t *scr_art_to;     /* the tile memory scr_art_defs draws into */
+#define TDEF scr_art_to
 #endif
 
 /* The top-left quarter ring: the eighth (1..8, from the left end to the top end) each pixel belongs to, 0 = none */

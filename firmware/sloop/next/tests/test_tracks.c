@@ -342,8 +342,10 @@ static void test_dial_incremental(void)
     }
     t0 = host_ch[LY_DIAL_Y][LY_DIAL_X(0)];
     memcpy(snap, host_tdef[t0], sizeof snap);
+    scr_init();
     memset(host_tdef, 0x55, sizeof host_tdef);      /* a full draw starts from whatever is there */
-    show(&v);
+    memset(&app_dials, 0, sizeof app_dials);
+    tracks_draw(&v, SLD_ALL, 1);
     CHECK(host_ch[LY_DIAL_Y][LY_DIAL_X(0)] == t0);
     CHECK(memcmp(snap, host_tdef[t0], sizeof snap) == 0);
     CHECK(has(LY_DVALUE_Y, 9, "37%"));
@@ -378,7 +380,7 @@ static void test_dials_after_cards_no_debris(void)
     screen_bank(SB_CARDS);
     cards_open();
     cards_draw(NULL, 1);
-    /* the host draws no glyph pixels: stand in for them, ink 1 in every definition the cards may have used */
+    /* ink 1 in every definition the cards may have used, glyphs or not: none of it may stay in the dials */
     memset(host_tdef[TL_COUNT], (ART_INK << 4) | ART_INK, (size_t)(256 - TL_COUNT) * 32);
     screen_bank(SB_TRACKS);
     tracks_draw(NULL, 0, 1);                    /* BREAK: TRACKS again, still no state */
