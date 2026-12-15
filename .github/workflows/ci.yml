@@ -58,6 +58,8 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/pi-image
       - run: make release
+      # The manual's PDF and HTML (Pandoc in Docker; the release above made them too, so this one is up to date)
+      - run: make manual
       - uses: actions/upload-artifact@v7
         with:
           name: dist

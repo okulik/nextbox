@@ -71,7 +71,11 @@ app or nextboxd holding it (ABOUT's credit lines excepted) or naming an older wi
 `dist-test/nextbox-installer-broken.nex` (version `<VERSION>-broken`, nextboxd damaged on arrival) and runs the same
 check, which then sees both files. The version is `git describe --tags --always --dirty` unless `VERSION=` is given;
 ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a release:
-`platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`), `next/lscreen.c`
+`platform/docs/devloop.md`. The release also carries the manual, `dist/nextbox-manual.pdf` (and `.html`), which
+`make manual` writes from `docs/manual` (`NB_RELEASE_EXTRA`). Its screenshots show the version `SHOT_VERSION` in
+`module.mk`: before the tag, set `SHOT_VERSION` to the version to tag, run `make screenshots`, commit the images, then
+tag. With `RELEASE_TAG` set `make release` fails unless `SHOT_VERSION` is the version (without it, a warning).
+The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`), `next/lscreen.c`
 (bank 36, the texts and the install screen), `next/lfiles.c` (bank 25, the songs, with the platform's `nbfiles.c`); memory and the KS3 times: `next-memory.md`, "The release's pages" and
 "What the draw times limit".
 

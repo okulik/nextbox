@@ -6,7 +6,7 @@
 .PHONY: help test clean FORCE
 FORCE:
 
-include $(addprefix $(NB_PLATFORM)/mk/,pi.mk next.mk devloop.mk lint.mk release.mk)
+include $(addprefix $(NB_PLATFORM)/mk/,pi.mk next.mk devloop.mk lint.mk docs.mk release.mk)
 
 # The platform's tests (with the modules' engines in nextboxd), then each module's.
 test: pi-test next-test py-test $(MODULE_TESTS)

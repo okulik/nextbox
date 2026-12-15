@@ -9,9 +9,9 @@ LINT_DIR    := $(NB_PLATFORM)/tools/lint
 # (which an unprivileged rm -rf, e.g. standalone.sh's trap on a Linux runner, could not remove).
 LINT_RUN    := docker run --rm --user $(shell id -u):$(shell id -g) -e RUFF_NO_CACHE=true -v $(CURDIR):/src -w /src $(LINT_IMAGE)
 
-.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-gha check-standalone
+.PHONY: lint lint-image lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-links lint-gha check-standalone
 
-lint: lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-gha
+lint: lint-py lint-sh lint-json lint-spdx lint-boundary lint-c lint-docs lint-links lint-gha
 
 lint-image:
 	@docker image inspect $(LINT_IMAGE) >/dev/null 2>&1 || \
@@ -55,6 +55,15 @@ DOCMETA_FORBID += --forbid-re '\b(bank5test|uartprobe|mbtest|filespike|nbspike|f
 
 lint-docs: lint-image
 	$(LINT_RUN) python3 $(LINT_DIR)/docmeta.py $(DOCMETA_FORBID) $(DOCMETA_FILES)
+
+# Links (tools/lint/linkcheck.py): every relative link and image of the Markdown files in LINKCHECK_FILES resolves from
+# its file's folder. Modules add their docs; none here.
+lint-links: lint-image
+ifneq ($(strip $(LINKCHECK_FILES)),)
+	$(LINT_RUN) python3 $(LINT_DIR)/linkcheck.py $(LINKCHECK_FILES)
+else
+	@echo "lint-links: no files to check here"
+endif
 
 # Boundary (tools/lint/boundary.py): the platform must not reach a module. The root Makefile sets
 # BOUNDARY_FORBID (--forbid STR and --forbid-re PATTERN words); standalone there is nothing to forbid and check-standalone covers it.

@@ -14,7 +14,7 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 | `make pi` | Cross-builds nextboxd for the Pi in Docker: clang for the build machine's own architecture against an armv6 sysroot, no QEMU. `build/pi/nextboxd-<variant>` and its stripped copy. |
 | `make next` | Builds every Next app (z88dk in Docker) in `build/next/`. A module's app has its own target (the module's README). |
 | `make clean` | Removes `build/`. `dist/` and `dist-test/` are removed by hand. |
-| `make lint` | ruff, cppcheck, shellcheck, SPDX, the boundary between platform and modules, JSONC, the docs (`lint-docs`) and the GitHub Actions (`lint-gha`). |
+| `make lint` | ruff, cppcheck, shellcheck, SPDX, the boundary between platform and modules, JSONC, the docs (`lint-docs`), the relative links and images of the files a module names (`lint-links`) and the GitHub Actions (`lint-gha`). |
 | `make check-standalone` | Tests and lints the platform alone (`make test lint`), copied to a temporary directory without the modules. |
 | `make test` | All host tests on the Mac: the modules' engines and nextboxd units (C), the Next's event ring (C), the Python tools. No hardware. |
 | `make run-pi` | Cross-builds nextboxd in Docker (`build/pi/nextboxd-<variant>`, the variant being the engine names: `nextboxd-testeng` on the platform alone, `nextboxd-fm1` at the repo root), sets the Pi's clock from the Mac (the Pi has no real-time clock), copies nextboxd and `platform/tools/nxdev` to the Pi, restarts the service and follows its log. `FOLLOW=0` skips the log. It first stops a release's nextboxd, if one runs (one nextboxd per Pi); the installed release stays on the Pi's card. |
@@ -32,7 +32,7 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
 | `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
 | `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. Example: `make sd-put FILE=dist/nextbox-installer.nex DEST=C:/DEV/nextbox-installer.nex`, which a pushed app built with `LAUNCH_DEVFILE=C:/DEV/nextbox-installer.nex` takes as its own file (a test of the install). |
-| `make release` | Writes the release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"), then verifies the installer and its `.sha256`; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may add files that the install copies into a folder on the Next's card if they are missing (`NB_RELEASE_FILES`, verified in the installer). It may also run extra checks at the end of both (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
+| `make release` | Writes the release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"), then verifies the installer and its `.sha256`; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may also name goals whose outputs the release puts in `dist/` after the installer (`NB_RELEASE_EXTRA`), and files that the install copies into a folder on the Next's card if they are missing (`NB_RELEASE_FILES`, verified in the installer). It may also run extra checks at the end of both (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
 
 **nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
 - empty: attach mode, waiting for a Next app's mailbox. This is the normal setting;
@@ -76,19 +76,22 @@ cannot order against another version (it asks before it replaces one). `git desc
 any name: a tag that is not `vX.Y.Z` (say `test1`) becomes the base (`test1-3-gabc1234`), which does not parse as a
 version either, so installs over or under that build ask too. Tag releases `vX.Y.Z` only.
 
-1. Commit everything. `make release` refuses a dirty tree (`ALLOW_DIRTY=1` makes a test build from one).
-2. `make test lint`, then `make release`, which verifies what it writes. A test build with a version that orders:
+1. A module whose release carries documents that show the version (screenshots, say) sets that version before the tag,
+   and its README gives the steps. A module may make `make release` fail, with `RELEASE_TAG` set (the release workflow
+   sets it), when that version is not the one it builds (`NB_RELEASE_CHECKS`).
+2. Commit everything. `make release` refuses a dirty tree (`ALLOW_DIRTY=1` makes a test build from one).
+3. `make test lint`, then `make release`, which verifies what it writes. A test build with a version that orders:
    `make release VERSION=v0.5.98`, with the broken copy as well: `make release release-broken VERSION=v0.5.98` (the
    same `VERSION=` for both targets); `DIST=<absolute path>` writes it elsewhere than `dist/`.
-3. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex` (at the repo root
+4. Try it on the Next: `make sd-put FILE=dist/<name>.nex DEST=C:/DOWNLOAD/<name>.nex` (at the repo root
    `FILE=dist/nextbox-installer.nex DEST=C:/DOWNLOAD/nextbox-installer.nex`), then start it from the Browser.
-4. Push the branch first (`git push origin <branch>`) and wait for CI: its `package` job must be green before you
+5. Push the branch first (`git push origin <branch>`) and wait for CI: its `package` job must be green before you
    tag that commit.
-5. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
+6. Tag and push the tag: `git tag -a v0.6.0 -m v0.6.0`, then `git push origin v0.6.0`. A lightweight tag gives the
    same version, but an annotated one records who tagged and when.
-6. `.github/workflows/release.yml` runs on the tag (one run per tag at a time): `make test` first, then it builds
+7. `.github/workflows/release.yml` runs on the tag (one run per tag at a time): `make test` first, then it builds
    with `RELEASE_TAG` set (it refuses a version that is not the tag), checks the file, and makes a **draft** GitHub
-   release with the files of `dist/` and `SUPPORTED.md` as its notes. Read the draft, then publish it.
+   release with the files of `dist/` (the installer, the manual's PDF and HTML, the source archive) and `SUPPORTED.md` as its notes. Read the draft, then publish it.
 
 CI's `package` job builds and checks the release on every push and keeps `dist/` as an artifact.
 

@@ -48,7 +48,7 @@ engine by appending to these variables:
 | `SPDX_AREAS` | `DIR=LICENCE-ID` words for `make lint-spdx`: the licence of the module's folder |
 
 The module also adds its C sources to `LINT_C_SRC` and `LINT_C_INC` for cppcheck, and its guides to
-`DOCMETA_FILES` for `make lint-docs` (its removed names go in `DOCMETA_FORBID`), and its lines of `make help` in
+`DOCMETA_FILES` for `make lint-docs` (and `LINKCHECK_FILES` for `make lint-links`) (its removed names go in `DOCMETA_FORBID`), and its lines of `make help` in
 `NB_HELP`. Its host C tests can be tables, one per test dir, as the platform's are (`nb_host_tests` in `mk/defs.mk`),
 run by one of its `MODULE_TESTS` targets. A table's `<T>_DEP` lists every directory its tests read: a new test source
 dir goes into it, or an edit there does not rebuild the tests. A module's `module.mk` in the repo this platform lives
@@ -155,6 +155,7 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_FWID` | the firmware id in the payload header (`[A-Za-z0-9_]{1,8}`), as in the mailbox |
 | `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
+| `NB_RELEASE_EXTRA` | goals whose outputs `make release` puts in `dist/`, made after the installer (empty by default); `platform/mk/docs.mk` gives `nb_pandoc` for a goal that makes a PDF or HTML with Pandoc in Docker |
 | `NB_RELEASE_CHECKS` | extra commands `make release` and `make release-broken` run last (empty by default) |
 | `NB_RELEASE_FILES` | the files the payload carries (paths without spaces), prerequisites of `make release` and `make release-broken`; empty by default: none |
 | `NB_RELEASE_FILE_ARGS` | one `--file 'NAME=PATH'` for each, quoted by the module (a name may hold a space); names are 1 to 31 characters of `[A-Za-z0-9 ._-]`, not starting with a dot or ending with a space or a dot; set with `NB_RELEASE_FILES` or not at all |

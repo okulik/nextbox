@@ -22,12 +22,14 @@ SLOOP_INC := -I$(GEN) -I$(abspath $(SLOOP))/firmware/src -I$(abspath $(SLOOP_PRO
 SMOKE_ARGS ?= --d2 0x60
 
 # lint-docs (platform/mk/lint.mk): the module's guides. ui-inventory.md and mockups/ are records and stay as made.
-DOCMETA_FILES += $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/docs/next-memory.md $(SLOOP_MOD)/tools/fonts/README.md
+DOCMETA_FILES += $(wildcard docs/manual/*.md) $(SLOOP_MOD)/docs/README.md $(SLOOP_MOD)/docs/next-memory.md $(SLOOP_MOD)/tools/fonts/README.md
 # and the module's old names: the wire magic, the make targets and the host tests.
 DOCMETA_FORBID += --forbid-re '(?i)\bslnx' --forbid-re '(?i)\bsloop-(test|next|next-test|golden-song|bench-cross|font-force)\b' \
   --forbid-re '(?i)\btest_sloop_' \
   --forbid-re '\b(tilespike|bench-pi|fm1-bench-cross|fm1-font-force|FONT_METHOD|module-py-test)\b' \
   --forbid-re '\bfm1-next\b(?!-test)'
+# lint-links (platform/mk/lint.mk): every relative link and image of the manual resolves.
+LINKCHECK_FILES += $(wildcard docs/manual/*.md)
 
 # The module's lines of `make help`.
 define NB_HELP
@@ -40,6 +42,7 @@ Module
   make filesmoke               the song save and load through the card, on the KS3
   make screenshots             the screenshots of the manual, docs/manual/images (the app's screens, House One)
   make screenshots-check       fails when an image there is not what the app draws now
+  make manual                  the manual: dist/nextbox-manual.pdf and .html, from docs/manual (Pandoc in Docker)
   make perfcheck               the render CPU with punches and rolls, on the KS3
 endef
 
@@ -436,6 +439,39 @@ screenshots: shot-raw
 screenshots-check: shot-raw
 	python3 $(SLOOP_MOD)/tools/shotpng.py check $(SHOT_RAW) $(SHOT_IMAGES)
 
+# The manual (docs/manual): `make manual` writes $(DIST)/nextbox-manual.pdf and nextbox-manual.html, which Pandoc makes
+# in Docker (platform/mk/docs.mk) from the chapters that docs/manual/manual.yaml lists, the screenshots in
+# docs/manual/images and the logo (docs/logo/nextbox.svg). Typst makes the PDF with the layout of template.typ, in
+# the fonts of the image; the HTML is one file with its images inlined. The sources are copied to $(BUILD)/manual/stage
+# first (Typst reads no file outside its root folder, and the logo lies outside docs/manual); the cover and the
+# title show VERSION, which is rewritten only when it changes. `make release` carries the PDF (NB_RELEASE_EXTRA).
+MANUAL_DIR   := docs/manual
+MANUAL_BUILD := $(BUILD)/manual
+MANUAL_REL   := $(patsubst $(CURDIR)/%,%,$(MANUAL_BUILD))
+MANUAL_SRC   := $(wildcard $(MANUAL_DIR)/*.md $(MANUAL_DIR)/*.yaml $(MANUAL_DIR)/*.typ $(MANUAL_DIR)/images/*.png) \
+  docs/logo/nextbox.svg
+MANUAL_ARGS   = -d manual.yaml -M subtitle='Version $(VERSION)'
+.PHONY: manual manual-version-force
+manual: $(DIST)/nextbox-manual.pdf $(DIST)/nextbox-manual.html
+$(MANUAL_BUILD)/version: manual-version-force
+	@mkdir -p $(@D)
+	@echo '$(VERSION)' > $@.tmp; if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
+$(MANUAL_BUILD)/stage.stamp: $(MANUAL_SRC) $(MANUAL_BUILD)/version
+	rm -rf $(MANUAL_BUILD)/stage
+	mkdir -p $(MANUAL_BUILD)/stage/logo
+	cp -R $(MANUAL_DIR)/. $(MANUAL_BUILD)/stage
+	cp docs/logo/nextbox.svg $(MANUAL_BUILD)/stage/logo/
+	@touch $@
+$(DIST)/nextbox-manual.pdf: $(MANUAL_BUILD)/stage.stamp $(NB_PLATFORM)/docker/pandoc.Dockerfile | pandoc-image
+	$(call nb_pandoc,$(MANUAL_REL)/stage,$(MANUAL_ARGS) --pdf-engine=typst -V mainfont=Inter \
+	  -V codefont='DejaVu Sans Mono' -o ../nextbox-manual.pdf)
+	@mkdir -p $(DIST)
+	cp $(MANUAL_BUILD)/nextbox-manual.pdf $@
+$(DIST)/nextbox-manual.html: $(MANUAL_BUILD)/stage.stamp $(NB_PLATFORM)/docker/pandoc.Dockerfile | pandoc-image
+	$(call nb_pandoc,$(MANUAL_REL)/stage,$(MANUAL_ARGS) -s --embed-resources -o ../nextbox-manual.html)
+	@mkdir -p $(DIST)
+	cp $(MANUAL_BUILD)/nextbox-manual.html $@
+
 # The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
 # dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (each
 # module names its own). A release is built with every dev hook off: its checks cannot see one in the app
@@ -453,7 +489,16 @@ NB_RELEASE_FILES_DIR = C:/NEXTBOX/SONGS
 # No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file): run at the end
 # of release and of release-broken.
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
-  --strings $(NEXTDIR)/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py
+  --strings $(NEXTDIR)/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py \
+  && $(SHOT_VERSION_GUARD)
+# The manual's PDF goes in dist/ beside the installer; its HTML too (`make manual` writes both).
+NB_RELEASE_EXTRA     := manual
+# The screenshots show SHOT_VERSION (ABOUT, the install screens), so a release made from a stale one would ship a
+# manual whose images name another version: with RELEASE_TAG set (a tagged release) the release fails unless
+# SHOT_VERSION is the VERSION; a release without a tag only warns.
+SHOT_VERSION_GUARD   = if [ "$(SHOT_VERSION)" = "$(VERSION)" ]; then :; \
+  elif [ -n "$(RELEASE_TAG)" ]; then echo "make release: SHOT_VERSION $(SHOT_VERSION) (firmware/sloop/module.mk) is not VERSION $(VERSION): set it, make screenshots, commit, then tag"; exit 1; \
+  else echo "warning: SHOT_VERSION $(SHOT_VERSION) is not VERSION $(VERSION); a tagged release needs them equal"; fi
 # The generated headers the app's sources include, made before lint-c reads them (a fresh tree has none).
 NB_ENGINE_DEPS += $(NB_RELEASE_H) $(GEN)/nextbox_logo.h
 

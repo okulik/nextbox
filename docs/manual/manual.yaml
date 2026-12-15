@@ -1,0 +1,18 @@
+# Pandoc defaults of the manual: `make manual` (firmware/sloop/module.mk) runs pandoc in a staging copy of this folder
+# with this file, for the PDF and the HTML. The chapters are listed in reading order; 00-index.md comes first: the
+# introduction and the contents.
+input-files:
+  - 00-index.md
+from: markdown+smart
+resource-path:
+  - .
+toc: true
+toc-depth: 2
+number-sections: true
+metadata:
+  title: Nextbox manual
+  lang: en-GB
+variables:
+  papersize: a4
+  page-numbering: "1"
+  template: template.typ
