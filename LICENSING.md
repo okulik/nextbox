@@ -46,6 +46,17 @@ A GitHub release (made from a tag `vX.Y.Z`) carries these files:
 The installed copies (`C:/NEXTBOX/NEXTBOX.NEX` on the Next's card, `nextboxd-<version>` on the Pi's card) are
 the same programs under the same licence.
 
+## The songs
+
+The installer also carries a demo song, which the app copies to `C:/NEXTBOX/SONGS/HOUSE ONE.nxb` on the Next's card
+when no file of that name is there:
+
+| Song | Source | Author | Licence |
+|------|--------|--------|---------|
+| House One (`firmware/sloop/songs/house-one.sloopsong`) | the TATER project, https://github.com/davydegravy/tater-sloop2, commit `dcfae13b0b9f` | Teachie Beachie (original) | GPL-3.0-only |
+
+`firmware/sloop/songs/README.md` says how the file was made; the build converts it into the `.nxb` the app reads.
+
 ## Contributions
 
 Contributions to `platform/` are accepted under the MIT licence. Contributions to `firmware/sloop/` are accepted

@@ -41,7 +41,9 @@ COMMON_DEP := $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PN
 # draw on the KS3. That build never copies from the Pi.
 # The launch of a release (launch.h): launch.c to bank 35, with the platform nbboot.c, uart.c, nbboot_next.c and
 # proto/nbver.c, which it includes; lscreen.c (the texts and the install screen) to bank 36; both at most 8 KB
-# (mapcheck); their state nbb and the launch block in bank 5 under the IM2 jump (launch.h). The version on ABOUT and the
+# (mapcheck); their state nbb and the launch block in bank 5 under the IM2 jump (launch.h). The files step of the launch,
+# lfiles.c, goes to bank 25 with cards.c, with the platform nbfiles.c and nbfiles_next.c, which it includes, and its
+# buffer (lfiles_ram.asm); its state nbf in bank 5 after nbb (launch.h NBF_ADDR). The version on ABOUT and the
 # installed file come from $(GEN)/nb_release.h (platform/mk/release.mk). LAUNCH_DEVFILE=<path> (empty: off) builds the
 # dev hook: a pushed app (no NEX handle) opens that file on the card and takes it as its own, so `make run-next
 # APP=nextbox LAUNCH_DEVFILE=C:/DEV/nextbox.nex` runs an install, and LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It
@@ -55,7 +57,8 @@ nextbox_DIR     := $(SN)
 nextbox_SRC     := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm \
   rec.c steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c \
   song.c song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c \
-  lmap.c pages.c pages_ram.asm home.c home_ram.asm launch.c lscreen.c $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
+  lmap.c pages.c pages_ram.asm home.c home_ram.asm launch.c lscreen.c lfiles.c lfiles_ram.asm $(PNC)/bulk.c \
+  $(PNC)/esx.asm $(COMMON_SRC)
 nextbox_DEP     := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h notes.h \
   drums.h erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h lpunch.h \
   lroll.h lkey.h lmix.h keybed.h pages.h home.h theme.h tiletext.h $(GEN)/nextbox_logo.h $(PNC)/bulk.h \
@@ -63,7 +66,8 @@ nextbox_DEP     := model.h scr.h keys.h dials.h screens.h names.h shared.h track
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h ../proto/sloop_page.h $(GEN)/sloop_bank.h \
   $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h $(NEXTDIR)/nextbox.canned \
   launch.h $(GEN)/sloop_launch.h $(PNC)/nbboot.c $(PNC)/nbboot.h $(PNC)/nbboot_next.c \
-  $(PNC)/uart.c $(PNC)/uart.h $(PPROTO)/nbver.c $(PPROTO)/nbver.h $(PPROTO)/nbpl.h $(COMMON_DEP)
+  $(PNC)/uart.c $(PNC)/uart.h $(PPROTO)/nbver.c $(PPROTO)/nbver.h $(PPROTO)/nbpl.h $(PNC)/nbfiles.c $(PNC)/nbfiles.h \
+  $(PNC)/nbfiles_next.c $(COMMON_DEP)
 nextbox_PRAGMA  := zpragma.inc
 nextbox_STARTUP := 31
 nextbox_FLAGS   := $(APP_FLAGS) -DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58
@@ -118,8 +122,8 @@ $(GEN)/sloop_canned.h: $(SLOOP_MOD)/tools/gen_canned.py $(NEXTDIR)/nextbox.canne
 # second bulk page (tests/scr_host.c host_bulk1); test_fm1_pages (tests/test_pages.c: the platform has a test_pages of
 # its own) with bk_copy and its test hook (BK_TEST: a copy the Pi tears); home.c with keys.c for its key mode
 # (HOME_KL). theme.h (COLOR): the styles and the greys of the art each theme loads (scr_host.c host_art). launch.c
-# (bank 35) and lscreen.c (bank 36) with a double of the nbboot.c API in the test (nbboot.c has its own test in
-# platform/next/tests); MB is the host page host_mb. files.c, open.c and saveas.c (with open.c: the names underneath,
+# (bank 35), lscreen.c (bank 36) and lfiles.c (bank 25) with a double of the nbboot.c and nbfiles.c APIs in the test
+# (both have their own tests in platform/next/tests); MB is the host page host_mb. files.c, open.c and saveas.c (with open.c: the names underneath,
 # its leave) on the fake card (tests/esx_fake.c); files.c with the real CRC-32, the file area and the command ring
 # doubles in the test.
 SN_SCR  := names.c,shared.c,tests/scr_host.c
@@ -138,7 +142,7 @@ SN_TESTS := model:model.c scr:tests/scr_host.c keys:keys.c,lmap.c dials:dials.c 
   saveas:saveas.c,open.c,$(SN_SCR),tests/esx_fake.c lpunch:lpunch.c,$(SN_SONG) lmix:lmix.c,lpunch.c,$(SN_SONG) \
   lroll:lroll.c,keybed.c,lpunch.c,$(SN_SONG) lkey:lkey.c,keybed.c,lpunch.c,$(SN_SONG) fm1_pages:pages.c,$(SN_BULK) \
   theme:tests/scr_host.c home:home.c,keys.c,shared.c,applink.c,hold.c,tests/scr_host.c,$(PNC)/bulk.c \
-  launch:launch.c,lscreen.c,tests/scr_host.c
+  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c
 SN_TESTS_DIR := $(SN)
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 SN_HOSTCC    := $(NB_HOSTCC) -O2 $(NB_WARN) -I$(NB_PLATFORM)/pi/tests -I$(SN)/tests

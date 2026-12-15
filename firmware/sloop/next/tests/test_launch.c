@@ -4,7 +4,9 @@
  * (launch_frame, then lscreen_frame with its value; the status bar LV.status while that is not 0). The platform part,
  * nbboot.c, has its own test with a fake console, Pi and card (platform/next/tests/test_nbboot.c); here it is a
  * double of its API: nbb itself, and nbb_probe, nbb_choose, nbb_answer, nbb_begin and nbb_frame counting their calls,
- * which the tests answer by setting the fields of nbb as nbboot.c would. The keys come through a fake UI ring
+ * which the tests answer by setting the fields of nbb as nbboot.c would. The files step (lfiles.c, bank 25) runs
+ * against a double of nbfiles.c (nbf_begin, nbf_frame; nbfiles.c has its own test, platform/next/tests), which checks
+ * that it runs only after NBB_OK and never in a frame with nbb_frame. The keys come through a fake UI ring
  * (kbd_ui_pop), the commands through a cr_send that counts SLC_REC. */
 #include <stdarg.h>
 #include <stdint.h>
@@ -14,6 +16,7 @@
 #include "scr_host.h"
 #include "kbd.h"
 #include "nbboot.h"
+#include "nbfiles.h"
 #include "mailbox.h"
 #include "pages.h"
 #include "nb_release.h"
@@ -76,6 +79,36 @@ static void keys(int n, ...)
     va_end(ap);
 }
 
+/* ---- the double of nbfiles.c ---- */
+
+static int tframe;                    /* lframe counts the frames */
+static int nbf_begins, nbf_frames, nbf_left, nbf_live, nbf_at = -1;   /* nbf_at: the frame of the last nbf_frame */
+
+void nbf_begin(void)
+{
+    nbf_begins++;
+    CHECK(!nbf_live);
+    CHECK(nbb.mode == NBB_M_START || nbb.mode == NBB_M_INSTALL);
+    CHECK(nbb.step == NBB_S_DONE ||                                     /* NBB_OK, or connected before the line */
+          (LV.ui == LV_LINKED && nbb.step < NBB_S_DONE && !nbb.lpos));
+    nbf_live = 1;
+}
+
+/* NBF_DONE once nbf_left frames ran */
+uint8_t nbf_frame(void)
+{
+    nbf_frames++;
+    CHECK(nbf_live);                  /* only from nbf_begin to NBF_DONE */
+    CHECK(nbf_at != tframe);          /* one a frame */
+    nbf_at = tframe;
+    if (nbf_left)
+        nbf_left--;
+    if (nbf_left)
+        return NBF_RUN;
+    nbf_live = 0;
+    return NBF_DONE;
+}
+
 /* ---- the double of nbboot.c ---- */
 
 nbb_t nbb;
@@ -108,6 +141,7 @@ uint8_t nbb_choose(const char *installed)
 
 void nbb_begin(void)
 {
+    CHECK(!nbf_live);                 /* no retry while the files step runs: it shares the handle */
     if (nbb.mode != NBB_M_START && nbb.mode != NBB_M_INSTALL)
         return;
     begins++;
@@ -141,6 +175,7 @@ uint8_t nbb_frame(uint8_t filebusy)
 {
     frames++;
     frame_fb = filebusy;
+    CHECK(!nbf_live && nbf_at != tframe);   /* never while the files step runs, nor in a frame of it */
     if (next_step >= 0) {
         nbb.step = (uint8_t)next_step;
         nbb.warn = next_warn;
@@ -167,6 +202,9 @@ static void fresh(void)
     memset(pg_banks, 0, sizeof pg_banks);
     mb_nex_banks = 0;
     probes = chooses = begins = frames = recs = cmds = 0;
+    nbf_begins = nbf_frames = nbf_live = 0;
+    nbf_left = 1;                     /* the files step: done on its first frame, unless a test says more */
+    nbf_at = -1;
     next_step = -1;
     next_warn = 0;
     answer = -1;
@@ -256,11 +294,13 @@ static int has(const char *s)
     return 0;
 }
 
-/* A frame of main.c lframe: its value */
+/* A frame of main.c lframe: the files step, the launch with what it gave, the screen; the value of the launch */
 static uint8_t lframe(uint8_t filebusy)
 {
-    uint8_t r = launch_frame(filebusy);
+    uint8_t r;
 
+    tframe++;
+    r = launch_frame(lfiles_frame(filebusy));
     lscreen_frame(r);
     return r;
 }
@@ -526,7 +566,8 @@ static void test_enter_retries_when_not_connected(void)
     CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 0 S"));
     nbb.step = NBB_S_DONE;
     app_link.pi_ok = 1;
-    lframe(0);                                       /* connected */
+    lframe(0);                                       /* connected; the files step begins */
+    lframe(0);                                       /* and ends (one frame here: test_no_overlap) */
     app_link.pi_ok = 0;                                 /* and lost again */
     CHECK(launch_enter() == 1 && begins == 3 && nbb.step == NBB_S_WAIT);
     CHECK(lframe(0) >= 2 && frames > 0);             /* the launch text again */
@@ -558,7 +599,8 @@ static void test_linked_mid_line_goes_on_to_the_end(void)
     app_link.nopi = 0;
     next_step = NBB_S_DONE;                             /* NB-E0, the heartbeat moved */
     CHECK(bg(0) == 0 && frames == 5 && nbb.step == NBB_S_DONE);
-    CHECK(bg(0) == 0 && frames == 5);                   /* done: no more steps */
+    CHECK(bg(0) == 0 && frames == 5);                   /* done: no more steps; the files step begins */
+    CHECK(bg(0) == 0 && frames == 5 && LV.files == LV_F_DONE);   /* and ends (one frame here) */
     app_link.pi_ok = 0;
     app_link.nopi = 1;
     CHECK(launch_enter() == 1 && begins == 2 && nbb.step == NBB_S_WAIT);   /* done: ENTER begins again */
@@ -600,6 +642,7 @@ static void test_linked_mid_line_goes_on_to_the_end(void)
     nbb.lpos = 0;
     app_link.pi_ok = 1;
     CHECK(bg(0) == 0 && bg(0) == 0 && frames == 0);
+    CHECK(bg(0) == 0 && frames == 0 && LV.files == LV_F_DONE);   /* the files step ran (one frame here) */
     app_link.pi_ok = 0;
     app_link.nopi = 1;
     CHECK(launch_enter() == 1 && begins == 2);          /* lost: ENTER begins again */
@@ -1143,6 +1186,213 @@ static void test_styles_restored_after_go_on(void)
     CHECK(nr_n == 0 && host_styles == 0 && LV.logo == 0);
 }
 
+/* ---- the files step (lfiles.c) ---- */
+
+/* A frame of the main loop as main.c makes it: the file job (files_frame; job: one runs this frame) only while the
+ * files step does not run, then lframe with what it gave. jobs: the frames a file job ran. */
+static int jobs;
+
+static uint8_t mframe(uint8_t job)
+{
+    uint8_t n = 0;
+
+    if (!LAUNCH_FILES_RUN) {
+        n = job;
+        jobs += job;
+    }
+    return lframe(n);
+}
+
+/* An install that ends NBB_OK: nbf_begin on the first frame after the one whose nbb_frame got there (the INSTALLED
+ * screen; no file call in it), then nbf_frame once a frame until NBF_DONE, on the install screen and on after ENTER;
+ * then never again. Nothing in the steps before, and nothing after a failure. The install screen shows nothing of
+ * the step. */
+static void test_launch_runs_files_on_install(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    nbf_left = 4;
+    for (i = NBB_S_WAIT; i < NBB_S_DONE; i++) {        /* each step before NBB_OK: nothing */
+        nbb.step = (uint8_t)i;
+        CHECK(iframe() == LAUNCH_BUSY);
+    }
+    CHECK(nbf_begins == 0 && !LAUNCH_FILES_RUN && LV.files == LV_F_NONE);
+    next_step = NBB_S_DONE;                             /* this nbb_frame ends it */
+    CHECK(iframe() == LAUNCH_BUSY && nbb.step == NBB_S_DONE && nbf_begins == 0);
+    CHECK(iframe() == LAUNCH_BUSY && nbf_begins == 1 && nbf_frames == 0 && LAUNCH_FILES_RUN);
+    CHECK(shows("INSTALLED") && shows("ENTER GO ON"));
+    CHECK(iframe() == LAUNCH_BUSY && nbf_frames == 1);
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_DONE && nbf_frames == 2 && LAUNCH_FILES_RUN);
+    app_link.pi_ok = 1;
+    CHECK(lframe(0) == 0 && nbf_frames == 3 && LAUNCH_FILES_RUN);
+    CHECK(lframe(0) == 0 && nbf_frames == 4 && !LAUNCH_FILES_RUN && LV.files == LV_F_DONE);
+    for (i = 0; i < 20; i++)
+        lframe(0);
+    CHECK(nbf_begins == 1 && nbf_frames == 4);
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* a failure, then BREAK: never */
+    iframe();
+    next_step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOATTACH;
+    iframe();
+    iframe();
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON);
+    for (i = 0; i < 20; i++)
+        lframe(0);
+    CHECK(nbf_begins == 0 && LV.files == LV_F_NONE);
+}
+
+/* A start that ends NBB_OK (the same version run again, the song deleted since): the same, in the background, the
+ * status bar as before. Not while the start runs, and not after it failed. A start connected to a nextboxd that ran
+ * already, before its line began, runs no more frames: the step runs then too (the same version run again while its
+ * nextboxd still runs); one connected mid-line waits for the end of the line. */
+static void test_launch_runs_files_on_start(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbf_left = 3;
+    for (i = NBB_S_WAIT; i < NBB_S_ATTACH; i++) {
+        nbb.step = (uint8_t)i;
+        lframe(0);
+    }
+    CHECK(nbf_begins == 0 && frames == NBB_S_ATTACH - NBB_S_WAIT);
+    next_step = NBB_S_DONE;
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR NEXTBOXD") && nbf_begins == 0);
+    app_link.pi_ok = 1;
+    CHECK(bg(0) == 0 && nbf_begins == 1 && nbf_frames == 0 && LAUNCH_FILES_RUN);
+    CHECK(bg(0) == 0 && nbf_frames == 1);
+    CHECK(bg(0) == 0 && nbf_frames == 2 && LAUNCH_FILES_RUN);
+    CHECK(bg(0) == 0 && nbf_frames == 3 && !LAUNCH_FILES_RUN && LV.files == LV_F_DONE);
+    for (i = 0; i < 20; i++)
+        lframe(0);
+    CHECK(nbf_begins == 1 && nbf_frames == 3);
+    app_link.pi_ok = 0;                                 /* lost later: the retry runs to NBB_OK again, no files */
+    app_link.nopi = 1;
+    CHECK(launch_enter() == 1 && nbb.step == NBB_S_WAIT);
+    next_step = NBB_S_DONE;
+    lframe(0);
+    for (i = 0; i < 5; i++)
+        lframe(0);
+    CHECK(nbb.step == NBB_S_DONE && nbf_begins == 1);
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* failed: never, nor after ENTER while it fails */
+    next_step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOUART;
+    for (i = 0; i < 10; i++)
+        lframe(0);
+    CHECK(nbb.step == NBB_S_FAIL && nbf_begins == 0);
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* connected before the line: the start stops short */
+    lframe(0);                                          /* a CR, no line byte */
+    app_link.pi_ok = 1;
+    CHECK(lframe(0) == 0 && LV.ui == LV_LINKED && nbf_begins == 0);   /* the frame it connects in: not yet */
+    CHECK(lframe(0) == 0 && nbf_begins == 1 && LAUNCH_FILES_RUN);
+    for (i = 0; i < 10; i++)
+        lframe(0);
+    CHECK(nbb.step == NBB_S_WAIT && frames == 1 && nbf_frames == 1 && LV.files == LV_F_DONE);
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* connected mid-line: at the end of it, not before */
+    nbb.step = NBB_S_CHECK;
+    nbb.lpos = 10;
+    lframe(0);
+    app_link.pi_ok = 1;
+    for (i = 0; i < 5; i++)
+        lframe(0);
+    CHECK(LV.ui == LV_LINKED && frames == 6 && nbf_begins == 0);
+    next_step = NBB_S_DONE;
+    lframe(0);
+    CHECK(frames == 7 && nbf_begins == 0);
+    lframe(0);
+    CHECK(frames == 7 && nbf_begins == 1);
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* connected mid-line, then a failure: never */
+    nbb.step = NBB_S_CHECK;
+    nbb.lpos = 10;
+    app_link.pi_ok = 1;
+    lframe(0);
+    next_step = NBB_S_FAIL;
+    for (i = 0; i < 10; i++)
+        lframe(0);
+    CHECK(nbb.step == NBB_S_FAIL && nbf_begins == 0);
+}
+
+/* NBB_M_KEEP (BREAK on the question): never, even with nbb.step at NBB_S_DONE; nor in dev */
+static void test_launch_no_files_on_keep(void)
+{
+    int i;
+
+    ask();
+    keys(1, KC_BREAK);
+    iframe();
+    CHECK(nbb.mode == NBB_M_KEEP && LV.ui == LV_KEPT);
+    for (i = 0; i < 10; i++)
+        iframe();
+    nbb.step = NBB_S_DONE;
+    for (i = 0; i < 10; i++)
+        iframe();
+    CHECK(nbf_begins == 0 && LV.files == LV_F_NONE);
+
+    fresh();                                            /* dev */
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV && launch_choose() == LAUNCH_NONE);
+    nbb.step = NBB_S_DONE;
+    for (i = 0; i < 10; i++)
+        lframe(0);
+    CHECK(nbf_begins == 0);
+}
+
+/* No file job runs from nbf_begin to NBF_DONE, and the step waits for one that runs: it begins on the first frame
+ * with no job (main: files_frame 0), main runs no files_frame while it runs, launch_frame gets filebusy 1 in its
+ * frames, and ENTER makes no retry of the launch (nbb_begin) then, though not connected */
+static void test_no_overlap(void)
+{
+    int i, j;
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);
+    nbf_left = 5;
+    jobs = 0;
+    next_step = NBB_S_DONE;
+    mframe(0);
+    app_link.pi_ok = 1;
+    for (i = 0; i < 6; i++)                             /* the come-back to the Pi runs: the step waits */
+        mframe(1);
+    CHECK(jobs == 6 && nbf_begins == 0 && !LAUNCH_FILES_RUN);
+    mframe(0);                                          /* the job ended: begun */
+    CHECK(nbf_begins == 1 && LAUNCH_FILES_RUN);
+    j = jobs;
+    app_link.pi_ok = 0;                                 /* lost meanwhile: ENTER is no retry until it ends */
+    app_link.nopi = 1;
+    for (i = 0; i < 4; i++) {
+        mframe(1);                                      /* a job would run: held off */
+        CHECK(launch_enter() == 1 && begins == 1 && nbb.step == NBB_S_DONE);
+    }
+    CHECK(jobs == j && nbf_frames == 4 && LAUNCH_FILES_RUN);
+    mframe(1);
+    CHECK(jobs == j && nbf_frames == 5 && !LAUNCH_FILES_RUN);   /* NBF_DONE */
+    mframe(1);
+    CHECK(jobs == j + 1);                               /* the job runs again */
+    CHECK(launch_enter() == 1 && begins == 2 && nbb.step == NBB_S_WAIT);   /* and ENTER retries */
+    i = frames;
+    lframe(0);
+    CHECK(frames == i + 1 && frame_fb == 0);
+
+    CHECK(release(NBB_M_START) == LAUNCH_START);        /* the launch sees filebusy in a frame of the step */
+    nbf_left = 3;
+    next_step = NBB_S_DONE;
+    lframe(0);
+    app_link.pi_ok = 1;
+    lframe(0);
+    CHECK(LAUNCH_FILES_RUN);
+    for (i = 0; i < 3; i++) {                           /* each a frame of its own (tframe) */
+        tframe++;
+        CHECK(lfiles_frame((uint8_t)(i & 1)) == 1);
+    }
+    CHECK(!LAUNCH_FILES_RUN && nbf_frames == 3);
+    CHECK(lfiles_frame(0) == 0 && lfiles_frame(1) == 1 && nbf_frames == 3);   /* done: filebusy as given */
+}
+
 int main(void)
 {
     RUN(test_pushed_release_is_dev);
@@ -1166,5 +1416,9 @@ int main(void)
     RUN(test_no_sloop_on_any_install_screen);
     RUN(test_styles_restored_after_install_done);
     RUN(test_styles_restored_after_go_on);
+    RUN(test_launch_runs_files_on_install);
+    RUN(test_launch_runs_files_on_start);
+    RUN(test_launch_no_files_on_keep);
+    RUN(test_no_overlap);
     T_DONE();
 }

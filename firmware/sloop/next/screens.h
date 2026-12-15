@@ -21,6 +21,8 @@
 
 #define SB_TRACKS 24      /* tracks.c (TRACKS) and rec.c (REC READY, COUNT-IN, FREE TAKE) */
 #define SB_CARDS  25      /* cards.c (SAVE pages: PRESETS, USER, SECTION, TOOLS, FILE) */
+#define SB_LFILES 25      /* lfiles.c (the files step of the launch, launch.h) with nbfiles.c and its buffer
+                           * (lfiles_ram.asm): main maps it for lfiles_frame */
 #define SB_LAYERS 26      /* steps.c (the SEQ layer) and erase.c (the ERASE layer, with its variables) */
 #define SB_DRUMS  27      /* drums.c (DRUMS) */
 #define SB_MODEL  27      /* model.c (sl_decode, sl_diff): main maps it to read the state (plan 3 T11) */

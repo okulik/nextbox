@@ -55,7 +55,7 @@ class MapcheckTest(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertIn("resident 0x8000-0xB6A0: 2144 bytes free", out)     # 0xBF00 - 0xB6A0
         self.assertIn("BANK_24: 7076 bytes, 9308 free", out)               # 16384 - 0x1BA4
-        self.assertIn("BANK_25: 4096 bytes, 12288 free", out)
+        self.assertIn("BANK_25: 4096 bytes, 11776 free", out)             # 15,872: test_bank25_limit
         self.assertIn("BANK_26: 0 bytes, 16384 free", out)
         self.assertIn("BANK_27: 0 bytes, 16384 free", out)
         self.assertIn("BANK_29: 11264 bytes, 5120 free", out)             # NOTES (screens.h SB_NOTES)
@@ -122,6 +122,17 @@ class MapcheckTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("__BANK_33_size is not in the map", err)
 
+    def test_bank25_limit(self):
+        """Bank 25 (SB_CARDS and SB_LFILES: cards.c, and lfiles.c with the platform nbfiles.c) holds at most 15,872
+        bytes, up to the buffer of the files step at 0xFE00 in its second page (lfiles_ram.asm, 512 bytes)."""
+        size = "__BANK_25_size                  = "
+        rc, out, err = run(MAP.replace(size + "$1000", size + "$3E00"))   # 15,872 bytes: at the limit
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_25: 15872 bytes, 0 free", out)
+        rc, _, err = run(MAP.replace(size + "$1000", size + "$3E01"))
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_25: 15873 bytes is over 15872", err)
+
     def test_bank34_limit(self):
         """Bank 34 (SB_HOME: HOME, ABOUT and the logo, plan 5b task 6) holds at most 15,360 bytes, up to its buffers
         at 0xFC00 in its second page (home_ram.asm: the image pg_fetch copies with the bulk page in slot 6)."""
@@ -174,7 +185,7 @@ class MapcheckTest(unittest.TestCase):
         self.assertIn("__z_fd_nex is not in the map", err)
 
     def test_limit_option(self):
-        """--limit BANK=BYTES sets another limit for one of the banks with their own (31, 32, 33, 34); the others
+        """--limit BANK=BYTES sets another limit for one of the banks with their own (25, 31 to 36); the others
         keep theirs."""
         size = "__BANK_33_size                  = "
         rc, out, err = run(MAP.replace(size + "$1800", size + "$2000"), "--limit", "33=8192")

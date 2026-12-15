@@ -13,8 +13,9 @@
   them; BANK_36 (the install screen and the texts of the launch) at most 8,192 too; BANK_33 at most 13,568, up to
   the buffers of the page screens at 0xF500 in its second page (pages_ram.asm); and BANK_34 at most 15,360, up to the
   buffers of HOME at 0xFC00 in its second page (home_ram.asm): pg_fetch maps the second bulk page into slot 6 for its
-  copy, so slot 7 stays the bank while the screen runs (plan 5b tasks 5 and 6). --limit BANK=BYTES sets another
-  limit for one of those six, up to 16,384.
+  copy, so slot 7 stays the bank while the screen runs (plan 5b tasks 5 and 6); BANK_25 (the SAVE pages and the
+  files step of the launch) at most 15,872, up to the buffer of the files step at 0xFE00 in its second page
+  (lfiles_ram.asm). --limit BANK=BYTES sets another limit for one of those seven, up to 16,384.
 - __z_fd_nex (main.c _z_fd_nex) is in the map: appmake writes its address into the NEX header (bytes 140-141) only
   then, and the NEX loader writes the handle of the open file there (spec row 208).
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
@@ -34,7 +35,8 @@ RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
 BANKS = (24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36)
 BANK_SIZE = 16384
-LIMITS = {31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000, 35: 8192, 36: 8192}   # the others BANK_SIZE
+LIMITS = {25: 0xFE00 - 0xC000, 31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000, 35: 8192,
+          36: 8192}   # the others BANK_SIZE
 PAGE = 56
 PAGE_END = 0x1000
 STACK_TOP = 0x6000

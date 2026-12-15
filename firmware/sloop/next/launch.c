@@ -288,7 +288,8 @@ uint8_t launch_enter(void)
             cr_send(SLC_REC, L_REC);
         return 0;
     }
-    if ((LV.ui == LV_LINKED && !L_MID()) || nbb.step == NBB_S_FAIL) {
+    /* no retry while the files step runs (launch.h): it shares the NEX handle with nbb */
+    if (!LAUNCH_FILES_RUN && ((LV.ui == LV_LINKED && !L_MID()) || nbb.step == NBB_S_FAIL)) {
         LV.ui = LV_START;
         LV.hold = 0;
         l_begin();

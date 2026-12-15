@@ -64,14 +64,15 @@ attaches again.
 
 `make release` (root) writes `dist/nextbox-installer.nex` and `dist/nextbox-installer.nex.sha256`: the app `nextbox`
 built with its dev hooks off (`PAGES_CANNED=0 LAUNCH_DEVFILE=`), with nextboxd-fm1 and the platform's Pi loader as its
-payload; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX` (`module.mk`). It ends by verifying it and running
+payload, and the demo song in the payload's files part; firmware id `fm1`, installed name `C:/NEXTBOX/NEXTBOX.NEX`
+(`module.mk`). `nbpack verify` checks the song in it too (`--expect-file`). It ends by verifying it and running
 `tools/namecheck.py` (`NB_RELEASE_CHECKS`), which fails on a release file name holding `sloop`, and on a string of the
 app or nextboxd holding it (ABOUT's credit lines excepted) or naming an older wire magic. `make release-broken` writes
 `dist-test/nextbox-installer-broken.nex` (version `<VERSION>-broken`, nextboxd damaged on arrival) and runs the same
 check, which then sees both files. The version is `git describe --tags --always --dirty` unless `VERSION=` is given;
 ABOUT shows it in capitals (`VERSION V0.6.0`), and so does the install screen's header. Making a release:
 `platform/docs/devloop.md`. The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`), `next/lscreen.c`
-(bank 36, the texts and the install screen); memory and the KS3 times: `next-memory.md`, "The release's pages" and
+(bank 36, the texts and the install screen), `next/lfiles.c` (bank 25, the songs, with the platform's `nbfiles.c`); memory and the KS3 times: `next-memory.md`, "The release's pages" and
 "What the draw times limit".
 
 **At start** the app reads the NEX loader's handle (`__z_fd_nex`):
@@ -116,6 +117,19 @@ NEXTBOXD 45 %` (a repair: the Pi's copy was missing or wrong), `PI: SAVING ON TH
 NEXTBOXD`, `PI: WAITING FOR NEXTBOXD`. A failure shows its status text and `ENTER RETRY`, for
 example `PI: NO ANSWER   ENTER RETRY`. When the release's nextboxd already runs it attaches at once, before the
 console step. After NB-E10, `PI: NOT SAVED ON THE PI CARD` shows for 3 s once connected.
+
+**What the installer puts on the Next's card:** the app as `C:/NEXTBOX/NEXTBOX.NEX` (an install), and the demo song
+`C:/NEXTBOX/SONGS/HOUSE ONE.nxb` (`module.mk` `NB_RELEASE_FILES`). Once a launch ends connected (an install or a
+start, also one that found the release's nextboxd running), the app copies the song when no file of that name is in
+`C:/NEXTBOX/SONGS`, and makes the folder when it is missing. A song that is there, changed or not, is never touched;
+one that cannot be copied (a full card) is left out, with no message, and the app goes on. The copy shows nothing of
+its own and takes about 2.5 s, one esxDOS call a frame; meanwhile a file action of the app (SAVE, OPEN, the FILE card)
+says `BUSY` and the autosave waits. Running the download again (a start) copies it again after it was deleted. The
+installed `NEXTBOX.NEX` carries no song: it ends after the binary. OPEN lists `HOUSE ONE`.
+
+**House One** (`songs/house-one.sloopsong`, `songs/README.md`): "House One" by Teachie Beachie (original), from the
+TATER project (https://github.com/davydegravy/tater-sloop2, commit `dcfae13b0b9f`), GPL-3.0-only. The build turns it
+into `$(BUILD)/songs/house-one.nxb` (`tools/song2nxb.py`).
 
 **ENTER** is REC when the app is connected, on the dev path, and after BREAK on the install screen. While a start is
 not connected it is the retry: after a failure, or after the link was lost, it starts the launch again from the

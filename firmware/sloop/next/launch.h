@@ -2,14 +2,16 @@
 /* launch: the launch of a release on the Next (spec 7, rows 227-244), the side of SLOOP: the platform part is
  * nbboot.h (platform/next/common), which launch.c drives. No apostrophes in this file (z88dk pragma pre-pass).
  *
- * Two banks, which never call each other (screens.h):
+ * Three banks, which never call each other (screens.h):
  *   - SB_LAUNCH (bank 35, launch.c): the state machine of nbboot.c, with uart.c, nbboot_next.c and proto/nbver.c
  *     included at the end of launch.c; at most 8 KB (mapcheck), as MMU slot 7 is the window of nbboot_next.c onto the
  *     boot and ring pages;
- *   - SB_LSCREEN (bank 36, lscreen.c): the texts of spec 7 and the install screen, drawn through scr.h; at most 8 KB.
+ *   - SB_LSCREEN (bank 36, lscreen.c): the texts of spec 7 and the install screen, drawn through scr.h; at most 8 KB;
+ *   - and after the launch the files step, SB_LFILES (bank 25, lfiles.c, below).
  * They meet in the launch block LV (lv_t below), at a fixed address in bank 5 (LV_ADDR, 0x5400, under the IM2 jump at
  * 0x5757, docs/next-memory.md), which no bank swap hides: bank 35 copies the few bytes of nbb a screen shows into it,
- * bank 36 reads them and writes the status text there. Main (resident) calls one, then the other (main.c lframe).
+ * bank 36 reads them and writes the status text there. Main (resident) calls bank 25, then 35, then 36 (main.c
+ * lframe).
  * nbb itself (nbboot.h, NBB_RAM bytes) is in bank 5 too, right after the block (NBB_ADDR, launch.c): a fixed
  * 16-bit address, outside slot 7, at 0x4000 or above as esx_call wants, costing neither resident nor bank 35 bytes
  * (zsdcc reaches a banked nbb by splitting its address into bytes, which z80asm refuses for a bank address).
@@ -37,7 +39,18 @@
  * nextboxd attaches while the question is up or before the install reaches its own attach point: nbboot.c writes it
  * again at NB-E0 or NB-E10; BREAK on a failure (TRACKS without the Pi) writes it too once the loader ran (nbb.st not
  * 0: it stops a nextboxd of another version), else not, as one may still run; KEEP never does (KS3 step 7.6).
- * A start and the dev path keep what mb_open wrote: a running nextboxd links at once. */
+ * A start and the dev path keep what mb_open wrote: a running nextboxd links at once.
+ *
+ * The files step (lfiles.c, bank 25, SB_LFILES): once a release launch in NBB_M_START or NBB_M_INSTALL ends NBB_OK
+ * (nbb.step NBB_S_DONE), or a start runs no more frames as it connected to a nextboxd that ran already before its line
+ * began (LV_LINKED, nbb.lpos 0: the same version run again while its nextboxd still runs), the files of its payload
+ * (platform nbfiles.h: the songs of the module) are copied into their folder on the card when missing, once a run.
+ * Never in NBB_M_KEEP, never after a failure, never in dev. Main calls lfiles_frame first in each lframe: on the first
+ * frame with no file job (filebusy 0) after that it begins (no esxDOS call), then it makes one nbf_frame a frame until
+ * NBF_DONE, and passes filebusy 1 to launch_frame in those frames. While it runs (LAUNCH_FILES_RUN) main calls no
+ * files_frame and app_file starts no job, and launch_enter makes no retry: the step and nbb share the NEX handle, and
+ * one esxDOS user runs at a time. It shows nothing of its own. Its state nbf is in bank 5 (NBF_ADDR, below), its buffer
+ * in bank 25 (lfiles_ram.asm). */
 #ifndef SLOOP_LAUNCH_H
 #define SLOOP_LAUNCH_H
 #include <stdint.h>
@@ -69,6 +82,11 @@
 #define LV_LINKED  5          /* connected once: NO PI as before; a launch past its first line byte goes on to its
                                  end with no text; ENTER retries the start while not connected (once that ended) */
 
+/* LV.files */
+#define LV_F_NONE  0          /* the files step has not begun */
+#define LV_F_RUN   1          /* it runs: no file job, no app_file job, no retry of the launch */
+#define LV_F_DONE  2          /* it ended (once a run of the app) */
+
 #define LV_VER     24         /* the characters of a version on screen */
 #define LV_HOLD    150        /* frames (3 s) PI: NOT SAVED ON THE PI CARD stays once connected after NB-E10 */
 #define LV_STATUS  48         /* the status text, with its NUL */
@@ -83,6 +101,7 @@ typedef struct {
     uint8_t hold;             /* LV_LINKED: frames the warning of NB-E10 stays in the status bar */
     uint8_t logo;             /* the colours of the logo are in the style PAL_MSG (lscreen.c): the default styles
                                  come back once the install screen is gone */
+    uint8_t files;            /* the files step (lfiles.c): LV_F_* */
     uint8_t page[LAUNCH_REL]; /* the pages main took (mb_alloc_page, 0xFF none): page[LAUNCH_REL - 1] the boot page,
                                  the others the ring */
     uint8_t mode, step, err, warn, pct, secs, ro;   /* nbb (nbboot.h) */
@@ -94,6 +113,7 @@ typedef struct {
 
 #define LV_ADDR  0x5400
 #define NBB_ADDR 0x5480       /* nbb (launch.c, its only address): NBB_RAM bytes to 0x5610, under LV_END */
+#define NBF_ADDR 0x5610       /* nbf (lfiles.c, its only address): NBF_RAM bytes right after nbb, under LV_END */
 #define LV_END   0x5757       /* the IM2 jump of kbd.asm (KBD_IM2_I 0x58: (0x58 - 1) x 0x101), then its table */
 #ifdef __SDCC
 #define LV (*(lv_t *)LV_ADDR)
@@ -102,6 +122,7 @@ extern lv_t launch_lv;        /* launch.c on the host */
 #define LV launch_lv
 #endif
 typedef char lv_fits[LV_ADDR + sizeof(lv_t) <= NBB_ADDR ? 1 : -1];
+#define LAUNCH_FILES_RUN (LV.files == LV_F_RUN)   /* main: no files_frame, no app_file job */
 
 /* ---- bank 35 (launch.c) ---- */
 
@@ -131,10 +152,15 @@ uint8_t launch_install_frame(void);
  * persist), the tag of PI: NOT SAVED ON THE PI CARD for LV_HOLD frames first. */
 uint8_t launch_bg(uint8_t filebusy);
 /* ENTER (ACT_REC, after the screen keys): while the launch is on and the app is not connected, the retry from the
- * console step after a failure or once connected before (while it runs, also on after a connection, nothing), and 1;
- * else SLC_REC SLR_TOGGLE,
- * once nextboxd has attached (as main.c send), and 0 */
+ * console step after a failure or once connected before (while it runs, also on after a connection, and while the
+ * files step runs, nothing), and 1; else SLC_REC SLR_TOGGLE, once nextboxd has attached (as main.c send), and 0 */
 uint8_t launch_enter(void);
+
+/* ---- bank 25 (lfiles.c) ---- */
+
+/* A frame, from main, first in lframe; filebusy: a file job runs. Begins the files step (above) when it may, or takes
+ * its step; returns the filebusy for launch_frame: 1 in a frame of the step, else filebusy */
+uint8_t lfiles_frame(uint8_t filebusy) __z88dk_fastcall;
 
 /* ---- bank 36 (lscreen.c) ---- */
 

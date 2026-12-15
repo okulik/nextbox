@@ -16,7 +16,8 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
 | 0x4000-0x53FF | 2 | 10 (bank 5) | the **tilemap**: 80 x 32 cells of 2 bytes (tile, attribute) = 5,120 bytes |
 | 0x5400-0x547F | 2 | 10 | the **launch block** `LV` (`launch.h` `lv_t`, 117 of 128 bytes) |
 | 0x5480-0x560F | 2 | 10 | **`nbb`**, the state of the launch (`nbboot.h`, `NBB_RAM` = 400 bytes) |
-| 0x5610-0x5FFF | 2 | 10 | the **stack** (SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 table at 0x5800-0x5900 in it |
+| 0x5610-0x567F | 2 | 10 | **`nbf`**, the state of the files step of the launch (`nbfiles.h`, `NBF_RAM` = 112 bytes) |
+| 0x5680-0x5FFF | 2 | 10 | the **stack** (SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 table at 0x5800-0x5900 in it |
 | 0x6000-0x7FFF | 3 | 11 (bank 5) | the **tile definitions**: 256 tiles of 32 bytes (4 bits a pixel) = 8 KB |
 | 0x8000-0xBEFF | 4, 5 | 4, 5 (bank 2) | the **resident** area: code, rodata, data and BSS (z88dk ORG 0x8000) |
 | 0xBF00-0xBFFF | 5 | 5 | 256 bytes of margin under the window |
@@ -24,18 +25,20 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
 
 - **Bank 5** holds the tilemap and the tile definitions together. The CPU sees all of it at 0x4000-0x7FFF where
   the NEX loader maps it, so the app draws without paging, and the tilemap reads it from block RAM. Bank 7 is free.
-- **The launch block and `nbb`** sit in bank 5 between the tilemap (ends at 0x53FF) and the IM2 jump (0x5757), at
-  fixed addresses: `LV_ADDR` 0x5400, `NBB_ADDR` 0x5480 (`launch.h`). No bank swap hides them, and both are at
-  0x4000 or above as `esx_call` requires of its buffers. Build guards check the layout: `lv_fits` (`launch.h`: `LV`
-  ends at or before `NBB_ADDR`), `l_nbb_fits` and `l_im2` (`launch.c`: `NBB_ADDR + NBB_RAM` is at or under
-  `LV_END`, which is the IM2 jump of `kbd.asm` for `KBD_IM2_I` 0x58). `launch_mode` clears both at the start: the
-  NEX loader leaves bank 5 as it was.
+- **The launch block, `nbb` and `nbf`** sit in bank 5 between the tilemap (ends at 0x53FF) and the IM2 jump
+  (0x5757), at fixed addresses: `LV_ADDR` 0x5400, `NBB_ADDR` 0x5480, `NBF_ADDR` 0x5610 (`launch.h`). No bank swap
+  hides them, and all three are at 0x4000 or above as `esx_call` requires of its buffers. Build guards check the
+  layout: `lv_fits` (`launch.h`: `LV` ends at or before `NBB_ADDR`), `l_nbb_fits` and `l_im2` (`launch.c`:
+  `NBB_ADDR + NBB_RAM` is at or under `LV_END`, which is the IM2 jump of `kbd.asm` for `KBD_IM2_I` 0x58), and
+  `lf_nbf_fits` (`lfiles.c`: `nbf` starts at or after the end of `nbb` and ends at or under `LV_END`; `nbfiles.c`
+  checks `sizeof (nbf_t)` against `NBF_RAM`). 0x5680-0x5756 (215 bytes) stay free. `launch_mode` clears `LV` and
+  `nbb` at the start (the NEX loader leaves bank 5 as it was); `nbf_begin` sets `nbf`.
 - **The stack** has 0x5900-0x5FFF, about 1.8 KB, under the IM2 table. The deepest write measured was 0x5EFB (about
   260 bytes from 0x6000), with TRACKS, the cards, REC and STEPS drawn; NOTES, DRUMS, ERASE and the screens of banks
   30-36 were not measured. The bytes `mb_open` and `mb_alloc_page` push stay in 0x5F00-0x5FFF, which relies on
   NextZXOS IDE_BANK leaving that area alone (it does on the KS3); otherwise `REGISTER_SP` would go back to 0xBFE0 and
   the resident area would have to end below about 0xBE00. Nothing guards it in hardware: an overflow runs into the IM2 table and jump (the next
-  interrupt crashes the app), then `nbb`, `LV` and the last tilemap rows. The stack stays below 0xC000, as the
+  interrupt crashes the app), then `nbf`, `nbb`, `LV` and the last tilemap rows. The stack stays below 0xC000, as the
   NextZXOS IDE_BANK call in `mb_open` requires (+3DOS pages RAM 7 into 0xC000-0xFFFF while it runs).
 - **The IM2 table** is at 0x5800 because the app builds with `-DKBD_IM2_I=0x58 -Ca-DKBD_IM2_I=0x58` (both flags:
   with the C flag alone `kbd.asm` keeps 0xFE). The map shows `IM2_TABLE` = 0x5800 and `IM2_JP` = 0x5757.
@@ -94,14 +97,14 @@ NR values the app leaves set:
 
 ## The resident area
 
-Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBE75, **139 bytes free** under the 0xBF00 limit.
+Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBEA2, **94 bytes free** under the 0xBF00 limit.
 What lives there is what maps the banks (`screens.c`, `screentab.c`), the main loop (`main.c`), the keyboard and
 mouse, the drawing primitives (`scr.c`), `esx_call`, the keys and dials, the hold (`hold.c`) and the bulk copy
 (`bulk.c`), and all C data and BSS: zsdcc places data only in the resident sections (no `bssseg` pragma). A
 variable that one bank alone uses is reserved in an assembly file in that bank's section instead (the `*_ram.asm`
 files below), so it costs the bank, not the resident area.
 
-`__z_fd_nex` (`main.c`) is in the map at 0xB696: appmake writes its address into the NEX header (bytes 140-141),
+`__z_fd_nex` (`main.c`) is in the map at 0xB6C3: appmake writes its address into the NEX header (bytes 140-141),
 and the NEX loader writes the handle of the open file there. `mapcheck` fails when the map has no such symbol.
 
 ## The screen window and the banks
@@ -119,17 +122,17 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | Bank | Pages | `screens.h` | Sources | Bytes | Free |
 | --- | --- | --- | --- | --- | --- |
 | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (with `ring_at`, `tracks_ram.asm`, 194 bytes), `rec.c` | 16,302 | 82 |
-| 25 | 50, 51 | `SB_CARDS` | `cards.c` (the SAVE pages) | 5,876 | 10,508 |
+| 25 | 50, 51 | `SB_CARDS`, `SB_LFILES` | `cards.c` (the SAVE pages), `lfiles.c` with `nbfiles.c` and `nbfiles_next.c` (the files step); limit 15,872 (`lfiles_buf` at 0xFE00) | 8,553 | 7,319 |
 | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` (its variables in `erase_ram.asm`, 40 bytes) | 16,009 | 375 |
 | 27 | 54, 55 | `SB_DRUMS`, `SB_MODEL`, `SB_LMAP` | `drums.c`, `model.c`, `lmap.c`; the state buffers (`model_ram.asm`, 292 + 272 bytes) | 12,235 | 4,149 |
-| 29 | 58, 59 | `SB_NOTES` | `notes.c` (bank 28 is the shared page) | 11,410 | 4,974 |
+| 29 | 58, 59 | `SB_NOTES` | `notes.c` (bank 28 is the shared page) | 11,412 | 4,972 |
 | 30 | 60, 61 | `SB_SONG` | `savel.c`, `song.c` (`song_ram.asm`), `lpunch.c`, `lroll.c`, `lkey.c`, `lmix.c`, `keybed.c` | 16,230 | 154 |
-| 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 640 + 34 bytes); limit 8,192 | 8,144 | 48 |
-| 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 12 bytes); limit 8,192 | 7,628 | 564 |
+| 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 640 + 34 bytes); limit 8,192 | 8,148 | 44 |
+| 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 12 bytes); limit 8,192 | 7,626 | 566 |
 | 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,609 | 1,959 |
-| 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,647 | 8,713 |
-| 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 7,974 | 218 |
-| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens with the logo; limit 8,192 | 5,304 | 2,888 |
+| 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,651 | 8,709 |
+| 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 7,981 | 211 |
+| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens with the logo; limit 8,192 | 5,308 | 2,884 |
 | 56 | 56 | `PAGE_56` | `names.c`, `shared.c`, `vals.c`, `applink.c`: 0x0000-0x0FE7, limit 0x1000 | | 25 |
 
 The tight parts are the resident area, the shared page, and banks 24, 26, 30, 31 and 35.
@@ -141,11 +144,18 @@ The tight parts are the resident area, the shared page, and banks 24, 26, 30, 31
   to 8,192 as well.
 - The list page of OPEN holds an index of 2 bytes a record (510 for `OPEN_MAX` 255), then the records of 9 bytes and the
   name: 156 names of 40 characters or 255 of 21 fill it (`open.h` `OL_*`).
+- Bank 25 holds at most 15,872 bytes: the buffer of the files step of the launch, `lfiles_buf` (`lfiles_ram.asm`,
+  512 bytes, `nbfiles.h` `NBF_BUF`), is at 0xFE00-0xFFFF in its second page, past the section. It is a fixed address
+  (a `defc`, as `home_ram.asm` does), not bytes of the section: `nbfiles.c` takes the high byte of the buffer
+  address, which zsdcc writes as the address / 256, and z80asm refuses that for a bank address.
 - Banks 33 and 34 run past 8 KB: their code can reach their buffers in the second page of the bank (slot 7), at
   0xF500 (the image `pages_img`, the image drawn (`pages_old`), the line, the graph columns, the tall glyph cache) and at 0xFC00
   (HOME's image and line). `pg_fetch` (`applink.c`, assembly) copies the page image from the second bulk page, which
   it maps into slot 6 for the copy, so nothing else maps slot 7 while those screens run.
 - Bank 36 calls only `scr_fill`, `scr_text`, `scr_tfill` and the other resident `scr_*`, `nr_write16` and the library `memset`.
+- Bank 25 holds `cards.c` (the SAVE pages) and `lfiles.c` (the files step, with the platform `nbfiles.c` and
+  `nbfiles_next.c`), which never call each other: main maps it for a SAVE page call or for `lfiles_frame`. The files
+  step calls only `esx_call` (zsdcc inlines its copies and its 32-bit shifts).
 
 **Variables in a bank.** The `*_ram.asm` files put a struct's bytes in the section of the bank (`SECTION BANK_n`,
 `defs`); a typedef in the C file fails the build when the struct outgrows them. They are zero when the NEX loads
@@ -162,6 +172,8 @@ mapped.
 - Code that maps a page into slot 6 is resident or in the shared page, never in a bank: `al_slots` (`applink.c`) maps a
   bulk page for the pattern copy, and `pg_fetch` the second bulk page for the page and HOME images, then the first
   page of the screen bank back. This is why `applink.c` is in the shared page.
+- Bank 35 (`launch_*`), bank 36 (`lscreen_*`) and bank 25 (`lfiles_frame`) meet in `LV` and `nbb` in bank 5: main
+  calls bank 25, then 35, then 36 in each `lframe`.
 - `mb_alloc_page` and the IDE_BANK call behind it are resident-called only: they page RAM 7 into 0xC000, so a bank in
   slots 6 and 7 must not call them. Main takes the boot page and the ring pages straight into `LV.page`.
 - **No apostrophes** in a z88dk source or in any header it includes (`nextbox_logo.h` and `nb_release.h` too): the
@@ -287,6 +299,15 @@ lie in slot 6 or resident or bank 5, never in slot 7. NR 0x7F is taken back (0xF
 published again when the launch reaches its own attach point, so a running nextboxd does not attach while a question
 is up. The launch's CRC runs at 301 T-states a byte on the Z80N (the table addresses loaded whole, the index added
 with `ADD HL,A`).
+
+**The files step.** After a launch that ends `NBB_OK` (an install or a start; also a start connected to a nextboxd
+that ran already, before its line began), `lfiles.c` (bank 25) copies the files of the payload (`HOUSE ONE.nxb` for
+`C:/NEXTBOX/SONGS`) to the card when no file of that name is there, through the platform `nbfiles.c`: its state `nbf`
+at `NBF_ADDR` in bank 5, its 512-byte buffer at 0xFE00 in bank 25, and the NEX handle of the launch (`nbb.fd`), with a
+seek of its own before each read. It begins on the first frame of `lframe` with no file job, makes one esxDOS call a
+frame (a read, a frame of CRC, a write: three frames for 512 bytes, so the 19,200 bytes of House One take about 125
+frames, 2.5 s), and never runs in a frame with `nbb_frame`. While it runs, main calls no `files_frame`, `app_file`
+says BUSY and starts nothing, and ENTER makes no retry of the launch (`LAUNCH_FILES_RUN`, `launch.h`).
 
 ## What the draw times limit
 

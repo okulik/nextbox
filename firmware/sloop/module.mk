@@ -378,6 +378,11 @@ NB_RELEASE_APP       := nextbox
 NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
 NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
+# The songs the payload carries (the files part, platform/proto/nbpl.h): the app copies each into NB_RELEASE_FILES_DIR
+# on the Next card after its launch, when no file of that name is there (next/lfiles.c). House One is the demo song.
+NB_RELEASE_FILES     = $(SLOOP_SONGS)
+NB_RELEASE_FILE_ARGS = --file 'HOUSE ONE.nxb=$(SLOOP_SONGS)'
+NB_RELEASE_FILES_DIR = C:/NEXTBOX/SONGS
 # No sloop or SLNX in the release files, the app or nextboxd (the payload binary is the stripped file): run at the end
 # of release and of release-broken.
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
@@ -393,6 +398,6 @@ LINT_C_SRC += $(SLOOP_MOD)/next/model.c $(SLOOP_MOD)/next/keys.c $(SLOOP_MOD)/ne
   $(SLOOP_MOD)/next/names.c $(SLOOP_MOD)/next/cards.c $(SLOOP_MOD)/next/shared.c $(SLOOP_MOD)/next/screens.c \
   $(SLOOP_MOD)/next/screentab.c $(SLOOP_MOD)/next/notes.c \
   $(SLOOP_MOD)/next/applink.c $(SLOOP_MOD)/next/hold.c $(SLOOP_MOD)/next/vals.c $(SLOOP_MOD)/next/pages.c \
-  $(SLOOP_MOD)/next/home.c $(SLOOP_MOD)/next/launch.c $(SLOOP_MOD)/next/lscreen.c \
+  $(SLOOP_MOD)/next/home.c $(SLOOP_MOD)/next/launch.c $(SLOOP_MOD)/next/lscreen.c $(SLOOP_MOD)/next/lfiles.c \
   $(wildcard $(SLOOP_MOD)/next/tests/*.c)
 LINT_C_INC += -I $(SLOOP_MOD)/next -I $(SLOOP_MOD)/next/tests -I $(NB_PLATFORM)/next/common

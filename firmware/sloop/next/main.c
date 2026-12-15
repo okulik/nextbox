@@ -57,7 +57,9 @@
  * frame, the heartbeat moving) until it ends; then TRACKS. A start shows TRACKS at once, and lframe each frame takes a
  * step and says what the status bar shows: NO PI or nothing as before, or the text of the launch (LV.status, in the
  * launch block in bank 5). ENTER (ACT_REC) goes to launch_enter: the retry of the launch while the app is not
- * connected, else SLC_REC.
+ * connected, else SLC_REC. Once the launch ends connected (launch.h), lframe runs its files step too (bank 25): the
+ * songs of the release copied to the card when missing, one esxDOS call a frame; meanwhile no files_frame runs and
+ * app_file starts nothing (BUSY).
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #include <arch/zxn.h>
 #include <z80.h>
@@ -96,7 +98,7 @@
 #include "vals.h"
 #include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
 #include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
-#include "launch.h"              /* the launch of a release: banks 35 and 36 */
+#include "launch.h"              /* the launch of a release: banks 25, 35 and 36 */
 #include "nb_release.h"          /* NB_FWID: the firmware id of mb_open */
 
 /* The stack, the heaps and the org of the shared page: the pragma output lines of zpragma.inc (the link) */
@@ -107,6 +109,7 @@
 
 static const char FWID[] = NB_FWID;
 static const char NOTYET[] = "NOT YET";
+static const char BUSY[] = "BUSY";               /* app_file while the files step of the launch runs */
 static const char DRUMTRK[] = "DRUM TRACK";   /* ENV, LFO, SEL, ARP on the drum track (row 175) */
 
 /* The NEX loader writes the handle of the open NEX file here: appmake puts the address of __z_fd_nex into the NEX
@@ -399,13 +402,17 @@ static void keys(void)
 /* ---- the file job ---- */
 
 /* The file job (files.h), for any bank: FJ_OPEN_SCREEN and FJ_SAVEAS_SCREEN open those screens (bank 32), any other
- * job goes to files_request (bank 31). The bank of the caller (screen_cur) is mapped again before the return, as
- * the caller runs from it. A typed name travels in app_fname, a file picked in OPEN as its list index in arg. */
+ * job goes to files_request (bank 31); while the files step of the launch runs, none (BUSY, FR_REFUSED). The bank of
+ * the caller (screen_cur) is mapped again before the return, as the caller runs from it. A typed name travels in
+ * app_fname, a file picked in OPEN as its list index in arg. */
 uint8_t app_file(uint8_t job, uint16_t arg)
 {
     uint8_t b = screen_cur, r = FR_STARTED;
 
-    if (job == FJ_OPEN_SCREEN || job == FJ_SAVEAS_SCREEN) {
+    if (LAUNCH_FILES_RUN) {           /* the files step of the launch runs (launch.h): no job, no folder read */
+        help(BUSY);
+        r = FR_REFUSED;
+    } else if (job == FJ_OPEN_SCREEN || job == FJ_SAVEAS_SCREEN) {
         screen_bank(SB_OPEN);
         if (job == FJ_OPEN_SCREEN)
             open_open();
@@ -543,11 +550,14 @@ static void draw(sl_diff_t diff, uint8_t full)
     }
 }
 
-/* A frame of the launch (launch.h): bank 35, then bank 36 with what it returned, which it returns */
+/* A frame of the launch (launch.h): the files step (bank 25), bank 35 with the filebusy it gave, then bank 36 with
+ * what that returned, which it returns */
 static uint8_t lframe(uint8_t filebusy) __z88dk_fastcall
 {
     uint8_t r;
 
+    screen_bank(SB_LFILES);
+    filebusy = lfiles_frame(filebusy);
     screen_bank(SB_LAUNCH);
     r = launch_frame(filebusy);
     screen_bank(SB_LSCREEN);
@@ -633,12 +643,15 @@ int main(void)
             memcpy(app_msg, app_view.msg, sizeof app_msg);
             help(app_msg);
         }
-        screen_bank(SB_FILES);        /* the file job, a step a frame (files.h), after the state, before the keys */
-        n = files_frame();
-        fsay();
-        if (files_held.k != ACT_NONE) {   /* the play key held during the job, now that it ended */
-            act(files_held, 0);
-            files_held.k = ACT_NONE;
+        n = 0;
+        if (!LAUNCH_FILES_RUN) {      /* not while the files step of the launch runs (launch.h) */
+            screen_bank(SB_FILES);    /* the file job, a step a frame (files.h), after the state, before the keys */
+            n = files_frame();
+            fsay();
+            if (files_held.k != ACT_NONE) {   /* the play key held during the job, now that it ended */
+                act(files_held, 0);
+                files_held.k = ACT_NONE;
+            }
         }
         follow_sel();
         switched();                   /* a track from the state: NOTES and DRUMS follow it */
