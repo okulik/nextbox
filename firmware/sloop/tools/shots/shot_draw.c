@@ -2,7 +2,21 @@
 /* shot_draw (shot_draw.h): the app's frame of main.c on the host, with the core of shot_core --serve as its Pi. What
  * main.c, kbd.asm, mailbox.c, evring.c, cmdring.c, files.c and the platform loaders (nbboot.c, nbfiles.c) own on the
  * Next is here: the main frame and its dispatch as main.c has them (main.c is Z80 code and not built on the host),
- * the keyboard ISR and the rings as doubles. No mouse (none answers: the pointer stays hidden). */
+ * the keyboard ISR and the rings as doubles. No mouse (none answers: the pointer stays hidden).
+ *
+ * The copy of main.c: these definitions are main.c's own, and tools/maincopy.py (make test) checks that they still
+ * are, with comments and spaces left out, but for the differences listed. The loop of main.c main is main_frame here,
+ * one frame. The rest of main.c is not copied: frame_wait (here: the Pi answers, the ticks move), the mouse (none
+ * answers), main itself (its start is shot_run, as the Z80 start has no host form). The differences: slots reads the
+ * bulk page from bulk0 (no MMU slot 6 to map), and main_frame declares the locals of main.
+ * maincopy: send use_track select_track send_select follow_sel help fsay ticks act del SCREEN_KL switched deltap
+ * maincopy: keys app_file read_state slots draw lframe main_frame=main:for
+ * maincopy-not: frame_wait point mouse main
+ * maincopy-main slots: if (mb_bulk[0] == 0xFF) return 0;
+ * maincopy-main slots: ZXN_WRITE_MMU6(mb_bulk[0]);
+ * maincopy-main slots: b = al_slots(&app_link, (const volatile uint8_t *)0xC000);
+ * maincopy-copy slots: b = al_slots(&app_link, bulk0);
+ * maincopy-copy main_frame: uint8_t nopi, full, n; sl_diff_t diff; */
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -278,10 +292,40 @@ static uint8_t sel_wait;
 static const char NOTYET[] = "NOT YET";
 static const char BUSY[] = "BUSY";
 static const char DRUMTRK[] = "DRUM TRACK";
+uint8_t app_draw_ms, app_draw_max, app_full_ms;
 static const char *g_shot;        /* the shot running, for the messages */
+static uint8_t g_install;         /* the install screen shows (main.c: the loop before the main one) */
+static void frame_wait(void);
 
-/* ---- main.c: keys and commands ---- */
+/* files.c: no file job runs in a shot (files_start is not run either: its settled names are set by shot_run) */
+uint8_t files_hold(act_t a)
+{
+    (void)a;
+    return 0;
+}
 
+uint8_t files_frame(void)
+{
+    return 0;
+}
+
+uint8_t files_request(uint8_t job, uint16_t arg)
+{
+    fprintf(stderr, "shot_draw: %s: the keys ask for file job %u (arg %u): no file job runs in a shot\n", g_shot, job,
+            arg);
+    exit(1);
+}
+
+/* mouse.c: no mouse answers */
+static void mouse(void)
+{
+}
+
+/* ---- the copy of main.c (the header: its maincopy lines), its comments as there ---- */
+
+/* ---- keys and commands ---- */
+
+/* Every command goes through here: none before nextboxd has attached once (applink.h) */
 static uint8_t send(uint8_t op, const uint8_t *a5)
 {
     if (!app_link.linked)
@@ -289,6 +333,7 @@ static uint8_t send(uint8_t op, const uint8_t *a5)
     return cr_send(op, a5) != 0;
 }
 
+/* The keyboard, the dials and the values move to track k: what is pending for the old track goes for it */
 static void use_track(uint8_t k)
 {
     if (k != kbd_track) {
@@ -314,13 +359,14 @@ static void send_select(void)
     if (app_sel_pend == SEL_NONE)
         return;
     a[0] = app_sel_pend;
-    a[1] = a[2] = a[3] = a[4] = 0;
+    a[1] = a[2] = a[3] = a[4] = 0;   /* a1 is ignored since plan 3: the solos stay */
     if (send(SLC_SELECT, a)) {
         app_sel_pend = SEL_NONE;
         sel_wait = SEL_WAIT;
     }
 }
 
+/* Takes the track of the state once no SLC_SELECT is in flight */
 static void follow_sel(void)
 {
     if (sel_wait) {
@@ -331,11 +377,35 @@ static void follow_sel(void)
         use_track(app_view.sel);
 }
 
+/* A message for 1.5 s on the screen shown; 0 takes it away */
 static void help(const char *msg)
 {
     screen_map(app_screen)->help(msg);
 }
 
+/* The message the file job left in app_msg (files.h), on the screen to show */
+static void fsay(void)
+{
+    if (files_say) {
+        files_say = 0;
+        help(app_msg);
+    }
+}
+
+/* kbd_ticks whole: the ISR may move it between the two bytes of one read */
+static uint16_t ticks(void)
+{
+    uint16_t t;
+
+    do
+        t = kbd_ticks;
+    while (t != kbd_ticks);
+    return t;
+}
+
+/* An action of a key, or of its auto-repeat (rep 1, keys.h): a repeat goes the same way as the press, so the dial
+ * steps still coalesce (dials.h). The screen shown takes it first, through its row (screens.h): on PRESETS LEFT
+ * and RIGHT do not repeat there, a sound load is heavy (cards_tab_key, cards.h). */
 static void act(act_t a, uint8_t rep)
 {
     static const uint8_t TOGGLE[5] = { SLC_TR_TOGGLE, 0, 0, 0, 0 };
@@ -343,20 +413,23 @@ static void act(act_t a, uint8_t rep)
 
     if (a.k == ACT_NONE)
         return;
-    if (screen_map(app_screen)->key(a, rep))
+    if (screen_map(app_screen)->key(a, rep))   /* cards_key, rec_key, steps_key; TRACKS none */
         return;
     if (!keys_ready(a)) {
         help(NOTYET);
         return;
     }
     switch (a.k) {
+    /* ACT_PLAY and ACT_REC: while a free take runs, SPACE is SLC_REC SLR_DROP and ENTER SLR_CLOSE (a transport
+     * toggle would close the take; SLR_TOGGLE is ignored then): the REC screen shows then (rec_follow, before the
+     * keys) and rec_key takes them first. */
     case ACT_PLAY:        send(SLC_TRANSPORT, TOGGLE); break;
-    case ACT_REC:
-        screen_bank(SB_LAUNCH);
+    case ACT_REC:                                       /* SLC_REC SLR_TOGGLE; not connected: the retry of the */
+        screen_bank(SB_LAUNCH);                         /* launch (launch.h) */
         launch_enter();
         break;
     case ACT_UNDO:
-    case ACT_REDO:        b[0] = a.k == ACT_REDO; send(SLC_UNDO, b); break;
+    case ACT_REDO:        b[0] = a.k == ACT_REDO; send(SLC_UNDO, b); break;   /* on every screen */
     case ACT_OCT_DN:      keys_octave(-1); break;
     case ACT_OCT_UP:      keys_octave(1); break;
     case ACT_TRACK:       select_track((uint8_t)a.arg); break;
@@ -365,7 +438,7 @@ static void act(act_t a, uint8_t rep)
     case ACT_DIAL_PREV:   dials_select(&app_dials, -1); break;
     case ACT_DIAL_NEXT:   dials_select(&app_dials, 1); break;
     case ACT_DIAL_CHANGE: dials_step(&app_dials, a.arg); break;
-    case ACT_PAGES:
+    case ACT_PAGES:                                     /* every letter (keys_ready) */
         if (kbd_track == SLC_DRUMS && (a.arg == LET_S || a.arg == LET_E)) {
             screen_bank(SB_DRUMS);
             drums_open();
@@ -373,22 +446,22 @@ static void act(act_t a, uint8_t rep)
             screen_bank(SB_NOTES);
             notes_open();
         } else if (a.arg == LET_O && (app_screen == SCREEN_TRACKS || app_screen == SCREEN_DRUMS)) {
-            screen_bank(SB_SONG);
+            screen_bank(SB_SONG);                       /* SAVE on TRACKS or DRUMS opens SONG (spec 10.3) */
             song_open();
         } else if (a.arg == LET_O || a.arg == LET_P) {
-            screen_bank(SB_CARDS);
+            screen_bank(SB_CARDS);                      /* O elsewhere: SAVE pages */
             cards_open();
         } else {
-            screen_bank(SB_PAGES);
+            screen_bank(SB_PAGES);                      /* N L F K E A G: the page screens */
             if (pages_go((uint8_t)a.arg))
                 help(DRUMTRK);
         }
         break;
-    case ACT_MENU:
+    case ACT_MENU:                                      /* S+BREAK */
         screen_bank(SB_HOME);
         home_open();
         break;
-    case ACT_LAYER:
+    case ACT_LAYER:                                     /* S, E: bank 26; O, F, A, K, G: bank 30 */
         if (a.arg == LET_S || a.arg == LET_E) {
             screen_bank(SB_LAYERS);
             if (a.arg == LET_E)
@@ -409,32 +482,44 @@ static void act(act_t a, uint8_t rep)
         else
             lmix_open();
         break;
-    default: break;
+    default: break;               /* ACT_HOME on TRACKS: the visualiser, later */
     }
 }
 
+/* DELETE down (1) or up (0): al_delete sends, this shows the ring (on the key-help line or the status bar) */
 static void del(uint8_t down, uint16_t now)
 {
     uint8_t e;
 
     e = al_delete(&app_link, down, now, kbd_track);
+
     if ((e = hold_line(ring_buf, e, app_link.del_trk)) != 0)
         help(e == HOLD_LINE_SHOW ? ring_buf : 0);
 }
 
+/* The key mode of each screen (keys.h), set at the switch to it: the tiles on STEPS and the SAVE layer, a list on
+ * OPEN, the text on SAVE AS, the notes on (the ISR sends the keys) in the four layers of plan 5a, the notes off on
+ * HOME and ABOUT (HOME_KL); DRUMS and ERASE set theirs below */
 static const uint8_t SCREEN_KL[SCREEN_N] = {
     [SCREEN_STEPS] = KL_TILES, [SCREEN_SAVE] = KL_TILES, [SCREEN_OPEN] = KL_LIST, [SCREEN_SAVEAS] = KL_TEXT,
     [SCREEN_PUNCH] = KL_NOTES, [SCREEN_ROLL] = KL_NOTES, [SCREEN_KEY] = KL_NOTES, [SCREEN_MIX] = KL_NOTES,
     [SCREEN_HOME] = HOME_KL, [SCREEN_ABOUT] = HOME_KL,
 };
 
+/* After a key, rec_follow or follow_sel: the screen follows the track (NOTES on the drum track is DRUMS, DRUMS on
+ * a synth track TRACKS: drums_follow; on the drum track EDIT is DRUMS, ENV, LFO, SEL and ARP go back to the screen
+ * they were opened from with DRUM TRACK: pages_follow); on a switch the layer keys of the new screen and its keymap
+ * (keys.h lmap), its value table cleared (vals.h: the screen sets its own), and SLC_VIEW at once (al_view, with the
+ * group of DRUMS or the button of a page screen), before the next key. DRUMS: the keys of its group; ERASE: the piano
+ * or the pads, by the track (ERASE_KL), so they follow a track change. Then the flags byte of the key events
+ * (keys_flags: the layer of the screen and the octave; a change goes to the Pi at once). */
 static void switched(void)
 {
     uint8_t f;
 
     screen_bank(SB_PAGES);
     f = pages_follow();
-    screen_bank(SB_DRUMS);
+    screen_bank(SB_DRUMS);        /* and SB_LMAP: keys_apply_track, keys_flags */
     if (f == PG_F_DRUMS)
         drums_open();
     drums_follow(kbd_track);
@@ -455,41 +540,53 @@ static void switched(void)
         help(DRUMTRK);
 }
 
+/* 1 when DELETE is a tap on the screen to show (screens.h SR_DELTAP: ACT_CLEAR at the press, no hold ring) */
 static uint8_t deltap(void)
 {
     return screen_tab[app_screen].flags & SR_DELTAP;
 }
 
-/* main.c keys, the file job's hold aside (no job runs) */
 static void keys(void)
 {
-    uint16_t now = kbd_ticks;
+    uint16_t now = ticks();
     uint8_t k;
     act_t a;
 
     while ((k = kbd_ui_pop()) != 0xFF) {
         a = keys_feed(k);
         keys_hold(k, now);
+        screen_bank(SB_FILES);
+        if (files_hold(a))            /* a play key waits for the file job (files.h): files_held gives it back */
+            a.k = ACT_NONE;
         if ((uint8_t)(k & (uint8_t)~KC_REL) == KC_DELETE && !deltap())
             del((k & KC_REL) ? 0 : 1, now);
         else
-            act(a, 0);
-        switched();
+            act(a, 0);                /* SR_DELTAP: ACT_CLEAR at the press to the screen, the release nothing */
+        switched();                   /* a key that switched the screen: SLC_VIEW before the next key */
     }
+    /* DELETE as held now: the time of the ring, and a release code the full ring dropped. SR_DELTAP: as let go, so
+     * no ring starts there and one already running goes */
     del(!deltap() && ((kbd_held(KC_DELETE >> 3) >> (KC_DELETE & 7)) & 1), now);
+    /* the ring is empty: the shifts as held now (heals a shift code the full ring dropped) */
     keys_cs = kbd_held(0) & 0x01;
     keys_ss = (kbd_held(7) >> 1) & 0x01;
+    /* the auto-repeat; a key no longer held stops it (heals a release code the ring dropped) */
     k = keys_rep;
     if (k != KEYS_REP_NONE)
         act(keys_repeat(now, (uint8_t)((kbd_held(k >> 3) >> (k & 7)) & 1)), 1);
 }
 
-/* main.c app_file: the screens of OPEN and SAVE AS, BUSY while the files step of the launch runs; no other job */
+/* ---- the file job ---- */
+
+/* The file job (files.h), for any bank: FJ_OPEN_SCREEN and FJ_SAVEAS_SCREEN open those screens (bank 32), any other
+ * job goes to files_request (bank 31); while the files step of the launch runs, none (BUSY, FR_REFUSED). The bank of
+ * the caller (screen_cur) is mapped again before the return, as the caller runs from it. A typed name travels in
+ * app_fname, a file picked in OPEN as its list index in arg. */
 uint8_t app_file(uint8_t job, uint16_t arg)
 {
     uint8_t b = screen_cur, r = FR_STARTED;
 
-    if (LAUNCH_FILES_RUN) {
+    if (LAUNCH_FILES_RUN) {           /* the files step of the launch runs (launch.h): no job, no folder read */
         help(BUSY);
         r = FR_REFUSED;
     } else if (job == FJ_OPEN_SCREEN || job == FJ_SAVEAS_SCREEN) {
@@ -499,23 +596,25 @@ uint8_t app_file(uint8_t job, uint16_t arg)
         else
             saveas_open();
     } else {
-        fprintf(stderr, "shot_draw: %s: the keys ask for file job %u (arg %u): no file job runs in a shot\n", g_shot,
-                job, arg);
-        exit(1);
+        screen_bank(SB_FILES);
+        r = files_request(job, arg);
+        fsay();
     }
     screen_bank(b);
     return r;
 }
 
-/* ---- main.c: the link and the draw ---- */
+/* ---- the link ---- */
 
+/* The parts of the screen a new state changes (0: no new state); *full set for the first state since the start.
+ * A re-attach keeps the last state (applink.h): its next state is diffed like any other. */
 static sl_diff_t read_state(uint8_t *full)
 {
     uint16_t len;
     sl_diff_t diff;
     uint8_t ver;
 
-    screen_bank(SB_MODEL);
+    screen_bank(SB_MODEL);        /* the buffers, sl_decode and sl_diff; every screen call maps its own bank */
     len = st_read(model_buf, SLS_LEN, &ver);
     if (len == 0 || !sl_decode(model_buf, len, ver, &model_next))
         return 0;
@@ -529,35 +628,53 @@ static sl_diff_t read_state(uint8_t *full)
     return diff;
 }
 
+/* The pattern images that changed, copied into PAT(k): page BULK0 (bulk slots 0..3, 8 KB), on the host bulk0 (no MMU
+ * slot to map), then the screen bank again. SLD_PAT(k) for each track copied. */
 static sl_diff_t slots(void)
 {
     uint8_t b;
 
     b = al_slots(&app_link, bulk0);
-    screen_map(app_shown);
-    return (sl_diff_t)b << 16;
+    screen_map(app_shown);        /* the bank of the screen shown again */
+    return (sl_diff_t)b << 16;    /* SLD_PAT(k): bit k of b */
 }
 
+/* The screen shown, in full when it changed; timed in kbd_ticks for app_draw_ms / app_draw_max / app_full_ms,
+ * which stop at 255 (they wrapped: a 521 ms draw, as REC at O1, read as 9) */
 static void draw(sl_diff_t diff, uint8_t full)
 {
+    uint16_t t0 = ticks(), t;
+    uint8_t dt;
     const sl_view_t *v = app_link.have ? &app_view : 0;
     const screen_row_t *r;
 
-    if (app_screen != app_shown) {
+    if (app_screen != app_shown) {    /* SLC_VIEW went at the switch (al_view) */
         r = screen_map(app_shown);
-        if (r->leave)
+        if (r->leave)                 /* STEPS: the clear in its colours, then scr_styles_m2 (steps.h, O1) */
             r->leave();
         app_shown = app_screen;
         full = 1;
-        if (screen_map(app_shown)->bank != SB_TRACKS) {
-            screen_bank(SB_TRACKS);
+        if (screen_map(app_shown)->bank != SB_TRACKS) {   /* CARDS, STEPS: a screen of another bank takes */
+            screen_bank(SB_TRACKS);   /* over the key-help line of TRACKS and REC (tracks.h) */
             tracks_leave();
         }
     }
-    screen_map(app_shown)->draw(v, diff, full);
+    screen_map(app_shown)->draw(v, diff, full);   /* STEPS full: the clear, its styles, then the cells */
+    t = ticks() - t0;
+    dt = t > 255 ? 255 : (uint8_t)t;
+    if (full) {
+        app_full_ms = dt;
+        app_draw_max = 0;
+    } else if (diff) {
+        app_draw_ms = dt;
+        if (dt > app_draw_max)
+            app_draw_max = dt;
+    }
 }
 
-static uint8_t lframe(uint8_t filebusy)
+/* A frame of the launch (launch.h): the files step (bank 25), bank 35 with the filebusy it gave, then bank 36 with
+ * what that returned, which it returns */
+static uint8_t lframe(uint8_t filebusy) __z88dk_fastcall
 {
     uint8_t r;
 
@@ -568,6 +685,51 @@ static uint8_t lframe(uint8_t filebusy)
     screen_bank(SB_LSCREEN);
     lscreen_frame(r);
     return r;
+}
+
+/* main.c main: the body of its loop, one frame */
+static void main_frame(void)
+{
+    uint8_t nopi, full, n;
+    sl_diff_t diff;
+
+    frame_wait();
+    full = 0;
+    diff = read_state(&full);
+    if (diff & SLD_REC) {         /* the REC screens follow the state; SLC_VIEW at the switch */
+        screen_bank(SB_TRACKS);
+        if (rec_follow(app_view.rec))
+            switched();
+    }
+    al_frame(&app_link, MB[NBNX_OFF_PI_HB] | (uint16_t)MB[NBNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
+    diff |= slots();
+    if ((diff & SLD_MSG) && !full && app_view.msg[0]) {   /* a new SLOOP message (not the one of the start) */
+        memcpy(app_msg, app_view.msg, sizeof app_msg);
+        help(app_msg);
+    }
+    n = 0;
+    if (!LAUNCH_FILES_RUN) {      /* not while the files step of the launch runs (launch.h) */
+        screen_bank(SB_FILES);    /* the file job, a step a frame (files.h), after the state, before the keys */
+        n = files_frame();
+        fsay();
+        if (files_held.k != ACT_NONE) {   /* the play key held during the job, now that it ended */
+            act(files_held, 0);
+            files_held.k = ACT_NONE;
+        }
+    }
+    follow_sel();
+    switched();                   /* a track from the state: NOTES and DRUMS follow it */
+    keys();
+    mouse();
+    nopi = lframe(n);             /* a step of the launch, no esxDOS call during a file job; NO PI (1), nothing */
+    if (nopi != app_nopi) {       /* (0), or a text of the launch in LV.status (2..254, a new one each change) */
+        app_nopi = nopi;
+        screens_status(nopi ? LV.status : 0);   /* to every screen, shown or not */
+    }
+    draw(diff, full);
+    send_select();
+    dials_flush(&app_dials, kbd_track, send);
+    vals_flush(&app_vals, kbd_track, send);
 }
 
 /* ---- the Pi: the replies of the core into the mailbox and the bulk pages ---- */
@@ -713,49 +875,31 @@ static void pump(void)
 
 /* ---- the frames ---- */
 
-static uint8_t g_install;         /* the install screen shows (main.c: the loop before the main one) */
-
-/* One frame of main.c (or of its install loop), then the Pi */
-static void frame(void)
+/* main.c frame_wait: the next frame (20 kbd_ticks); first the Pi answers what the last one sent (none before the
+ * first frame, which reads the dump) */
+static void frame_wait(void)
 {
-    uint8_t full = 0, nopi;
-    sl_diff_t diff;
+    static uint8_t first = 1;
 
+    if (!first)
+        pump();
+    first = 0;
     kbd_ticks += FRAME_TICKS;
     app_frames++;
-    if (g_install) {
-        if (lframe(0) != LAUNCH_SHOWN) {
-            fprintf(stderr, "shot_draw: %s: the install screen ended\n", g_shot);
-            exit(1);
-        }
-        pump();
+}
+
+/* A frame of main.c: of its loop, or of the install screen before it (main.c main: frame_wait, then lframe(0)) */
+static void frame(void)
+{
+    if (!g_install) {
+        main_frame();
         return;
     }
-    diff = read_state(&full);
-    if (diff & SLD_REC) {
-        screen_bank(SB_TRACKS);
-        if (rec_follow(app_view.rec))
-            switched();
+    frame_wait();
+    if (lframe(0) != LAUNCH_SHOWN) {
+        fprintf(stderr, "shot_draw: %s: the install screen ended\n", g_shot);
+        exit(1);
     }
-    al_frame(&app_link, host_mb[NBNX_OFF_PI_HB] | (uint16_t)host_mb[NBNX_OFF_PI_HB + 1] << 8, diff != 0 || full);
-    diff |= slots();
-    if ((diff & SLD_MSG) && !full && app_view.msg[0]) {
-        memcpy(app_msg, app_view.msg, sizeof app_msg);
-        help(app_msg);
-    }
-    follow_sel();
-    switched();
-    keys();
-    nopi = lframe(0);
-    if (nopi != app_nopi) {
-        app_nopi = nopi;
-        screens_status(nopi ? LV.status : 0);
-    }
-    draw(diff, full);
-    send_select();
-    dials_flush(&app_dials, kbd_track, send);
-    vals_flush(&app_vals, kbd_track, send);
-    pump();
 }
 
 /* ---- the script ---- */

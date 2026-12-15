@@ -60,6 +60,9 @@
  * connected, else SLC_REC. Once the launch ends connected (launch.h), lframe runs its files step too (bank 25): the
  * songs of the release copied to the card when missing, one esxDOS call a frame; meanwhile no files_frame runs and
  * app_file starts nothing (BUSY).
+ * The screenshots of the manual run this frame on the host: tools/shots/shot_draw.c holds a copy of its functions and
+ * of the body of the loop of main, which tools/maincopy.py checks against this file (make test). A change here goes
+ * into the copy too, then make screenshots.
  * No apostrophes in this file: the z88dk pragma pre-pass chokes on them. */
 #include <arch/zxn.h>
 #include <z80.h>
