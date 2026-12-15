@@ -8,17 +8,22 @@
 #   NB_RELEASE_MAKEFLAGS  variables the app is built with for a release (dev hooks off)
 #   NB_INSTALL_NEX        the installed file on the Next card (the app reads it from nb_release.h, below)
 #   NB_RELEASE_CHECKS     extra commands run at the end of release and release-broken (empty by default)
+#   NB_RELEASE_FILES      files the payload carries for a folder on the Next card (empty by default: none), as
+#                         paths with no spaces; prerequisites of release and release-broken
+#   NB_RELEASE_FILE_ARGS  their nbpack arguments, one --file 'NAME=PATH' each, quoted by the module (a NAME may hold
+#                         a space); release verifies each again with --expect-file
+#   NB_RELEASE_FILES_DIR  the folder on the Next card they are for (nbpl.h: the files part)
 #
 # make release         refuses a dirty tree (git status --porcelain, submodules included) unless ALLOW_DIRTY=1, and
 #                      with RELEASE_TAG set a VERSION that differs; builds nextboxd (make pi) and the app with this
 #                      run's VERSION, in parallel; writes $(DIST)/<name>.nex (verified as it is packed),
 #                      <name>.nex.sha256, nextbox-<version>-source.tar.gz (tools/srcarchive.py: under
-#                      nextbox-<version>/) and SUPPORTED.md; then verifies $(DIST)/<name>.nex for VERSION and NB_FWID
-#                      and its .sha256, and runs NB_RELEASE_CHECKS.
-# make release-broken  $(DIST)-test/<name>-broken.nex: version <VERSION>-broken, one byte of the xz stream flipped
-#                      after the header is made (the install failure screen: the Pi finds it damaged); then runs
-#                      NB_RELEASE_CHECKS. `make release release-broken` runs the two in order, so the checks of the
-#                      second see both files.
+#                      nextbox-<version>/) and SUPPORTED.md; then verifies $(DIST)/<name>.nex for VERSION, NB_FWID
+#                      and the files, and its .sha256, and runs NB_RELEASE_CHECKS.
+# make release-broken  $(DIST)-test/<name>-broken.nex: version <VERSION>-broken, the same files, one byte of the xz
+#                      stream flipped after the header is made (the install failure screen: the Pi finds it damaged);
+#                      then runs NB_RELEASE_CHECKS. `make release release-broken` runs the two in order, so the
+#                      checks of the second see both files.
 NB_SUPPORTED ?= SUPPORTED.md
 NBPACK       := python3 $(NB_TOOLS)/nxdev/nbpack.py
 NB_RELEASE_NEX = $(DIST)/$(NB_RELEASE_NAME).nex
@@ -37,11 +42,15 @@ NB_RELEASE_JOBS  = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(NB_JOBS))
 NB_RELEASE_BUILD = $(MAKE) --no-print-directory $(NB_RELEASE_JOBS) pi $(NB_RELEASE_APP) VERSION='$(VERSION)' \
   $(NB_RELEASE_MAKEFLAGS)
 NB_PACK_ARGS = --nex $(NEXTDIR)/$(NB_RELEASE_APP).nex --bin $(NB_PI_DAEMON).stripped \
-  --loader $(NB_TOOLS)/nxdev/nbboot.py --fwid '$(NB_FWID)'
+  --loader $(NB_TOOLS)/nxdev/nbboot.py --fwid '$(NB_FWID)'$(NB_PACK_FILES)
+# The files part, only when a module sets NB_RELEASE_FILES; verify expects the same files.
+NB_PACK_FILES   = $(if $(NB_RELEASE_FILES), --files-dir '$(NB_RELEASE_FILES_DIR)' $(NB_RELEASE_FILE_ARGS))
+NB_EXPECT_FILES = $(if $(NB_RELEASE_FILES), $(subst --file ,--expect-file ,$(NB_RELEASE_FILE_ARGS)))
 
-# The end of a release: the NEX verified again for VERSION and NB_FWID, its .sha256, then the module's checks.
+# The end of a release: the NEX verified again for VERSION, NB_FWID and the files, its .sha256, then the module's
+# checks.
 define NB_RELEASE_VERIFY
-$(NBPACK) verify $(NB_RELEASE_NEX) --version '$(VERSION)' --fwid '$(NB_FWID)'
+$(NBPACK) verify $(NB_RELEASE_NEX) --version '$(VERSION)' --fwid '$(NB_FWID)'$(NB_EXPECT_FILES)
 cd $(DIST) && $(SHA256SUM) -c $(NB_RELEASE_NAME).nex.sha256
 $(NB_RELEASE_CHECKS)
 endef
@@ -59,7 +68,7 @@ $(NB_RELEASE_H): nb-release-h-force
 	  echo '#define NB_INSTALL_NEX "$(NB_INSTALL_NEX)"'; echo '#define NB_FWID "$(NB_FWID)"'; } > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; echo "$@: $(VERSION)"; fi
 
-release:
+release: $(NB_RELEASE_FILES)
 	$(NB_RELEASE_NEEDS)
 	@if [ "$(ALLOW_DIRTY)" != 1 ] && [ -n "$$(git status --porcelain --ignore-submodules=none)" ]; then \
 	  git status --porcelain --ignore-submodules=none; \
@@ -76,7 +85,7 @@ release:
 	@ls -l $(DIST)
 	$(NB_RELEASE_VERIFY)
 
-release-broken:
+release-broken: $(NB_RELEASE_FILES)
 	$(NB_RELEASE_NEEDS)
 	+$(NB_RELEASE_BUILD)
 	@mkdir -p $(DIST)-test

@@ -125,7 +125,10 @@ A module's release is one Next file, an **installer**: the module's Next app wit
 - a 128-byte header `NBPL`: the firmware id, the version, the lengths, the CRC-32 of the app part and the SHA-256 of
   nextboxd;
 - the **Pi loader** (`tools/nxdev/nbboot.py`, stdlib Python), minified and zlib-compressed to at most 4,000 bytes;
-- **nextboxd** built with the module's engines only, stripped, as xz.
+- **nextboxd** built with the module's engines only, stripped, as xz;
+- optionally the **files** a module adds for one folder on the Next's card (`NB_RELEASE_FILES`): at most 8, each at
+  most 32 KB with its CRC-32. The install copies each one into that folder if it is missing. The installed copy of
+  the app ends after nextboxd, so it carries none.
 
 Run from the Next's card, the app (`next/common/nbboot.c`, `nbboot_next.c`, `uart.c`; one step a frame, so the UI
 runs meanwhile) types one line on the Pi's console. The line's stage 1 reads the loader from a boot page over SPI and
@@ -153,6 +156,9 @@ A module names its release in its `module.mk` (`mk/release.mk`):
 | `NB_RELEASE_MAKEFLAGS` | variables the app is built with for a release (its dev hooks off) |
 | `NB_INSTALL_NEX` | the installed file on the Next's card; each module picks its own |
 | `NB_RELEASE_CHECKS` | extra commands `make release` and `make release-broken` run last (empty by default) |
+| `NB_RELEASE_FILES` | the files the payload carries (paths without spaces), prerequisites of `make release` and `make release-broken`; empty by default: none |
+| `NB_RELEASE_FILE_ARGS` | one `--file 'NAME=PATH'` for each, quoted by the module (a name may hold a space); names are 1 to 31 characters of `[A-Za-z0-9 ._-]` |
+| `NB_RELEASE_FILES_DIR` | the folder on the Next's card they are for, such as `C:/NEXTBOX/STUFF` (1 to 31 characters of `[A-Za-z0-9:/ ._-]`) |
 
 `make release` packs and verifies it (`tools/nxdev/nbpack.py`) with the source archive (`tools/srcarchive.py`, the
 tree with its submodules), then verifies the written file and its `.sha256` again; `make release-broken` makes a copy

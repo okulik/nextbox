@@ -5,8 +5,8 @@
  *
  * A release NEX is the app banks, then the payload: the header below (NBPL_HDR bytes, little-endian, the rest
  * zero), then the loader (NBPL_H_S2LEN bytes: zlib, level 9, of the minified loader text), then the compressed
- * binary (NBPL_H_ZLEN bytes); the file ends there. xz: FORMAT_XZ, CHECK_CRC32, one LZMA2 filter, preset 9 extreme,
- * a 1 MiB dictionary, no BCJ. */
+ * binary (NBPL_H_ZLEN bytes), then the files part (NBPL_H_FILES bytes, none when 0); the file ends there. xz:
+ * FORMAT_XZ, CHECK_CRC32, one LZMA2 filter, preset 9 extreme, a 1 MiB dictionary, no BCJ. */
 #ifndef NBPL_H
 #define NBPL_H
 
@@ -26,7 +26,18 @@
 #define NBPL_H_BINLEN   56             /* u32: the plain binary length */
 #define NBPL_H_APPCRC   60             /* u32: CRC-32 (proto/crc32.h) of the file before the payload */
 #define NBPL_H_SHA      64             /* SHA-256 of the plain binary, 32 bytes */
+#define NBPL_H_FILES    96             /* u32: the files part length, 0 for none */
 #define NBPL_HDR        128            /* the header size */
+
+/* The files part: files for one folder on the card, at the payload + NBPL_HDR + S2LEN + ZLEN (after the compressed
+ * binary, so the installed copy, which ends after the binary, has none). The folder (NBPL_FDIR_LEN bytes, NUL
+ * padded, 1 to 31 characters of [A-Za-z0-9:/ ._-]), a u8 count (1 to NBPL_FILES_MAX), then each file: its name
+ * (NBPL_FNAME_LEN bytes, NUL padded, 1 to 31 characters of [A-Za-z0-9 ._-], no two the same ignoring case), a u32
+ * length (1 to NBPL_FILE_MAX), a u32 CRC-32 (proto/crc32.h) of its bytes, then its bytes. The file ends there. */
+#define NBPL_FDIR_LEN   32
+#define NBPL_FILES_MAX  8
+#define NBPL_FNAME_LEN  32
+#define NBPL_FILE_MAX   32768UL
 
 /* The boot page: one 8 KB page the app stages and the Pi reads over SPI */
 #define NBB_MAGIC       "NBBT"         /* at 0, written last (Next) */
