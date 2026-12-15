@@ -30,10 +30,12 @@ size_t shot_core_dump(const uint8_t *nxb, uint16_t len, uint32_t blocks, uint8_t
  * session runs in a fork of the server, so each starts from the same moment of the song. The requests, a byte and
  * its arguments:
  *   SHOT_RQ_SESSION        a session begins: the reply below, with the state and every bulk slot;
- *   SHOT_RQ_CMD op a0..a4  a command of the app (the command hook, with the seq and the sum of a ring entry);
- *   SHOT_RQ_EVENT s d1 d2 t   a key event of the app (the event hook);
+ *   SHOT_RQ_CMD op a0..a4  a command of the app (the command hook, with the seq and the sum of a ring entry), applied
+ *                          as it comes, with no cap a period (nextboxd takes the ring a period at a time);
+ *   SHOT_RQ_EVENT s d1 d2 t   a key event of the app (the event hook), as it comes too;
  *   SHOT_RQ_PERIOD         a period: SHOT_PERIOD_BLOCKS blocks (what the commands asked for takes effect there, as
- *                          a stop), then the state, the dirty bulk slots and the file hooks; the reply below;
+ *                          a stop), then the state, the dirty bulk slots and the file hooks, so the state is the one
+ *                          after the blocks of the period; the reply below;
  *   SHOT_RQ_END            the session ends (its fork exits; the server waits for the next).
  * A reply is chunks as the dump has them: STAT (the layout version, then the state block), BLKk (slot k: its version,
  * then its image) for each slot that changed since the last reply (every slot at the start), then END. The server

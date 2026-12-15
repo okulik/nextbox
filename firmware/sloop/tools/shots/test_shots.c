@@ -85,6 +85,37 @@ static void test_unknown_key(void)
     CHECK(p > 0 && waitpid(p, &st, 0) == p && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 
+/* shot_load of the lines text from a file: its result */
+static int load_text(const char *text)
+{
+    static shot_t s[4];
+    char path[] = "/tmp/test_shots_XXXXXX";
+    int fd = mkstemp(path), r;
+    FILE *f = fd >= 0 ? fdopen(fd, "w") : 0;
+
+    if (!f)
+        return -2;
+    fputs(text, f);
+    fclose(f);
+    r = shot_load(path, s, 4);
+    unlink(path);
+    return r;
+}
+
+/* A list with a name twice, a name not [a-z0-9-]+, an empty caption or not three fields is refused */
+static void test_bad_lists(void)
+{
+    CHECK(load_text("a\tA\t\nb-2\tB\tKC_SPACE\n") == 2);
+    CHECK(load_text("a\tA\t\nb\tB\t\na\tC\t\n") == -1);
+    CHECK(load_text("Bad\tA\t\n") == -1);
+    CHECK(load_text("a_b\tA\t\n") == -1);
+    CHECK(load_text("a b\tA\t\n") == -1);
+    CHECK(load_text("\tA\t\n") == -1);
+    CHECK(load_text("a\t\t\n") == -1);
+    CHECK(load_text("a\tA\n") == -1);
+    CHECK(load_text("a\tA\tKC_SPACE\tx\n") == -1);
+}
+
 /* Row y as text (host_row), with the glyphs the app drew into tiles (scr_glyph_art, scr_glyph_big: host_glyph) as
  * their character, once a glyph: the top left and top right tiles of a big one (tile t, then t + 1) are one */
 static const char *text_row(uint8_t y)
@@ -131,6 +162,7 @@ int main(void)
     RUN(test_names);
     RUN(test_captions);
     RUN(test_unknown_key);
+    RUN(test_bad_lists);
     RUN(test_tracks_shows_song);
     T_DONE();
 }

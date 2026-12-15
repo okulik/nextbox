@@ -28,6 +28,16 @@
 #include "../proto/sloop_page.h"
 #include "nextbox_logo.h"
 #include "nb_release.h"           /* NB_VERSION_UC: the version on ABOUT (spec row 218) */
+/* A palette write (logo_pal): the nextreg instructions on the Next (ZXN_NEXTREG with a constant, ZXN_NEXTREGA with a
+ * value in a register); on the host the same writes into the host palette (tests/scr_host.c host_nr) */
+#ifdef __SDCC
+#define HM_NR(r, v)  ZXN_NEXTREG(r, v)
+#define HM_NRA(r, v) ZXN_NEXTREGA(r, v)
+#else
+void host_nr(uint8_t reg, uint8_t val);
+#define HM_NR(r, v)  host_nr(r, v)
+#define HM_NRA(r, v) host_nr(r, v)
+#endif
 /* + t, t = 0..NB_LOGO_NT - 1: the different tiles of the logo, the last of the range (from nextbox_logo.h, so here
  * and in tests/test_home.c, not in home.h) */
 #define HM_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))
@@ -470,28 +480,15 @@ static uint8_t hide(uint8_t hi)
 /* The colours of the logo into the style it is drawn in (HM_LOGO_PAL), after the styles of the theme */
 static void logo_pal(void)
 {
-#ifdef __SDCC
     const uint16_t *c = logo_rgb();
     uint8_t i;
 
-    ZXN_NEXTREG(0x43, 0x30);      /* the first tilemap palette, auto-increment (scr.c PAL_CTRL_TM1) */
-    ZXN_NEXTREGA(0x40, (uint8_t)(HM_LOGO_PAL << 4));
+    HM_NR(0x43, 0x30);            /* the first tilemap palette, auto-increment (scr.c PAL_CTRL_TM1) */
+    HM_NRA(0x40, (uint8_t)(HM_LOGO_PAL << 4));
     for (i = 0; i < NB_LOGO_NCOL; i++, c++) {
-        ZXN_NEXTREGA(0x44, (uint8_t)(*c >> 1));
-        ZXN_NEXTREGA(0x44, (uint8_t)(*c & 1));
+        HM_NRA(0x44, (uint8_t)(*c >> 1));
+        HM_NRA(0x44, (uint8_t)(*c & 1));
     }
-#else                             /* the same writes into the host palette (tests/scr_host.c host_nr) */
-    extern void host_nr(uint8_t reg, uint8_t val);
-    const uint16_t *c = logo_rgb();
-    uint8_t i;
-
-    host_nr(0x43, 0x30);
-    host_nr(0x40, (uint8_t)(HM_LOGO_PAL << 4));
-    for (i = 0; i < NB_LOGO_NCOL; i++, c++) {
-        host_nr(0x44, (uint8_t)(*c >> 1));
-        host_nr(0x44, (uint8_t)(*c & 1));
-    }
-#endif
 }
 
 /* The next draw waits for a new image of HOME, read from scratch */

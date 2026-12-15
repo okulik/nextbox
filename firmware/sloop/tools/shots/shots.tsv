@@ -7,7 +7,7 @@ key	KEY (S+K): the song key, the scale and the chords on the piano keys	SS+KC_K
 mix	MIX (S+G): mutes, solos, fills, the tap tempo and the track levels	SS+KC_G
 steps	STEPS (S+S): the 64 steps of the selected track as four 4 x 4 blocks	SS+KC_S
 erase	ERASE (S+E): hold a key to erase its notes as the song plays	SS+KC_E
-save-layer	The SAVE layer (S+O): the sections, the files and the song	SS+KC_O
+save-layer	The SAVE layer (S+O; its title is SONG): the sections, the files and the song	SS+KC_O
 rec-ready	REC READY: ENTER while stopped	KC_SPACE KC_ENTER
 rec-count	COUNT-IN: REC READY with START set to COUNT, then SPACE	KC_SPACE KC_ENTER KC_DOWN KC_RIGHT KC_SPACE
 rec-free	FREE TAKE: in an empty song (each track cleared with DELETE held), ENTER and a note, three seconds in	KC_SPACE SS+KC_1 @down:KC_DELETE @frames:110 @up:KC_DELETE SS+KC_2 @down:KC_DELETE @frames:110 @up:KC_DELETE SS+KC_3 @down:KC_DELETE @frames:110 @up:KC_DELETE SS+KC_4 @down:KC_DELETE @frames:110 @up:KC_DELETE SS+KC_1 @frames:80 KC_ENTER KC_Q @frames:150
@@ -30,4 +30,4 @@ about	ABOUT (HOME, the SYSTEM tab, 0 on the ABOUT row)	SS+KC_BREAK KC_QUOTE KC_Q
 install	The install screen, installing: checking the Pi	@launch:install
 installed	The install screen, installed	@launch:installed
 install-failed	The install screen, a failure: the Pi does not answer	@launch:failed
-busy	BUSY: a file key (S+O, then A) while the release copies its songs to the card	@launch:start @frames:3 SS+KC_O KC_A
+busy	BUSY: a start of the release that finds nextboxd running (House One kept), and a file key (S+O, then A) while it copies its songs to the card	@launch:start @frames:3 SS+KC_O KC_A

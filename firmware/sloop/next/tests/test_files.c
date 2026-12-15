@@ -975,6 +975,25 @@ static void test_open_ok(void)
     CHECK(esx_fake_open_handles() == 0);
 }
 
+/* A fresh install with the release's song copied to the card and no settings file: autosave 10 S (files_opts 1), and
+ * OPEN of HOUSE ONE.nxb leaves its name and FILES_AGE_FILE. tools/shots/shot_draw.c sets these three as this leaves
+ * them (no file job runs in a shot) */
+static void test_open_release_song_on_a_fresh_card(void)
+{
+    setup_bare();
+    esx_fake_mkdir("C:/NEXTBOX");
+    esx_fake_mkdir(DIR);
+    esx_fake_put(DIR "/HOUSE ONE.nxb", pi_song, SONG_LEN);
+    files_start();
+    CHECK(files_opts == 1);
+    list_rec(0, "HOUSE ONE.nxb");
+    CHECK(files_request(FJ_OPEN, 0) == FR_STARTED);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_SONG) == 1);
+    CHECK(strcmp(files_title, "HOUSE ONE") == 0 && files_title[9] == 0);
+    CHECK(files_age == FILES_AGE_FILE && files_opts == 1);
+}
+
 static void test_open_bad_keeps_song(void)
 {
     const uint8_t *d;
@@ -1816,6 +1835,7 @@ int main(void)
     RUN(test_start_missing_song_new);
     RUN(test_start_empty_card);
     RUN(test_open_ok);
+    RUN(test_open_release_song_on_a_fresh_card);
     RUN(test_open_bad_keeps_song);
     RUN(test_open_too_big_refused_before_read);
     RUN(test_open_long_name_by_dirpos);
