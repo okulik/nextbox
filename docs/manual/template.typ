@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The PDF layout of the manual: `conf` is what Pandoc's Typst writer calls (variables: template in manual.yaml). A4,
 // the cover with the logo (logo/nextbox.svg in the staging folder, see firmware/sloop/module.mk), the contents, and
-// page numbers that start at 1 after the cover. Screenshots print at the full text width.
+// page numbers that start at 1 after the cover. Screenshots print at the full text width; a long table breaks across
+// pages, and table cells are not justified.
 #let content-to-string(content) = {
   if content.has("text") {
     content.text
@@ -57,6 +58,8 @@
   show link: set text(fill: rgb("#1a5fb4"))
   set image(width: 100%, scaling: "pixelated")
   show figure.where(kind: image): set block(breakable: false)
+  show figure.where(kind: table): set block(breakable: true)
+  show table: set par(justify: false)
   show figure.caption: set text(size: 9pt)
 
   page(numbering: none, margin: margin)[

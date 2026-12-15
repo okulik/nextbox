@@ -40,17 +40,19 @@ House One, the demo song, playing; the last section of this chapter opens it.
 yellow and track 4 orange. Tracks 1 to 3 are synth tracks; track 4 is the drum track. Each row shows:
 
 - the track's number on a tile in its colour. The selected track's tile is lit, and its name is white: here track 2;
-- the sound<!-- synthesis: sound --> and the engine that plays it, such as FM PLUCK on DIGITAL. On the drum track,
-  the kit and DRUMS;
-- LVL, PAN and LEN: the track's level as a percentage, its place between left and right<!-- synthesis: pan -->, and
-  its length in steps<!-- synthesis: step -->;
+- the [sound](synthesis-basics.md#sound-and-synthesis) and the engine that plays it, such as FM PLUCK on DIGITAL. On the
+  drum track, the kit and DRUMS;
+- LVL, PAN and LEN: the track's level as a percentage, its place between
+  [left and right](synthesis-basics.md#level-and-pan), and its length in
+  [steps](synthesis-basics.md#tempo-steps-and-patterns);
 - the 64 steps of the pattern, in four groups of 16. A lit step holds a note, and the white mark under them is the
   playhead, the step playing now;
 - on the right, a bar that shows the track's level.
 
 **The four dials** at the bottom:
 
-- SWING<!-- synthesis: swing -->, for the whole song: how far every second step is pushed late, for a shuffle;
+- [SWING](synthesis-basics.md#tempo-steps-and-patterns), for the whole song: how far every second step is pushed late,
+  for a shuffle;
 - LEVEL, STEPS and PAN, for the selected track: the same values as LVL, LEN and PAN in its row.
 
 The white frame marks the dial the arrow keys change; "The dials" below shows how.
@@ -60,8 +62,8 @@ Messages show there for a moment too.
 
 ## Playing notes
 
-The letter and number keys are a piano<!-- synthesis: note -->. The bottom letter row plays the lower octave, and
-the row of keys from `Q` the octave above it:
+The letter and number keys are a [piano](synthesis-basics.md#notes-octaves-and-velocity). The bottom letter row plays
+the lower octave, and the row of keys from `Q` the octave above it:
 
 ```
   2 3   5 6 7      the black keys, upper octave
@@ -126,8 +128,8 @@ selected track, adding to what is there, and `ENTER` again stops recording. `EDI
 
 ## The tempo
 
-`;` lowers the tempo by 1 BPM<!-- synthesis: tempo -->, and `"` raises it by 1. With `CAPS SHIFT` held they change
-it by 10. Held down, they repeat. The header shows the tempo in large figures.
+`;` lowers the [tempo](synthesis-basics.md#tempo-steps-and-patterns) by 1 BPM, and `"` raises it by 1. With `CAPS SHIFT`
+held they change it by 10. Held down, they repeat. The header shows the tempo in large figures.
 
 ## The dials
 

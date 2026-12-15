@@ -12,10 +12,16 @@ input-files:
   - 06-recording.md
   - 07-sounds.md
   - 08-songs-and-files.md
+  - 09-settings.md
+  - 10-troubleshooting.md
+  - 11-key-reference.md
+  - synthesis-basics.md
+  - credits.md
 from: markdown+smart
 file-scope: true
 filters:
   - links.lua
+  - keyref.lua
 resource-path:
   - .
 toc: true

@@ -57,6 +57,11 @@ when no file of that name is there:
 
 `firmware/sloop/songs/README.md` says how the file was made; the build converts it into the `.nxb` the app reads.
 
+## Credits
+
+The manual's [Credits](docs/manual/credits.md) names the work Nextbox is built on (SLOOP, Felucca, the demo song and
+the fonts) and its authors.
+
 ## Contributions
 
 Contributions to `platform/` are accepted under the MIT licence. Contributions to `firmware/sloop/` are accepted

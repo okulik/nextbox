@@ -1,0 +1,99 @@
+---
+title: Settings
+weight: 9
+---
+
+# Settings
+
+HOME holds Nextbox's settings: the colours of the screens, the resonance of the track filters, and two settings for
+editing notes and drums. Its last tab opens ABOUT. The settings belong to Nextbox, not to a song: they stay the same
+whatever song you open.
+
+## HOME
+
+`S+BREAK` opens HOME. Its title reads MENU, and the top right names the tab shown and its number, such as
+`SCREEN 1/4`. HOME comes from the Pi, so it opens once Nextbox is connected.
+
+![HOME (S+BREAK): the SCREEN tab, COLOR MONO (as a fresh install has it)](images/home-mono.png)
+
+HOME has four tabs, SCREEN, AUDIO, SEQ and SYSTEM, each with one or two rows:
+
+| Tab | Row | Values | A fresh install has |
+|:-------|:--------------|:----------------------------|:--------|
+| SCREEN | COLOR | MONO, GREEN, AMBER, CYAN, RED | MONO |
+| AUDIO | FILTER RESO | OFF, 1 to 10 | OFF |
+| SEQ | STEP ADVANCE | ON, OFF | ON |
+| SEQ | DRUM PREVIEW | ON, OFF | OFF |
+| SYSTEM | ABOUT | opens ABOUT | |
+
+The keys, as the two lines at the bottom list them:
+
+- `;` and `"` pick the tab;
+- `UP` and `DOWN` pick the row, framed in white;
+- `LEFT` and `RIGHT` set its value;
+- `0` (`0 OK`) steps the value on as `RIGHT` does, and on the ABOUT row opens ABOUT;
+- `1` or `BREAK` closes HOME, back to TRACKS.
+
+The piano keys play no notes on HOME, and the tempo keys pick the tab in place of the tempo.
+
+Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, so they come
+back at the next start. The autosave time is on SAVE's FILE card ([chapter 8](08-songs-and-files.md)), and the
+metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
+
+## COLOR
+
+COLOR sets the colours of the page screens, SAVE's cards, HOME and ABOUT. MONO is plain greys, as the other screens
+are; GREEN, AMBER, CYAN and RED tint the greys and the titles in that colour. White stays white, and the knob colours
+of the labels stay as they are. TRACKS, the layers and the other screens keep their own colours with every setting.
+
+`RIGHT` steps from MONO to GREEN, AMBER, CYAN, RED and round to MONO again; `LEFT` steps back.
+
+| | |
+|:--------------------------------------|:--------------------------------------|
+| ![HOME with COLOR GREEN (RIGHT once)](images/home-green.png) | ![HOME with COLOR AMBER (RIGHT twice)](images/home-amber.png) |
+| HOME with COLOR GREEN (RIGHT once) | HOME with COLOR AMBER (RIGHT twice) |
+| ![HOME with COLOR CYAN (RIGHT three times)](images/home-cyan.png) | ![HOME with COLOR RED (RIGHT four times)](images/home-red.png) |
+| HOME with COLOR CYAN (RIGHT three times) | HOME with COLOR RED (RIGHT four times) |
+
+## FILTER RESO
+
+FILTER RESO sets the [resonance](synthesis-basics.md#filters) of the track filter: the FILT value on FX's FILTER card,
+which PUNCH calls TRK FLT ([chapter 5](05-playing-live.md)). One setting serves every track, the drum track too. OFF
+is the plain filter. From 1 to 10 the filter gains a peak at the point where it cuts, so a sweep of FILT sings and
+whistles more the higher you set it.
+
+It does not change the filter of the whole mix, PUNCH's FILTER, nor the FILTER card of an ANALOG sound, which has its
+own RES.
+
+FILTER RESO stops at OFF and at 10.
+
+## STEP ADVANCE
+
+STEP ADVANCE decides what NOTES does after you write a note with the piano keys ([chapter 6](06-recording.md)):
+
+- ON: when you let go of the keys, the next step is under edit, so you can play a line in step by step;
+- OFF: the same step stays under edit, so you can try another note or chord there.
+
+`RIGHT` sets ON and `LEFT` sets OFF.
+
+## DRUM PREVIEW
+
+DRUM PREVIEW lets you hear the drums as you pick them:
+
+- ON: the drum you pick with the SOUND dial sounds, on DRUMS and on STEPS with the drum track selected, and on DRUMS'
+  GRID the hits of the step you move to with STEP sound;
+- OFF: picking makes no sound; the pads still play.
+
+`RIGHT` sets ON and `LEFT` sets OFF.
+
+## ABOUT
+
+On the SYSTEM tab, `0` on the ABOUT row opens ABOUT.
+
+![ABOUT (HOME, the SYSTEM tab, 0 on the ABOUT row)](images/about.png)
+
+ABOUT shows the Nextbox logo and name, who made it, where it lives (GITHUB.COM/OKULIK/NEXTBOX), its licence and the
+version installed, such as `VERSION V0.6.1`. Under the rule it names what Nextbox is built on: SLOOP for the M-VAVE
+FM-1 by isod89, and Felucca by Leo Kuroshita, Hügelton Instruments. [Credits](credits.md) says more.
+
+`1` or `BREAK` goes back to HOME, on the SYSTEM tab. The other keys of HOME do nothing on ABOUT.

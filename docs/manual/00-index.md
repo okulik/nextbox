@@ -14,3 +14,8 @@ M-VAVE FM-1. This manual shows every screen as the app draws it, with the demo s
 6. [Recording](06-recording.md)
 7. [Shaping sounds](07-sounds.md)
 8. [Songs and files](08-songs-and-files.md)
+9. [Settings](09-settings.md)
+10. [When something goes wrong](10-troubleshooting.md)
+11. [Key reference](11-key-reference.md)
+12. [Synthesis basics](synthesis-basics.md)
+13. [Credits](credits.md)

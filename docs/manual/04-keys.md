@@ -48,7 +48,7 @@ PRESETS show the octave in their top line, for example `OCT +1`, whenever it is 
 NOTES shows it always.
 
 The table holds while KEY's settings KEYS and CHORD are OFF and TRANSP is 0. KEY (chapter 5) can make the keys
-follow a scale<!-- synthesis: scale -->, play chords or transpose, just as on the FM-1.
+follow a [scale](synthesis-basics.md#keys-scales-and-chords), play chords or transpose, just as on the FM-1.
 
 The Next's keyboard reads up to four keys at once cleanly, so chords of three and four notes play whole.
 

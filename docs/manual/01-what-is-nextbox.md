@@ -25,15 +25,15 @@ the sounds.
 ## What it does
 
 - **Four tracks.** Three synth tracks and a drum track. Each synth track plays one of SLOOP's twelve sound
-  engines<!-- synthesis: engine -->, from virtual analogue and FM to organ, formant voice and physical modelling. The
-  drum track plays a drum kit, sampled or synthesised.
+  [engines](synthesis-basics.md#the-engines), from virtual analogue and FM to organ, formant voice and physical
+  modelling. The drum track plays a drum kit, sampled or synthesised.
 - **Playing live.** The keyboard is a piano of two octaves, or 16 drum pads on the drum track. Four performance
   layers add effects you punch in, rolls, a song key and scale, and a mixer.
 - **Recording.** Each track has a pattern of up to 64 steps. You record what you play into it, or set the steps by
   hand, and edit each note.
 - **Shaping sounds.** Every value of SLOOP's sound pages is on the Next's screen: the
-  envelope<!-- synthesis: envelope -->, the LFO<!-- synthesis: LFO -->, the effects<!-- synthesis: effects -->,
-  the engine's own controls and more.
+  [envelope](synthesis-basics.md#envelopes), the [LFO](synthesis-basics.md#lfos), the
+  [effects](synthesis-basics.md#effects), the engine's own controls and more.
 - **Songs.** Four sections, A to D, and a song order that plays them. Songs are files on the Next's SD card, and a
   demo song, House One, comes with the install.
 

@@ -5,9 +5,9 @@ weight: 7
 
 # Shaping sounds
 
-Every sound<!-- synthesis: sound --> of Nextbox is a set of values on SLOOP's sound pages, and the page screens show
-them all. This chapter goes through each page screen card by card, then SAVE's cards: the presets, your own sounds
-and the tools.
+Every [sound](synthesis-basics.md#sound-and-synthesis) of Nextbox is a set of values on SLOOP's sound pages, and the
+page screens show them all. This chapter goes through each page screen card by card, then SAVE's cards: the presets,
+your own sounds and the tools.
 
 ## How the page screens work
 
@@ -45,7 +45,7 @@ On the drum track, ENV LFO and SEL ARP do not open (`DRUM TRACK`), and `C+E` ope
 
 ![The ENV and LFO page screen (C+N)](images/page-env.png)
 
-**ENV**, the envelope<!-- synthesis: envelope -->: how the sound's level moves from the moment you press a key.
+**ENV**, the [envelope](synthesis-basics.md#envelopes): how the sound's level moves from the moment you press a key.
 
 - ATK (attack): how long the sound takes to rise;
 - DEC (decay): how long it then takes to fall to SUS;
@@ -56,7 +56,7 @@ Its second row, ENV DEST, sends the same envelope elsewhere: FLT to the brightne
 to the engine's own shape, each up or down. ESYNC ON makes ATK, DEC and REL note lengths of the tempo in place of
 milliseconds.
 
-**LFO**, a slow wave<!-- synthesis: LFO --> that moves a value up and down:
+**LFO**, [a slow wave](synthesis-basics.md#lfos) that moves a value up and down:
 
 - RATE: its speed, in Hz;
 - WAVE: SIN, TRI, SAW, SQR or S&H (a random step);
@@ -72,12 +72,12 @@ AMP gives a tremolo.
 
 ## FX
 
-`C+F` opens FX: the track's effects<!-- synthesis: effects -->, and the delay and reverb they send to.
+`C+F` opens FX: the track's [effects](synthesis-basics.md#effects), and the delay and reverb they send to.
 
 ![The FX page screen (C+F)](images/page-fx.png)
 
 - **FX**: DST, the track's drive; then how much of it goes to the chorus (CHO), the delay (DLY) and the reverb (REV):
-  its sends<!-- synthesis: send -->, also drawn as bars.
+  its [sends](synthesis-basics.md#effects), also drawn as bars.
 - **FILTER**: FILT, the track's own one-knob filter. Left of OFF it is a low-pass, right a high-pass. PUNCH's TRK FLT
   ([chapter 5](05-playing-live.md)) is the same value.
 - **SLICER**: SLCR chops the sound in time with the tempo: OFF, GATE or STUT (stutter). PAT picks one of 16
@@ -102,9 +102,10 @@ delay sends are on GLO's DRUMS card.
 
 **SEL**: what the keys of this track play.
 
-- ROOT: the track's key<!-- synthesis: key -->. KEY (chapter 5) sets it for all three synth tracks at once;
-- SCL: the track's scale<!-- synthesis: scale -->. KEY's SCALE sets all three synth tracks; SCL here sets this track
-  alone;
+- ROOT: the track's [key](synthesis-basics.md#keys-scales-and-chords). KEY (chapter 5) sets it for all three synth
+  tracks at once;
+- SCL: the track's [scale](synthesis-basics.md#keys-scales-and-chords). KEY's SCALE sets all three synth tracks; SCL
+  here sets this track alone;
 - QNT: OFF, SNAP or WHITE, the setting that KEY calls KEYS;
 - CHORD: OFF, TRIAD, 7TH, 9TH, SUS4 or POWER.
 
@@ -114,7 +115,7 @@ Its second row, SEL 2: TRN transposes the track, in semitones. STRUM plays a cho
 strummed guitar: right of 0 from low to high, left from high to low. VLEAD ON voices each chord nearest the one before,
 so a chord progression moves smoothly.
 
-**ARP**, the arpeggiator<!-- synthesis: arpeggiator -->: hold a chord and it plays the notes one by one.
+**ARP**, the [arpeggiator](synthesis-basics.md#arpeggiators): hold a chord and it plays the notes one by one.
 
 - MODE: OFF, UP, DN, UPDN, RND, ORD (the order you pressed them), REPEAT, DNUP, UP+8, CONV, DIVG, PINKY, THUMB, WALK
   or CHORD;
@@ -128,7 +129,7 @@ order you played them).
 
 ## EDIT
 
-`C+E` opens EDIT: the values of the track's engine<!-- synthesis: engine -->, and how its voices play.
+`C+E` opens EDIT: the values of the track's [engine](synthesis-basics.md#the-engines), and how its voices play.
 
 ![The EDIT page screen (C+E): the pages of the track's engine, and VOICE](images/page-edit.png)
 
@@ -167,9 +168,9 @@ notes at once, FM6 six, VOICE four, GRAIN and PHYS three.
 
 ![The GLO page screen (C+G)](images/page-glo.png)
 
-- **GLOBAL**: BPM, the tempo<!-- synthesis: tempo -->, from 40 to 240; SWING, the song's swing, as SWING on TRACKS;
-  CLICK, the metronome: OFF, REC (while a track records) or ON (whenever the song plays); TUNE, the tuning of the
-  whole song, up to 50 cents either way.
+- **GLOBAL**: BPM, the [tempo](synthesis-basics.md#tempo-steps-and-patterns), from 40 to 240; SWING, the song's swing,
+  as SWING on TRACKS; CLICK, the metronome: OFF, REC (while a track records) or ON (whenever the song plays); TUNE, the
+  tuning of the whole song, up to 50 cents either way.
 - **MASTER**: DUST, DUCK and FILT, as PUNCH's DUST, DUCK and FILTER (chapter 5); ROLL, the rate of ROLL.
 - **DRUMS**: LVL, the drum level, from 0 to 127 (chapter 5 explains the drum track's two levels); REV and DLY, the
   drums' reverb and delay sends.

@@ -5,9 +5,9 @@ weight: 6
 
 # Recording
 
-Each track has a pattern<!-- synthesis: pattern --> of up to 64 steps, which the song plays round and round. This
-chapter fills it: live with REC, by hand on STEPS, note by note on NOTES and DRUMS, and takes notes out again with
-ERASE, undo and the clear.
+Each track has a [pattern](synthesis-basics.md#tempo-steps-and-patterns) of up to 64 steps, which the song plays round
+and round. This chapter fills it: live with REC, by hand on STEPS, note by note on NOTES and DRUMS, and takes notes out
+again with ERASE, undo and the clear.
 
 ## REC: recording what you play
 
@@ -131,7 +131,7 @@ With no step held, the dials are:
 
 - NOTE (SOUND on the drum track): what a new step gets;
 - DIV: how long a step lasts, from 1/4 down to 1/32, triplets (8T, 16T), and up to 1/2, 1BAR and 2BAR;
-- SWING<!-- synthesis: swing -->: the track's own swing, added to the song's;
+- [SWING](synthesis-basics.md#tempo-steps-and-patterns): the track's own swing, added to the song's;
 - STEPS: the track's length, as on TRACKS.
 
 The panel on the right counts the track's LOCKS (out of 24), FILL STEPS and NUDGED steps.
@@ -140,16 +140,16 @@ With a step held, the dials are:
 
 - NOTE: the step's note; a chord's notes move together. On the drum track, SOUND: which of the step's drums the next
   two edit;
-- VEL, the step's velocity<!-- synthesis: velocity -->, from 1 to 127; on the drum track, LEVEL: GHOST, SOFT, NORM or
-  HARD;
+- VEL, the step's [velocity](synthesis-basics.md#notes-octaves-and-velocity), from 1 to 127; on the drum track, LEVEL:
+  GHOST, SOFT, NORM or HARD;
 - RATCHET: X1 to X4, the step played up to four times within itself;
 - NUDGE: the step early (minus) or late (plus), in 64ths of a step, from -32 to +31.
 
 `DOWN` past NUDGE frames the panel's values:
 
-- LOCK: a parameter and its value for this step alone. A lock<!-- synthesis: parameter lock --> gives a sound value,
-  such as the filter or the delay send, another setting on one step; the next step without a lock goes back. A track
-  holds up to 24 locks; the panel shows STEP n and LOCKS ON IT;
+- LOCK: a parameter and its value for this step alone. A [lock](synthesis-basics.md#tempo-steps-and-patterns) gives a
+  sound value, such as the filter or the delay send, another setting on one step; the next step without a lock goes
+  back. A track holds up to 24 locks; the panel shows STEP n and LOCKS ON IT;
 - FILL: NORMAL plays always, FILL only during a fill, NO FILL always but during a fill. MIX starts the fills
   (chapter 5).
 
@@ -227,7 +227,8 @@ song and each of its sections, whatever kit you choose.
 
 In every group, `,` and `.` change the kit.
 
-With DRUM PREVIEW ON in HOME (chapter 9), a drum sounds as the GRID frame moves onto it.
+With DRUM PREVIEW ON in HOME ([chapter 9](09-settings.md)), the drum you pick with SOUND sounds, and in GRID so do the
+hits of the step that STEP moves to.
 
 `BREAK` goes back to TRACKS. `S+1` to `S+3` select a synth track and go back to TRACKS too. `C+O` opens SONG
 (chapter 8).

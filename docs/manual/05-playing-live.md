@@ -37,8 +37,8 @@ the tempo and the selected track.
 
 ## PUNCH: effects you punch in
 
-`S+F` opens PUNCH. Each key holds an effect<!-- synthesis: effects -->: hold the key and the effect runs on the whole
-mix; let go and it stops. One effect runs at a time: a new key takes over from the one before.
+`S+F` opens PUNCH. Each key holds an [effect](synthesis-basics.md#effects): hold the key and the effect runs on the
+whole mix; let go and it stops. One effect runs at a time: a new key takes over from the one before.
 
 ![PUNCH (S+F): an effect on each key while it is held, and the dials FILTER, DUST, DUCK and TRK FLT](images/punch.png)
 
@@ -64,8 +64,8 @@ The block to their right holds 11 more, on the right of the screen:
 the effect you hold turns white. A held effect goes on over a stop, until you let go.
 
 **The throws.** Hold `TRUE VIDEO` for REV THROW: every track's reverb send goes full while you hold it. Hold
-`INV VIDEO` for ECHO THROW: the same for the delay sends<!-- synthesis: send -->. Hold both for both. The line under
-the title says which throw is on (HOLD + KEY when none is). A throw works alone or with an effect key, and changes
+`INV VIDEO` for ECHO THROW: the same for the delay [sends](synthesis-basics.md#effects). Hold both for both. The line
+under the title says which throw is on (HOLD + KEY when none is). A throw works alone or with an effect key, and changes
 nothing in the song.
 
 **FADE.** `;` and `"` set FADE, from 0 to 15, shown at the top. At 0 the effects start and stop at once; higher, they
@@ -73,10 +73,10 @@ ease in and out, up to about a third of a second.
 
 **The dials:**
 
-- FILTER: a filter<!-- synthesis: filter --> on the whole mix. Left of OFF it is a low-pass (LP), right of OFF a
+- FILTER: a [filter](synthesis-basics.md#filters) on the whole mix. Left of OFF it is a low-pass (LP), right of OFF a
   high-pass (HP);
 - DUST: the mix through an old sampler and a worn record, as a percentage;
-- DUCK: every kick pushes the synth tracks down for an eighth note, the pumping sound<!-- synthesis: sidechain -->;
+- DUCK: every kick pushes the synth tracks down for an eighth note, [the pumping sound](synthesis-basics.md#effects);
 - TRK FLT: the same filter as FILTER, on the selected track alone. It is the FILT value of the FX page screen
   ([chapter 7](07-sounds.md)).
 
@@ -107,8 +107,9 @@ While REC records ([chapter 6](06-recording.md)), a roll is recorded as repeats 
 
 ## KEY: the song's key and chords
 
-`S+K` opens KEY. Press any piano key to make its note the key of the song<!-- synthesis: key -->: the root of every
-synth track. The bottom line says `KEY D`, for example. In this layer the keys set the key and play no notes.
+`S+K` opens KEY. Press any piano key to make its note the [key](synthesis-basics.md#keys-scales-and-chords) of the song:
+the root of every synth track. The bottom line says `KEY D`, for example. In this layer the keys set the key and play no
+notes.
 
 ![KEY (S+K): the song key, the scale and the chords on the piano keys](images/key.png)
 
@@ -120,10 +121,10 @@ the scale.
 **The dials:**
 
 - CHORD: OFF, TRIAD, 7TH, 9TH, SUS4 or POWER, for the selected track. With a chord on, each white key plays a whole
-  chord<!-- synthesis: chord --> built from the scale: C4 the chord on the root, D4 the one on the second note, and on
-  up the scale;
-- SCALE: the scale<!-- synthesis: scale --> of all three synth tracks: CHR (chromatic, every note), MAJ, MIN, DOR,
-  MIX, PEN, MPEN, HARM, PHRY, LYD, LOC, MEL, BLUES, WHOLE, DIMHW or DIMWH;
+  [chord](synthesis-basics.md#keys-scales-and-chords) built from the scale: C4 the chord on the root, D4 the one on the
+  second note, and on up the scale;
+- SCALE: the [scale](synthesis-basics.md#keys-scales-and-chords) of all three synth tracks: CHR (chromatic, every note),
+  MAJ, MIN, DOR, MIX, PEN, MPEN, HARM, PHRY, LYD, LOC, MEL, BLUES, WHOLE, DIMHW or DIMWH;
 - KEYS: what the keys of the selected track play. OFF, every note as the keyboard map in [chapter 4](04-keys.md) has
   it. SNAP, every key moved down to the nearest note of the scale. WHITE, the white keys walk up the scale from the
   root at C4, and the black keys are silent;
