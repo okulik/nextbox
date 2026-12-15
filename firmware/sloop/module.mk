@@ -160,7 +160,7 @@ SLOOP_TESTS := core demo:src/demo.c fm1_opts:$(SLOOP_OPTS),$(SLOOP_ENG) fm1_cmd:
   edit_drums:src/sloop_engine_cmd.c edit_keys:src/sloop_engine_cmd.c edit_perf:src/sloop_engine_cmd.c \
   edit_song:src/sloop_engine_cmd.c pattern:$(SLOOP_OPTS),$(SLOOP_ENG) song_core fm1_files \
   edit_files:$(SLOOP_OPTS),$(SLOOP_ENG) page edit_page:src/sloop_engine_cmd.c edit_home:src/sloop_engine_cmd.c \
-  fm1_song
+  fm1_song shot_core:$(SLOOP_OPTS),$(SLOOP_ENG),$(abspath $(SLOOP_MOD)/tools/shots/shot_core.c)
 SLOOP_TESTS_DIR  := $(SLOOP_MOD)/pi
 SLOOP_TESTS_CC    = $(NB_HOSTCC) $(SLOOP_TFLAGS)
 SLOOP_TESTS_LINK := $(HOSTCORE_LINK) -lm
@@ -178,6 +178,26 @@ T_FLAGS_fm1_song     := -DSONG_NXB='"$(abspath $(SLOOP_SONGS))"'
 $(call nb_host_tests,SLOOP_TESTS)
 $(HOSTDIR)/test_fm1_files: $(HOSTDIR)/nxb_render
 $(HOSTDIR)/test_fm1_song: $(SLOOP_SONGS)
+
+# The screenshots of the manual, their first step: tools/shots/shot_core runs SLOOP's core behind the fm1 engine table
+# as nextboxd drives it, on House One opened as the app opens it, in song mode, and writes SHOT_DUMP: what nextboxd
+# would send (shot_core.h: the state block, the pattern images and the page images). test_shot_core checks a dump
+# made with the same SHOT_BLOCKS. House One plays at 122 BPM, a bar every 44100 x 240 / 122 samples (2,711.07 blocks
+# of 32), its order A B C C D C of 4 bars each. 28,466 blocks after PLAY (whole periods of two blocks) is halfway
+# into bar 11 of the song, the 3rd bar of the first C (entry 2): C is the one section where all four tracks play.
+SHOTS_DIR     := $(SLOOP_MOD)/tools/shots
+SHOT_BLOCKS   := 28466
+SHOT_DUMP      = $(BUILD)/shots/core.dump
+T_FLAGS_shot_core := -DSHOT_CORE_NO_MAIN -DSHOT_BLOCKS=$(SHOT_BLOCKS) -DSONG_NXB='"$(abspath $(SLOOP_SONGS))"' -lpthread
+SHOT_CORE_SRC := $(SHOTS_DIR)/shot_core.c $(SLOOP_SRC)/engine_sloop.c $(SLOOP_SRC)/sloop_engine_cmd.c \
+  $(SLOOP_SRC)/demo.c $(NB_PSRC)/nbopts.c $(NB_PSRC)/stats.c
+$(HOSTDIR)/test_shot_core: $(SLOOP_SONGS) $(SHOTS_DIR)/shot_core.h $(SLOOP_MOD)/module.mk
+$(HOSTDIR)/shot_core: $(SHOT_CORE_SRC) $(SHOTS_DIR)/shot_core.h $(SLOOP_TESTS_DEP)
+	@mkdir -p $(@D)
+	$(SLOOP_TESTS_CC) -o $@ $(SHOT_CORE_SRC) $(SLOOP_TESTS_LINK) -lpthread
+$(SHOT_DUMP): $(HOSTDIR)/shot_core $(SLOOP_SONGS) $(SLOOP_MOD)/module.mk
+	@mkdir -p $(@D)
+	$(HOSTDIR)/shot_core $(SLOOP_SONGS) $(SHOT_BLOCKS) $@
 
 # The demo songs: tools/song2nxb.py turns each songs/NAME.sloopsong into $(BUILD)/songs/NAME.nxb. test_fm1_song takes
 # the file with the core; fm1-test also runs the acceptance judge on it (10 s).
