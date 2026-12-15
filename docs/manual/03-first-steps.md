@@ -28,11 +28,12 @@ House One, the demo song, playing; the last section of this chapter opens it.
 **The header**, across the top:
 
 - the tempo in large figures, `122` BPM;
-- the transport: a triangle while the song plays, a square while it is stopped;
+- the transport: a white triangle while the song plays, a grey square while it is stopped;
 - the bar and the beat, `3.3` (bar 3, beat 3), and under them four beat lights: the light of the beat playing is
-  lit, red on the first beat;
+  lit, red on the first beat. While the song is stopped, LOOP stands in place of the bar and beat;
 - SONG, with the four sections A to D in their colours, and under them the name of the song, HOUSE ONE. A white dot
-  before the name means the song has changes that are not saved yet;
+  before the name means the song has changes that are not saved yet. Switching a song to play in song mode counts
+  as a change, which is why the pictures of House One show the dot;
 - the name of the screen, TRACKS, on the right.
 
 **The four tracks**, one row each, in the colours they keep on every screen: track 1 blue, track 2 green, track 3
@@ -117,10 +118,12 @@ The other cards, USER, SECTION, TOOLS and FILE, are for chapters 7 and 8. `BREAK
 ## Play and stop
 
 `SPACE` starts the song, and `SPACE` again stops it. While it plays, the triangle in the header is white, the bar and
-beat count, and the playhead runs along each track's steps.
+beat count, and the playhead runs along each track's steps. Stopped, the transport is a grey square and LOOP
+stands in place of the bar and beat.
 
-Mind `ENTER`: on TRACKS it is REC, which records what you play (chapter 6). If the red REC READY screen comes up,
-press `ENTER` again to leave it.
+Mind `ENTER`: on TRACKS it is REC, which records what you play (chapter 6). While the song is stopped, it opens the
+red REC READY screen; press `ENTER` again to leave it. While the song plays, `ENTER` records at once into the
+selected track, adding to what is there, and `ENTER` again stops recording. `EDIT` undoes the take.
 
 ## The tempo
 
@@ -138,8 +141,8 @@ STEPS sets how many of the 64 steps the selected track plays before it starts ag
 
 House One is the demo song that the install puts on the card: "House One" by Teachie Beachie, from the TATER project.
 
-A song opens only while the music is stopped, so press `SPACE` first if it plays. A file key pressed while it plays
-says `STOP FIRST`.
+OPEN lists the songs even while the music plays, but `ENTER` loads one only while it is stopped; otherwise the
+bottom line says `STOP FIRST`. Press `SPACE` to stop, there or on TRACKS.
 
 Press `S+O`. This opens the SAVE layer, whose title reads SONG. Its 16 tiles sit like the keys
 `1 2 3 4 / Q W E R / A S D F / Z X C V`, and each tile shows its key in its corner. The third row holds the files:

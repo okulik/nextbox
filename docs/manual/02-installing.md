@@ -98,7 +98,8 @@ newer: a test build, for example. If the installed file has no version, the firs
 ## If something goes wrong
 
 When a step fails, the install screen says what failed in red, with a hint under it. At the bottom it offers
-`ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`.
+`ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`. Once Nextbox is installed, a start shows the same failures in a
+short form on the bottom line, such as `PI: SPI LINK OFF   ENTER RETRY`; the table gives both.
 
 ![The install screen, a failure: the Pi does not answer](images/install-failed.png)
 
@@ -109,10 +110,10 @@ The messages you are most likely to meet:
 
 | Message | What to do |
 |:----------------------|:----------------------------------------|
-| `THE PI DOES NOT ANSWER` | Check that the Pi is fitted and that AlpineNext is on its card. If the Pi was only just switched on, press `ENTER` to try again. |
-| `THE PI SPI LINK IS OFF` | The Next's core has no SPI link to the Pi. Use a core with the link ([SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) names the tested one). |
-| `ALPINENEXT IS TOO OLD` | Update AlpineNext to 0.5.9 or newer. |
-| `NEXTBOXD ARRIVED DAMAGED` | Press `ENTER` to try again. If it happens again, download the file again, check its checksum and copy it again. |
+| `THE PI DOES NOT ANSWER` (`PI: NO ANSWER`) | Check that the Pi is fitted and that AlpineNext is on its card. If the Pi was only just switched on, press `ENTER` to try again. |
+| `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF`) | The Next's core has no SPI link to the Pi. Use a core with the link ([SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) names the tested one). |
+| `ALPINENEXT IS TOO OLD` (`PI: ALPINENEXT TOO OLD`) | Update AlpineNext to 0.5.9 or newer. |
+| `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press `ENTER` to try again. If it happens again, download the file again, check its checksum and copy it again. |
 
 For any other failure, press `ENTER` to try again. If it keeps failing, switch the Next off and on, and start again.
 Chapter 10, "When something goes wrong", lists every message and what to do about it.
@@ -138,14 +139,16 @@ as you left it.
 
 ## The demo song
 
-The install also brings a demo song, House One, as `C:/NEXTBOX/SONGS/HOUSE ONE.nxb`. The app copies it there once it
-has connected to the Pi, when no file of that name is in the folder, and makes the folder when it is missing.
+The download also carries a demo song, House One; the installed `C:/NEXTBOX/NEXTBOX.NEX` does not. When you start
+the download, the app copies the song to `C:/NEXTBOX/SONGS/HOUSE ONE.nxb` once it has connected to the Pi, when no
+file of that name is in the folder, and makes the folder when it is missing.
 
 The copy takes about 2.5 seconds and shows nothing of its own. If you press a file key meanwhile (SAVE, OPEN or the
-FILE card), the bottom line says `BUSY`: try again a moment later.
+FILE card), the screen says `BUSY`: try again a moment later.
 
-![BUSY: a start of the release that finds nextboxd running (House One kept), and a file key (S+O, then A) while it copies its songs to the card](images/busy.png)
+![BUSY: a file key pressed while the demo song is copied to the card](images/busy.png)
 
 A song that is there is never touched, changed or not, so your changes to House One stay. To get the original back,
-delete the song in OPEN (chapter 8) and start `nextbox-installer.nex` again. Chapter 3,
+delete the song in OPEN (chapter 8) and start `nextbox-installer.nex` again. Over the same version it installs
+nothing: it starts the app, which copies the missing song. Chapter 3,
 [First steps](03-first-steps.md), opens House One and plays it.

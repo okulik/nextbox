@@ -38,18 +38,18 @@ the sounds.
   demo song, House One, comes with the install.
 
 A key sounds about 11 ms after you press it. Nextbox records notes, not audio: a song holds the patterns and the
-sounds, and the Pi plays them afresh each time. There is no MIDI in this version.
+sounds, and the Pi plays them afresh each time. Nextbox has no MIDI.
 
 ## What you need
 
 **A Next with the Pi Zero accelerator.** The Pi was an optional extra when the Next was ordered, so not every Next has
 one. The Next's own processor, a Z80, cannot make SLOOP's sound: on a Next without the Pi, Nextbox waits two minutes
-for it, says `THE PI DOES NOT ANSWER`, and makes no sound.
+for it, says `THE PI DOES NOT ANSWER` (`PI: NO ANSWER` once installed), and makes no sound.
 
 **A Next core with the Pi SPI link.** The Next and the Pi talk over SPI, which the Next's core has to provide. If it
-does not, Nextbox says `THE PI SPI LINK IS OFF`. Nextbox is tested on a KS3 (board issue 5) with System/Next 26.11a:
-NextZXOS 2.10a and core 3.03.03. [SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) lists the
-exact setup.
+does not, Nextbox says `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF` once installed). Nextbox is tested on a KS3
+(board issue 5) with System/Next 26.11a: NextZXOS 2.10a and core 3.03.03.
+[SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) lists the exact setup.
 
 **AlpineNext 0.5.9 or newer** on the Pi's own SD card. AlpineNext is the Pi's system. On the Next, the dot command
 `.term` opens the Pi's console. To see which AlpineNext you have, run this there:
@@ -58,8 +58,8 @@ exact setup.
 /opt/nextpi/bin/nextpi-admin_version
 ```
 
-It prints the version, for example `0.5.9`. If the command is missing, AlpineNext is too old, and Nextbox says
-`ALPINENEXT IS TOO OLD`.
+It prints the version, for example `0.5.9`. If it prints a version older than 0.5.9, update AlpineNext. The installer
+checks for itself too, and says `ALPINENEXT IS TOO OLD` (`PI: ALPINENEXT TOO OLD` once installed).
 
 **The Pi at 1 GHz.** The Pi Zero is made to run at 1 GHz, but AlpineNext starts it at 700 MHz. SLOOP's heaviest sounds
 and songs need the full speed: at 700 MHz they can run out of time and break up. To set it, run these three commands
@@ -67,12 +67,13 @@ on the Pi's console:
 
 ```
 mount -o remount,rw /boot
-printf '[pi0]\narm_freq=1000\n[all]\n' >> /boot/usercfg.txt
+printf '\n[pi0]\narm_freq=1000\n[all]\n' >> /boot/usercfg.txt
 reboot
 ```
 
 The first makes the Pi's boot folder writable, the second adds `arm_freq=1000` for the Pi Zero to
-`/boot/usercfg.txt`, and the third restarts the Pi, which takes about two minutes. The setting stays on the Pi's card.
+`/boot/usercfg.txt`, on a line of its own, and the third restarts the Pi. The restart takes about two minutes, and
+`.term` loses the Pi meanwhile. The setting stays on the Pi's card.
 
 ## Where the sound comes out
 

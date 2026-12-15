@@ -44,7 +44,8 @@ Note   C4  C#4  D4  D#4  E4  F4  F#4  G4  G#4  A4  A#4  B4
 ```
 
 `1` moves the piano down an octave and `0` moves it up, two octaves down and three up at most. The page screens and
-PRESETS show the octave in their top line, for example `OCT +1`, whenever it is not the middle one.
+PRESETS show the octave in their top line, for example `OCT +1`, whenever it is not the starting octave, `OCT 0`.
+NOTES shows it always.
 
 The table holds while KEY's settings KEYS and CHORD are OFF and TRANSP is 0. KEY (chapter 5) can make the keys
 follow a scale<!-- synthesis: scale -->, play chords or transpose, just as on the FM-1.
@@ -87,7 +88,7 @@ do nothing on the drum track.
 Most of these work on the other screens too, unless a screen uses the key for something of its own: SAVE AS, for
 one, takes the letters, the digits and `SPACE` to type a name. The bottom line of each screen lists its keys.
 
-`GRAPH` is meant for a visualiser, which this version does not have: it says `NOT YET`.
+`GRAPH` says `NOT YET`: Nextbox has no visualiser.
 
 ## The layers: S+ and a letter
 
@@ -140,11 +141,13 @@ On a page screen:
 
 - `UP` and `DOWN` walk the values, card by card, in reading order;
 - `LEFT` and `RIGHT` change the framed value by 1, and by 10 with `CAPS SHIFT` held;
-- the keys that opened the screen, pressed again, move the frame to the next card;
+- the keys that opened the screen, pressed again, move the frame to the next card of their own family: on ENV LFO,
+  `C+N` stays on ENV and `C+L` steps through LFO and LFO DEST. The key hints call it `SAME KEY NEXT PAGE`;
 - the piano keys play, so you hear a sound as you shape it;
 - `BREAK` goes back to TRACKS.
 
-The top line shows the transport, the tempo, the selected track and the screen's name. The footer shows the track's
+The top line shows the transport, the tempo, the selected track and the family of the key that opened the screen,
+such as ENV. The footer shows the track's
 steps, its engine and sound, and the page screen's pages, such as `ENV LFO  5 PAGES`. A line above the footer lists
 the keys.
 
@@ -163,8 +166,8 @@ With `CAPS SHIFT` held, `LEFT` and `RIGHT` take steps of 10. Held down, the arro
 `;` and `"`, the tempo keys, repeat the same way. No other key repeats.
 
 A Kempston mouse can do the same on TRACKS and on the page screens: click or hover a dial or a value, then drag or
-turn the wheel to change it. Clicking a track's row selects the track. The mouse support is not yet checked on a real
-Next.
+turn the wheel to change it. Clicking a track's row selects the track. The mouse is not tested on a
+real Next.
 
 ## BREAK and HOME
 
