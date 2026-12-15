@@ -14,7 +14,7 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
 | 0x1000-0x1FFF | 0 | 56 | the four **pattern copies**, 1,024 bytes each (`shared.h` `PAT(k)`) |
 | 0x2000-0x3FFF | 1 | the mailbox page (from NextZXOS) | the **NBNX v5 mailbox** (`MB` = 0x2000); it hides the upper half of the ROM |
 | 0x4000-0x53FF | 2 | 10 (bank 5) | the **tilemap**: 80 x 32 cells of 2 bytes (tile, attribute) = 5,120 bytes |
-| 0x5400-0x547F | 2 | 10 | the **launch block** `LV` (`launch.h` `lv_t`, 117 of 128 bytes) |
+| 0x5400-0x547F | 2 | 10 | the **launch block** `LV` (`launch.h` `lv_t`, 118 of 128 bytes) |
 | 0x5480-0x560F | 2 | 10 | **`nbb`**, the state of the launch (`nbboot.h`, `NBB_RAM` = 400 bytes) |
 | 0x5610-0x567F | 2 | 10 | **`nbf`**, the state of the files step of the launch (`nbfiles.h`, `NBF_RAM` = 112 bytes) |
 | 0x5680-0x5FFF | 2 | 10 | the **stack** (SP starts at 0x6000), with the IM2 jump at 0x5757 and the IM2 table at 0x5800-0x5900 in it |
@@ -122,18 +122,22 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | Bank | Pages | `screens.h` | Sources | Bytes | Free |
 | --- | --- | --- | --- | --- | --- |
 | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (with `ring_at`, `tracks_ram.asm`, 194 bytes), `rec.c` | 16,302 | 82 |
-| 25 | 50, 51 | `SB_CARDS`, `SB_LFILES` | `cards.c` (the SAVE pages), `lfiles.c` with `nbfiles.c` and `nbfiles_next.c` (the files step); limit 15,872 (`lfiles_buf` at 0xFE00) | 8,553 | 7,319 |
+| 25 | 50, 51 | `SB_CARDS`, `SB_LFILES` | `cards.c` (the SAVE pages), `lfiles.c` with `nbfiles.c` and `nbfiles_next.c` (the files step); limit 15,872 (`lfiles_buf` at 0xFE00) | 8,508 | 7,364 |
 | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` (its variables in `erase_ram.asm`, 40 bytes) | 16,009 | 375 |
 | 27 | 54, 55 | `SB_DRUMS`, `SB_MODEL`, `SB_LMAP` | `drums.c`, `model.c`, `lmap.c`; the state buffers (`model_ram.asm`, 292 + 272 bytes) | 12,235 | 4,149 |
 | 29 | 58, 59 | `SB_NOTES` | `notes.c` (bank 28 is the shared page) | 11,412 | 4,972 |
 | 30 | 60, 61 | `SB_SONG` | `savel.c`, `song.c` (`song_ram.asm`), `lpunch.c`, `lroll.c`, `lkey.c`, `lmix.c`, `keybed.c` | 16,230 | 154 |
 | 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 640 + 34 bytes); limit 8,192 | 8,148 | 44 |
-| 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 12 bytes); limit 8,192 | 7,626 | 566 |
+| 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 12 bytes); limit 8,192 | 7,641 | 551 |
 | 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,609 | 1,959 |
-| 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,651 | 8,709 |
+| 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,652 | 8,708 |
 | 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 7,981 | 211 |
-| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens with the logo; limit 8,192 | 5,308 | 2,884 |
+| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens with the logo; limit 8,192 | 5,309 | 2,883 |
 | 56 | 56 | `PAGE_56` | `names.c`, `shared.c`, `vals.c`, `applink.c`: 0x0000-0x0FE7, limit 0x1000 | | 25 |
+
+Banks 34 and 36 hold the version text (ABOUT, the install screens), so they move by a byte per character of VERSION:
+the figures are for an 18-character VERSION, `v0.6.1-NN-gHHHHHHH`, the default of `make release` on a clean tree
+(`git describe`).
 
 The tight parts are the resident area, the shared page, and banks 24, 26, 30, 31 and 35.
 
@@ -304,10 +308,14 @@ with `ADD HL,A`).
 that ran already, before its line began), `lfiles.c` (bank 25) copies the files of the payload (`HOUSE ONE.nxb` for
 `C:/NEXTBOX/SONGS`) to the card when no file of that name is there, through the platform `nbfiles.c`: its state `nbf`
 at `NBF_ADDR` in bank 5, its 512-byte buffer at 0xFE00 in bank 25, and the NEX handle of the launch (`nbb.fd`), with a
-seek of its own before each read. It begins on the first frame of `lframe` with no file job, makes one esxDOS call a
+seek of its own before each read that follows another place (before the head and before each entry; the reads of a
+file's bytes follow in order). It writes each file as `~NBF.TMP` in the folder and renames it once its CRC-32
+matches. It begins on the first frame of `lframe` with no file job, makes one esxDOS call a
 frame (a read, a frame of CRC, a write: three frames for 512 bytes, so the 19,200 bytes of House One take about 125
 frames, 2.5 s), and never runs in a frame with `nbb_frame`. While it runs, main calls no `files_frame`, `app_file`
-says BUSY and starts nothing, and ENTER makes no retry of the launch (`LAUNCH_FILES_RUN`, `launch.h`).
+says BUSY and starts nothing, ENTER makes no retry of the launch, and OPEN and SAVE AS read neither their folder nor
+a header (`LAUNCH_FILES_RUN`, `launch.h`, which also names the two edges it accepts: a file job that starts in the
+frame the step begins waits it out, and an attach pulse inside the step is missed for a Pi that is not fresh).
 
 ## What the draw times limit
 

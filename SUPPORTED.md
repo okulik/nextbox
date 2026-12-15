@@ -31,9 +31,12 @@ older than Nextbox needs, and the app says `ALPINENEXT IS TOO OLD`.
 
 ## What the install writes
 
-Running `nextbox-installer.nex` once installs two things:
+Running `nextbox-installer.nex` once installs three things:
 
-- on the Next's card, a copy of itself as `C:/NEXTBOX/NEXTBOX.NEX`, which you start from then on;
+- on the Next's card, a copy of the app as `C:/NEXTBOX/NEXTBOX.NEX`, which you start from then on;
+- on the Next's card, the demo song `C:/NEXTBOX/SONGS/HOUSE ONE.nxb`, when no file of that name is there. The
+  installer never overwrites it, so your changes to the song stay. To get the original back, delete the song in OPEN
+  and run `nextbox-installer.nex` again;
 - on the Pi's own card, nextboxd (the sound engine) in `/opt/nextbox/release/`: the program `nextboxd-<version>`
   and a file `current` that names it. The Pi holds one release; an install removes any other `nextboxd-*` there.
 
