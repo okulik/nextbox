@@ -44,8 +44,34 @@ uint32_t host_styles_cells;
 
 uint16_t host_art[4];
 
+uint16_t host_palx[256];
+uint8_t host_palx_on[256];
+
+void host_nr(uint8_t reg, uint8_t val)
+{
+    static uint8_t ctrl, idx, half, first;
+
+    if (reg == 0x43) {
+        ctrl = val;
+        half = 0;
+    } else if (reg == 0x40) {
+        idx = val;
+        half = 0;
+    } else if (reg == 0x44 && (ctrl & 0x70) == 0x30) {
+        if (!half) {
+            first = val;
+            half = 1;
+            return;
+        }
+        host_palx[idx] = (uint16_t)(first << 1 | (val & 1));
+        host_palx_on[idx++] = 1;
+        half = 0;
+    }
+}
+
 void scr_styles(const scr_style_t *t)
 {
+    memset(host_palx_on, 0, sizeof host_palx_on);
     host_styles = t;
     host_styles_cells = host_cells;
     host_art[0] = C_G1;           /* scr.c writes the greys of today with every table */

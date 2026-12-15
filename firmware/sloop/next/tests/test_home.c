@@ -605,6 +605,9 @@ static void test_logo_tiles_placed(void)
             CHECK(host_ch[y][x] == 0);
     for (x = 0; x < SCR_W; x++)
         CHECK(host_ch[AB_LOGO_Y + NB_LOGO_H][x] == 0 || x >= AB_NAME_X);
+    /* its colours, in its style after the styles of the theme (the palette writes, scr_host.c host_nr) */
+    for (k = 0; k < NB_LOGO_NCOL; k++)
+        CHECK(host_palx_on[HM_LOGO_PAL << 4 | k] && host_palx[HM_LOGO_PAL << 4 | k] == NB_LOGO_RGB[k]);
 }
 
 /* The tiles of ABOUT: NEXTBOX the app font doubled across and down (24 tiles, X drawn twice from one set), the logo

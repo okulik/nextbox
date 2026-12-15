@@ -135,6 +135,40 @@ static void test_inverse_track(void)
     CHECK(is(1, 5, 0, 0, C_T1) && is(1, 5, 3, 0, C_BLACK));    /* 1: row 0 is 0x18 */
 }
 
+/* The palette writes of a screen outside scr_styles (the logo of ABOUT and of the install screen: NR 0x43 the first
+ * tilemap palette, NR 0x40 the index, NR 0x44 two bytes a colour, the index moving on) colour the cells of that style;
+ * the next scr_styles writes the whole palette again */
+static void test_palette_writes(void)
+{
+    static const uint8_t solid[32] = { 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
+                                       0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
+                                       0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33 };   /* index 3 */
+    const uint16_t c = SCR_RGB(5, 2, 7), d = SCR_RGB(1, 6, 0);
+
+    scr_init();
+    memcpy(scr_tiledef(200), solid, 32);
+    scr_tile(0, 0, 200, PAL_RED);
+    scr_tile(1, 0, 200, PAL_WHITE);
+    host_nr(0x43, 0x30);
+    host_nr(0x40, (uint8_t)(PAL_RED << 4 | 2));
+    host_nr(0x44, (uint8_t)(d >> 1));
+    host_nr(0x44, (uint8_t)(d & 1));
+    host_nr(0x44, (uint8_t)(c >> 1));             /* the index moved on to 3 */
+    host_nr(0x44, (uint8_t)(c & 1));
+    shot_raster(rgb);
+    CHECK(cell_all(0, 0, c));
+    CHECK(cell_all(1, 0, C_WHITE));               /* another style keeps its colours */
+    host_nr(0x43, 0x20);                          /* another palette (the sprites): the tilemap keeps its colours */
+    host_nr(0x40, (uint8_t)(PAL_RED << 4 | 3));
+    host_nr(0x44, 0);
+    host_nr(0x44, 0);
+    shot_raster(rgb);
+    CHECK(cell_all(0, 0, c));
+    scr_styles(scr_styles_m2);
+    shot_raster(rgb);
+    CHECK(cell_all(0, 0, C_WHITE));
+}
+
 /* A tile a screen defines (scr_tiledef), over the art as over a free tile; scr_glyph_art and scr_glyph_big */
 static void test_screen_tiles(void)
 {
@@ -186,5 +220,6 @@ int main(void)
     RUN(test_inverse_track);
     RUN(test_screen_tiles);
     RUN(test_tiledef_holds_art);
+    RUN(test_palette_writes);
     T_DONE();
 }

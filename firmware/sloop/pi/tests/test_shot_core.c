@@ -10,6 +10,7 @@
 #include "sloop_state.h"
 #include "sloop_pattern.h"
 #include "sloop_page.h"
+#include "sloop_cmd.h"
 #include "../src/sloop_core.h"
 #include "../src/sloop_files.h"
 #include "../../tools/shots/shot_core.h"
@@ -178,6 +179,119 @@ static void test_same_twice(void)
     CHECK(g_a_len > 0 && g_b_len == g_a_len && !memcmp(g_a, g_b, g_a_len));
 }
 
+/* ---- the server (shot_core_serve): a fork of this process serves, through two pipes ---- */
+
+static int g_rq = -1, g_rp = -1;
+static pid_t g_srv;
+
+static int put_all(int fd, const uint8_t *b, size_t n)
+{
+    while (n) { ssize_t w = write(fd, b, n); if (w <= 0) return -1; b += w; n -= (size_t)w; }
+    return 0;
+}
+
+static int get_all(int fd, uint8_t *b, size_t n)
+{
+    while (n) { ssize_t r = read(fd, b, n); if (r <= 0) return -1; b += r; n -= (size_t)r; }
+    return 0;
+}
+
+static int serve_start(void)
+{
+    int rq[2], rp[2];
+    fflush(stdout);
+    if (pipe(rq) != 0 || pipe(rp) != 0) return -1;
+    g_srv = fork();
+    if (g_srv == 0) {
+        close(rq[1]);
+        close(rp[0]);
+        _exit(shot_core_serve(g_nxb, g_nxb_len, SHOT_BLOCKS, rq[0], rp[1]));
+    }
+    close(rq[0]);
+    close(rp[1]);
+    g_rq = rq[1];
+    g_rp = rp[0];
+    return g_srv > 0 ? 0 : -1;
+}
+
+/* A reply: the state (its version and bytes) and the slots it carries (bit k of the result, -1 on an error) */
+static uint8_t g_st[SLS_LEN + 1], g_sl[8][1 + 2048];
+static uint32_t g_st_n, g_sl_n[8];
+
+static int reply(void)
+{
+    int got = 0;
+    for (;;) {
+        uint8_t h[SHOT_CHUNK_HDR];
+        if (get_all(g_rp, h, sizeof h) < 0) return -1;
+        uint32_t n = rd32(h + 4);
+        if (!memcmp(h, "END ", 4)) return n == 0 ? got : -1;
+        if (!memcmp(h, "STAT", 4) && n <= sizeof g_st) {
+            g_st_n = n;
+            if (get_all(g_rp, g_st, n) < 0) return -1;
+        } else if (!memcmp(h, "BLK", 3) && h[3] >= '0' && h[3] <= '7' && n <= sizeof g_sl[0]) {
+            g_sl_n[h[3] - '0'] = n;
+            if (get_all(g_rp, g_sl[h[3] - '0'], n) < 0) return -1;
+            got |= 1 << (h[3] - '0');
+        } else {
+            return -1;
+        }
+    }
+}
+
+static int rq(const uint8_t *b, size_t n) { return put_all(g_rq, b, n); }
+
+/* A session begins where the dump is: the state and the pattern images of the dump, every slot */
+static void test_serve_starts_at_the_dump(void)
+{
+    uint32_t n = 0;
+    const uint8_t *s = chunk(g_a, g_a_len, "STAT", &n);
+    CHECK(serve_start() == 0);
+    CHECK(rq((const uint8_t *)"S", 1) == 0 && reply() == 0xFF);
+    CHECK(s && g_st_n == 1 + n && g_st[0] == SLS_VER && !memcmp(g_st + 1, s, n));
+    for (unsigned k = 0; k < 4; k++) {
+        char tag[5];
+        snprintf(tag, sizeof tag, "PAT%u", k);
+        const uint8_t *p = chunk(g_a, g_a_len, tag, &n);
+        CHECK(p && g_sl_n[k] == 1 + n && g_sl[k][0] == SLP_VER && !memcmp(g_sl[k] + 1, p, n));
+    }
+}
+
+/* The view of a page button: the period after it carries slot SLG_SLOT, the page image of the dump, its cards (two
+ * blocks on: a graph, as SLICER, may have moved); a period with nothing new does not carry it again. A stop takes
+ * effect in the next period. */
+static void test_serve_view(void)
+{
+    static const uint8_t cmd[] = { SHOT_RQ_CMD, SLC_VIEW, SLV_PAGES, SLG_B_FX, 0, 0, 0, SHOT_RQ_PERIOD };
+    static const uint8_t stop[] = { SHOT_RQ_CMD, SLC_TRANSPORT, SLC_TR_TOGGLE, 0, 0, 0, 0, SHOT_RQ_PERIOD };
+    uint32_t n = 0;
+    const uint8_t *p = chunk(g_a, g_a_len, "PG02", &n);
+    int r = rq(cmd, sizeof cmd) == 0 ? reply() : -1;
+    CHECK(r >= 0 && (r & 1 << SLG_SLOT));
+    CHECK(p && g_sl_n[SLG_SLOT] == 1 + n && g_sl[SLG_SLOT][0] == SLG_VER && !memcmp(g_sl[SLG_SLOT] + 1, p, SLG_HDR));
+    for (uint8_t c = 0; p && c < p[SLG_H_NCARDS]; c++)
+        CHECK(!memcmp(g_sl[SLG_SLOT] + 1 + SLG_CARD(c), p + SLG_CARD(c), SLG_C_NVALS));
+    CHECK(g_st[1 + SLS_VIEW] == SLV_PAGES && (g_st[1 + SLS_FLAGS] & SLS_F_PLAYING));
+    r = rq((const uint8_t *)"P", 1) == 0 ? reply() : -1;
+    CHECK(r >= 0 && !(r & 1 << SLG_SLOT));
+    CHECK(rq(stop, sizeof stop) == 0 && reply() >= 0 && !(g_st[1 + SLS_FLAGS] & SLS_F_PLAYING));
+}
+
+/* The next session starts again where the dump is, whatever the last one did; the end of the requests ends the
+ * server */
+static void test_serve_sessions(void)
+{
+    uint32_t n = 0;
+    const uint8_t *s = chunk(g_a, g_a_len, "STAT", &n);
+    CHECK(rq((const uint8_t *)"QS", 2) == 0 && reply() == 0xFF);
+    CHECK(s && g_st_n == 1 + n && !memcmp(g_st + 1, s, n) && g_st[1 + SLS_VIEW] == SLV_TRACKS);
+    CHECK(rq((const uint8_t *)"Q", 1) == 0);
+    close(g_rq);
+    int st = 1;
+    CHECK(waitpid(g_srv, &st, 0) == g_srv && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    close(g_rp);
+}
+
 int main(void)
 {
     RUN(test_dumps);
@@ -186,5 +300,8 @@ int main(void)
     RUN(test_section_playing);
     RUN(test_pages);
     RUN(test_same_twice);
+    RUN(test_serve_starts_at_the_dump);
+    RUN(test_serve_view);
+    RUN(test_serve_sessions);
     T_DONE();
 }

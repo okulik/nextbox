@@ -20,6 +20,8 @@ jobs:
         with:
           submodules: recursive
       - run: make test
+      # The images of the manual are what the app draws now (make screenshots writes them)
+      - run: make screenshots-check
 
   lint:
     runs-on: ubuntu-latest

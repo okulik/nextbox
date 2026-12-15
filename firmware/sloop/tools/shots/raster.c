@@ -58,6 +58,9 @@ void shot_raster(uint8_t rgb[256][640][3])
     for (cy = 0; cy < SCR_H; cy++)
         for (cx = 0; cx < SCR_W; cx++) {
             style_colours(&tab[host_pal[cy][cx] & 15], c);
+            for (i = 0; i < 16; i++)      /* the palette writes outside scr_styles (host_nr) */
+                if (host_palx_on[(host_pal[cy][cx] & 15) << 4 | i])
+                    c[i] = host_palx[(host_pal[cy][cx] & 15) << 4 | i];
             tile_indices(host_ch[cy][cx], n);
             for (i = 0; i < 64; i++) {
                 v = c[n[i]];

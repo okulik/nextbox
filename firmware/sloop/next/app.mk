@@ -126,7 +126,8 @@ $(GEN)/sloop_canned.h: $(SLOOP_MOD)/tools/gen_canned.py $(NEXTDIR)/nextbox.canne
 # (both have their own tests in platform/next/tests); MB is the host page host_mb. files.c, open.c and saveas.c (with open.c: the names underneath,
 # its leave) on the fake card (tests/esx_fake.c); files.c with the real CRC-32, the file area and the command ring
 # doubles in the test. test_raster (in the tools of the screenshots, SN_SHOTS: T_MAIN_raster) turns the host screen
-# into pixels, with the art tiles of scr.c itself (tests/scr_host.c includes them).
+# into pixels, with the art tiles of scr.c itself (tests/scr_host.c includes them); test_shots (T_MAIN_shots) runs the
+# list of the screenshots and the TRACKS shot through shot_draw (SN_SHOT_SRC, below), with the core of shot_core.
 SN_SCR  := names.c,shared.c,tests/scr_host.c
 SN_SHOTS := ../tools/shots
 SN_SONG := savel.c,song.c,vals.c,$(SN_SCR)
@@ -135,6 +136,10 @@ SN_LINK := applink.c,hold.c,shared.c,tests/scr_host.c,$(PNC)/bulk.c
 SN_ALL  := screentab.c screens.c tracks.c rec.c cards.c steps.c notes.c drums.c erase.c savel.c song.c open.c saveas.c \
   lpunch.c lroll.c lkey.c lmix.c keybed.c pages.c home.c vals.c names.c shared.c applink.c hold.c tests/scr_host.c \
   $(PNC)/bulk.c tests/esx_fake.c
+# The screenshots (module.mk): shot_draw, the app's frame of main.c with every screen, the keys, the state read, the
+# launch and the raster, as test_shots links it (T_MAIN_shots, its flags in module.mk) and the tool shot_draw.
+SN_SHOT_SRC := $(SN_SHOTS)/shot_draw.c $(SN_SHOTS)/raster.c $(SN_ALL) keys.c lmap.c dials.c model.c launch.c \
+  lscreen.c lfiles.c $(PNC)/stread.c
 SN_TESTS := model:model.c scr:tests/scr_host.c raster:$(SN_SHOTS)/raster.c,tests/scr_host.c keys:keys.c,lmap.c \
   dials:dials.c tracks:tracks.c,cards.c,names.c,shared.c,screens.c,tests/scr_host.c \
   cards:cards.c,$(SN_SCR) mouse:mouse.c \
@@ -145,7 +150,7 @@ SN_TESTS := model:model.c scr:tests/scr_host.c raster:$(SN_SHOTS)/raster.c,tests
   saveas:saveas.c,open.c,$(SN_SCR),tests/esx_fake.c lpunch:lpunch.c,$(SN_SONG) lmix:lmix.c,lpunch.c,$(SN_SONG) \
   lroll:lroll.c,keybed.c,lpunch.c,$(SN_SONG) lkey:lkey.c,keybed.c,lpunch.c,$(SN_SONG) fm1_pages:pages.c,$(SN_BULK) \
   theme:tests/scr_host.c home:home.c,keys.c,shared.c,applink.c,hold.c,tests/scr_host.c,$(PNC)/bulk.c \
-  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c
+  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c shots:$(subst $(nb_space),$(nb_comma),$(strip $(SN_SHOT_SRC)))
 SN_TESTS_DIR := $(SN)
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 SN_HOSTCC    := $(NB_HOSTCC) -O2 $(NB_WARN) -I$(NB_PLATFORM)/pi/tests -I$(SN)/tests
@@ -162,6 +167,7 @@ T_SRC_fm1_pages    := pages
 T_FLAGS_fm1_pages  := -DBK_TEST
 T_FLAGS_launch     := -DMB=host_mb
 T_MAIN_raster      := $(SN_SHOTS)/test_raster.c
+T_MAIN_shots       := $(SN_SHOTS)/test_shots.c
 $(call nb_host_tests,SN_TESTS)
 
 .PHONY: fm1-next-test

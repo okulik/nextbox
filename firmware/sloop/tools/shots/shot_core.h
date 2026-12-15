@@ -15,6 +15,8 @@
 #include <stdint.h>
 
 #define SHOT_PERIOD_BLOCKS 2u       /* nextboxd's default period, 64 frames: two blocks of the core */
+#define SHOT_PERIOD_FRAMES 64u      /* the samples of a period (CORE_FRAMES a block, checked in shot_core.c) */
+#define SHOT_RATE          44100u   /* the samples a second (CORE_RATE) */
 #define SHOT_CHUNK_HDR     8u
 #define SHOT_DUMP_MAX      16384u   /* STAT, PAT0..3, 8 page images of at most SLG_MAX, END: 12,052 at most */
 
@@ -22,5 +24,25 @@
  * call nxb_take), song mode on and PLAY, then blocks blocks of the core; the dump into out (at most max bytes).
  * Returns its length, or 0 (with a message on stderr) if a step fails. Once per process: SLOOP keeps global state. */
 size_t shot_core_dump(const uint8_t *nxb, uint16_t len, uint32_t blocks, uint8_t *out, size_t max);
+
+/* The Pi of the screenshots (`shot_core --serve NXB BLOCKS`, tools/shots/shot_draw.c): the song made ready as for the
+ * dump, then the core answers the app, as nextboxd would, over the byte streams in (requests) and out (replies). A
+ * session runs in a fork of the server, so each starts from the same moment of the song. The requests, a byte and
+ * its arguments:
+ *   SHOT_RQ_SESSION        a session begins: the reply below, with the state and every bulk slot;
+ *   SHOT_RQ_CMD op a0..a4  a command of the app (the command hook, with the seq and the sum of a ring entry);
+ *   SHOT_RQ_EVENT s d1 d2 t   a key event of the app (the event hook);
+ *   SHOT_RQ_PERIOD         a period: SHOT_PERIOD_BLOCKS blocks (what the commands asked for takes effect there, as
+ *                          a stop), then the state, the dirty bulk slots and the file hooks; the reply below;
+ *   SHOT_RQ_END            the session ends (its fork exits; the server waits for the next).
+ * A reply is chunks as the dump has them: STAT (the layout version, then the state block), BLKk (slot k: its version,
+ * then its image) for each slot that changed since the last reply (every slot at the start), then END. The server
+ * returns 0 at the end of in, or 1 (with a message on stderr) if a step fails. */
+#define SHOT_RQ_SESSION 'S'
+#define SHOT_RQ_CMD     'C'
+#define SHOT_RQ_EVENT   'K'
+#define SHOT_RQ_PERIOD  'P'
+#define SHOT_RQ_END     'Q'
+int shot_core_serve(const uint8_t *nxb, uint16_t len, uint32_t blocks, int in, int out);
 
 #endif

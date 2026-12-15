@@ -480,8 +480,17 @@ static void logo_pal(void)
         ZXN_NEXTREGA(0x44, (uint8_t)(*c >> 1));
         ZXN_NEXTREGA(0x44, (uint8_t)(*c & 1));
     }
-#else
-    (void)logo_rgb();
+#else                             /* the same writes into the host palette (tests/scr_host.c host_nr) */
+    extern void host_nr(uint8_t reg, uint8_t val);
+    const uint16_t *c = logo_rgb();
+    uint8_t i;
+
+    host_nr(0x43, 0x30);
+    host_nr(0x40, (uint8_t)(HM_LOGO_PAL << 4));
+    for (i = 0; i < NB_LOGO_NCOL; i++, c++) {
+        host_nr(0x44, (uint8_t)(*c >> 1));
+        host_nr(0x44, (uint8_t)(*c & 1));
+    }
 #endif
 }
 
