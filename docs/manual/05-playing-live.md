@@ -82,7 +82,8 @@ ease in and out, up to about a third of a second.
 
 FILTER, DUST and DUCK are also on the MASTER card of GLO (chapter 7).
 
-In PUNCH the keys never play notes, and `1` and `0` are effect keys, not the octave. Nothing you punch in is
+In PUNCH the keys never play notes, and neither `1` nor `0` moves the octave: `1` is an effect key, and `0` does
+nothing. Nothing you punch in is
 recorded.
 
 ## ROLL: notes that repeat
@@ -97,7 +98,7 @@ pattern has white letters and a band in the track's colour: in the picture, G4, 
 white. `1` and `0` move the octave.
 
 On the drum track, the screen shows the 16 pads with their drum names, and the block to their right rolls the same
-pads. Hold `TRUE VIDEO` for a soft roll or `INV VIDEO` for a hard one (see "Ghost and hard hits" below).
+pads. Hold `TRUE VIDEO` for a ghost roll or `INV VIDEO` for a hard one (see "Ghost and hard hits" below).
 
 RATE, the one dial, sets the speed: 1/8, 1/16, 1/32, 32T (1/32 triplets) or 1/64. `LEFT` and `RIGHT` change it. It is
 the ROLL value of GLO's MASTER card too.
@@ -142,7 +143,7 @@ The SEL card of the SEL ARP page screen (chapter 7) shows the same settings for 
 ![MIX (S+G): mutes, solos, fills, the tap tempo and the track levels](images/mix.png)
 
 | Key | Tile | Does |
-|:----|:-----|:-----------------------------------------------|
+|:-------|:---------------|:-----------------------------------------------|
 | `1` to `4` | MUTE 1 to MUTE 4 | mute or unmute the track. A muted track's tile turns grey, and TRACKS shows MUTE in its row |
 | `Q` to `R` | SOLO 1 to SOLO 4 | solo or unsolo the track. Several solos add up. TRACKS shows SOLO in the row |
 | `A` | FILL | a fill, for as long as you hold it |
@@ -162,12 +163,12 @@ points at it.
 **The dials** 1 to 4 are the levels: tracks 1 to 3, and the drum level for 4. `UP` and `DOWN` pick one, `LEFT` and
 `RIGHT` change it, whatever track is selected.
 
-The drum track has two levels. Dial 4 here, and LEVEL on DRUMS (chapter 6), set the drum level, which GLO's DRUMS card
-shows as LVL (chapter 7). TRACKS shows the other one, the track's own LVL, which its LEVEL dial sets. That is why the
-pictures of House One show 24 here and on DRUMS, 31 on GLO, and 81 on TRACKS: MIX and DRUMS show the drum level as a
-percentage, GLO in SLOOP's own steps from 0 to 127, and TRACKS shows the other level.
+Set the drums' loudness with dial 4 here, or with LEVEL on DRUMS (chapter 6): both set the drum level, which GLO's
+DRUMS card shows as LVL (chapter 7). MIX and DRUMS show it as a percentage, GLO in SLOOP's own steps from 0 to 127,
+so the pictures of House One show 24 here and on DRUMS, and 31 on GLO. The LVL in track 4's row on TRACKS is another
+value, 81 in the pictures: the drum level is the one to use.
 
-In MIX, `1` and `0` are tiles, not the octave, and the keys play no notes.
+In MIX, neither `1` nor `0` moves the octave: `1` is a tile, and `0` does nothing. The keys play no notes.
 
 ## Ghost and hard hits
 

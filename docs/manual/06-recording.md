@@ -48,6 +48,9 @@ The dials, `UP` and `DOWN` to pick, `LEFT` and `RIGHT` to change:
 - QUANT: ON puts each note on its step. OFF keeps your timing too: each note still goes into the nearest step, and how
   far off the beat you played it becomes the step's nudge (see "STEPS").
 
+In an empty song with MODE set to FREE, only MODE and QUANT show: LENGTH and START are blank, as the free take makes
+its own length.
+
 The keys of the other screens wait on REC READY: the page keys, the layer keys and `BREAK` do nothing until you start
 or leave.
 
@@ -82,8 +85,8 @@ With MODE set to TEMPO, an empty song records at the tempo set, as a song with n
 ## What a take records
 
 - On a synth track, the notes with their lengths, and chords. A track whose VOICE is POLY ([chapter 7](07-sounds.md))
-  records up to four notes a step. A MONO, LEG or UNI track plays and records one note at a time: the first time you
-  play a key over a held one, it says `MONO: SET VOICE POLY`.
+  records up to four notes a step. A MONO, LEG or UNI track records one note at a time; a key over a held
+  one replaces it. Set VOICE to POLY for chords.
 - On the drum track, the hits with their levels: GHOST, NORM or HARD, as you played them
   ([chapter 5](05-playing-live.md)).
 - Rolls (chapter 5), as ratchets: repeats inside a step.
@@ -117,6 +120,8 @@ On the drum track, the tiles show the steps of one drum: the one the SOUND dial 
 
 **Tap a key** to set an empty step, or to clear a set one. A new step takes the note the NOTE dial shows: the note you
 played last, until you turn the dial. On the drum track it takes the drum of the SOUND dial.
+
+While the song plays in song mode (chapter 8), a step key says `STOP THE SONG FIRST`.
 
 **Hold a key** to edit its step. The dials change to that step's values, and the bottom line reads, for example,
 `HOLDING Q: ARROWS NOTE VEL RATCHET NUDGE LOCK FILL  DELETE CLEARS`. Hold several keys and you edit their steps
@@ -182,8 +187,8 @@ under edit. `1` and `0` move the octave; the top line shows it, as `OCT 0`.
 
 A tap of `DELETE` deletes the note under edit.
 
-`,` and `.` zoom out and in: 64, 32, 16 or 8 steps across. `C+S` again moves the frame to the PATTERN card; there,
-`C+S` says `NOT YET`. `BREAK` goes back to TRACKS.
+`,` and `.` zoom out and in: 64, 32, 16 or 8 steps across. `C+S` again moves the frame to the PATTERN card; `C+S`
+does nothing more there. `BREAK` goes back to TRACKS.
 
 NOTES shows its messages over the top line. On the drum track, `C+S` opens DRUMS.
 
@@ -213,12 +218,14 @@ clear a hit (they play nothing). `5` to `8` pick which 16 steps, as PAGE shows. 
 The sheet on the right edits that hit: RATCHET (X1 to X4), NUDGE, FILL, MOVE, COPY (to the next step) and DELETE. On
 DRUMS, COPY and DELETE act at the first `RIGHT`.
 
-**KIT**: the keys play the pads, and `,` and `.` change the kit. The dials: KIT (its number), LEVEL (the drum level),
+**KIT**: the keys play the pads. The dials: KIT (its number), LEVEL (the drum level),
 REVERB (the drums' reverb send) and PAN.
 
 **SOUND**: the keys play a pad and pick its drum. The dials: SOUND, TUNE (from -8 to +7 semitones), DECAY (from -4,
 short, to +3, long; 0 is as the kit has it) and LEVEL (the drum level again). A drum's tuning and decay stay with the
 song and each of its sections, whatever kit you choose.
+
+In every group, `,` and `.` change the kit.
 
 With DRUM PREVIEW ON in HOME (chapter 9), a drum sounds as the GRID frame moves onto it.
 

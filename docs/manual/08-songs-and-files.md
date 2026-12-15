@@ -41,7 +41,8 @@ after a song loads.
 
 The header shows the line SONG MODE, SONG REC, or PLAY  STORE when neither is on; then the song's name, after a white
 dot while it has unsaved changes; the tempo, and STOPPED or PLAYING. The panel on the right lists the keys, and under
-the tiles SECTION names the section playing.
+the tiles SECTION names the section playing in the loop; it shows `-` while the song order plays, as in
+the picture.
 
 The section tiles show the sections: one that holds a loop in its colour, an empty one grey. The section playing is
 lit, and the one asked for next has a white band.
@@ -132,7 +133,7 @@ The picture shows House One's order: A, B, C, C, D and C, four bars each.
 
 SECTION, BARS and LENGTH change only while the song is stopped (`STOP FIRST`).
 
-**The keys**, as the bottom line lists them:
+**The keys** (the bottom line says `BREAK HOME`; `BREAK` goes to TRACKS):
 
 - `ENTER` keeps the loop in the section of the entry under the `>`. Over a section that holds a loop it asks
   `ENTER AGAIN: REPLACE`;
@@ -173,7 +174,8 @@ it shows the song under the bar: its name, how many sections it holds, and `ENTE
 - `BREAK` goes back to the SAVE layer.
 
 OPEN lists the songs while the song plays, but loads and deletes only while it is stopped: otherwise the bottom line
-says `STOP FIRST`. Press `SPACE` to stop; `SPACE` works on OPEN.
+says `STOP FIRST`. `SPACE` does nothing on OPEN: press `BREAK` to go back to the SAVE layer, `SPACE` to stop, then
+`A` to open OPEN again.
 
 **Loading.** If your song has unsaved changes, `ENTER` first asks `ENTER AGAIN: LOSE CHANGES`: press `ENTER` again
 within 3 seconds to load anyway; any other key keeps your song. Once loaded, Nextbox goes back to the screen under the
@@ -212,7 +214,8 @@ file.
 
 Once saved, the song has the new name, and the file under the old name stays unchanged.
 
-SAVE AS opens while the song plays, so you can type the name first, stop, then press `ENTER`.
+Stop the song before you open SAVE AS: there `SPACE` types a space. `BREAK` drops the name you typed: SAVE AS starts
+again from the song's name.
 
 ## NEW SONG
 

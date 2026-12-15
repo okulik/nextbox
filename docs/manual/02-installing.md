@@ -127,7 +127,7 @@ If you use AlpineNext's `tzxkeys`, stop it while you play Nextbox: it shares the
 - `C:/NEXTBOX/NEXTBOX.NEX`, the app. It carries nextboxd too, so if the Pi's copy goes missing, the next start puts
   it back.
 - `C:/NEXTBOX/SONGS/`, your songs, one `.nxb` file each.
-- `C:/NEXTBOX/SETTINGS.CFG`, your settings: the HOME settings, your own sounds and favourites, the autosave time and
+- `C:/NEXTBOX/SETTINGS.CFG`, your settings: the HOME settings, your own sounds, the autosave time and
   the name of the current song.
 
 **On the Pi's card**, in the folder `/opt/nextbox/release/`: nextboxd (`nextboxd-<version>`) and a file `current` that

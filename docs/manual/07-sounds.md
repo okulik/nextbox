@@ -188,7 +188,8 @@ round to PRESETS. Its messages show on the top line.
 
 On USER, SECTION, TOOLS and FILE, `UP` and `DOWN` walk the values across the four cards, and `LEFT` and `RIGHT` change
 the framed one. A value that does something reads GO: `RIGHT` asks first, `AGAIN: SAVE` for example, on the top line,
-and a second `RIGHT` within 1.5 seconds does it. `LEFT`, another key or the time cancels it.
+and a second `RIGHT` within 1.5 seconds does it. `LEFT`, `UP`, `DOWN` or 1.5 seconds without the second `RIGHT`
+cancel it.
 
 SECTION and FILE belong to the song: [chapter 8](08-songs-and-files.md) explains them.
 
@@ -202,8 +203,7 @@ On TRACKS, `,` and `.` step through the same list.
 
 A new sound changes only the sound: the track's pattern, level, pan, key, scale, chord and filter stay.
 
-SLOOP's favourites, a short list of sounds at the head of PRESETS on the FM-1, have no key on Nextbox: PRESETS lists
-the factory sounds in SLOOP's order.
+PRESETS lists the factory sounds in SLOOP's order.
 
 ## Your own sounds
 
@@ -226,5 +226,6 @@ TOOLS holds three GO values, for the selected track or the loop:
 
 - CLRSQ: clears the selected track's pattern, as `DELETE` held does (`PATTERN CLEARED`). `EDIT` brings it back;
 - INIT: the selected track's sound back to its engine's first sound and its starting values (`SOUND INIT`);
-- NEW: a new loop: the four tracks back to their starting sounds, empty patterns and 90 BPM. The sections A to D stay
+- NEW: a new loop: the four tracks back to their starting sounds, empty patterns and 90 BPM. It stops the song, and
+  in song mode it waits for you to stop it (`STOP THE SONG FIRST`). The sections A to D stay
   (`NEW LOOP, A-D KEPT`). Chapter 8's NEW SONG empties those too.
