@@ -44,8 +44,9 @@ dot while it has unsaved changes; the tempo, and STOPPED or PLAYING. The panel o
 the tiles SECTION names the section playing in the loop; it shows `-` while the song order plays, as in
 the picture.
 
-The section tiles show the sections: one that holds a loop in its colour, an empty one grey. The section playing is
-lit, and the one asked for next has a white band.
+The section tiles show the sections: one that holds a loop in its colour, an empty one grey. The section playing
+outside the song order is lit (none while the order plays, as in the picture), and the one asked for next has a
+white band.
 
 `S+O` again or `BREAK` closes the layer, back to the screen you opened it from. `A`, `S`, `D`, `F` and `V` close it
 too, on their way. Another layer key closes it and opens that layer.
@@ -68,9 +69,10 @@ A section loaded while the song is stopped replaces the loop: keep the loop in a
 back.
 
 The TRACKS header shows A to D in their colours and lights the section playing: while the song order plays, the
-section of the entry playing; otherwise the section last played, loaded or kept, which stays lit while the song is
-stopped. Once a song opens, none is lit until a section plays. REC and DRUMS show the same. The SAVE layer and SONG
-show the section playing too.
+section of the entry playing; otherwise the section last played with the section keys or the quick chain, loaded or
+kept, which stays lit while the song is stopped. The song order's entries light only while it plays. Once a song
+opens, none is lit until a section plays. REC and DRUMS show the same. The SAVE layer lights the section playing
+outside the song order (none while the order plays); SONG marks the entry playing.
 
 **The SECTION card.** SAVE's page screen ([chapter 7](07-sounds.md)) has a SECTION card. SECT picks a section, and
 three GO values work on it, only while the song is stopped:
@@ -182,7 +184,7 @@ it shows the song under the bar: its name, how many sections it holds, and `ENTE
 - `BREAK` goes back to the SAVE layer.
 
 OPEN lists the songs while the song plays, but loads and deletes only while it is stopped: otherwise the bottom line
-says `STOP FIRST`: press `SPACE` to stop, then `ENTER` again.
+says `STOP FIRST`: press `SPACE` to stop, then `ENTER` or `DELETE` again.
 
 **Loading.** If your song has unsaved changes, `ENTER` first asks `ENTER AGAIN: LOSE CHANGES`: press `ENTER` again
 within 3 seconds to load anyway; any other key keeps your song. Once loaded, Nextbox goes back to the screen under the

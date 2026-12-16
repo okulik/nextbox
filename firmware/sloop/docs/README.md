@@ -135,11 +135,11 @@ installed `NEXTBOX.NEX` carries no song: it ends after the binary. OPEN lists `H
 TATER project (https://github.com/davydegravy/tater-sloop2, commit `dcfae13b0b9f`), GPL-3.0-only. The build turns it
 into `$(BUILD)/songs/house-one.nxb` (`tools/song2nxb.py`).
 
-**ENTER** is REC when the app is connected, on the dev path, and after BREAK on an install screen that could not read
-its own file. While a start is not connected it is the retry: after a failure, or after the link was lost, it starts
+**ENTER** is REC when the app is connected, on the dev path, and after BREAK on the install screen when the app could
+not read its own file. While a start is not connected it is the retry: after a failure, or after the link was lost, it starts
 the launch again from the console step; while the launch is still running it does nothing. After BREAK on a failure of
-the install screen, ENTER on TRACKS retries that launch (the install or the start) in the background, with its `PI: `
-texts on the status bar; it never runs the files step (running the installer again copies the demo song). Once a
+the install screen, ENTER on TRACKS retries that launch (the install or the start) in the background, with its `PI:`
+lines on the status bar; it never runs the files step (running the installer again copies the demo song). Once a
 retried install has ended well, a later retry is a start of the installed pair.
 
 **`LAUNCH_DEVFILE=<path>`** (a dev hook, never in a release): `make run-next APP=nextbox

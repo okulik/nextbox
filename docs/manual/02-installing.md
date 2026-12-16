@@ -105,7 +105,7 @@ short form on the bottom line, such as `PI: SPI LINK OFF   ENTER RETRY`; the tab
 
 `ENTER` starts again from the first step. `BREAK` goes on to TRACKS without the Pi, and so without sound: the bottom
 line says `NO PI: NEXTBOXD NOT RUNNING`, and `ENTER` on TRACKS tries again in the background (chapter 10). When the
-installer cannot read its own file, it offers only `BREAK`.
+installer cannot read its own file, it offers only `BREAK`, and `ENTER` on TRACKS stays REC.
 
 The messages you are most likely to meet:
 

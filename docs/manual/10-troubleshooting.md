@@ -173,7 +173,7 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 | `END OF PATTERN` | LEN cannot make the note longer: it reaches the end of the pattern |
 | `NOTE AHEAD` | LEN cannot make the note longer: another note is in the way |
 | `STEP FULL: 4 NOTES` | LEN cannot make the note longer: a step on the way holds four notes already |
-| `MONO: SET VOICE POLY` | on a MONO, LEG or UNI track, a key recorded over a held one replaces it (said the first time), or LEN cannot make the note longer over another note: set VCE to POLY on EDIT's VOICE card |
+| `MONO: SET VOICE POLY` | on a MONO, LEG or UNI track, a key recorded over a held one replaces it (said the first time since nextboxd started), or LEN cannot make the note longer over another note: set VCE to POLY on EDIT's VOICE card |
 
 ### The layers
 

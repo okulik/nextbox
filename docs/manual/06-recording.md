@@ -30,7 +30,9 @@ plays says `STOP THE SONG FIRST`. Arming REC switches song mode off, to LOOP.
 
 REC READY waits for you to start. It shows a red ring that blinks, three lines that say how to start, the four tracks
 with the armed one framed in red, and four dials. The header is that of TRACKS: while the song is stopped, LOOP stands
-in place of the bar and beat, and the section badges light the section last played, as on TRACKS (chapter 8).
+in place of the bar and beat, and the section badges light the section last played, as on TRACKS (chapter 8). The
+picture shows none lit: no section has played with the section keys since House One opened, and the song order's
+entries light only while it plays.
 
 ![REC READY: ENTER while stopped](images/rec-ready.png)
 
@@ -87,8 +89,8 @@ With MODE set to TEMPO, an empty song records at the tempo set, as a song with n
 
 - On a synth track, the notes with their lengths, and chords. A track whose VOICE is POLY ([chapter 7](07-sounds.md))
   records up to four notes a step. A MONO, LEG or UNI track records one note at a time; a key over a held
-  one replaces it, and the first time it does, the bottom line says `MONO: SET VOICE POLY`. Set VOICE to POLY for
-  chords.
+  one replaces it, and the first time it does since nextboxd started, the bottom line says `MONO: SET VOICE POLY`.
+  Set VOICE to POLY for chords.
 - On the drum track, the hits with their levels: GHOST, NORM or HARD, as you played them
   ([chapter 5](05-playing-live.md)).
 - Rolls (chapter 5), as ratchets: repeats inside a step.
