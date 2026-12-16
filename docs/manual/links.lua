@@ -7,6 +7,7 @@
 -- The index (00-index.md, `index.md` here) is plain Markdown for GitHub and Hugo: its headings get no number here, and
 -- its Contents heading and the list after it are left out, since Pandoc's table of contents lists the chapters.
 local INDEX = "index.md"
+local APPENDICES = { ["synthesis-basics.md"] = true, ["credits.md"] = true }
 local first = {}
 
 local function chapter_of(id)
@@ -32,8 +33,20 @@ local function index_blocks(blocks)
   return out
 end
 
+-- The appendices (synthesis basics, credits) print after the chapters with no number, their sub-headings too.
+local function appendix_headings(blocks)
+  return blocks:walk({
+    Header = function(h)
+      if APPENDICES[chapter_of(h.identifier) or ""] then
+        h.classes:insert("unnumbered")
+        return h
+      end
+    end,
+  })
+end
+
 function Pandoc(doc)
-  doc.blocks = index_blocks(doc.blocks)
+  doc.blocks = appendix_headings(index_blocks(doc.blocks))
   doc.blocks:walk({
     Header = function(h)
       local file = chapter_of(h.identifier)

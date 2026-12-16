@@ -1,9 +1,9 @@
 ---
-title: Credits
+title: "Appendix B: Credits"
 weight: 13
 ---
 
-# Credits
+# Appendix B: Credits
 
 Nextbox is made by Orest Kulik, on the work of the people below. ABOUT in HOME ([chapter 9](09-settings.md)) names
 SLOOP and Felucca on the Next's screen too.

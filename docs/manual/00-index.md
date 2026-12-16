@@ -22,5 +22,8 @@ the Next. This manual shows every screen as the app draws it, with the demo song
 9. [Settings](09-settings.md)
 10. [When something goes wrong](10-troubleshooting.md)
 11. [Key reference](11-key-reference.md)
-12. [Synthesis basics](synthesis-basics.md)
-13. [Credits](credits.md)
+
+Appendices:
+
+- [Appendix A: Synthesis basics](synthesis-basics.md)
+- [Appendix B: Credits](credits.md)

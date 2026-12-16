@@ -1,9 +1,9 @@
 ---
-title: Synthesis basics
+title: "Appendix A: Synthesis basics"
 weight: 12
 ---
 
-# Synthesis basics
+# Appendix A: Synthesis basics
 
 This page explains the words of sound and music that the manual uses, for a reader who has never played a
 synthesiser. Each section stands on its own: the chapters link to the one they need.
