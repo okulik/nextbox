@@ -158,6 +158,9 @@ uint8_t cr_send(uint8_t op, const uint8_t *a5)
         switch (a5[0]) {
         case SLF_MAKE_SONG:
         case SLF_MAKE_CFG:
+            if (app_view.song & SLS_G_FRESH)       /* a fresh engine has nothing to save: refused */
+                break;
+            /* fall through */
         case SLF_TAKE_SONG:
         case SLF_TAKE_CFG:
             pi_cmd = a5[0];
@@ -246,8 +249,10 @@ static void pi_step(void)
         if (app_view.job_res == SLF_R_OK) {
             if (kind == SLF_K_SONG)
                 app_view.chg_saved = ++app_view.chg;
-            else
+            else {
                 app_view.cfg_saved = ++app_view.cfg_chg;
+                memcpy(pi_cfg, taken, CFGI_LEN);   /* the sounds of the card are those of the Pi now */
+            }
             app_view.song &= (uint8_t)~SLS_G_FRESH;
         }
     }
@@ -259,8 +264,22 @@ static void pi_step(void)
 static act_t replayed[8];
 static int n_replayed;
 
+/* The Pi as sloop_edit.c: a fresh engine stops being fresh at its first counted change (song or settings), not
+ * only at a take; the counters when it turned fresh */
+static uint8_t was_fresh;
+static uint16_t fresh_chg, fresh_cfg;
+
 static void frame(void)
 {
+    uint8_t f = (app_view.song & SLS_G_FRESH) != 0;
+
+    if (f && !was_fresh) {
+        fresh_chg = app_view.chg;
+        fresh_cfg = app_view.cfg_chg;
+    } else if (f && (app_view.chg != fresh_chg || app_view.cfg_chg != fresh_cfg)) {
+        app_view.song &= (uint8_t)~SLS_G_FRESH;
+    }
+    was_fresh = (app_view.song & SLS_G_FRESH) != 0;
     app_frames++;
     pi_step();
     files_frame();
@@ -411,6 +430,7 @@ static void setup_bare(void)
     memset(&app_link, 0, sizeof app_link);
     memset((void *)files_host_ctl, 0, sizeof files_host_ctl);
     seq_sent = seq_acked = 0;
+    was_fresh = 0;
     memset(area, 0, sizeof area);
     memset(app_msg, 0, sizeof app_msg);
     app_link.pi_ok = app_link.linked = app_link.have = 1;
@@ -469,6 +489,8 @@ static void unsaved(void)
 
 static void attach(uint8_t fresh)
 {
+    if (fresh)                                  /* nextboxd started: its counters at 0 */
+        app_view.chg = app_view.chg_saved = app_view.cfg_chg = app_view.cfg_saved = 0;
     app_view.song = fresh ? SLS_G_FRESH : 0;
     app_link.attached = 1;
 }
@@ -911,10 +933,10 @@ static void test_start_not_fresh_keeps_pi(void)
     files_start();
     attach(0);
     run(300);
-    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 0);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 1);  /* the settings of the card again; the song of the Pi stays */
     CHECK(count_op(SLC_FILE, SLF_TAKE_SONG) == 0);
     CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 0);
-    CHECK(n_fa_end == 0);
+    CHECK(n_fa_end == 1);
     CHECK(strcmp(files_title, "MY TUNE") == 0);
     /* the Pi settings counter shows a change the file lacks: the file is written once stopped */
     app_view.flags = SLS_F_PLAYING;
@@ -1877,8 +1899,9 @@ static void test_cfg_write_waits_for_comeback(void)
     setup_bare();
     esx_fake_mkdir(HOME);
     esx_fake_mkdir(DIR);
-    n = make_cfg(cfg, 0, "MY TUNE");            /* autosave OFF: no save of the new song names one */
+    n = make_cfg(cfg, 2, "MY TUNE");            /* autosave 30 S: the save of the new song names it */
     esx_fake_put(CFG, cfg, n);
+    pi_cfg[100] ^= 0xFF;                        /* the sounds of the fresh Pi are not those of the card */
     files_start();
     esx_fake_fail_at(1, 6);                     /* the open of SETTINGS.CFG: an I/O error */
     attach(1);
@@ -1951,6 +1974,101 @@ static void test_cfg_missing_still_defaults(void)
     CHECK(!SL_CFG_UNSAVED(&app_view));
 }
 
+/* The file at path starts with the n bytes at p */
+static uint8_t same_head(const char *path, const uint8_t *p, uint32_t n)
+{
+    const uint8_t *d;
+    uint32_t len;
+
+    return esx_fake_get(path, &d, &len) && len >= n && memcmp(d, p, n) == 0;
+}
+
+/* A change that reaches a fresh Pi before the come-back (a dial turned while it started: it is no longer fresh):
+ * the come-back still gives it the settings of the card before any settings write, and its song, which is not
+ * MY TUNE, is saved under a new name */
+static void test_change_before_comeback_keeps_card(void)
+{
+    static uint8_t cfg[8000];
+    uint32_t n;
+    int i;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    n = make_cfg(cfg, 1, "MY TUNE");
+    esx_fake_put(CFG, cfg, n);
+    pi_cfg[100] ^= 0xFF;                        /* the sounds of the fresh Pi are not those of the card */
+    esx_fake_put(DIR "/MY TUNE.nxb", old_song, sizeof old_song);
+    files_start();
+    attach(1);
+    run(3);
+    app_view.chg++;                             /* SLC_PARAM on the Pi: fresh goes (the fake as sloop_edit.c) */
+    app_view.cfg_chg++;                         /* and a HOME change */
+    run(2000);
+    i = first_op(SLC_FILE, SLF_MAKE_CFG);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 1);
+    CHECK(i < 0 || first_op(SLC_FILE, SLF_TAKE_CFG) < i);
+    CHECK(same_head(CFG, cfg, CFGI_LEN));       /* the sounds of the card, whatever was written after */
+    CHECK(same(DIR "/MY TUNE.nxb", old_song, sizeof old_song));
+    CHECK(strcmp(files_title, "SONG-001") == 0 && esx_fake_exists(SONG1));
+}
+
+/* The come-back could not read SETTINGS.CFG; the app starts again while nextboxd runs on (not fresh): that come-back
+ * gives the Pi the settings of the card before any settings write */
+static void test_restart_after_unreadable_cfg(void)
+{
+    static uint8_t cfg[8000];
+    uint32_t n;
+    int i;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    n = make_cfg(cfg, 1, "MY TUNE");
+    esx_fake_put(CFG, cfg, n);
+    pi_cfg[100] ^= 0xFF;                        /* the sounds of the fresh Pi are not those of the card */
+    esx_fake_put(DIR "/MY TUNE.nxb", pi_song, SONG_LEN);
+    files_start();
+    esx_fake_fail_at(1, 6);                     /* the open of SETTINGS.CFG by the come-back: an I/O error */
+    attach(1);
+    run(300);
+    CHECK(said("LOAD ERROR"));
+    app_view.cfg_chg++;                         /* a HOME change, never written in this run */
+    run(2000);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0 && same(CFG, cfg, n));
+    files_start();                              /* the app again; nextboxd still runs */
+    attach(0);
+    app_view.cfg_chg++;
+    run(2000);
+    i = first_op(SLC_FILE, SLF_MAKE_CFG);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 1);
+    CHECK(i < 0 || first_op(SLC_FILE, SLF_TAKE_CFG) < i);
+    CHECK(same_head(CFG, cfg, CFGI_LEN));
+}
+
+/* SPACE while the come-back to a Pi that is not fresh reads SETTINGS.CFG waits and plays once after it: the take is
+ * never refused for a song that plays */
+static void test_play_waits_for_keep_take(void)
+{
+    int i, n;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    card_cfg(1, "MY TUNE");
+    esx_fake_put(DIR "/MY TUNE.nxb", pi_song, SONG_LEN);
+    files_start();
+    n = esx_fake_count(ESX_F_READ);
+    attach(0);
+    for (i = 0; i < 300 && esx_fake_count(ESX_F_READ) == n; i++)
+        frame();
+    CHECK(esx_fake_count(ESX_F_READ) > n);
+    CHECK(files_hold(key(ACT_PLAY)) == 1);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 1 && !files_say);
+    CHECK(n_replayed == 1 && replayed[0].k == ACT_PLAY);
+}
+
 int main(void)
 {
     RUN(test_save_writes_file);
@@ -2010,5 +2128,8 @@ int main(void)
     RUN(test_cfg_write_waits_for_comeback);
     RUN(test_cfg_unreadable_never_overwritten);
     RUN(test_cfg_missing_still_defaults);
+    RUN(test_change_before_comeback_keeps_card);
+    RUN(test_restart_after_unreadable_cfg);
+    RUN(test_play_waits_for_keep_take);
     T_DONE();
 }

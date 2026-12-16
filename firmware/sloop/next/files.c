@@ -56,7 +56,7 @@ uint8_t files_age;
 #define P_NAME   4                /* the song takes the name of F.path; the settings file names it, if not yet */
 #define P_PUTSONG 5               /* the old song file removed and ~SAVING.TMP renamed to it */
 #define P_MKCFG  6                /* the settings file saved, when the settings or the name changed (not on OPEN) */
-#define P_LDCFG  7                /* SETTINGS.CFG read (OPTS, NAME); a fresh Pi takes it (J_BACK) */
+#define P_LDCFG  7                /* SETTINGS.CFG read (OPTS, NAME); the Pi takes it (J_BACK, J_KEEP) */
 #define P_LDSONG 8                /* a song loaded and taken */
 #define P_NEW    9                /* SLC_TOOL SLT_NEWSONG, the song without a name */
 #define P_UNLINK 10               /* a file deleted */
@@ -102,7 +102,7 @@ static const uint8_t PR_NEW[] = { P_NEW, P_SCAN, P_MKCFG, P_END };
 static const uint8_t PR_CFG[] = { P_MKCFG, P_END };
 static const uint8_t PR_DEL[] = { P_FIND, P_UNLINK, P_END };
 static const uint8_t PR_BACK[] = { P_LDCFG, P_LDSONG, P_MKCFG, P_END };
-static const uint8_t PR_KEEP[] = { P_SCAN, P_END };
+static const uint8_t PR_KEEP[] = { P_LDCFG, P_SCAN, P_END };
 static const uint8_t PR_START[] = { P_LDCFG, P_END };
 static const uint8_t PR_CHECK[] = { P_CHECK, P_END };
 static const uint8_t *const PROG[] = { 0, PR_SAVE, PR_SAVEAS, PR_OPEN, PR_NEW, PR_CFG, PR_DEL, PR_AUTO, 0, 0,
@@ -375,8 +375,9 @@ static void start_job(uint8_t job, const uint8_t *prog);
 static void step(void);
 
 /* Spec 10.5 at start: a temp file left behind becomes the file if that is missing, else it goes. A temp song only
- * once its CRC chunk checks (J_CHECK: a write cut before its end is removed); a temp settings file as it is (a bad
- * one reads as no settings file: SETTINGS.CFG is checked when read). With no file area a temp song stays. */
+ * once its CRC chunk checks (J_CHECK: a write cut before its end is removed); a temp settings file as it is
+ * (SETTINGS.CFG is checked when read: a bad one says BAD FILE at the come-back, and the settings are not written in
+ * that run). With no file area a temp song stays. */
 static void recover(const char *tmp, const char *path)
 {
     if (xpath(ESX_F_OPEN, tmp, ESX_MODE_READ))
@@ -473,7 +474,7 @@ static uint8_t cfg_parse(void)
             return 0;
         if (!memcmp(t, "OPTS", 4) && n == 1 && *fa_ptr(off) <= 4) {
             files_opts = *fa_ptr(off);
-        } else if (!memcmp(t, "NAME", 4) && n < 256) {
+        } else if (!memcmp(t, "NAME", 4) && n < 256 && F.job != J_KEEP) {   /* J_KEEP: the name keep() left */
             get(off, F.path, n);
             set_name(F.path, (uint8_t)n);
             F.named = 1;
@@ -536,8 +537,11 @@ static void fail(const char *m)
         cnr(0);
     if (F.ph == P_NAME || F.ph == P_MKCFG)
         F.cfgfail = 1;
-    if (F.ph == P_LDCFG || F.ph == P_CHECK) {   /* no settings file, or a bad one: the defaults; a temp song gone */
-        if (F.job == J_BACK && F.st) {     /* the come-back: any failure but no file (F.st 0) keeps the file */
+    /* P_LDCFG: no settings file (F.st 0): the defaults. Any other failure of a come-back (LOAD ERROR, BAD FILE, NEWER
+     * FILE) keeps the file: no settings write in this run, and the next start reads it again (J_START and J_CHECK
+     * set nothing). P_CHECK: the temp song gone */
+    if (F.ph == P_LDCFG || F.ph == P_CHECK) {
+        if (F.st && (F.job == J_BACK || F.job == J_KEEP)) {
             F.cfgbad = 1;
             say(m);
         }
@@ -868,7 +872,7 @@ static void step(void)
                 next();
                 break;
             }
-            if (F.job != J_BACK) {                  /* the Pi takes the settings only when fresh */
+            if (F.job == J_START) {                 /* no Pi yet: the come-back gives it the settings */
                 next();
                 break;
             }
@@ -1008,11 +1012,22 @@ void files_start(void)
         while (F.job)
             step();
     }
-    files_age = F.name[0] ? FILES_AGE_FILE : FILES_AGE_NONE;
+    files_age = FILES_AGE_NONE;                     /* (an if, not a ternary: 19 bytes less in this bank) */
     if (F.name[0]) {
+        files_age = FILES_AGE_FILE;
         fn_path(F.path, F.name, FN_EXT);
         recover(TMP_SONG, F.path);
     }
+}
+
+/* The come-back to a Pi that is not fresh (nextboxd ran on, or a change reached it before the come-back): it takes
+ * SETTINGS.CFG again; the name of the file kept only for a song it took or saved since nextboxd started
+ * (SLS_CHG_SAVED not 0), else its song is not that file, which is never written: the scan names it */
+static void keep(void)
+{
+    if (!app_view.chg_saved)
+        F.name[0] = 0;
+    start_job(J_KEEP, PR_KEEP);
 }
 
 static void frame(void)
@@ -1050,19 +1065,20 @@ static void frame(void)
             F.fresh = 1;                            /* once for this fresh Pi, whatever comes of it */
             start_job(J_BACK, PR_BACK);
         } else {
-            start_job(J_KEEP, PR_KEEP);
+            keep();
         }
         return;
     }
     t = IDLE[files_opts];
     if (t && SL_UNSAVED(v) && F.idle >= t && !app_again && app_screen != SCREEN_OPEN && app_screen != SCREEN_SAVEAS)
         start_job(FJ_AUTO, PR_AUTO);
-    /* the settings: only with a song name, because a come-back that ended with no name may not have taken
-     * SETTINGS.CFG back, and a write then would replace the sounds of the player on the card with the empty ones of
-     * a fresh Pi; never after a come-back that could not read it (F.cfgbad); not on OPEN (the rename moves its
-     * folder places); not in the frames a key needs to reach the state (a play key that cancelled it); after a
-     * failure again only for a name, after RETRY_FRAMES */
-    else if (F.name[0] && !F.cfgbad && app_screen != SCREEN_OPEN &&
+    /* the settings: only with a song name, a second guard (every come-back takes SETTINGS.CFG first): a come-back
+     * that ended with no name may not have taken it back, and a write then would replace the sounds of the player
+     * on the card with the empty ones of a fresh Pi; after a come-back that could not read it (F.cfgbad) the job
+     * starts and the cfg label of next ends it; not on OPEN (the rename moves its folder places); not in the frames
+     * a key needs to reach the state (a play key that cancelled it); after a failure again only for a name, after
+     * RETRY_FRAMES */
+    else if (F.name[0] && app_screen != SCREEN_OPEN &&
              F.idle >= (F.cfgfail ? RETRY_FRAMES : BACK_FRAMES) && (!F.named || (!F.cfgfail && SL_CFG_UNSAVED(v))))
         start_job(J_ACFG, PR_CFG);
 }
@@ -1127,11 +1143,11 @@ static uint8_t playkey(act_t a)
 }
 
 /* A job files.c started by itself, which a play key never waits for: the autosave and the settings write give way
- * (cancelled), the folder scan of a come-back to a Pi that is not fresh goes on beside it. The come-back to a fresh
- * Pi holds the key (a take refused while playing would make a new song of it). */
+ * (cancelled). A come-back holds the key: the Pi refuses a take while playing (a fresh Pi would make a new song of
+ * it, one that is not fresh would leave the settings unread and unwritten for the run). */
 static uint8_t own(void)
 {
-    return F.job == FJ_AUTO || F.job == J_ACFG || F.job == J_KEEP;
+    return F.job == FJ_AUTO || F.job == J_ACFG;
 }
 
 void files_key(act_t a)
