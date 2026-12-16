@@ -560,8 +560,8 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         S.help_msg = 0;
         S.dirty = 1;
     }
-    if (!about && !S.ok && S.tiles == 1 && !S.redo && !S.dirty)
-        return;                   /* the frame drawn stays until the first image of HOME */
+    if (!about && !S.ok && S.tiles == 1 && (!S.bare || (!S.redo && !S.dirty)))
+        return;                   /* the screen drawn stays until the next image of HOME */
     if (t != S.theme)
         S.redo = 1;
     if (S.redo) {

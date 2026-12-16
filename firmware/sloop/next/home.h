@@ -13,8 +13,9 @@
  * Its keys: semicolon and double quote change the tab (a tab of the Next only: the image holds all four), UP and DOWN
  * pick the row, LEFT and RIGHT send SLC_PAGE (SLG_B_HOME, tab x 4 + row, one step: SLOOP moves one value a command,
  * the sign only), 0 steps the row (OCT+ on the FM-1) or, on ABOUT (an action, SLG_VF_ACTION), opens ABOUT; 1 or
- * BREAK goes back to TRACKS. The note keys do not play (HOME_KL). The first draw waits for the first image of HOME
- * (the screen before stays until it comes), and an image of another button is never drawn.
+ * BREAK goes back to TRACKS. The note keys do not play (HOME_KL). The first draw clears the screen and draws the rules,
+ * the help rows, the status bar and the title HOME until the first image of HOME comes,
+ * and an image of another button is never drawn.
  *
  * ABOUT is the text of the Next, in the order of row 176 as the owner changed it at O2 (design B of the O2 mockup,
  * without FOR THE SPECTRUM NEXT): the logo (12 x 6 tiles, its own colours) and beside it NEXTBOX at 2 x (the app font

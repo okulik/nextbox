@@ -523,6 +523,11 @@ static void test_first_draw_frames_before_image(void)
     draw();
     CHECK(host_cells > 0 && host_ch[10][40] == 0);            /* the screen before is gone */
     CHECK(host_ch[LC_RULE_Y][0] == TL_RULE && at(PG_HINT_X, PG_HINT_Y, "UP DOWN PICK") && !at(2, 2, "ENV"));
+    CHECK(memcmp(host_tdef[PG_TBOX3], before[0], 32) == 0);   /* the frame defines no image tiles */
+    pages_status("NO PI");
+    draw();
+    CHECK(at(1, LC_BAR_Y, "NO PI"));
+    pages_status(0);
     env();
     post();
     draw();

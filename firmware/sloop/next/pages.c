@@ -1271,6 +1271,7 @@ void pages_open(uint8_t btn)
     flush();
     pages_btn = btn;
     pages_seq = S.ok = S.shown = S.framed = S.frame = S.help_t = S.pend = 0;
+    S.play = 0xFF;                /* the transport tiles are defined by the first draw */
     S.want = btn;
     S.redo = 1;
 }
@@ -1396,6 +1397,11 @@ void pages_draw(const sl_view_t *v, uint8_t full)
             row(LC_RULE_Y, v);
             row(PG_HINT_Y, v);
         }
+        y = v && (v->flags & SLS_F_PLAYING);
+        if (y != S.play)
+            transport(y);
+        row(LC_BAR_Y, v);         /* the status bar and the steps, not the footer text (it reads the image) */
+        row(LC_FSTEP_Y, v);
         return;
     }
     if (S.ok && S.frame != S.fdrawn)
@@ -1491,6 +1497,7 @@ void pages_leave(void)
 {
     flush();
     pages_seq = S.shown = S.framed = S.ok = S.pend = 0;
+    S.play = 0xFF;
     if (!TH_SCREEN(app_screen))
         scr_styles(scr_styles_m2);
 }
