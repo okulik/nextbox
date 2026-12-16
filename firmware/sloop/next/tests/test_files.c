@@ -1833,6 +1833,124 @@ static void test_cancelled_cfg_waits_for_state(void)
     CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 2 && !SL_CFG_UNSAVED(&app_view));
 }
 
+/* A song never saved (SONG-001, no file) still gets its settings written once they change */
+static void test_cfg_written_for_unsaved_song(void)
+{
+    int n;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    files_start();
+    attach(0);
+    run(300);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(!esx_fake_exists(SONG1));
+    n = count_op(SLC_FILE, SLF_CFG_SAVED);
+    app_view.cfg_chg++;
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_CFG_SAVED) == n + 1);
+    CHECK(!SL_CFG_UNSAVED(&app_view));
+    CHECK(!esx_fake_exists(SONG1));
+}
+
+/* No settings write before a fresh Pi took SETTINGS.CFG back, and none after a come-back that ended with no name */
+static void test_cfg_write_waits_for_comeback(void)
+{
+    static uint8_t cfg[8000];
+    uint32_t n;
+    int i;
+
+    /* (a) a HOME change before the Pi came back: the take first */
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    esx_fake_put(CFG, cfg, make_cfg(cfg, 2, "MY TUNE"));
+    esx_fake_put(DIR "/MY TUNE.nxb", pi_song, SONG_LEN);
+    files_start();
+    app_view.cfg_chg++;
+    attach(1);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 1);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0 ||
+          first_op(SLC_FILE, SLF_TAKE_CFG) < first_op(SLC_FILE, SLF_MAKE_CFG));
+    /* (b) the read of SETTINGS.CFG fails, the song is missing, the scan fails: no name, and no write */
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    n = make_cfg(cfg, 0, "MY TUNE");            /* autosave OFF: no save of the new song names one */
+    esx_fake_put(CFG, cfg, n);
+    files_start();
+    esx_fake_fail_at(1, 6);                     /* the open of SETTINGS.CFG: an I/O error */
+    attach(1);
+    for (i = 0; i < 300 && count_op(SLC_TOOL, SLT_NEWSONG) != 1; i++)
+        frame();
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1);
+    esx_fake_fail_at(1, 6);                     /* the F_OPENDIR of the scan */
+    run(300);
+    CHECK(said("NO CARD"));                     /* (the title still reads MY TUNE) */
+    app_view.cfg_chg++;
+    run(2000);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 0);
+    CHECK(same(CFG, cfg, n));
+}
+
+/* A SETTINGS.CFG the come-back cannot read (an I/O error, not a missing file) holds the sounds of the player: no
+ * settings write replaces it for the rest of the run, by itself or by a SAVE */
+static void test_cfg_unreadable_never_overwritten(void)
+{
+    static uint8_t cfg[8000];
+    uint32_t n;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    n = make_cfg(cfg, 2, "MY TUNE");
+    esx_fake_put(CFG, cfg, n);
+    pi_cfg[100] ^= 0xFF;                        /* the sounds of the fresh Pi are not those of the card */
+    esx_fake_put(DIR "/MY TUNE.nxb", pi_song, SONG_LEN);
+    files_start();
+    esx_fake_fail_at(1, 6);                     /* the open of SETTINGS.CFG by the come-back: an I/O error */
+    attach(1);
+    run(300);
+    CHECK(said("LOAD ERROR"));
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 0);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_SONG) == 1);
+    app_view.cfg_chg++;
+    run(2000);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0);
+    CHECK(same(CFG, cfg, n));
+    unsaved();
+    CHECK(files_request(FJ_SAVE, 0) == FR_STARTED);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_SAVED) == 1);  /* the song is saved, the settings are not */
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == 0);
+    CHECK(same(CFG, cfg, n));
+}
+
+/* No SETTINGS.CFG on the card: the come-back goes on with the defaults, and the settings are written */
+static void test_cfg_missing_still_defaults(void)
+{
+    int n;
+
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    files_start();
+    attach(1);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 0);
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1);
+    CHECK(!said("LOAD ERROR"));
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(esx_fake_exists(CFG));
+    n = count_op(SLC_FILE, SLF_MAKE_CFG);
+    app_view.cfg_chg++;
+    run(2000);
+    CHECK(count_op(SLC_FILE, SLF_MAKE_CFG) == n + 1);
+    CHECK(!SL_CFG_UNSAVED(&app_view));
+}
+
 int main(void)
 {
     RUN(test_save_writes_file);
@@ -1888,5 +2006,9 @@ int main(void)
     RUN(test_no_cfg_write_on_open);
     RUN(test_saved_sent_when_ring_full);
     RUN(test_cancelled_cfg_waits_for_state);
+    RUN(test_cfg_written_for_unsaved_song);
+    RUN(test_cfg_write_waits_for_comeback);
+    RUN(test_cfg_unreadable_never_overwritten);
+    RUN(test_cfg_missing_still_defaults);
     T_DONE();
 }

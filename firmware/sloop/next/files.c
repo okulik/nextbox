@@ -159,6 +159,8 @@ typedef struct {
     uint8_t cfgfail;              /* a settings save failed: by itself again only for a name (RETRY_FRAMES), or
                                      after the next attach or save */
     uint8_t pre;                  /* P_NAME wrote the settings in this job (P_MKCFG has nothing more to write) */
+    uint8_t cfgbad;               /* the come-back failed to read SETTINGS.CFG (not a missing file): the sounds of
+                                     the player may be in it, so no settings write for the rest of the run */
     uint8_t back;                 /* frames to the come-back job after an attach, 0 none */
     uint8_t fresh;                /* the come-back job ran for this fresh Pi (cleared when the Pi is not fresh) */
     uint8_t held;                 /* hold is a key held back */
@@ -535,6 +537,10 @@ static void fail(const char *m)
     if (F.ph == P_NAME || F.ph == P_MKCFG)
         F.cfgfail = 1;
     if (F.ph == P_LDCFG || F.ph == P_CHECK) {   /* no settings file, or a bad one: the defaults; a temp song gone */
+        if (F.job == J_BACK && F.st) {     /* the come-back: any failure but no file (F.st 0) keeps the file */
+            F.cfgbad = 1;
+            say(m);
+        }
         next();
         return;
     }
@@ -606,6 +612,8 @@ static void next(void)
             if (app_screen == SCREEN_OPEN || (F.named && (F.pre || !SL_CFG_UNSAVED(&app_view))))
                 continue;
         cfg:
+            if (F.cfgbad)                           /* a SETTINGS.CFG the come-back could not read stays */
+                continue;
             F.kind = SLF_K_CFG;
             F.tgt = PATH_CFG;
             F.tmpp = TMP_CFG;
@@ -804,10 +812,13 @@ static void step(void)
 
     /* ---- a load ---- */
     case L_OPEN:
-        if (xpath(ESX_F_OPEN, F.tgt, ESX_MODE_READ))
+        e = xpath(ESX_F_OPEN, F.tgt, ESX_MODE_READ);
+        if (e) {
+            F.st = (uint8_t)(e - ESX_ENOENT);       /* 0 no such file: fail tells it from a read error */
             fail(M_LOAD);
-        else
+        } else {
             F.st = L_STAT;
+        }
         break;
     case L_STAT:
         p = fa_ptr(SCRATCH);
@@ -1046,10 +1057,13 @@ static void frame(void)
     t = IDLE[files_opts];
     if (t && SL_UNSAVED(v) && F.idle >= t && !app_again && app_screen != SCREEN_OPEN && app_screen != SCREEN_SAVEAS)
         start_job(FJ_AUTO, PR_AUTO);
-    /* the settings: not on OPEN (the rename moves its folder places); not in the frames a key needs to reach the
-     * state (a play key that cancelled it); after a failure again only for a name, after RETRY_FRAMES */
-    else if (F.name[0] && app_screen != SCREEN_OPEN && F.idle >= (F.cfgfail ? RETRY_FRAMES : BACK_FRAMES) &&
-             (!F.named || (!F.cfgfail && SL_CFG_UNSAVED(v))))
+    /* the settings: only with a song name, because a come-back that ended with no name may not have taken
+     * SETTINGS.CFG back, and a write then would replace the sounds of the player on the card with the empty ones of
+     * a fresh Pi; never after a come-back that could not read it (F.cfgbad); not on OPEN (the rename moves its
+     * folder places); not in the frames a key needs to reach the state (a play key that cancelled it); after a
+     * failure again only for a name, after RETRY_FRAMES */
+    else if (F.name[0] && !F.cfgbad && app_screen != SCREEN_OPEN &&
+             F.idle >= (F.cfgfail ? RETRY_FRAMES : BACK_FRAMES) && (!F.named || (!F.cfgfail && SL_CFG_UNSAVED(v))))
         start_job(J_ACFG, PR_CFG);
 }
 
