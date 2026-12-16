@@ -40,7 +40,7 @@ The piano keys play no notes on HOME, and the tempo keys pick the tab in place o
 
 Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the music
 is stopped, whatever song is open, so they come back at the next start. After a card error (`NO CARD`) leaves the song
-without a name, the write waits until the song has a name again, after a save, say. The autosave time is on SAVE's
+without a name (the header shows none), the write waits until the song has a name again, after a save, say. The autosave time is on SAVE's
 FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
 
 At every start, Nextbox gives the Pi the settings on the card, also when nextboxd still runs from the run before. So a

@@ -982,7 +982,7 @@ static void step(void)
         break;
     default:                                        /* N_SEND */
         if (send(SLC_TOOL, SLT_NEWSONG, 0)) {
-            F.name[0] = 0;
+            set_name(F.name, 0);                    /* no name, no title (a scan that fails names nothing) */
             files_age = FILES_AGE_NONE;
             next();
         } else if (++F.wait > WAIT_FRAMES) {

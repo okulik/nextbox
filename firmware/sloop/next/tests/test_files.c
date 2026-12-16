@@ -654,6 +654,19 @@ static void test_scan_error_is_no_card_and_names_nothing(void)
     CHECK(count_op(SLC_FILE, SLF_MAKE_SONG) == 0);
 }
 
+/* A new song whose scan meets a card error has no name: the title shows none, not the name of the song before */
+static void test_new_song_scan_error_clears_title(void)
+{
+    setup();
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    esx_fake_fail_at(1, 6);                     /* the F_OPENDIR of the scan: an I/O error */
+    CHECK(files_request(FJ_NEW, 0) == FR_STARTED);
+    run(300);
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1);
+    CHECK(said("NO CARD"));
+    CHECK(files_title[0] == 0 && files_age == FILES_AGE_NONE);
+}
+
 /* The entries of a folder (. and .. too), through the fake itself */
 static uint16_t entries(const char *dir)
 {
@@ -2098,6 +2111,7 @@ int main(void)
     RUN(test_fresh_install_autosave_makes_songs);
     RUN(test_scan_enoent_is_no_folder_too);
     RUN(test_scan_error_is_no_card_and_names_nothing);
+    RUN(test_new_song_scan_error_clears_title);
     RUN(test_old_sloop_folder_ignored);
     RUN(test_save_fails_at_each_call);
     RUN(test_card_full_message);
