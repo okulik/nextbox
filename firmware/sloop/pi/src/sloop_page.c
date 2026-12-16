@@ -191,6 +191,17 @@ static uint8_t pg_wbits(uint32_t t, uint32_t u)
     return (uint8_t)((t < SLG_TEXT_LEN ? t : SLG_TEXT_LEN) << SLG_VF_TMAX_SHIFT |
                      (u < SLG_UNIT_LEN ? u : SLG_UNIT_LEN) << SLG_VF_UMAX_SHIFT);
 }
+/* param_format, but SLOOP shows the drum level (GLO DRUMS LVL, 0..127) as a percentage on its other screens
+ * (ui_studio.c: song.g[G_DRLVL] * 100 / 127), so here too: the text in decimal, no unit */
+static void pg_format(const param_desc_t *d, int32_t v, char text[16], const char **unit)
+{
+    if (d != &GP[G_DRLVL]) {
+        param_format(d, v, text, unit);
+        return;
+    }
+    snprintf(text, 16, "%d", (int)(v * 100 / 127));
+    *unit = "";
+}
 static uint8_t pg_widths_fresh(const param_desc_t *d)
 {
     uint32_t t = 0, u = 0;
@@ -198,7 +209,7 @@ static uint8_t pg_widths_fresh(const param_desc_t *d)
     char text[16];
     const char *unit;
     for (v = d->min; v <= d->max; v++) {
-        param_format(d, v, text, &unit);
+        pg_format(d, v, text, &unit);
         if (strlen(text) > t)
             t = (uint32_t)strlen(text);
         if (strlen(unit) > u)
@@ -287,7 +298,7 @@ static void pg_value(const page_t *pg, uint32_t s, uint8_t *v)
         v[SLG_V_FLAGS] = SLG_VF_EMPTY;
         return;
     }
-    param_format(d, *vp, text, &unit);
+    pg_format(d, *vp, text, &unit);
     core_page_text((char *)v + SLG_V_LABEL, d->label, SLG_LABEL_LEN);
     core_page_text((char *)v + SLG_V_TEXT, text, SLG_TEXT_LEN);
     core_page_text((char *)v + SLG_V_UNIT, unit, SLG_UNIT_LEN);
@@ -508,7 +519,7 @@ int core_pg_value(uint32_t i, uint32_t slot, char label[16], char text[16], char
     const param_desc_t *d = i < NPAGES && slot < 4u ? page_desc(&PAGES[i], slot, &vp) : 0;
     label[0] = text[0] = unit[0] = 0;
     if (!d) return 0;
-    param_format(d, *vp, text, &u);
+    pg_format(d, *vp, text, &u);
     str_cpy(label, d->label, 16);
     str_cpy(unit, u, 8);
     return 1;

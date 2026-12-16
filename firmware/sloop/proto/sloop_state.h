@@ -36,7 +36,7 @@
 #define SLS_TF_MUTE  0x01
 #define SLS_TF_STEPS 0x02  /* the pattern has a step on */
 #define SLS_T_SOUND  2     /* u16: tracks 0..2 the bank row (sloop_bank.h) or SLS_SOUND_NONE; track 3 the kit */
-#define SLS_T_LEVEL  4     /* i16 */
+#define SLS_T_LEVEL  4     /* i16; track 3: the drum level SL_G_DRLVL */
 #define SLS_T_PAN    6     /* i16 */
 #define SLS_T_SLEN   8     /* i16: the pattern length in steps */
 #define SLS_T_POS    10    /* i8: the step playing, -1 when stopped; 11..15 zero */

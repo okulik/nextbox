@@ -139,6 +139,12 @@ uint8_t sloop_command(const uint8_t cmd[8])
             for (uint32_t k = 0; k < SLC_DRUMS; k++) core_set_param(k, SL_P_SCALE, v);
             return changed(0);
         }
+        if (a[0] == SLC_DRUMS && a[1] == SL_P_LEVEL) {
+            /* ported from ui_input.c:306-307 tracks_edit: the drum track's LVL is the drum level G_DRLVL (GLO >
+             * DRUMS), whose range clamps; the track's own P_LEVEL stays */
+            core_set_global(SL_G_DRLVL, arg16(a + 3) + (a[2] == SLC_MODE_ADD ? core_global(SL_G_DRLVL) : 0));
+            return changed(0);
+        }
         core_set_param(a[0], a[1], arg16(a + 3) + (a[2] == SLC_MODE_ADD ? core_param(a[0], a[1]) : 0));
         return changed(0);
     case SLC_SOUND:
@@ -321,7 +327,7 @@ uint16_t sloop_state(uint8_t *buf, uint16_t max, uint8_t *ver)
         core_steps(k, t + SLS_T_OCC);
         for (int i = 0; i < 8; i++) steps |= t[SLS_T_OCC + i];
         t[SLS_T_FLAGS] = (uint8_t)((core_param(k, SL_P_MUTE) ? SLS_TF_MUTE : 0) | (steps ? SLS_TF_STEPS : 0));
-        put16(t + SLS_T_LEVEL, core_param(k, SL_P_LEVEL));
+        put16(t + SLS_T_LEVEL, k == SLC_DRUMS ? core_global(SL_G_DRLVL) : core_param(k, SL_P_LEVEL));
         put16(t + SLS_T_PAN, core_param(k, SL_P_PAN));
         put16(t + SLS_T_SLEN, core_param(k, SL_P_SLEN));
         t[SLS_T_POS] = (uint8_t)(int8_t)core_pos(k);

@@ -143,6 +143,39 @@ static uint64_t param_level_body(void)
 }
 static void test_param_level(void) { CHECK_FRESH(param_level_body); }
 
+/* track 4 (the drums): its LVL on TRACKS is the drum level SL_G_DRLVL, as SLOOP ui_input.c:306-307 tracks_edit */
+static uint64_t drum_track_level_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_PARAM, 3, SL_P_LEVEL, SLC_MODE_SET, 64, 0) == NBNX_RS_OK);
+    read_state(s);
+    CHECK(core_global(SL_G_DRLVL) == 64 && i16(s, SLS_TRK(3) + SLS_T_LEVEL) == 64);
+    CHECK(core_param(3, SL_P_LEVEL) == SL_P_LEVEL_DEF);          /* 104: untouched */
+    CHECK(slc(SLC_PARAM, 3, SL_P_LEVEL, SLC_MODE_ADD, LO(-4), HI(-4)) == NBNX_RS_OK);
+    CHECK(core_global(SL_G_DRLVL) == 60);
+    return fresh_ok();
+}
+static void test_drum_track_level(void) { CHECK_FRESH(drum_track_level_body); }
+
+static uint64_t drum_level_add_clamps_body(void)
+{
+    uint8_t s[SLS_LEN];
+    setup();
+    CHECK(slc(SLC_PARAM, 3, SL_P_LEVEL, SLC_MODE_SET, 3, 0) == NBNX_RS_OK);
+    CHECK(slc(SLC_PARAM, 3, SL_P_LEVEL, SLC_MODE_ADD, LO(-10), HI(-10)) == NBNX_RS_OK);
+    read_state(s);
+    CHECK(core_global(SL_G_DRLVL) == 0 && i16(s, SLS_TRK(3) + SLS_T_LEVEL) == 0);
+    CHECK(core_param(3, SL_P_LEVEL) == SL_P_LEVEL_DEF);
+    CHECK(slc(SLC_PARAM, 3, SL_P_LEVEL, SLC_MODE_SET, 120, 0) == NBNX_RS_OK);
+    CHECK(slc(SLC_PARAM, 3, SL_P_LEVEL, SLC_MODE_ADD, 20, 0) == NBNX_RS_OK);
+    read_state(s);
+    CHECK(core_global(SL_G_DRLVL) == 127 && i16(s, SLS_TRK(3) + SLS_T_LEVEL) == 127);
+    CHECK(core_param(3, SL_P_LEVEL) == SL_P_LEVEL_DEF);
+    return fresh_ok();
+}
+static void test_drum_level_add_clamps(void) { CHECK_FRESH(drum_level_add_clamps_body); }
+
 static uint64_t badargs_body(void)
 {
     static const uint8_t bad[][6] = {
@@ -231,7 +264,7 @@ static uint64_t state_layout_body(void)
         const uint8_t *t = s + SLS_TRK(k);
         CHECK(t[SLS_T_ENGINE] == engine[k]);
         CHECK(t[SLS_T_FLAGS] == 0);
-        CHECK(i16(t, SLS_T_LEVEL) == SL_P_LEVEL_DEF && i16(t, SLS_T_PAN) == SL_P_PAN_DEF);
+        CHECK(i16(t, SLS_T_LEVEL) == (k == 3 ? SL_G_DRLVL_DEF : SL_P_LEVEL_DEF) && i16(t, SLS_T_PAN) == SL_P_PAN_DEF);
         CHECK(i16(t, SLS_T_SLEN) == SL_P_SLEN_DEF);
         CHECK((int8_t)t[SLS_T_POS] == -1);
         for (int i = 11; i < SLS_T_OCC + 8; i++) CHECK(t[i] == 0);
@@ -412,6 +445,8 @@ int main(void)
     RUN(test_kit_add_wraps);
     RUN(test_global_bpm);
     RUN(test_param_level);
+    RUN(test_drum_track_level);
+    RUN(test_drum_level_add_clamps);
     RUN(test_badargs);
     RUN(test_transport_toggle);
     RUN(test_state_layout);

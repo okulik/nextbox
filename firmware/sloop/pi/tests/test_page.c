@@ -607,6 +607,33 @@ static uint64_t widths_numeric_body(void)
 }
 static void test_widths_numeric(void) { CHECK_FRESH(widths_numeric_body); }
 
+/* GLO DRUMS LVL is SL_G_DRLVL as a percentage (v * 100 / 127), as the other screens show it; no unit */
+static uint64_t glo_drum_level_percent_body(void)
+{
+    static const struct { int32_t v; const char *text; } T[] = {{31, "24"}, {127, "100"}, {0, "0"}};
+    setup();
+    uint32_t pg = (uint32_t)page_index("DRUMS");
+    CHECK(page_index("DRUMS") >= 0);
+    uint32_t slot = 0;
+    char l[16], tx[16], un[8];
+    for (slot = 0; slot < 4; slot++)
+        if (core_pg_value(pg, slot, l, tx, un) && strcmp(l, "LVL") == 0) break;
+    CHECK(slot < 4);
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
+        core_set_global(SL_G_DRLVL, T[i].v);
+        int c = card_of(SLG_B_GLO, "DRUMS");
+        CHECK(c >= 0);
+        const uint8_t *v = 0;
+        for (uint32_t s = 0; c >= 0 && s < 4 && !v; s++)
+            if (field_eq(val((uint32_t)c, s) + SLG_V_LABEL, "LVL", SLG_LABEL_LEN)) v = val((uint32_t)c, s);
+        CHECK(v && field_eq(v + SLG_V_TEXT, T[i].text, SLG_TEXT_LEN) && field_eq(v + SLG_V_UNIT, "", SLG_UNIT_LEN));
+        CHECK(v && v[SLG_V_FLAGS] == core_pg_widths(pg, slot, 0) && tmax(v) == 3 && umax(v) == 0);
+        CHECK(core_pg_value(pg, slot, l, tx, un) && strcmp(tx, T[i].text) == 0 && un[0] == 0);
+    }
+    return fresh_ok();
+}
+static void test_glo_drum_level_percent(void) { CHECK_FRESH(glo_drum_level_percent_body); }
+
 /* name lists names_turn steps: ENV SYNC's note values (widest 1/64T, 5), CRUSH BITS 1..16 (2) and RATE (1.1K, 4, HZ);
  * ATK in ms and s again once ENV SYNC is off (another descriptor: its own widths) */
 static uint64_t widths_names_turn_body(void)
@@ -785,6 +812,7 @@ int main(void)
     RUN(test_image_length_and_max);
     RUN(test_page_text);
     RUN(test_widths_numeric);
+    RUN(test_glo_drum_level_percent);
     RUN(test_widths_names_turn);
     RUN(test_widths_unit_changes);
     RUN(test_widths_cache_matches_fresh);
