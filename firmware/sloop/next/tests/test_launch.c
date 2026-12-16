@@ -820,8 +820,9 @@ static void test_install_enter_goes_on(void)
           shows("NEXTBOXD RUNS UNTIL THE PI RESTARTS"));
 }
 
-/* BREAK on a failure: TRACKS without the Pi (NO PI as before, ENTER is REC); ENTER tries again from the console */
-static void test_install_break_goes_on_without_pi(void)
+/* BREAK on a failure: TRACKS without the Pi (NO PI as before); ENTER tries again from the console, and on TRACKS
+ * ENTER runs the launch again in the background (its text on the status bar), never with the files step */
+static void test_install_break_then_enter_retries(void)
 {
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
     iframe();
@@ -837,8 +838,41 @@ static void test_install_break_goes_on_without_pi(void)
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_GO_ON);
     CHECK(kbd_flags & KBD_F_NOTES);
-    app_link.nopi = 1;
-    CHECK(lframe(0) == 1 && launch_enter() == 0);
+    CHECK(LV.ui == LV_BREAK);
+    app_link.nopi = app_link.linked = 1;                /* linked: a REC would count */
+    CHECK(lframe(0) == 1);                              /* NO PI */
+    CHECK(launch_enter() == 1 && begins == 3 && LV.ui == LV_START && recs == 0);
+    CHECK(lframe(0) != LAUNCH_SHOWN);                   /* the status bar, not the install screen */
+    nbb.step = NBB_S_DONE;                              /* the retry ended well: still no files step */
+    lframe(0);
+    lframe(0);
+    CHECK(nbf_begins == 0);
+}
+
+/* ENTER again while the retry after BREAK runs: no second launch, no REC; once it failed, a new retry; dev: REC */
+static void test_enter_after_break_retries_once(void)
+{
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOATTACH;
+    iframe();
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_GO_ON && LV.ui == LV_BREAK);
+    app_link.nopi = app_link.linked = 1;
+    CHECK(launch_enter() == 1 && begins == 2 && LV.ui == LV_START);
+    lframe(0);
+    CHECK(launch_enter() == 1 && begins == 2 && recs == 0);   /* it runs: nothing */
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOATTACH;
+    lframe(0);
+    CHECK(launch_enter() == 1 && begins == 3 && recs == 0 && nbb.step == NBB_S_WAIT);   /* failed: once more */
+    CHECK(launch_enter() == 1 && begins == 3 && recs == 0);
+    lframe(0);
+    CHECK(nbf_begins == 0);
+    fresh();                                            /* dev: LV_OFF, linked: ENTER is REC */
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV && launch_choose() == LAUNCH_NONE);
+    app_link.linked = 1;
+    CHECK(LV.ui == LV_OFF && launch_enter() == 0 && recs == 1);
 }
 
 /* The question (row 244): both versions in capitals, cut at 24 characters, and the reason */
@@ -978,6 +1012,7 @@ static void test_nr7f_published_when_decided(void)
     iframe();
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
+    CHECK(LV.ui == LV_BREAK && launch_enter() == 1);   /* ENTER on TRACKS retries the install */
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* a failure as soon as the loader ran (STATE 1): the same */
     nbb.step = NBB_S_FAIL;
     nbb.err = NBB_E_FORMAT;
@@ -985,6 +1020,7 @@ static void test_nr7f_published_when_decided(void)
     iframe();
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 2 && nr7f == 77);
+    CHECK(LV.ui == LV_BREAK && launch_enter() == 1);   /* ENTER on TRACKS retries the install */
     {
         /* before the loader ran (no STATE seen): a release nextboxd of another version may still run, so BREAK
          * leaves NR 0x7F at 0xFF: TRACKS without the Pi, nothing attaches */
@@ -999,9 +1035,9 @@ static void test_nr7f_published_when_decided(void)
             iframe();
             keys(1, KC_BREAK);
             CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 1 && nr7f == 0xFF);
-            CHECK(LV.ui == LV_OFF && (kbd_flags & KBD_F_NOTES));
+            CHECK(LV.ui == LV_BREAK && (kbd_flags & KBD_F_NOTES));
             app_link.nopi = 1;
-            CHECK(lframe(0) == 1 && launch_enter() == 0);   /* NO PI, ENTER is REC */
+            CHECK(lframe(0) == 1 && launch_enter() == 1);   /* NO PI, ENTER retries the install */
         }
     }
     fresh();                                            /* the own NEX unreadable: the same, nothing attaches */
@@ -1011,6 +1047,9 @@ static void test_nr7f_published_when_decided(void)
     CHECK(launch_choose() == LAUNCH_INSTALL && nr7f_n == 1 && nr7f == 0xFF);
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_GO_ON && nr7f_n == 1 && nr7f == 0xFF);
+    CHECK(LV.ui == LV_OFF);
+    app_link.nopi = app_link.linked = 1;
+    CHECK(lframe(0) == 1 && launch_enter() == 0 && recs == 1 && begins == 0);   /* NO PI, ENTER is REC */
 }
 
 /* The first frame of an install draws the header, as ABOUT: the logo of 12 x 6 tiles (its 37 tiles defined), NEXTBOX
@@ -1242,7 +1281,7 @@ static void test_launch_runs_files_on_install(void)
     CHECK(iframe() == LAUNCH_GO_ON);
     for (i = 0; i < 20; i++)
         lframe(0);
-    CHECK(nbf_begins == 0 && LV.files == LV_F_NONE);
+    CHECK(nbf_begins == 0 && LV.files == LV_F_DONE);   /* not in this run: a retry runs no files step either */
 }
 
 /* A start that ends NBB_OK (the same version run again, the song deleted since): the same, in the background, the
@@ -1409,7 +1448,8 @@ int main(void)
     RUN(test_install_step_texts);
     RUN(test_install_failure_texts);
     RUN(test_install_enter_goes_on);
-    RUN(test_install_break_goes_on_without_pi);
+    RUN(test_install_break_then_enter_retries);
+    RUN(test_enter_after_break_retries_once);
     RUN(test_ask_texts);
     RUN(test_ask_enter_installs);
     RUN(test_ask_break_writes_nothing);

@@ -32,7 +32,9 @@
  *   Each frame (the install screen, then the main loop): launch_frame (bank 35), then lscreen_frame (bank 36) with
  *   what it returned; in the main loop the status bar shows LV.status while that value is not 0 (it changes with the
  *   text).
- * ENTER (ACT_REC) is launch_enter: while the app is not connected the retry of the launch, else SLC_REC.
+ * ENTER (ACT_REC) is launch_enter: while the app is not connected the retry of the launch, else SLC_REC. After BREAK
+ * on a failure (LV_BREAK) the retry runs the launch nbb holds, an install or a start, in the background (LV_START, its
+ * text in the status bar); after the own NEX could not be read (no mode, LV_OFF) ENTER stays SLC_REC.
  *
  * NR 0x7F (the page nextboxd finds the mailbox by): mb_open publishes it, and nextboxd attaches once APP_HB moves
  * (first in frame_wait, after launch_choose). For the install screen launch_choose takes it back (0xFF), so no running
@@ -45,9 +47,10 @@
  * (nbb.step NBB_S_DONE), or a start runs no more frames as it connected to a nextboxd that ran already before its line
  * began (LV_LINKED, nbb.lpos 0: the same version run again while its nextboxd still runs), the files of its payload
  * (platform nbfiles.h: the songs of the module) are copied into their folder on the card when missing, once a run.
- * Never in NBB_M_KEEP, never after a failure, never in dev. Main calls lfiles_frame first in each lframe: on the first
- * frame with no file job (filebusy 0) after that it begins (no esxDOS call), then it makes one nbf_frame a frame until
- * NBF_DONE, and passes filebusy 1 to launch_frame in those frames. While it runs (LAUNCH_FILES_RUN) main calls no
+ * Never in NBB_M_KEEP, never after a failure (nor in a retry after BREAK on one: BREAK sets LV_F_DONE), never in
+ * dev. Main calls lfiles_frame first in each lframe: on the first frame with no file job (filebusy 0) after that it
+ * begins (no esxDOS call), then it makes one nbf_frame a frame until NBF_DONE, and passes filebusy 1 to launch_frame
+ * in those frames. While it runs (LAUNCH_FILES_RUN) main calls no
  * files_frame and app_file starts no job, launch_enter makes no retry, and OPEN and SAVE AS (bank 32) read neither
  * their folder nor a header (the list waits, READING): the step and nbb share the NEX handle, and one esxDOS user runs
  * at a time. The one call left is the close of the folder when OPEN or SAVE AS is left mid-listing (open_list_stop),
@@ -80,18 +83,19 @@
 /* launch_install_frame */
 #define LAUNCH_BUSY    0      /* the install screen stays (launch_frame: LAUNCH_SHOWN) */
 #define LAUNCH_DONE    1      /* ENTER on INSTALLED: TRACKS, connected */
-#define LAUNCH_GO_ON   2      /* BREAK on a failure: TRACKS without the Pi (NO PI, ENTER is REC) */
+#define LAUNCH_GO_ON   2      /* BREAK on a failure: TRACKS without the Pi (NO PI, ENTER retries: LV_BREAK) */
 #define LAUNCH_RESET   3      /* a key after BREAK on the question: the Next soft-resets (NR 0x02 = 1) */
 #define LAUNCH_SHOWN   0xFF   /* launch_frame: the install screen stays */
 
 /* LV.ui: what the launch shows */
-#define LV_OFF     0          /* no launch: dev, or BREAK on an install failure */
+#define LV_OFF     0          /* no launch: dev, or BREAK after the own NEX could not be read */
 #define LV_ASK     1          /* the question (row 244) */
 #define LV_KEPT    2          /* BREAK on it: NOTHING CHANGED, a key resets */
 #define LV_INSTALL 3          /* the install screen: the steps, a failure, INSTALLED */
 #define LV_START   4          /* the background start: its text in the status bar while not connected */
 #define LV_LINKED  5          /* connected once: NO PI as before; a launch past its first line byte goes on to its
                                  end with no text; ENTER retries the start while not connected (once that ended) */
+#define LV_BREAK   6          /* BREAK on a failure of a launch that ran: as LV_OFF, but ENTER retries it */
 
 /* LV.files */
 #define LV_F_NONE  0          /* the files step has not begun */

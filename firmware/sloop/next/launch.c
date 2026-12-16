@@ -209,8 +209,9 @@ uint8_t launch_install_frame(void)
     } else if (nbb.step == NBB_S_FAIL) {
         if (k == KC_ENTER && nbb.mode) {   /* not after the own NEX could not be read (no mode): BREAK only */
             l_begin();
-        } else if (k == KC_BREAK) {
-            LV.ui = LV_OFF;           /* without the Pi: NO PI, ENTER is REC */
+        } else if (k == KC_BREAK) {   /* without the Pi: NO PI; ENTER retries a launch that ran (launch_enter), */
+            LV.ui = nbb.mode ? LV_BREAK : LV_OFF;   /* else it is REC */
+            LV.files = LV_F_DONE;     /* never the files step after a failure, a retry included */
             if (nbb.st)               /* attachable again, as a start, once the loader ran: it stopped any nextboxd */
                 nbb_hw_nr7f(app_page);   /* of another version; before that (101 to 104) one may run: none attaches */
             r = LAUNCH_GO_ON;
@@ -283,6 +284,7 @@ uint8_t launch_frame(uint8_t filebusy) __z88dk_fastcall
 
 uint8_t launch_enter(void)
 {
+    /* LV_BREAK: nbb.step NBB_S_FAIL, so the retry below, in the background (LV_START) */
     if (LV.ui == LV_OFF || app_link.pi_ok) {
         if (app_link.linked)          /* as main.c send: no command before nextboxd attached once */
             cr_send(SLC_REC, L_REC);
