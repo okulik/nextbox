@@ -127,7 +127,7 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | 27 | 54, 55 | `SB_DRUMS`, `SB_MODEL`, `SB_LMAP` | `drums.c`, `model.c`, `lmap.c`; the state buffers (`model_ram.asm`, 292 + 272 bytes) | 12,363 | 4,021 |
 | 29 | 58, 59 | `SB_NOTES` | `notes.c` (bank 28 is the shared page) | 11,412 | 4,972 |
 | 30 | 60, 61 | `SB_SONG` | `savel.c`, `song.c` (`song_ram.asm`), `lpunch.c`, `lroll.c`, `lkey.c`, `lmix.c`, `keybed.c` | 16,281 | 103 |
-| 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 602 + 34 bytes); limit 8,192 | 8,160 | 32 |
+| 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 602 + 34 bytes); limit 8,192 | 8,167 | 25 |
 | 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 13 bytes); limit 8,192 | 7,752 | 440 |
 | 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,805 | 1,763 |
 | 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,744 | 8,616 |

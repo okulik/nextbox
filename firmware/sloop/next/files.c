@@ -819,8 +819,9 @@ static void step(void)
     /* ---- a load ---- */
     case L_OPEN:
         e = xpath(ESX_F_OPEN, F.tgt, ESX_MODE_READ);
-        if (e) {
-            F.st = (uint8_t)(e - ESX_ENOENT);       /* 0 no such file: fail tells it from a read error */
+        if (e) {                                    /* 0 no such file or folder (NextZXOS: ESX_ENOTDIR for a
+                                                       missing folder): fail tells it from a read error */
+            F.st = e == ESX_ENOTDIR ? 0 : (uint8_t)(e - ESX_ENOENT);
             fail(M_LOAD);
         } else {
             F.st = L_STAT;

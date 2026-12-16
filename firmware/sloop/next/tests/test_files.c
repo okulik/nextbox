@@ -1987,6 +1987,22 @@ static void test_cfg_missing_still_defaults(void)
     CHECK(!SL_CFG_UNSAVED(&app_view));
 }
 
+/* No C:/NEXTBOX folder, as NextZXOS answers it (ESX_ENOTDIR on the open of SETTINGS.CFG): no settings file, the
+ * defaults, and the settings file written; not an unreadable one */
+static void test_cfg_enotdir_is_missing(void)
+{
+    setup_bare();
+    files_start();
+    esx_fake_fail_at(1, ESX_ENOTDIR);           /* the open of SETTINGS.CFG by the come-back */
+    attach(1);
+    run(300);
+    CHECK(!said("LOAD ERROR"));
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 0);
+    CHECK(count_op(SLC_TOOL, SLT_NEWSONG) == 1);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(esx_fake_exists(CFG));
+}
+
 /* The file at path starts with the n bytes at p */
 static uint8_t same_head(const char *path, const uint8_t *p, uint32_t n)
 {
@@ -2161,6 +2177,7 @@ int main(void)
     RUN(test_cfg_write_waits_for_comeback);
     RUN(test_cfg_unreadable_never_overwritten);
     RUN(test_cfg_missing_still_defaults);
+    RUN(test_cfg_enotdir_is_missing);
     RUN(test_change_before_comeback_keeps_card);
     RUN(test_dropped_name_reads_not_saved);
     RUN(test_restart_after_unreadable_cfg);
