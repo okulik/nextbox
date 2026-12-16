@@ -29,7 +29,8 @@ plays says `STOP THE SONG FIRST`. Arming REC switches song mode off, to LOOP.
 ## REC READY
 
 REC READY waits for you to start. It shows a red ring that blinks, three lines that say how to start, the four tracks
-with the armed one framed in red, and four dials.
+with the armed one framed in red, and four dials. The header is that of TRACKS: while the song is stopped, LOOP stands
+in place of the bar and beat, and the section badges light the section last played, as on TRACKS (chapter 8).
 
 ![REC READY: ENTER while stopped](images/rec-ready.png)
 
@@ -86,7 +87,8 @@ With MODE set to TEMPO, an empty song records at the tempo set, as a song with n
 
 - On a synth track, the notes with their lengths, and chords. A track whose VOICE is POLY ([chapter 7](07-sounds.md))
   records up to four notes a step. A MONO, LEG or UNI track records one note at a time; a key over a held
-  one replaces it. Set VOICE to POLY for chords.
+  one replaces it, and the first time it does, the bottom line says `MONO: SET VOICE POLY`. Set VOICE to POLY for
+  chords.
 - On the drum track, the hits with their levels: GHOST, NORM or HARD, as you played them
   ([chapter 5](05-playing-live.md)).
 - Rolls (chapter 5), as ratchets: repeats inside a step.
@@ -199,7 +201,8 @@ and the sounds, on one screen.
 
 ![DRUMS (S+4, then C+S): the grid, KIT and SOUND of the drum track](images/drums.png)
 
-The band at the top shows the kit's number and name, 16 HOUSE in the picture. Each row of the grid is a drum, named on
+The header is that of TRACKS, with the section playing lit (C in the picture), and the kit's name on the right. The
+band under it shows the kit's number and name, 16 HOUSE in the picture. Each row of the grid is a drum, named on
 the left; a hit's colour is its level (GHOST dim, SOFT mid, NORM orange, HARD white), with a notch for each extra
 ratchet. The selected drum has an orange marker. A name flashes orange when its pad plays, and a small orange square
 by the marker shows a drum whose sound you changed.

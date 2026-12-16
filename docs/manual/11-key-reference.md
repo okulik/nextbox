@@ -22,17 +22,17 @@ Every key of Nextbox on one page. S+ is `SYMBOL SHIFT` held, C+ is `CAPS SHIFT` 
 | **MIX** `S+G` | `1`-`4` mute · `Q`-`R` solo · `A` fill while held · `S` fill the next bar · `V` tap the tempo · dials the four levels |
 | **STEPS** `S+S` | `1`-`4` `Q`-`R` `A`-`F` `Z`-`V` tap: set or clear a step, hold: edit it · `5`-`8` steps 1-16 to 49-64 · `DELETE` with a step held: clear its nudge, locks, fill |
 | **ERASE** `S+E` | hold a key or pad: erase its notes · drum track: a key of `5`-`8` `T`-`I` `G`-`K` `B`-`M` switches MUTE mode · dials SHIFT, LENGTH, TRANSP |
-| **SAVE** `S+O` | `1`-`4` play section A-D · `Q`-`R` keep the loop in A-D · `A` OPEN · `S` SAVE · `D` SAVE AS · `F` NEW SONG · `Z` song mode · `X` SONG REC · `V` SONG |
+| **SAVE** `S+O` | `1`-`4` play section A-D · `Q`-`R` keep the loop in A-D · `A` OPEN · `S` SAVE · `D` SAVE AS · `F` NEW SONG · `Z` LOOP MODE or SONG MODE · `X` SONG REC · `V` SONG |
 | **Layers** | the layer's keys again, or `BREAK`: close it · another layer's keys: open that one |
 | **NOTES** `C+S` | piano keys write the note · `DELETE` delete it · `,` `.` zoom · `C+S` the PATTERN card · `RIGHT` twice on COPY, DELETE |
 | **DRUMS** `S+4`, `C+S` | `C+S` or `C+E` next group · GRID: `1`-`4` `Q`-`R` `A`-`F` `Z`-`V` set or clear a hit, `5`-`8` page · KIT, SOUND: the pads play · `,` `.` kit · `C+O` SONG |
 | **SONG** `C+O` | `ENTER` keep the loop in the entry's section · `1` LOOP or SONG · `0` twice: load the section · dials ENTRY, SECTION, BARS, LENGTH |
-| **OPEN** `S+O`, `A` | `UP` `DOWN` pick · `ENTER` load · `,` by name · `.` by date · `DELETE` twice: delete · `BREAK` the SAVE layer |
-| **SAVE AS** `S+O`, `D` | letters, digits, `SPACE` type · `S+J` `-` · `S+0` `_` · `.` · `DELETE` rub out · `LEFT` `RIGHT` move · `ENTER` save · `BREAK` cancel |
+| **OPEN** `S+O`, `A` | `UP` `DOWN` pick · `ENTER` load · `SPACE` play, stop · `,` by name · `.` by date · `DELETE` twice: delete · `BREAK` the SAVE layer |
+| **SAVE AS** `S+O`, `D` | letters, digits, `SPACE` type · `S+J` `-` · `S+0` `_` · `.` · `DELETE` rub out · `LEFT` `RIGHT` move · `ENTER` save · `BREAK` the SAVE layer, the name typed kept |
 | **REC READY** | a note or `SPACE` start · `ENTER` leave · `S+1`-`S+4` arm a track · dials MODE, LENGTH, START, QUANT |
 | **COUNT-IN**, **FREE TAKE** | COUNT-IN: `ENTER` cancel · FREE TAKE: `ENTER` on the 1 close the loop, `SPACE` drop it |
 | **HOME** `S+BREAK` | `;` `"` tab · `UP` `DOWN` row · `LEFT` `RIGHT` set · `0` OK, or open ABOUT · `1` or `BREAK` close · ABOUT: `1` or `BREAK` back |
 | **Install screen** | `ENTER` go on, install, try again · `BREAK` keep the installed version, go on without the Pi · any key after NOTHING CHANGED: restart the Next |
-| **Starting** | `ENTER` on TRACKS: connect again, while the bottom line says `ENTER RETRY` or `NO PI` (not after `BREAK` on the install screen) |
+| **Starting** | `ENTER` on TRACKS: connect again, while the bottom line says `ENTER RETRY` or `NO PI` |
 
 </div>

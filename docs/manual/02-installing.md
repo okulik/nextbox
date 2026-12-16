@@ -104,7 +104,8 @@ short form on the bottom line, such as `PI: SPI LINK OFF   ENTER RETRY`; the tab
 ![The install screen, a failure: the Pi does not answer](images/install-failed.png)
 
 `ENTER` starts again from the first step. `BREAK` goes on to TRACKS without the Pi, and so without sound: the bottom
-line says `NO PI: NEXTBOXD NOT RUNNING`. When the installer cannot read its own file, it offers only `BREAK`.
+line says `NO PI: NEXTBOXD NOT RUNNING`, and `ENTER` on TRACKS tries again in the background (chapter 10). When the
+installer cannot read its own file, it offers only `BREAK`.
 
 The messages you are most likely to meet:
 

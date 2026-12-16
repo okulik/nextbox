@@ -173,8 +173,8 @@ notes at once, FM6 six, VOICE four, GRAIN and PHYS three.
   as SWING on TRACKS; CLICK, the metronome: OFF, REC (while a track records) or ON (whenever the song plays); TUNE, the
   tuning of the whole song, up to 50 cents either way.
 - **MASTER**: DUST, DUCK and FILT, as PUNCH's DUST, DUCK and FILTER (chapter 5); ROLL, the rate of ROLL.
-- **DRUMS**: LVL, the drum level, from 0 to 127 (chapter 5 explains the drum track's two levels); REV and DLY, the
-  drums' reverb and delay sends.
+- **DRUMS**: LVL, the drum level, as a percentage from 0 to 100: the same value as dial 4 of MIX and LVL in track 4's
+  row on TRACKS (chapter 5); REV and DLY, the drums' reverb and delay sends.
 - **TEXTURE**: a sound bed under the whole mix. SRC picks it: OFF, VINYL, TAPE, RAIN, WIND, RADIO, ROOM, or USR1 to
   USR4. LEVEL and TONE (a low-pass left of OFF, a high-pass right) shape it, and MOVE sets how much it breathes. On
   the second row, RATE is how many bars a breath takes, WHEN is PLAY (only while the song plays) or ALWAYS, and DUCK
@@ -190,8 +190,8 @@ round to PRESETS. Its messages show on the top line.
 
 On USER, SECTION, TOOLS and FILE, `UP` and `DOWN` walk the values across the four cards, and `LEFT` and `RIGHT` change
 the framed one. A value that does something reads GO: `RIGHT` asks first, `AGAIN: SAVE` for example, on the top line,
-and a second `RIGHT` within 1.5 seconds does it. `LEFT`, `UP`, `DOWN` or 1.5 seconds without the second `RIGHT`
-cancel it.
+and a second `RIGHT` within 1.5 seconds does it. Any other key, or 1.5 seconds without the second `RIGHT`, cancels
+it, and that key then does its own job: `SPACE` still plays and stops.
 
 SECTION and FILE belong to the song: [chapter 8](08-songs-and-files.md) explains them.
 
@@ -216,8 +216,8 @@ USER keeps up to 32 sounds of your own. Shape a sound, then:
 - LOAD (GO) puts the sound of the slot onto the selected track, as `LOADED U01`, even while the song plays;
 - ERASE (GO) empties the slot.
 
-SAVE and ERASE work only while the song is stopped (`STOP BEFORE SAVE`). An empty slot says `EMPTY SLOT`, and the
-drum track has no sound to keep (`DRUM TRACK: NO SOUND`).
+SAVE, LOAD and ERASE work while the song plays too. An empty slot says `EMPTY SLOT`, and the drum track has no sound
+to keep (`DRUM TRACK: NO SOUND`).
 
 Your sounds are kept with your settings in `C:/NEXTBOX/SETTINGS.CFG`, not in a song, so every song can load them.
 PRESETS does not list them: USER loads them.
@@ -228,6 +228,6 @@ TOOLS holds three GO values, for the selected track or the loop:
 
 - CLRSQ: clears the selected track's pattern, as `DELETE` held does (`PATTERN CLEARED`). `EDIT` brings it back;
 - INIT: the selected track's sound back to its engine's first sound and its starting values (`SOUND INIT`);
-- NEW: a new loop: the four tracks back to their starting sounds, empty patterns and 90 BPM. It stops the song;
-  while the song plays in song mode it refuses instead (`STOP THE SONG FIRST`). The sections A to D stay
-  (`NEW LOOP, A-D KEPT`). Chapter 8's NEW SONG empties those too.
+- NEW: a new loop: the four tracks back to their starting sounds, empty patterns and 90 BPM. It stops the song, in
+  loop mode and in song mode alike. The sections A to D, the song order and the mode stay (`NEW LOOP, A-D KEPT`).
+  Chapter 8's NEW SONG empties those too.

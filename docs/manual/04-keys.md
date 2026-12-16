@@ -177,7 +177,7 @@ nothing.
 
 The REC screens do not take `BREAK`: `ENTER` leaves REC READY (chapter 6).
 
-`S+BREAK` opens HOME, the settings menu, whose title reads MENU. It holds four tabs: SCREEN, AUDIO, SEQ and SYSTEM.
+`S+BREAK` opens HOME, the settings, whose title reads HOME. It holds four tabs: SCREEN, AUDIO, SEQ and SYSTEM.
 
 ![HOME (S+BREAK): the SCREEN tab, COLOR MONO (as a fresh install has it)](images/home-mono.png)
 

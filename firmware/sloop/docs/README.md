@@ -104,8 +104,8 @@ on row 8. From row 10 it shows `INSTALLING` and the step, and the keys on row 30
 
 A failure shows its two lines (the first in red; the table in the manual, `docs/manual/10-troubleshooting.md`,
 "When a step fails") and `ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`: ENTER starts again from the console step; BREAK goes to TRACKS
-without the Pi (the status bar says `NO PI: NEXTBOXD NOT RUNNING`, ENTER is REC). When the app cannot read its own file the keys are
-`BREAK GO ON WITHOUT THE PI` only. After NB-E10 (`nextpi-admin_persist` failed) INSTALLED also shows
+without the Pi (the status bar says `NO PI: NEXTBOXD NOT RUNNING`; ENTER on TRACKS retries, see **ENTER** below). When the app
+cannot read its own file the keys are `BREAK GO ON WITHOUT THE PI` only, and ENTER stays REC. After NB-E10 (`nextpi-admin_persist` failed) INSTALLED also shows
 `ALPINENEXT COULD NOT SAVE TO ITS CARD` and `NEXTBOXD RUNS UNTIL THE PI RESTARTS`.
 
 **The question:** `C:/NEXTBOX/NEXTBOX.NEX HAS V0.6.1`, `THIS FILE IS V0.6.0`, `IT IS OLDER` (or `THEIR ORDER IS
@@ -124,8 +124,8 @@ console step. After NB-E10, `PI: NOT SAVED ON THE PI CARD` shows for 3 s once co
 
 **What the installer puts on the Next's card:** the app as `C:/NEXTBOX/NEXTBOX.NEX` (an install), and the demo song
 `C:/NEXTBOX/SONGS/HOUSE ONE.nxb` (`module.mk` `NB_RELEASE_FILES`). Once a launch ends connected (an install or a
-start, also one that found the release's nextboxd running), the app copies the song when no file of that name is in
-`C:/NEXTBOX/SONGS`, and makes the folder when it is missing. A song that is there, changed or not, is never touched;
+start, also one that found the release's nextboxd running; not a retry after BREAK on a failure), the app copies the
+song when no file of that name is in `C:/NEXTBOX/SONGS`, and makes the folder when it is missing. A song that is there, changed or not, is never touched;
 one that cannot be copied (a full card) is left out, with no message, and the app goes on. The copy shows nothing of
 its own and takes about 2.5 s, one esxDOS call a frame; meanwhile a file action of the app (SAVE, OPEN, the FILE card)
 says `BUSY` and the autosave waits. Running the download again (a start) copies it again after it was deleted. The
@@ -135,9 +135,12 @@ installed `NEXTBOX.NEX` carries no song: it ends after the binary. OPEN lists `H
 TATER project (https://github.com/davydegravy/tater-sloop2, commit `dcfae13b0b9f`), GPL-3.0-only. The build turns it
 into `$(BUILD)/songs/house-one.nxb` (`tools/song2nxb.py`).
 
-**ENTER** is REC when the app is connected, on the dev path, and after BREAK on the install screen. While a start is
-not connected it is the retry: after a failure, or after the link was lost, it starts the launch again from the
-console step; while the launch is still running it does nothing.
+**ENTER** is REC when the app is connected, on the dev path, and after BREAK on an install screen that could not read
+its own file. While a start is not connected it is the retry: after a failure, or after the link was lost, it starts
+the launch again from the console step; while the launch is still running it does nothing. After BREAK on a failure of
+the install screen, ENTER on TRACKS retries that launch (the install or the start) in the background, with its `PI: `
+texts on the status bar; it never runs the files step (running the installer again copies the demo song). Once a
+retried install has ended well, a later retry is a start of the installed pair.
 
 **`LAUNCH_DEVFILE=<path>`** (a dev hook, never in a release): `make run-next APP=nextbox
 LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX` makes the pushed app take that file as its own, so it tests a start;
@@ -175,7 +178,7 @@ service; the installed files stay.
 | C+E | EDIT page screen: the engine's own pages (ANALOG, FM6, ...), FILTER (ANALOG only), VOICE, VOICE 2. On the drum track it opens DRUMS |
 | C+A | the same SEL ARP page screen, the frame on ARP |
 | C+G | GLO page screen: GLOBAL (with the click), MASTER, DRUMS, TEXTURE, TEXTURE 2 |
-| S+BREAK | HOME (its title on screen reads MENU): COLOR, FILTER RESO, STEP ADVANCE, DRUM PREVIEW, ABOUT |
+| S+BREAK | HOME (its title reads HOME): COLOR, FILTER RESO, STEP ADVANCE, DRUM PREVIEW, ABOUT. Before the Pi's first image it shows its frame and key hints, and the status text (`NO PI`) in place of the title |
 | C+P or S+P | PRESETS card (SAVE's first card): the sound list; Enter, Left or Right loads the framed sound |
 | BREAK | goes back: a page screen, PRESETS, NOTES, DRUMS and SONG go to TRACKS; a layer goes back to the screen it was opened from; OPEN and SAVE AS go back to the SAVE layer; the REC screens ignore it; on TRACKS it does nothing |
 | on a page screen | Up / Down walk the values across the cards in reading order (a card of two rows: its first row, then its second); Left / Right change the framed value by 1 (C+ by 10, held keys repeat); the same page key again moves the frame to the first value of the next card of its own family (on ENV LFO: C+N stays on ENV, C+L steps LFO and LFO DEST; on SEL ARP: C+K SEL, C+A ARP; on FX, EDIT and GLO every card); the other key of a merged screen (C+L on ENV LFO opened with C+N) moves the frame to its family without a redraw; the status bar names the key's family, the footer the screen and its pages (`ENV LFO  5 PAGES`); row 29 shows the key hints; the note keys play; S+1 ... S+4 select a track (on the drum track ENV LFO and SEL ARP do not open and close with `DRUM TRACK`, EDIT opens DRUMS); BREAK closes |

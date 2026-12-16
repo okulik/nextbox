@@ -97,14 +97,14 @@ NR values the app leaves set:
 
 ## The resident area
 
-Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBEA2, **94 bytes free** under the 0xBF00 limit.
+Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBE62, **158 bytes free** under the 0xBF00 limit.
 What lives there is what maps the banks (`screens.c`, `screentab.c`), the main loop (`main.c`), the keyboard and
 mouse, the drawing primitives (`scr.c`), `esx_call`, the keys and dials, the hold (`hold.c`) and the bulk copy
 (`bulk.c`), and all C data and BSS: zsdcc places data only in the resident sections (no `bssseg` pragma). A
 variable that one bank alone uses is reserved in an assembly file in that bank's section instead (the `*_ram.asm`
 files below), so it costs the bank, not the resident area.
 
-`__z_fd_nex` (`main.c`) is in the map at 0xB6C3: appmake writes its address into the NEX header (bytes 140-141),
+`__z_fd_nex` (`main.c`) is in the map at 0xB683: appmake writes its address into the NEX header (bytes 140-141),
 and the NEX loader writes the handle of the open file there. `mapcheck` fails when the map has no such symbol.
 
 ## The screen window and the banks
@@ -122,16 +122,16 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | Bank | Pages | `screens.h` | Sources | Bytes | Free |
 | --- | --- | --- | --- | --- | --- |
 | 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (with `ring_at`, `tracks_ram.asm`, 194 bytes), `rec.c` | 16,373 | 11 |
-| 25 | 50, 51 | `SB_CARDS`, `SB_LFILES` | `cards.c` (the SAVE pages), `lfiles.c` with `nbfiles.c` and `nbfiles_next.c` (the files step); limit 15,872 (`lfiles_buf` at 0xFE00) | 8,508 | 7,364 |
+| 25 | 50, 51 | `SB_CARDS`, `SB_LFILES` | `cards.c` (the SAVE pages), `lfiles.c` with `nbfiles.c` and `nbfiles_next.c` (the files step); limit 15,872 (`lfiles_buf` at 0xFE00) | 8,582 | 7,290 |
 | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` (its variables in `erase_ram.asm`, 40 bytes) | 16,009 | 375 |
 | 27 | 54, 55 | `SB_DRUMS`, `SB_MODEL`, `SB_LMAP` | `drums.c`, `model.c`, `lmap.c`; the state buffers (`model_ram.asm`, 292 + 272 bytes) | 12,363 | 4,021 |
 | 29 | 58, 59 | `SB_NOTES` | `notes.c` (bank 28 is the shared page) | 11,412 | 4,972 |
-| 30 | 60, 61 | `SB_SONG` | `savel.c`, `song.c` (`song_ram.asm`), `lpunch.c`, `lroll.c`, `lkey.c`, `lmix.c`, `keybed.c` | 16,230 | 154 |
-| 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 640 + 34 bytes); limit 8,192 | 8,148 | 44 |
-| 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 12 bytes); limit 8,192 | 7,641 | 551 |
-| 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,609 | 1,959 |
-| 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,652 | 8,708 |
-| 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 7,981 | 211 |
+| 30 | 60, 61 | `SB_SONG` | `savel.c`, `song.c` (`song_ram.asm`), `lpunch.c`, `lroll.c`, `lkey.c`, `lmix.c`, `keybed.c` | 16,286 | 98 |
+| 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 640 + 34 bytes); limit 8,192 | 8,186 | 6 |
+| 32 | 64, 65 | `SB_OPEN` | `open.c`, `saveas.c` (`open_ram.asm`, 324 + 13 bytes); limit 8,192 | 7,752 | 440 |
+| 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,805 | 1,763 |
+| 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,744 | 8,616 |
+| 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 8,004 | 188 |
 | 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens with the logo; limit 8,192 | 5,309 | 2,883 |
 | 56 | 56 | `PAGE_56` | `names.c`, `shared.c`, `vals.c`, `applink.c`: 0x0000-0x0FE7, limit 0x1000 | | 25 |
 

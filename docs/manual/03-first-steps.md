@@ -31,9 +31,9 @@ House One, the demo song, playing; the last section of this chapter opens it.
 - the transport: a white triangle while the song plays, a grey square while it is stopped;
 - the bar and the beat, `3.3` (bar 3, beat 3), and under them four beat lights: the light of the beat playing is
   lit, red on the first beat. While the song is stopped, LOOP stands in place of the bar and beat;
-- SONG, with the four sections A to D in their colours, and under them the name of the song, HOUSE ONE. A white dot
-  before the name means the song has changes that are not saved yet. Switching a song to play in song mode counts
-  as a change, which is why the pictures of House One, played in song mode, show the dot;
+- SONG, with the four sections A to D in their colours, and under them the name of the song, HOUSE ONE. The section
+  playing is lit: C in the picture, the section of the song order's entry that plays. A white dot before the name
+  means the song has changes that are not saved yet;
 - the name of the screen, TRACKS, on the right.
 
 **The four tracks**, one row each, in the colours they keep on every screen: track 1 blue, track 2 green, track 3
@@ -42,7 +42,7 @@ yellow and track 4 orange. Tracks 1 to 3 are synth tracks; track 4 is the drum t
 - the track's number on a tile in its colour. The selected track's tile is lit, and its name is white: here track 2;
 - the [sound](synthesis-basics.md#sound-and-synthesis) and the engine that plays it, such as FM PLUCK on DIGITAL. On the
   drum track, the kit and DRUMS;
-- LVL, PAN and LEN: the track's level as a percentage, its place between
+- LVL, PAN and LEN: the track's level as a percentage (on the drum track, the drum level), its place between
   [left and right](synthesis-basics.md#level-and-pan), and its length in
   [steps](synthesis-basics.md#tempo-steps-and-patterns);
 - the 64 steps of the pattern, in four groups of 16. A lit step holds a note, and the white mark under them is the
@@ -143,7 +143,7 @@ STEPS sets how many of the 64 steps the selected track plays before it starts ag
 House One is the demo song that the install puts on the card: "House One" by Teachie Beachie, from the TATER project.
 
 OPEN lists the songs even while the music plays, but `ENTER` loads one only while it is stopped; otherwise the
-bottom line says `STOP FIRST`. Press `SPACE` to stop, there or on TRACKS.
+bottom line says `STOP FIRST`. `SPACE` stops the music there, as on TRACKS.
 
 Press `S+O`. This opens the SAVE layer, whose title reads SONG. Its 16 tiles sit like the keys
 `1 2 3 4 / Q W E R / A S D F / Z X C V`, and each tile shows its key in its corner. The third row holds the files:
@@ -160,19 +160,12 @@ has a clock, the date it was saved.
 bottom line asks `ENTER AGAIN: LOSE CHANGES`: press `ENTER` again within 3 seconds to load House One anyway; any
 other key keeps your song. `BREAK` goes back to the SAVE layer without loading.
 
-Once it has loaded, Nextbox goes back to TRACKS, with HOUSE ONE in the header. `SPACE` would now play the loop that
-is loaded, over and over: song mode, which plays the sections in the song's order, is not saved with a song, so it
-is off after loading.
+Once it has loaded, Nextbox goes back to TRACKS, with HOUSE ONE in the header. House One has a song order of its
+own, so it opens in song mode, which plays the sections in the song's order. The SAVE layer's `Z` tile, in its bottom
+row, reads SONG MODE with a white band, as in the picture above; chapter 8 explains song mode.
 
-To hear the whole song, switch song mode on:
-
-1. Press `S+O` to open the SAVE layer again.
-2. Press `Z`. Its tile, in the bottom row, reads LOOP and turns to SONG with a white band, and the line under the
-   title says SONG MODE. The picture of the SAVE layer above shows it on. `Z` again switches it off.
-3. Press `S+O` to close the layer.
-
-Press `SPACE`: House One plays its sections in the order of its song, A, B, C, C, D and C, four bars each. Switching
-song mode on counts as a change, so the white dot shows before HOUSE ONE in the header.
+Press `SPACE`: House One plays its sections in the order of its song, A, B, C, C, D and C, four bars each, and stops
+at the end. The header lights the section playing, as in the picture in "A tour of TRACKS" above.
 
 While it plays, try `S+1` to `S+4` and the keys of each track, `,` and `.` for other sounds, and the tempo. Nextbox
 saves your changes into House One's file by itself, once the music is stopped and no key has been pressed for 10

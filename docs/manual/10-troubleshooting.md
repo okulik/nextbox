@@ -94,8 +94,11 @@ song, but nothing sounds, and files cannot be saved or opened.
 
 - If nextboxd answers again, the line goes by itself, and the song is as you left it: it lives on the Pi.
 - On TRACKS, `ENTER` starts the connection again, as a start does, with the same `PI:` lines.
-- After `BREAK` on the install screen, `ENTER` is REC again; reset the Next and start `C:/NEXTBOX/NEXTBOX.NEX` to
-  connect.
+- After `BREAK` on the install screen, `ENTER` on TRACKS tries the install or the start that failed again, in the
+  background, with its `PI:` lines on the bottom line. Once the install has ended well, the next retry is a start.
+  Such a retry never copies the demo song: start `nextbox-installer.nex` again for that
+  ([chapter 2](02-installing.md)). When the installer could not read its own file, `ENTER` stays REC: reset the
+  Next and start the installer again.
 
 ## Checking the Pi
 
@@ -142,7 +145,7 @@ Nextbox and the Pi say what they did, or why they did nothing. Most messages nee
 |:--------------------|:------------------------------------------|
 | `RECORDING` | a take has started: play |
 | `REC OFF` | `ENTER` stopped recording; the song plays on |
-| `STOP THE SONG FIRST` | in song mode, while the song plays, these wait: REC, the step keys of STEPS, the grid keys of DRUMS and its HIT and LEVEL dials, and TOOLS NEW. Stop the song with `SPACE` first |
+| `STOP THE SONG FIRST` | in song mode, while the song plays, these wait: REC, the step keys of STEPS, and the grid keys of DRUMS and its HIT and LEVEL dials. Stop the song with `SPACE` first |
 | `LOOP 2 BARS 92 BPM` | a free take closed and made a loop of 1, 2 or 4 bars (`LOOP 1 BAR ...`) at that tempo |
 | `TAKE DROPPED` | `SPACE` dropped the free take, or the take is too short or too uneven to make a loop: play again |
 | `UNDO`, `REDO` | `EDIT` or `C+EDIT` took back, or brought back, the last change of a track |
@@ -170,7 +173,7 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 | `END OF PATTERN` | LEN cannot make the note longer: it reaches the end of the pattern |
 | `NOTE AHEAD` | LEN cannot make the note longer: another note is in the way |
 | `STEP FULL: 4 NOTES` | LEN cannot make the note longer: a step on the way holds four notes already |
-| `MONO: SET VOICE POLY` | LEN cannot make the note longer over another note on a MONO, LEG or UNI track: set VCE to POLY on EDIT's VOICE card |
+| `MONO: SET VOICE POLY` | on a MONO, LEG or UNI track, a key recorded over a held one replaces it (said the first time), or LEN cannot make the note longer over another note: set VCE to POLY on EDIT's VOICE card |
 
 ### The layers
 
@@ -192,7 +195,7 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 | `SONG PLAYS` | the song order is playing, so the section keys wait: stop it first |
 | `SAVED SECTION A`, `LOADED SECTION A`, `ERASED SECTION A` | the SECTION card kept the loop in A, made A the loop, or emptied A |
 | `EMPTY SECTION A` | the SECTION card's LOAD or ERASE found section A empty |
-| `STOP BEFORE LOAD`, `STOP BEFORE SAVE`, `STOP BEFORE ERASE` | the song plays: stop it with `SPACE` first |
+| `STOP BEFORE LOAD`, `STOP BEFORE SAVE`, `STOP BEFORE ERASE` | the SECTION card's LOAD, SAVE or ERASE: the song plays, so stop it with `SPACE` first |
 | `SONG MODE`, `LOOP MODE` | `Z` on the SAVE layer, or `1` on SONG, switched song mode on or off |
 | `EMPTY SECTION: REC` | in song mode, the song order names an empty section, so `SPACE` does not start: keep a loop in that section, or change the order on SONG |
 | `REC IS ON` | SONG REC runs, so song mode stays off until it ends |
@@ -202,7 +205,7 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 | `NO SONG` | SONG REC ended before a section played a whole bar: the song order is unchanged |
 | `ENTER AGAIN: REPLACE` | on SONG, the entry's section holds a loop: `ENTER` again within 3 seconds replaces it |
 | `0 AGAIN: LOAD` | on SONG, `0` again within 3 seconds loads the entry's section into the loop |
-| `STOP FIRST` | the song plays, so SONG's keys and its SECTION, BARS and LENGTH dials, SONG REC while the song order plays, and the SECTION card's ERASE wait: stop it with `SPACE` first |
+| `STOP FIRST` | the song plays, so SONG's keys and its SECTION, BARS and LENGTH dials, and SONG REC while the song order plays, wait: stop it with `SPACE` first |
 
 ### Sounds and tools
 
@@ -211,7 +214,6 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 | `SAVED U01`, `LOADED U01`, `ERASED U01` | USER kept the sound in slot 1, loaded it, or emptied the slot |
 | `EMPTY SLOT` | the USER slot holds no sound |
 | `DRUM TRACK: NO SOUND` | the drum track has no sound for USER to keep or load: select a synth track |
-| `STOP BEFORE SAVE` | USER's SAVE and ERASE work only while the song is stopped |
 | `PATTERN CLEARED` | TOOLS CLRSQ emptied the pattern; `EDIT` brings it back |
 | `SOUND INIT` | TOOLS INIT set the sound back to its engine's first sound |
 | `NEW LOOP, A-D KEPT` | TOOLS NEW started a new loop; the sections stay |
@@ -219,8 +221,8 @@ before it is full and nothing happens ([chapter 6](06-recording.md)).
 
 ### Questions
 
-A value or key that changes much asks first. Press the same key again within the time to do it. On SAVE's cards,
-`LEFT`, a move to another value or card, `BREAK`, or the wait cancels it; elsewhere any other key, or the wait, does.
+A value or key that changes much asks first. Press the same key again within the time to do it. Any other key, or
+the wait, cancels it.
 
 | Message | Where | Press again |
 |:---------------------------|:---------------------|:-----------------------------|
@@ -252,6 +254,18 @@ A value or key that changes much asks first. Press the same key again within the
 
 OPEN and SAVE AS also say `READING` while they read the folder, and `NO SONGS` when it holds none.
 
+### The settings file at a start
+
+At every start, Nextbox reads `C:/NEXTBOX/SETTINGS.CFG` and gives it to the Pi. A missing file is no error: Nextbox
+starts with the settings of a fresh install. When the file is there but the start says `LOAD ERROR`, `BAD FILE` or
+`NEWER FILE`, Nextbox writes no settings in that run, so the file and your own sounds in it stay as they are, and
+the next start reads it again:
+
+- `LOAD ERROR`: the card could not be read. Check the card, and start the app again;
+- `BAD FILE`: the file is damaged. If it says so at every start, remove or rename `C:/NEXTBOX/SETTINGS.CFG`: the next
+  start begins with the settings of a fresh install, without your own sounds;
+- `NEWER FILE`: the file comes from a newer Nextbox: run the newer app.
+
 ### Screens and keys
 
 | Message | What it means, and what to do |
@@ -261,12 +275,19 @@ OPEN and SAVE AS also say `READING` while they read the folder, and `NO SONGS` w
 
 ## Other surprises
 
-- **A song plays only one loop after you open it.** Song mode is not saved with a song. Switch it on with `S+O`,
-  then `Z` ([chapter 8](08-songs-and-files.md)).
+- **A song plays only one loop after you open it.** A song opens in loop mode when its song order is the one a new
+  song starts with, or names an empty section. Switch song mode on with `S+O`, then `Z`
+  ([chapter 8](08-songs-and-files.md)).
 - **A key does nothing.** Some screens take keys for themselves: REC READY waits for a note, `SPACE` or `ENTER`;
-  PUNCH and MIX take `1` as a tile; OPEN ignores `SPACE`. On the drum track the octave keys do nothing. The bottom
-  line of each screen lists its keys.
-- **HOME or a page screen does not open.** They come from the Pi: they open once Nextbox is connected.
+  PUNCH and MIX take `1` as a tile. On the drum track the octave keys do nothing. The bottom line of each screen lists
+  its keys.
+- **HOME or a page screen shows no values.** They come from the Pi: until Nextbox is connected they show their frame,
+  and the top line shows the link's text, such as `NO PI: NEXTBOXD NOT RUNNING`.
+- **A start opens a new SONG-nnn in place of your song.** When a change reaches a freshly started nextboxd in the
+  first moments after Nextbox connects, before Nextbox has sent it your song back from the card, Nextbox keeps the
+  Pi's song under a new name and never writes over your song's file. Open your song with OPEN: it is as you saved it.
+- **A HOME change is gone after a restart.** A start gives the Pi the settings on the card; a change not
+  written yet when the app restarts is lost ([chapter 9](09-settings.md)).
 - **A chord loses a note.** The Next's keyboard reads up to four keys at once cleanly; a fifth may not play.
 - **The changes to a song are gone.** Nextbox saves by itself only once the song is stopped and no key has been
   pressed for the AUTOSAVE time on the FILE card; OFF never saves by itself. Save with `S+O`, then `S`.

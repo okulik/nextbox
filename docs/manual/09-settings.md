@@ -11,8 +11,10 @@ whatever song you open.
 
 ## HOME
 
-`S+BREAK` opens HOME. Its title reads MENU, and the top right names the tab shown and its number, such as
-`SCREEN 1/4`. HOME comes from the Pi, so it opens once Nextbox is connected.
+`S+BREAK` opens HOME. Its title reads HOME, and the top right names the tab shown and its number, such as
+`SCREEN 1/4`. The tabs and their rows come from the Pi. Until Nextbox is connected, HOME shows its frame and its key
+hints with no tabs, and the top line shows the link's text, such as `NO PI: NEXTBOXD NOT RUNNING`, in place of the
+title.
 
 ![HOME (S+BREAK): the SCREEN tab, COLOR MONO (as a fresh install has it)](images/home-mono.png)
 
@@ -36,10 +38,15 @@ The keys, as the two lines at the bottom list them:
 
 The piano keys play no notes on HOME, and the tempo keys pick the tab in place of the tempo.
 
-Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the song
-has a file name (after its first save, or once opened from the card), so they come back at the next start. The autosave
-time is on SAVE's FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO
-([chapter 7](07-sounds.md)).
+Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the music
+is stopped, whatever song is open, so they come back at the next start. After a card error (`NO CARD`) leaves the song
+without a name, the write waits until the song has a name again, after a save, say. The autosave time is on SAVE's
+FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
+
+At every start, Nextbox gives the Pi the settings on the card, also when nextboxd still runs from the run before. So a
+HOME change that is not written yet when the app restarts is lost: the card's settings come back. When the card's
+file cannot be read at a start, Nextbox writes no settings in that run; chapter 10,
+[When something goes wrong](10-troubleshooting.md), says what to do.
 
 ## COLOR
 

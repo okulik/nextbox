@@ -164,10 +164,8 @@ points at it.
 **The dials** 1 to 4 are the levels: tracks 1 to 3, and the drum level for 4. `UP` and `DOWN` pick one, `LEFT` and
 `RIGHT` change it, whatever track is selected.
 
-Set the drums' loudness with dial 4 here, or with LEVEL on DRUMS (chapter 6): both set the drum level, which GLO's
-DRUMS card shows as LVL (chapter 7). MIX and DRUMS show it as a percentage, GLO in SLOOP's own steps from 0 to 127,
-so the pictures of House One show 24 here and on DRUMS, and 31 on GLO. The LVL in track 4's row on TRACKS is another
-value, 81 in the pictures: the drum level is the one to use.
+The drum level sets the drums' loudness. Dial 4 here, LEVEL on DRUMS (chapter 6), LVL in track 4's row on TRACKS
+and LVL on GLO's DRUMS card (chapter 7) are the same value, as a percentage: 24 in the pictures of House One.
 
 In MIX, neither `1` nor `0` moves the octave: `1` is a tile, and `0` does nothing. The keys play no notes.
 

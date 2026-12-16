@@ -18,8 +18,8 @@ A song holds:
   and bring a section back into the loop;
 - **the song order**: up to 16 entries, each a section and how many bars it plays.
 
-Each song is one file on the Next's card. Song mode, which plays the song order, is not part of the file: it is off
-after a song loads.
+Each song is one file on the Next's card. Song mode, which plays the song order, is not kept in the file: a song
+opens in song mode when its song order is its own ("Song mode" below).
 
 ## The SAVE layer
 
@@ -35,9 +35,9 @@ after a song loads.
 | `S` | SAVE | save the song into its file |
 | `D` | SAVE AS | save the song under a new name |
 | `F` | NEW SONG | start a new, empty song |
-| `Z` | LOOP or SONG | switch song mode off or on |
-| `X` | REC | SONG REC: record the song order as you play |
-| `V` | CHAIN | open SONG, the song order |
+| `Z` | LOOP MODE or SONG MODE | switch song mode off or on |
+| `X` | SONG REC | record the song order as you play |
+| `V` | SONG | open SONG, the song order |
 
 The header shows the line SONG MODE, SONG REC, or PLAY  STORE when neither is on; then the song's name, after a white
 dot while it has unsaved changes; the tempo, and STOPPED or PLAYING. The panel on the right lists the keys, and under
@@ -67,8 +67,10 @@ section that holds a loop, the first press asks `AGAIN: A`, and a second press w
 A section loaded while the song is stopped replaces the loop: keep the loop in a section first if you want it
 back.
 
-The TRACKS header shows A to D in their colours, but it always lights A, whichever section plays. The SAVE layer and
-SONG show the section playing.
+The TRACKS header shows A to D in their colours and lights the section playing: while the song order plays, the
+section of the entry playing; otherwise the section last played, loaded or kept, which stays lit while the song is
+stopped. Once a song opens, none is lit until a section plays. REC and DRUMS show the same. The SAVE layer and SONG
+show the section playing too.
 
 **The SECTION card.** SAVE's page screen ([chapter 7](07-sounds.md)) has a SECTION card. SECT picks a section, and
 three GO values work on it, only while the song is stopped:
@@ -77,7 +79,7 @@ three GO values work on it, only while the song is stopped:
 - LOAD makes it the loop: `LOADED SECTION A`;
 - ERASE empties it, and takes it out of the song order: `ERASED SECTION A`. There is no undo.
 
-While the song plays, ERASE says `STOP FIRST`, LOAD `STOP BEFORE LOAD` and SAVE `STOP BEFORE SAVE`.
+While the song plays, ERASE says `STOP BEFORE ERASE`, LOAD `STOP BEFORE LOAD` and SAVE `STOP BEFORE SAVE`.
 
 ## The quick chain
 
@@ -89,15 +91,20 @@ A single section tap ends the chain, and so does stopping the song.
 
 ## Song mode
 
-`S+O`, then `Z`, switches song mode on: the tile reads SONG with a white band, and the bottom line says `SONG MODE`.
-`Z` again switches it off: `LOOP MODE`. The switch counts as a change to the song, so the white dot shows.
+A song opens in song mode when its song order is its own: an order that differs from the one a new song starts
+with, and names only sections that hold a loop. Any other song opens in loop mode, as does a song opened while SONG
+REC runs.
+
+`S+O`, then `Z`, switches song mode on: the tile reads SONG MODE with a white band, and the bottom line says
+`SONG MODE`. `Z` again switches it off: the tile reads LOOP MODE, and the bottom line says `LOOP MODE`. The switch
+changes nothing in the song, so it leaves no white dot.
 
 In song mode, `SPACE` plays the song order from its first entry and stops at its end; then the loop you had comes back.
 A song order that names an empty section does not start: `EMPTY SECTION: REC`.
 
 While the song plays in song mode, REC waits (`STOP THE SONG FIRST`) and the section keys say `SONG PLAYS`.
 
-Song mode is off after a song loads, and arming REC switches it off.
+Arming REC switches song mode off.
 
 ## SONG REC
 
@@ -105,7 +112,7 @@ SONG REC writes the song order as you play it. Press `S+O`, then `X`:
 
 1. If no section plays yet, `X` says `PICK A PART`: play one with `1` to `4`.
 2. From the next bar (`REC: NEXT BAR`), every section you play, and for how many bars, goes into the song order. The
-   REC tile has a red band.
+   SONG REC tile has a red band.
 3. `X` again, or a stop, ends it. The bottom line says how many entries it wrote, for example `SONG PARTS 5`.
 
 SONG REC records what a quick chain plays too. While it runs, `Z` says `REC IS ON`. Starting it switches song mode
@@ -133,7 +140,7 @@ The picture shows House One's order: A, B, C, C, D and C, four bars each.
 
 SECTION, BARS and LENGTH change only while the song is stopped (`STOP FIRST`).
 
-**The keys** (the bottom line says `BREAK HOME`; `BREAK` goes to TRACKS):
+**The keys**, as the bottom line lists them:
 
 - `ENTER` keeps the loop in the section of the entry under the `>`. Over a section that holds a loop it asks
   `ENTER AGAIN: REPLACE`;
@@ -170,16 +177,17 @@ it shows the song under the bar: its name, how many sections it holds, and `ENTE
 - `,` sorts the list by name, `.` by date, newest first. BY NAME or BY DATE shows at the top right. Without a clock,
   by date keeps the card's order;
 - `ENTER` loads the song under the bar;
+- `SPACE` plays and stops the song, as on TRACKS;
 - `DELETE` deletes its file;
 - `BREAK` goes back to the SAVE layer.
 
 OPEN lists the songs while the song plays, but loads and deletes only while it is stopped: otherwise the bottom line
-says `STOP FIRST`. `SPACE` does nothing on OPEN: press `BREAK` to go back to the SAVE layer, `SPACE` to stop, then
-`A` to open OPEN again.
+says `STOP FIRST`: press `SPACE` to stop, then `ENTER` again.
 
 **Loading.** If your song has unsaved changes, `ENTER` first asks `ENTER AGAIN: LOSE CHANGES`: press `ENTER` again
 within 3 seconds to load anyway; any other key keeps your song. Once loaded, Nextbox goes back to the screen under the
-SAVE layer, with the new song's name in the header. Song mode is off.
+SAVE layer, with the new song's name in the header, in song mode when the song's order is its own ("Song mode"
+above), else in loop mode.
 
 **Deleting.** `DELETE` asks `DELETE AGAIN: GONE`, and a second `DELETE` within 3 seconds deletes the file. The row
 goes at once. The song you have open cannot be deleted: `OPEN SONG`. A deleted song cannot be brought back.
@@ -214,8 +222,9 @@ file.
 
 Once saved, the song has the new name, and the file under the old name stays unchanged.
 
-Stop the song before you open SAVE AS: there `SPACE` types a space. `BREAK` drops the name you typed: SAVE AS starts
-again from the song's name.
+In SAVE AS, `SPACE` types a space. To stop the song, press `BREAK`, `SPACE`, then `D`: SAVE AS comes back with the
+name you typed and the cursor where you left it. The name you typed stays until a save starts; once another song is
+open, SAVE AS starts from that song's name.
 
 ## NEW SONG
 
@@ -223,8 +232,8 @@ again from the song's name.
 order, and loop mode. Its name is the next free SONG-nnn, and it is not written to the card until you save it or the
 autosave does.
 
-If your song has unsaved changes, `F` first asks `AGAIN: NEW SONG`: press `F` again within 3 seconds. NEW SONG works
-only while the song is stopped (`STOP FIRST`).
+If your song has unsaved changes, `F` first asks `AGAIN: NEW SONG`: press `F` again within 3 seconds. Any other key
+cancels the question and then does its own job. NEW SONG works only while the song is stopped (`STOP FIRST`).
 
 ## The autosave and the FILE card
 
@@ -249,7 +258,7 @@ The FILE card, the last of SAVE's cards (chapter 7), shows the song's file:
   and NOT SAVED for a new song never written;
 - CHANGES: NONE, or UNSAVED after a white dot.
 
-Nextbox also saves `SETTINGS.CFG` by itself, when your settings change.
+Nextbox also saves `SETTINGS.CFG` by itself, when your settings change ([chapter 9](09-settings.md)).
 
 ## When a file action fails
 
@@ -273,7 +282,8 @@ Chapter 10 lists every message.
 ## The demo song
 
 House One, the demo song, comes with the download: "House One" by Teachie Beachie, from the TATER project. OPEN lists
-it as HOUSE ONE, with all four sections and a song order ([chapter 3](03-first-steps.md) plays it).
+it as HOUSE ONE, with all four sections and a song order of its own, so it opens in song mode
+([chapter 3](03-first-steps.md) plays it).
 
 It is a song like any other: your changes go into its file, by SAVE or the autosave. To keep it as it is, save your
 version under another name with SAVE AS first. [Chapter 2](02-installing.md) tells you how to get the original back.
