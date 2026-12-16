@@ -31,10 +31,10 @@
  * No flicker (row 174): every cell is written through row_diff (tiletext.h), only when its tile or style changed; a
  * card is made a row at a time, every cell once, and the rows under the cards are emptied the same way, so a new image
  * or a new layout (EDIT 4 to 3 cards, FX on the drum track) draws over the old one with no clear. The first draw clears
- * the screen and draws the rules, the key hints and the status bar: the cards come with the first
- * image. An image that differs from the one drawn
- * only in some values or graphs draws only their places and graphs (a held arrow sends one about every 80 ms); a new
- * header (screen, track, engine, card count) draws the screen again, new places or a new card title the card.
+ * the screen and draws the rules, the key hints and the status bar: the cards come with the first image. An image
+ * that differs from the one drawn only in some values or graphs draws only their places and graphs (a held arrow
+ * sends one about every 80 ms); a new header (screen, track, engine, card count) draws the screen again, new places or
+ * a new card title the card.
  *
  * The keys (plan 5b task 5, spec 10.3, 10.4 and 10.20; owner, O2): UP and DOWN walk the white frame over the values
  * in reading order (card x 4 + place, round: a card of two pages its first row, then its second), past the empty

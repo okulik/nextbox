@@ -5,7 +5,8 @@
  *
  * HOME draws the page image of SLG_B_HOME (proto/sloop_page.h, bulk slot 4 on the view SLV_HOME): one card a tab
  * (SCREEN, AUDIO, SEQ, SYSTEM), each value a row. The look:
- *   - row 0 MENU, and on the right the tab and its number (SEQ 3/4); a rule under it;
+ *   - row 0 HOME (before the first image: the link text in its place), and on the right the tab and its number
+ *     (SEQ 3/4); a rule under it;
  *   - the tab line in the medium text (the app font twice as tall), the current tab white on G1, the others dim;
  *   - each row its knob bar (white on the row in use), K1..K4 in the knob colour, its name, and its value in the big
  *     text (unscii at 4 x on the quadrant tiles, as the page screens), white in the white frame of the row in use;
@@ -14,8 +15,8 @@
  * pick the row, LEFT and RIGHT send SLC_PAGE (SLG_B_HOME, tab x 4 + row, one step: SLOOP moves one value a command,
  * the sign only), 0 steps the row (OCT+ on the FM-1) or, on ABOUT (an action, SLG_VF_ACTION), opens ABOUT; 1 or
  * BREAK goes back to TRACKS. The note keys do not play (HOME_KL). The first draw clears the screen and draws the rules,
- * the help rows, the status bar and the title HOME until the first image of HOME comes,
- * and an image of another button is never drawn.
+ * the help rows, the status bar and the title HOME until the first image of HOME comes, and an image of another
+ * button is never drawn.
  *
  * ABOUT is the text of the Next, in the order of row 176 as the owner changed it at O2 (design B of the O2 mockup,
  * without FOR THE SPECTRUM NEXT): the logo (12 x 6 tiles, its own colours) and beside it NEXTBOX at 2 x (the app font
