@@ -50,12 +50,11 @@
  * Never in NBB_M_KEEP, never after a failure (nor in a retry after BREAK on one: BREAK sets LV_F_DONE), never in
  * dev. Main calls lfiles_frame first in each lframe: on the first frame with no file job (filebusy 0) after that it
  * begins (no esxDOS call), then it makes one nbf_frame a frame until NBF_DONE, and passes filebusy 1 to launch_frame
- * in those frames. While it runs (LAUNCH_FILES_RUN) main calls no
- * files_frame and app_file starts no job, launch_enter makes no retry, and OPEN and SAVE AS (bank 32) read neither
- * their folder nor a header (the list waits, READING): the step and nbb share the NEX handle, and one esxDOS user runs
- * at a time. The one call left is the close of the folder when OPEN or SAVE AS is left mid-listing (open_list_stop),
- * on another handle. It shows nothing of its own. Its state nbf is in bank 5 (NBF_ADDR, below), its buffer in bank 25
- * (lfiles_ram.asm).
+ * in those frames. While it runs (LAUNCH_FILES_RUN) main calls no files_frame and app_file starts no job,
+ * launch_enter makes no retry, and OPEN and SAVE AS (bank 32) read neither their folder nor a header (the list waits,
+ * READING): the step and nbb share the NEX handle, and one esxDOS user runs at a time. The one call left is the close
+ * of the folder when OPEN or SAVE AS is left mid-listing (open_list_stop), on another handle. It shows nothing of its
+ * own. Its state nbf is in bank 5 (NBF_ADDR, below), its buffer in bank 25 (lfiles_ram.asm).
  * Two edges, both accepted:
  *   - main calls keys() after files_frame and before lframe, so a file job may start in the frame the step begins. It
  *     then waits the step out (about 2.5 s for House One): it has made no esxDOS call yet, and its waits count
@@ -100,7 +99,7 @@
 /* LV.files */
 #define LV_F_NONE  0          /* the files step has not begun */
 #define LV_F_RUN   1          /* it runs: no file job, no app_file job, no retry of the launch */
-#define LV_F_DONE  2          /* it ended (once a run of the app) */
+#define LV_F_DONE  2          /* it ended (once a run of the app), or never this run: BREAK on a failure */
 
 #define LV_VER     24         /* the characters of a version on screen */
 #define LV_HOLD    150        /* frames (3 s) PI: NOT SAVED ON THE PI CARD stays once connected after NB-E10 */

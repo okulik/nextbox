@@ -292,6 +292,8 @@ uint8_t launch_enter(void)
     }
     /* no retry while the files step runs (launch.h): it shares the NEX handle with nbb */
     if (!LAUNCH_FILES_RUN && ((LV.ui == LV_LINKED && !L_MID()) || nbb.step == NBB_S_FAIL)) {
+        if (nbb.step == NBB_S_DONE)   /* installed: a background install ended NBB_OK, so a retry is a start of */
+            nbb.mode = NBB_M_START;   /* the installed pair */
         LV.ui = LV_START;
         LV.hold = 0;
         l_begin();

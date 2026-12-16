@@ -842,11 +842,16 @@ static void test_install_break_then_enter_retries(void)
     app_link.nopi = app_link.linked = 1;                /* linked: a REC would count */
     CHECK(lframe(0) == 1);                              /* NO PI */
     CHECK(launch_enter() == 1 && begins == 3 && LV.ui == LV_START && recs == 0);
-    CHECK(lframe(0) != LAUNCH_SHOWN);                   /* the status bar, not the install screen */
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 0 S"));   /* the status bar, not the install screen */
     nbb.step = NBB_S_DONE;                              /* the retry ended well: still no files step */
     lframe(0);
     lframe(0);
     CHECK(nbf_begins == 0);
+    app_link.pi_ok = 1;                                 /* connected, then lost: ENTER starts the installed pair */
+    lframe(0);
+    CHECK(LV.ui == LV_LINKED);
+    app_link.pi_ok = 0;
+    CHECK(launch_enter() == 1 && begins == 4 && nbb.mode == NBB_M_START);
 }
 
 /* ENTER again while the retry after BREAK runs: no second launch, no REC; once it failed, a new retry; dev: REC */
