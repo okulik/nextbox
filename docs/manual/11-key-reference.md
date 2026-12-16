@@ -33,6 +33,6 @@ Every key of Nextbox on one page. S+ is `SYMBOL SHIFT` held, C+ is `CAPS SHIFT` 
 | **COUNT-IN**, **FREE TAKE** | COUNT-IN: `ENTER` cancel · FREE TAKE: `ENTER` on the 1 close the loop, `SPACE` drop it |
 | **HOME** `S+BREAK` | `;` `"` tab · `UP` `DOWN` row · `LEFT` `RIGHT` set · `0` OK, or open ABOUT · `1` or `BREAK` close · ABOUT: `1` or `BREAK` back |
 | **Install screen** | `ENTER` go on, install, try again · `BREAK` keep the installed version, go on without the Pi · any key after NOTHING CHANGED: restart the Next |
-| **Starting** | `ENTER` on TRACKS: connect again, while the bottom line says `ENTER RETRY` or `NO PI` |
+| **Starting** | `ENTER` on TRACKS: connect again, while the bottom line says `ENTER RETRY` or `NO PI` (not when the installer could not read its own file) |
 
 </div>
