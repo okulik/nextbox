@@ -148,7 +148,9 @@ uint8_t cr_send(uint8_t op, const uint8_t *a5)
     ops[n_ops & 255] = op;
     memcpy(args[n_ops & 255], a5, 5);
     n_ops++;
-    seq_sent = (uint8_t)(seq_sent + 1 ? seq_sent + 1 : 1);
+    seq_sent = (uint8_t)(seq_sent + 1);
+    if (!seq_sent)
+        seq_sent = 1;
     if (pi_dead)
         return seq_sent;
     seq_acked = seq_sent;
@@ -408,6 +410,7 @@ static void setup_bare(void)
     memset(&app_view, 0, sizeof app_view);
     memset(&app_link, 0, sizeof app_link);
     memset((void *)files_host_ctl, 0, sizeof files_host_ctl);
+    seq_sent = seq_acked = 0;
     memset(area, 0, sizeof area);
     memset(app_msg, 0, sizeof app_msg);
     app_link.pi_ok = app_link.linked = app_link.have = 1;
@@ -1855,6 +1858,7 @@ int main(void)
     RUN(test_start_missing_song_new);
     RUN(test_start_empty_card);
     RUN(test_open_ok);
+    RUN(test_play_waits_for_open);
     RUN(test_open_release_song_on_a_fresh_card);
     RUN(test_open_bad_keeps_song);
     RUN(test_open_too_big_refused_before_read);
@@ -1884,6 +1888,5 @@ int main(void)
     RUN(test_no_cfg_write_on_open);
     RUN(test_saved_sent_when_ring_full);
     RUN(test_cancelled_cfg_waits_for_state);
-    RUN(test_play_waits_for_open);
     T_DONE();
 }

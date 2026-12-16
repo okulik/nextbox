@@ -5,7 +5,8 @@
  * open.h), and the song keeps its name.
  *
  * The field starts with the current name (files_title: its first 32 characters, a longer name from elsewhere cut),
- * the cursor after it; the name is app_fname (files.h, resident) as it is typed. Its keys (saveas_key, KL_TEXT: main
+ * the cursor after it. What is typed or rubbed out, and the cursor, stay across BREAK for the same song (the next
+ * opening finds them); a started save, or another song, fills the field again from the name; the name is app_fname (files.h, resident) as it is typed. Its keys (saveas_key, KL_TEXT: main
  * sets it at the switch): a character (ACT_CHAR: letters as capitals, digits, space, S+J -, S+0 _, full stop) goes in
  * at the cursor, up to 32; LEFT and RIGHT (ACT_DIAL_CHANGE, with C+ too) move the cursor (C+5..8 type nothing:
  * Deviation 2, spec row 111); DELETE (SR_DELTAP: ACT_CLEAR at the press) rubs out the character before it. ENTER: an
@@ -29,8 +30,8 @@
 #include "model.h"
 #include "keys.h"
 
-/* Opens it: app_screen becomes SCREEN_SAVEAS (main sets the key mode, KL_TEXT, at the switch); the field is the
- * current name again, the list read again from the next draw on */
+/* Opens it: app_screen becomes SCREEN_SAVEAS (main sets the key mode, KL_TEXT, at the switch); the field keeps what was
+ * typed for the same song, else it is the current name; the list is read again from the next draw on */
 void saveas_open(void);
 
 /* Its row of screen_tab (screens.h): the draw once per frame while it shows (v 0: no state yet; the listing goes on

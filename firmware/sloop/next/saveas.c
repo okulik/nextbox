@@ -161,8 +161,8 @@ static uint8_t title_sum(void)
 {
     uint8_t i, s = 0;
 
-    for (i = 0; i < sizeof files_title; i++)
-        s = (uint8_t)(s + (uint8_t)files_title[i]);
+    for (i = 0; i < sizeof files_title; i++)      /* rotate and add: the order of the characters counts */
+        s = (uint8_t)(((s << 1) | (s >> 7)) + (uint8_t)files_title[i]);
     return s;
 }
 
@@ -175,7 +175,8 @@ void saveas_forget(void)
 
 void saveas_open(void)
 {
-    uint8_t keep = S.typed && S.sum == title_sum();
+    uint8_t sum = title_sum();
+    uint8_t keep = S.typed && S.sum == sum;
 
     if (app_screen != SCREEN_SAVEAS)
         S.from = app_screen;
@@ -184,7 +185,7 @@ void saveas_open(void)
         memcpy(N, files_title, FN_MAX);           /* the current name: its first 32 (files_title is zero padded) */
         N[FN_MAX] = 0;
         S.cur = (uint8_t)strlen(N);
-        S.sum = title_sum();
+        S.sum = sum;
         S.typed = 0;
     }
     S.ask = S.ask_t = S.help_t = S.shown = S.listed = 0;
@@ -228,15 +229,12 @@ uint8_t saveas_key(act_t a, uint8_t rep)
             for (i++; i > S.cur; i--)             /* the NUL too */
                 N[i] = N[i - 1];
             N[S.cur++] = (char)a.arg;
-            S.typed = 1;
         }
         break;
     case ACT_CLEAR:                               /* DELETE (SR_DELTAP): the character before the cursor */
-        if (S.cur) {
+        if (S.cur)
             for (i = --S.cur; N[i]; i++)
                 N[i] = N[i + 1];
-            S.typed = 1;
-        }
         break;
     case ACT_DIAL_CHANGE:                         /* LEFT, RIGHT (C+ too) */
         if (a.arg < 0) {
@@ -259,6 +257,8 @@ uint8_t saveas_key(act_t a, uint8_t rep)
     default:
         break;                                    /* taken: nothing (comma, the tempo keys, UP, DOWN, the rest) */
     }
+    if (a.k == ACT_CHAR || a.k == ACT_CLEAR)
+        S.typed = 1;
     S.dirty |= SD_NAME;
     return 1;
 }

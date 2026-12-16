@@ -116,10 +116,8 @@ act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss)
     a.arg = 0;
     i = code & (uint8_t)~KC_REL;
     if (keys_lmode >= KL_TEXT && (i < KC_ROW8 || (i == KC_DOT && keys_lmode == KL_TEXT))) {   /* the text, the list */
-        if (code == KC_ENTER && !(cs | ss))
-            a.k = ACT_REC;
-        else if (keys_lmode == KL_LIST && i == KC_SPACE && !(code & KC_REL) && !(cs | ss))
-            a.k = ACT_PLAY;
+        if (!(cs | ss) && (code == KC_ENTER || (code == KC_SPACE && keys_lmode == KL_LIST)))
+            a.k = code == KC_ENTER ? ACT_REC : ACT_PLAY;
         else if (keys_lmode == KL_TEXT && (i = text_of(code, cs, ss)) != 0) {
             a.k = ACT_CHAR;
             a.arg = (int8_t)i;

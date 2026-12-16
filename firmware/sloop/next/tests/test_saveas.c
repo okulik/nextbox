@@ -379,7 +379,21 @@ static void test_break_keeps_typed_name(void)
     app_screen = SCREEN_TRACKS;
     saveas_open();
     CHECK(strcmp(app_fname, "MY TUNE") == 0);
+    /* rubbing out only: the shortened name stays across BREAK */
     show("MY TUNE", 2);
+    key(ACT_CLEAR, 0);
+    key(ACT_HOME, 0);
+    app_screen = SCREEN_TRACKS;
+    saveas_open();
+    CHECK(strcmp(app_fname, "MY TUN") == 0);
+    /* two titles of equal digit sum: the typed name is not kept for the other */
+    show("SONG-003", 2);
+    type("X");
+    key(ACT_HOME, 0);
+    strcpy(files_title, "SONG-012");
+    app_screen = SCREEN_TRACKS;
+    saveas_open();
+    CHECK(strcmp(app_fname, "SONG-012") == 0);
     /* after a question too: BREAK, no job */
     card();
     nxb("OTHER.nxb");

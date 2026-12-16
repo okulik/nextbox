@@ -450,7 +450,6 @@ static void test_enter_again_when_unsaved(void)
     CHECK(row_has(LO_ROW_Y(0), "A"));
 }
 
-/* DELETE asks, the second DELETE deletes; the row goes at once, the entries after it move up in the folder */
 /* SPACE while ENTER AGAIN: LOSE CHANGES asks: main plays, and the question is gone */
 static void test_space_cancels_again(void)
 {
@@ -470,6 +469,7 @@ static void test_space_cancels_again(void)
     CHECK(row_has(LV_HELP_Y, "ENTER AGAIN: LOSE CHANGES"));
 }
 
+/* DELETE asks, the second DELETE deletes; the row goes at once, the entries after it move up in the folder */
 static void test_delete_again_then_gone(void)
 {
     card();
