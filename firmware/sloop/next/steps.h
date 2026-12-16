@@ -16,11 +16,11 @@
  * The values are those of SLS_VALS on SLV_STEPS (sloop_state.h); the tiles come from the pattern copy PAT(sel),
  * drawn only while its pat_ok bit is set (applink.h), else empty.
  *
- * Text styles: the layer loads its own table (scr_styles) for the track shown, the milestone 2 table but for
- * PS_GHOST, PS_SOFT, PS_NORM (black on the three shades of the track colour), PS_KEY (G3 on G1; the mockup G2 is too dim on the KS3) and PS_TK (the
- * track colour on black): right after the clear of its full draw, before any cell. steps_leave clears the screen
- * and loads scr_styles_m2 again when the layer goes. Tiles TS_* (from TL_COUNT) are
- * this screen own while it shows, defined by each full draw.
+ * Text styles: the layer loads its own table (scr_styles) for the track shown, the milestone 2 table but for PS_GHOST,
+ * PS_SOFT, PS_NORM (black on the three shades of the track colour), PS_KEY (G3 on G1; the mockup G2 is too dim on the
+ * KS3) and PS_TK (the track colour on black): right after the clear of its full draw, before any cell. steps_leave
+ * clears the screen and loads scr_styles_m2 again when the layer goes. Tiles TS_* (from TL_COUNT) are this screen own
+ * while it shows, defined by each full draw.
  *
  * Drawing: every part is drawn from the state through scr_tiles_diff, so a frame writes only the cells that
  * changed (O1): the playhead moving writes the band rows of two tiles, a page the frames, labels and key rows.

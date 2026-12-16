@@ -6,8 +6,9 @@
  *
  * The list: every .nxb (no case) in C:/NEXTBOX/SONGS/, read once on opening through esxDOS (F_OPENDIR with long
  * names, then F_READDIR, OPEN_DIR_BATCH entries a frame, then sorted OPEN_SORT_BATCH records a frame: a full folder
- * never holds the frame loop for long), into the list page (below). Folders, other files, and names over 255 bytes are skipped (they still count in dirpos). The list
- * stops at OPEN_MAX files, or when the next record does not fit in the page: the title then says n SHOWN. Each row:
+ * never holds the frame loop for long), into the list page (below). Folders, other files, and names over 255 bytes
+ * are skipped (they still count in dirpos). The list stops at OPEN_MAX files, or when the next record does not fit
+ * in the page: the title then says n SHOWN. Each row:
  * the name (up to 40 characters), OPEN for the open song (the name equal to files_title, no case), the sections it
  * holds as four coloured letters, and the date saved (only with a clock: M_GETDATE answered). The sections come from
  * the header of the file (the first 24 bytes: the NXB1 chunk and its mask), read for the rows on screen, one file a

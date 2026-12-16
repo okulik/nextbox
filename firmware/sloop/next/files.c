@@ -42,8 +42,10 @@ uint8_t files_age;
 #define WAIT_FRAMES 250           /* 5 s for MADE or TAKEN, or for room in the command ring */
 #define BACK_FRAMES 10            /* after an attach: a state from the Pi is in by then */
 #define DIR_BATCH   4             /* folder entries read a frame */
-#define SCRATCH     (NBNX_FILE_MAX - 512)   /* the top of the file area: a folder entry, F_FSTAT (before the reads */
-#define BITS        (SCRATCH + 288)         /* of a load), never while it holds an image. The SONG-nnn used, 1,000 bits */
+/* SCRATCH: the top of the file area: a folder entry, F_FSTAT (before the reads of a load), never while it holds an
+ * image. BITS: the SONG-nnn used, 1,000 bits */
+#define SCRATCH     (NBNX_FILE_MAX - 512)
+#define BITS        (SCRATCH + 288)
 #define ESX_ENOSPC  9             /* esxDOS: no space */
 #define MIN_FRAMES  3000          /* a minute at 50 frames per second (files_age) */
 #define RETRY_FRAMES 500          /* 10 s with no key: the settings write again after it failed with a new name */
