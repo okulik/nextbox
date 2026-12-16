@@ -126,10 +126,10 @@ static const uint8_t EXP[16][4] = {
 #define P_N    (256 - TRK_POOL0)
 #define GH_N   128                /* the hash of the text cells: a power of 2, over P_N */
 /* The tiles of the lines of REC READY, the most of the three texts in unscii-8 (task 13G): COUNT takes 23, FREE 20,
- * NOTE 18. With the donut (22) and the title (21) from tile 172, the numbers have 238..255: 18, where a BPM of 3
+ * NOTE 18. With the donut (22) and the title (21) from tile 173, the numbers have 239..255: 17, where a BPM of 3
  * digits takes at most 12 (145, 154, 415, 451, 514, 541). FREE TAKE: the disc (15) and its text (40), so the
- * numbers have 227..255: 29, where the BPM, the bars and the tempo of the take take at most 25 together.
- * COUNT-IN: the disc (19) and its text (31), so 222..255. (tests/test_rec.c test_pool_fits, which tries every BPM,
+ * numbers have 228..255: 28, where the BPM, the bars and the tempo of the take take at most 25 together.
+ * COUNT-IN: the disc (19) and its text (31), so 223..255. (tests/test_rec.c test_pool_fits, which tries every BPM,
  * and test_relook) */
 #define P_LINES 23
 static uint8_t pool_n;            /* the next tile of the pool, 0 when it has run out */
@@ -832,6 +832,8 @@ void rec_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
     blink();
     if (diff & (SLD_HEAD | SLD_POS | SLD_REC))
         head(v, m);
+    if (diff & SLD_SONG)
+        trk_head_sect(v);
     if (m == REC_COUNT && v->rec_beat != c_beat) {
         c_beat = v->rec_beat;
         digit(LR_CI_DIG_X, LR_CI_DIG_W, (c_beat >= 1 && c_beat <= 4) ? c_beat : NONE);

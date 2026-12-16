@@ -54,10 +54,14 @@ uint8_t tracks_tab_key(act_t a, uint8_t rep);
 
 /* The tiles of TRACKS below this one are the transport and the section letters, which REC draws with these
  * helpers; REC pools the tiles from here to 255 (rec.h) */
-#define TRK_POOL0 172
+#define TRK_POOL0 173
 
-/* The header parts that need no state, on a cleared screen: BPM, SONG, the section badges, the rule under it */
+/* The header parts that need no state, on a cleared screen: BPM, SONG, the section badges (none lit), the rule
+ * under it */
 void trk_head_static(void);
+/* The section badges: lit the song entry playing (song_e[song_pos]) while the order runs (SLS_G_SONGRUN), else the
+ * live section (sec_live); none when v is 0 or neither plays. Eight cells a call: on SLD_SONG. */
+void trk_head_sect(const sl_view_t *v) __z88dk_fastcall;
 /* The transport (a triangle playing, a square stopped) and bar.beat with the beat lights (pos -1: stopped) */
 void trk_transport(uint8_t playing);
 void trk_barbeat(int8_t pos);

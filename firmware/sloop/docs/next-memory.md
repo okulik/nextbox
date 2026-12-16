@@ -121,10 +121,10 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 
 | Bank | Pages | `screens.h` | Sources | Bytes | Free |
 | --- | --- | --- | --- | --- | --- |
-| 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (with `ring_at`, `tracks_ram.asm`, 194 bytes), `rec.c` | 16,302 | 82 |
+| 24 | 48, 49 | `SB_TRACKS` | `tracks.c` (with `ring_at`, `tracks_ram.asm`, 194 bytes), `rec.c` | 16,373 | 11 |
 | 25 | 50, 51 | `SB_CARDS`, `SB_LFILES` | `cards.c` (the SAVE pages), `lfiles.c` with `nbfiles.c` and `nbfiles_next.c` (the files step); limit 15,872 (`lfiles_buf` at 0xFE00) | 8,508 | 7,364 |
 | 26 | 52, 53 | `SB_LAYERS` | `steps.c`, `erase.c` (its variables in `erase_ram.asm`, 40 bytes) | 16,009 | 375 |
-| 27 | 54, 55 | `SB_DRUMS`, `SB_MODEL`, `SB_LMAP` | `drums.c`, `model.c`, `lmap.c`; the state buffers (`model_ram.asm`, 292 + 272 bytes) | 12,235 | 4,149 |
+| 27 | 54, 55 | `SB_DRUMS`, `SB_MODEL`, `SB_LMAP` | `drums.c`, `model.c`, `lmap.c`; the state buffers (`model_ram.asm`, 292 + 272 bytes) | 12,363 | 4,021 |
 | 29 | 58, 59 | `SB_NOTES` | `notes.c` (bank 28 is the shared page) | 11,412 | 4,972 |
 | 30 | 60, 61 | `SB_SONG` | `savel.c`, `song.c` (`song_ram.asm`), `lpunch.c`, `lroll.c`, `lkey.c`, `lmix.c`, `keybed.c` | 16,230 | 154 |
 | 31 | 62, 63 | `SB_FILES` | `files.c` with `farea.c` (`files_ram.asm`, 640 + 34 bytes); limit 8,192 | 8,148 | 44 |
@@ -220,8 +220,8 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
 
   | Screen | Tiles |
   | --- | --- |
-  | TRACKS (`tracks.c`) | 163 the transport (3 x 2), 169 the section letters, 172 the track numbers on DIM (`TRK_POOL0`), 176 the BPM digits (2 x 2), 188 + 16 k the four dial rings, 252-253 the red disc |
-  | REC screens (`rec.c`) | a pool from 172 to 255 (84 tiles): the donut or disc, the title and the lines, the numbers at the end. Each cell is made once and shared by the cells that look alike; the numbers that change take the end of the pool and empty it alone when it runs out |
+  | TRACKS (`tracks.c`) | 163 the transport (3 x 2), 169 the section letters A-D on DIM, 173 the track numbers on DIM (`TRK_POOL0`), 177 the BPM digits (2 x 2), 189 + 16 k the four dial rings, 253-254 the red disc |
+  | REC screens (`rec.c`) | a pool from 173 to 255 (83 tiles): the donut or disc, the title and the lines, the numbers at the end. Each cell is made once and shared by the cells that look alike; the numbers that change take the end of the pool and empty it alone when it runs out |
   | NOTES, PATTERN (`notes.h` `NT_*`) | 163 to 253: empty and line cells, the shapes top and bottom, the beat shapes, the playhead cap, the transport, the card box, the rules and bars |
   | SAVE pages (`cards.c`) | 163 the box with the frame (8), 172 the transport (2), 174 the box without (8) |
   | page screens (`pages.h` `PG_T*`) | 163 the G3 box, 169 the G2 box, 175 the white frame, 181 the transport, 183 the levels (8), 191 the keys (2), 196-255 the tall glyph pairs (30) |
@@ -272,7 +272,7 @@ index 0 its background and index 1 its ink. The table (`SCR_STYLES_M2`, loaded b
 - **Dials**: a 270-degree ring in 16 tiles per dial (6 x 3 cells but the two at the bottom middle). Each ring pixel
   gets a pseudo-angle once (the diamond angle, no trigonometry), sorted, so a value change recolours only the pixels
   between the old and the new value; the pointer stops at radius 24, inside the ring (28), and is redrawn in black to
-  erase it. `ring_init` keeps `ring_pos` (255 bytes) in the definitions of dial 0 (`TL_DIAL(0)`, 188-203) while it runs, and the
+  erase it. `ring_init` keeps `ring_pos` (255 bytes) in the definitions of dial 0 (`TL_DIAL(0)`, 189-204) while it runs, and the
   first `dial_art` of each dial clears them. The layout is made once by `tracks_prep` from `main`, before the first frame wait.
 
 ## The mouse pointer

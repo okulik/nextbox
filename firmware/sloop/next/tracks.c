@@ -25,15 +25,14 @@
 /* The tiles of this screen (TL_COUNT and up). The transport and the section letters come first: the REC screens
  * (rec.c) draw them too, and pool the tiles from TRK_POOL0 up (tracks.h). */
 #define TL_PLAY      163          /* 3 x 2: the transport */
-#define TL_SECT_DIM  169          /* + i: the section letter B + i in black on ART_DIM */
+#define TL_SECT_DIM  169          /* + k: the letter of section k (A + k) in black on ART_DIM, its badge dim */
 #define TL_NUM_DIM   TRK_POOL0    /* + k: the number of track k in ART_FULL on ART_DIM (a track not selected) */
-#define TL_BIG       176          /* + 4 i: the BPM digit i, 2 x 2 */
-#define TL_DIAL(k)   (188 + 16 * (k))   /* 16 per dial: its 6 x 3 cells but the two at the bottom middle */
-#define TL_RECDISC   252          /* 2: the red disc while recording; 254..255 are free */
+#define TL_BIG       177          /* + 4 i: the BPM digit i, 2 x 2 */
+#define TL_DIAL(k)   (189 + 16 * (k))   /* 16 per dial: its 6 x 3 cells but the two at the bottom middle */
+#define TL_RECDISC   253          /* 2: the red disc while recording; 255 is free */
 
 #define CH_DOT    46
 #define CH_PCT    37
-#define CH_B      66
 #define NONE      0xFF
 
 static const char HELP[] = "SPACE PLAY  S+1..4 TRACK  , . SOUND  ; \" TEMPO  ARROWS DIALS  1 0 OCTAVE";
@@ -624,23 +623,44 @@ void tracks_leave(void)
 
 /* ---- the whole screen ---- */
 
+/* The section badges: the one playing lit (a space and its letter in black on the track colour), the others on
+ * their DIM boxes. Lit: the song entry playing while the order runs, else the live section; none with no state or
+ * none live. For rec.c too. A badge is one diff call of two cells; the pair is static and v comes in HL, so
+ * the function needs no frame (bank 24 has the fewest bytes). */
+void trk_head_sect(const sl_view_t *v) __z88dk_fastcall
+{
+    static uint8_t t[2];
+    uint8_t k, lit = NONE, p;
+
+    if (v) {
+        lit = (uint8_t)v->sec_live;           /* -1 (none) is no k */
+        if ((v->song & SLS_G_SONGRUN) && v->song_pos < 16)
+            lit = v->song_e[v->song_pos][0] & 3;
+    }
+    for (k = 0; k < 4; k++) {
+        t[0] = (uint8_t)(TL_SOLID + ART_DIM);
+        t[1] = (uint8_t)(TL_SECT_DIM + k);
+        p = PAL_T(k);
+        if (k == lit) {
+            t[0] = 0;
+            t[1] = (uint8_t)(CH_A - CH_SPACE + k);
+            p = PAL_INV_T(k);
+        }
+        scr_tiles_diff((uint8_t)(LY_SECT_X + LY_SECT_DX * k), LY_SECT_Y, t, 2, p);
+    }
+}
+
 /* The header parts that need no state, on the cleared screen: BPM, SONG, the section badges (their letters
- * defined again), the rule under the header. For rec.c too. */
+ * defined again, none lit), the rule under the header. For rec.c too. */
 void trk_head_static(void)
 {
     uint8_t k;
 
-    for (k = 0; k < 3; k++)
-        scr_glyph_art((uint8_t)(TL_SECT_DIM + k), (uint8_t)(CH_B + k), ART_BLACK, ART_DIM);
+    for (k = 0; k < 4; k++)
+        scr_glyph_art((uint8_t)(TL_SECT_DIM + k), (uint8_t)(CH_A + k), ART_BLACK, ART_DIM);
     scr_text(LY_BPM_UNIT_X, LY_BPM_UNIT_Y, "BPM", PAL_G3);
     scr_text(LY_SONG_X, LY_SONG_Y, "SONG", PAL_G3);
-    /* the sections: A is the one playing (milestone 2 has no song), B..D on their DIM boxes */
-    scr_put(LY_SECT_X, LY_SECT_Y, CH_SPACE, PAL_INV_T(0));
-    scr_put(LY_SECT_X + 1, LY_SECT_Y, CH_A, PAL_INV_T(0));
-    for (k = 1; k < 4; k++) {
-        scr_tile(LY_SECT_X + LY_SECT_DX * k, LY_SECT_Y, (uint8_t)(TL_SOLID + ART_DIM), PAL_T(k));
-        scr_tile(LY_SECT_X + LY_SECT_DX * k + 1, LY_SECT_Y, (uint8_t)(TL_SECT_DIM + k - 1), PAL_T(k));
-    }
+    trk_head_sect(0);
     scr_tfill(0, LY_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
 }
 
@@ -755,6 +775,8 @@ void tracks_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
     }
     if (diff & SLD_POS)
         draw_playheads(v);
+    if (diff & SLD_SONG)
+        trk_head_sect(v);
     if (diff & (SLD_HEAD | SLD_TRK(v->sel & 3)))
         draw_dials(v);
 }

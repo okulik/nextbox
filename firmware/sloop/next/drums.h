@@ -65,7 +65,9 @@
 #define DT_SECT       ((uint8_t)193)                      /* + i: the section letter B + i in black on ART_DIM */
 #define DT_BPM        ((uint8_t)196)                      /* + 4 i: the BPM digit i at 2 x */
 #define DT_KIT        ((uint8_t)208)                      /* + 4 i: the kit name character i at 2 x */
-#define DT_END        (208 + 4 * 8)                       /* the first tile not used (240): at most 256 */
+#define DT_SECT_A     ((uint8_t)240)                      /* the section letter A in black on ART_DIM */
+#define DT_LIT        ((uint8_t)241)                      /* + k: the letter A + k in black on ART_FULL, lit */
+#define DT_END        245                                 /* the first tile not used: at most 256 */
 
 #define DRUMS_HELP_FRAMES  75     /* a message shows 1.5 s */
 #define DRUMS_FLASH_FRAMES 5      /* a lane name flashes 100 ms */

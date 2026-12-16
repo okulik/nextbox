@@ -454,6 +454,55 @@ static void test_song_name_and_corner(void)
     memset(files_title, 0, sizeof files_title);
 }
 
+/* The section badges (item 8): k lit, a space and its letter in black on the track colour; or dim, the DIM box and
+ * a tile of this screen with its letter (black on DIM) in the track style */
+static int sect_lit(uint8_t k)
+{
+    uint8_t x = (uint8_t)(LY_SECT_X + LY_SECT_DX * k);
+
+    return host_ch[LY_SECT_Y][x] == 0 && host_pal[LY_SECT_Y][x] == PAL_INV_T(k)
+        && host_ch[LY_SECT_Y][x + 1] == CH_A + k - CH_SPACE && host_pal[LY_SECT_Y][x + 1] == PAL_INV_T(k);
+}
+
+static int sect_dim(uint8_t k)
+{
+    uint8_t x = (uint8_t)(LY_SECT_X + LY_SECT_DX * k), t = host_ch[LY_SECT_Y][x + 1];
+
+    return host_ch[LY_SECT_Y][x] == TL_SOLID + ART_DIM && host_pal[LY_SECT_Y][x] == PAL_T(k)
+        && t >= TL_COUNT && host_glyph[t] == CH_A + k && host_pal[LY_SECT_Y][x + 1] == PAL_T(k);
+}
+
+/* The lit section is the song entry playing while the order runs (SLS_G_SONGRUN), else the live one (sec_live),
+ * none at -1; drawn again with SLD_SONG */
+static void test_lit_section_follows_song(void)
+{
+    sl_view_t v = fresh();
+    uint8_t k;
+
+    v.song = SLS_G_SONGRUN;
+    v.song_pos = 2;
+    v.song_e[2][0] = 2;
+    show(&v);
+    CHECK(host_pal[LY_SECT_Y][LY_SECT_X + 2 * LY_SECT_DX + 1] == PAL_INV_T(2));
+    CHECK(sect_lit(2) && sect_dim(0) && sect_dim(1) && sect_dim(3));
+    v.song = 0;
+    v.sec_live = 1;
+    tracks_draw(&v, SLD_SONG, 0);
+    CHECK(sect_lit(1) && sect_dim(0) && sect_dim(2) && sect_dim(3));
+    v.sec_live = -1;
+    tracks_draw(&v, SLD_SONG, 0);
+    for (k = 0; k < 4; k++)
+        CHECK(sect_dim(k));
+    v.song = SLS_G_SONGRUN;
+    v.song_pos = 0xFF;
+    v.sec_live = 3;
+    tracks_draw(&v, SLD_SONG, 0);
+    CHECK(sect_lit(3) && sect_dim(0) && sect_dim(1) && sect_dim(2));
+    tracks_draw(NULL, 0, 1);                          /* no state: none lit */
+    for (k = 0; k < 4; k++)
+        CHECK(sect_dim(k));
+}
+
 int main(void)
 {
     RUN(test_prep_first);             /* first: the ring layout is done once per run */
@@ -470,5 +519,6 @@ int main(void)
     RUN(test_dials_after_cards_no_debris);
     RUN(test_rec_marks);
     RUN(test_song_name_and_corner);
+    RUN(test_lit_section_follows_song);
     T_DONE();
 }

@@ -617,6 +617,51 @@ static void test_relook(void)
     CHECK(rec_work.fulls == 0 && !rec_pool_out);
 }
 
+/* The section badges of the TRACKS header (item 8): k lit, a space and its letter in black on the track colour; or
+ * dim, the DIM box and a tile with its letter (black on DIM) in the track style */
+static int sect_lit(uint8_t k)
+{
+    uint8_t x = (uint8_t)(LY_SECT_X + LY_SECT_DX * k);
+
+    return host_ch[LY_SECT_Y][x] == 0 && host_pal[LY_SECT_Y][x] == PAL_INV_T(k)
+        && host_ch[LY_SECT_Y][x + 1] == CH_A + k - CH_SPACE && host_pal[LY_SECT_Y][x + 1] == PAL_INV_T(k);
+}
+
+static int sect_dim(uint8_t k)
+{
+    uint8_t x = (uint8_t)(LY_SECT_X + LY_SECT_DX * k), t = host_ch[LY_SECT_Y][x + 1];
+
+    return host_ch[LY_SECT_Y][x] == TL_SOLID + ART_DIM && host_pal[LY_SECT_Y][x] == PAL_T(k)
+        && t >= TL_COUNT && host_glyph[t] == CH_A + k && host_pal[LY_SECT_Y][x + 1] == PAL_T(k);
+}
+
+/* REC READY lights the section playing as TRACKS does: the song entry while the order runs, else sec_live. The dim
+ * letters are below the pool (TRK_POOL0), so the numbers drawn again and again never take their tiles. */
+static void test_lit_section(void)
+{
+    sl_view_t v = armed(0);
+    uint8_t a[32], t;
+    int n;
+
+    v.song = SLS_G_SONGRUN;
+    v.song_pos = 2;
+    v.song_e[2][0] = 2;
+    show(&v);
+    CHECK(sect_lit(2) && sect_dim(0) && sect_dim(1) && sect_dim(3));
+    v.song = 0;
+    v.sec_live = 1;
+    rec_draw(&v, SLD_SONG, 0);
+    CHECK(sect_lit(1) && sect_dim(0) && sect_dim(2) && sect_dim(3));
+    t = host_ch[LY_SECT_Y][LY_SECT_X + 1];
+    CHECK(t < TRK_POOL0);
+    memcpy(a, host_tdef[t], 32);
+    for (n = 0; n < 1000; n++) {                     /* the end of the pool runs out and is drawn again */
+        v.bpm = (int16_t)((n * 7) % 1000);
+        rec_draw(&v, SLD_HEAD, 0);
+    }
+    CHECK(!memcmp(a, host_tdef[t], 32) && sect_dim(0));
+}
+
 int main(void)
 {
     RUN(test_ready_title_red);
@@ -631,5 +676,6 @@ int main(void)
     RUN(test_pool_fits);
     RUN(test_full_draw_work);
     RUN(test_relook);
+    RUN(test_lit_section);
     T_DONE();
 }

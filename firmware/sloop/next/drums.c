@@ -228,6 +228,9 @@ static void art(void)
     vrule(scr_tiledef(DT_VRULE));
     for (i = 0; i < 3; i++)
         scr_glyph_art((uint8_t)(DT_SECT + i), (uint8_t)(CH_A + 1 + i), ART_BLACK, ART_DIM);
+    scr_glyph_art(DT_SECT_A, CH_A, ART_BLACK, ART_DIM);
+    for (i = 0; i < 4; i++)
+        scr_glyph_art((uint8_t)(DT_LIT + i), (uint8_t)(CH_A + i), ART_BLACK, ART_FULL);
 }
 
 static void style(scr_style_t *s, uint16_t bg, uint16_t ink, const scr_style_t *r)
@@ -320,19 +323,35 @@ static void barbeat(int8_t pos)
     scr_tiles_diff(LY_BEAT_X, LY_BEAT_Y, r, sizeof r, PAL_WHITE);
 }
 
+/* The section badges (as tracks.c trk_head_sect): the one playing lit, the others on their DIM boxes. Lit: the song
+ * entry playing while the order runs, else the live section; none with no state or none live. All in the track
+ * style, the lit one in tiles of ART_FULL: styles PAL_INV_T2 and PAL_INV_T3 are the grid cells here (styles). */
+static void head_sect(const sl_view_t *v)
+{
+    uint8_t k, lit = NONE, t[2];
+
+    if (v) {
+        lit = (uint8_t)v->sec_live;           /* -1 (none) is no k */
+        if ((v->song & SLS_G_SONGRUN) && v->song_pos < 16)
+            lit = v->song_e[v->song_pos][0] & 3;
+    }
+    for (k = 0; k < 4; k++) {
+        t[0] = (uint8_t)(TL_SOLID + ART_DIM);
+        t[1] = k ? (uint8_t)(DT_SECT + k - 1) : DT_SECT_A;
+        if (k == lit) {
+            t[0] = (uint8_t)(TL_SOLID + ART_FULL);
+            t[1] = (uint8_t)(DT_LIT + k);
+        }
+        scr_tiles_diff((uint8_t)(LY_SECT_X + LY_SECT_DX * k), LY_SECT_Y, t, 2, PAL_T(k));
+    }
+}
+
 /* The header parts that need no state (ported from tracks.c trk_head_static), and the title band ones */
 static void head_static(void)
 {
-    uint8_t k;
-
     scr_text(LY_BPM_UNIT_X, LY_BPM_UNIT_Y, "BPM", PAL_G3);
     scr_text(LY_SONG_X, LY_SONG_Y, "SONG", PAL_G3);
-    scr_put(LY_SECT_X, LY_SECT_Y, CH_SPACE, PAL_INV_T(0));
-    scr_put(LY_SECT_X + 1, LY_SECT_Y, CH_A, PAL_INV_T(0));
-    for (k = 1; k < 4; k++) {
-        scr_tile(LY_SECT_X + LY_SECT_DX * k, LY_SECT_Y, (uint8_t)(TL_SOLID + ART_DIM), PAL_T(k));
-        scr_tile(LY_SECT_X + LY_SECT_DX * k + 1, LY_SECT_Y, (uint8_t)(DT_SECT + k - 1), PAL_T(k));
-    }
+    head_sect(0);
     scr_tfill(0, LY_RULE_Y, SCR_W, 1, TL_RULE, PAL_WHITE);
     scr_fill(0, LD_BAND_Y, LD_KTILE_W, 2, CH_SPACE, PAL_INV_T(SLC_DRUMS));
     scr_text(LD_WORDS_X, LD_BAND_Y, "GRID  KIT  SOUND", PAL_WHITE);
@@ -773,6 +792,8 @@ static void draw_state(const sl_view_t *v, sl_diff_t diff, uint8_t full, uint8_t
     /* the header, the kit, REC */
     if (diff & SLD_HEAD)
         head(v);
+    if (diff & SLD_SONG)
+        head_sect(v);
     if (t->pos != c_hpos) {
         c_hpos = t->pos;
         barbeat(t->pos);
