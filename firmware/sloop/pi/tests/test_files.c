@@ -355,6 +355,10 @@ static uint64_t take_sets_song_mode_body(void)
     c.loop = 1;
     core_set_song(&c);
     CHECK(take_mode(0) == 1);
+    c.loop = 0;
+    c.entry[0].bars = 8;                                 /* the default sections, bars of its own */
+    core_set_song(&c);
+    CHECK(take_mode(0) == 1);
     return fresh_ok();
 }
 static void test_take_sets_song_mode(void) { CHECK_FRESH(take_sets_song_mode_body); }
