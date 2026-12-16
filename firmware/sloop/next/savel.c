@@ -427,7 +427,6 @@ static void tile_key(uint8_t i)
         shut();
         song_open();
     }
-    S.again_t = 0;                        /* (C does nothing) */
 }
 
 /* The screen of the layer of S+ letter let (ACT_LAYER): S, E, F, A, K, G; 0xFF none (O, the layer itself) */
