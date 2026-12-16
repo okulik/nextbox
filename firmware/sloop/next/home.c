@@ -63,6 +63,7 @@ typedef struct {
     uint8_t x, pal;               /* where emit puts the next cell of the line, in which style */
     uint8_t ntall;                /* the characters of the tab line with a medium glyph, */
     uint8_t tch[HM_NTALL];        /* and which */
+    uint8_t bare;                 /* the screen was drawn before an image: the next image draws in full */
     uint8_t tiles;                /* whose tiles are defined: 1 HOME, 2 ABOUT, 0 another screen (home_leave) */
 } hm_t;
 /* The image (home_img, where pg_fetch copies), the line being made (home_line: 80 cells of tile and style) and the
@@ -162,7 +163,7 @@ static uint8_t valid(void)
 /* 1 when place i of the tab shown is a row: one of its first HM_ROWS places, not empty */
 static uint8_t is_row(uint8_t i)
 {
-    return i < HM_ROWS && i < card(S.tab)[SLG_C_NVALS] && !(val(i)[SLG_V_FLAGS] & SLG_VF_EMPTY);
+    return S.ok && i < HM_ROWS && i < card(S.tab)[SLG_C_NVALS] && !(val(i)[SLG_V_FLAGS] & SLG_VF_EMPTY);
 }
 
 /* The row in use: the next row from it by d (1, -1), round; with d 0 the row itself if it is one, else the first */
@@ -197,7 +198,7 @@ static uint8_t tall_of(uint8_t c)
 
 /* ---- the rows ---- */
 
-/* Row 0: the message, or the title (MENU and the tab and its number on the right, or ABOUT) */
+/* Row 0: the message, or the title (HOME and, with an image, the tab and its number on the right, or ABOUT) */
 static void bar(uint8_t about)
 {
     const uint8_t *t;
@@ -213,7 +214,9 @@ static void bar(uint8_t about)
         str("ABOUT", 5);
         return;
     }
-    str("MENU", 4);
+    str("HOME", 4);
+    if (!S.ok)
+        return;
     t = card(S.tab) + SLG_C_TITLE;
     n = flen(t, SLG_TITLE_LEN);
     pen((uint8_t)(SCR_W - 5 - n), TH_LABEL(S.theme));
@@ -239,7 +242,7 @@ static void tabs(uint8_t r)
     const uint8_t *t;
     uint8_t c, n, x = HM_TAB_X, cur;
 
-    for (c = 0; c < home_img[SLG_H_NCARDS]; c++) {
+    for (c = 0; S.ok && c < home_img[SLG_H_NCARDS]; c++) {
         t = card(c) + SLG_C_TITLE;
         n = flen(t, SLG_TITLE_LEN);
         cur = c == S.tab;
@@ -512,6 +515,10 @@ static void fetch(void)
     S.ok = got && valid();
     if (!S.ok)
         return;
+    if (S.bare) {
+        S.bare = 0;
+        S.redo = 1;               /* the tab line and its glyphs were not drawn: in full */
+    }
     if (S.tab >= home_img[SLG_H_NCARDS])
         S.tab = 0;
     pick(0);
@@ -553,8 +560,8 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         S.help_msg = 0;
         S.dirty = 1;
     }
-    if (!about && !S.ok)
-        return;                   /* the screen before stays until the first image of HOME */
+    if (!about && !S.ok && S.tiles == 1 && !S.redo && !S.dirty)
+        return;                   /* the frame drawn stays until the first image of HOME */
     if (t != S.theme)
         S.redo = 1;
     if (S.redo) {
@@ -563,6 +570,7 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         theme_styles(t);
         sw = S.tiles && S.tiles != (uint8_t)(about + 1);   /* the other one shown, its shared part in use */
         S.tiles = (uint8_t)(about + 1);
+        S.bare = (uint8_t)(!about && !S.ok);
         def_own(about);
         if (about)
             logo_pal();

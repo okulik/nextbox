@@ -474,6 +474,7 @@ static void test_fetch_ignores_seq0(void)
     fresh_view();
     open_on_clear(SLG_B_ENV);
     pages_draw(&v, 1);
+    host_cells = 0;                                       /* the frame of the first draw */
     draw();
     CHECK(host_cells == 0);
     /* an empty image (the Pi on a view with no page) copies nothing, and nothing is drawn */
@@ -491,6 +492,7 @@ static void test_image_of_other_button_ignored(void)
     fx();                                                 /* FX, still in the slot from the screen before */
     post();
     pages_draw(&v, 1);
+    host_cells = 0;                                       /* the frame of the first draw */
     draw();
     CHECK(host_cells == 0);
     env();
@@ -505,7 +507,7 @@ static void test_image_of_other_button_ignored(void)
     CHECK(host_cells == 0 && changed() == 0);
 }
 
-static void test_first_draw_waits_for_image(void)
+static void test_first_draw_frames_before_image(void)
 {
     uint8_t before[TL_COUNT][32];
 
@@ -519,8 +521,8 @@ static void test_first_draw_waits_for_image(void)
     pages_draw(&v, 1);
     draw();
     draw();
-    CHECK(host_cells == 0 && changed() == 0);
-    CHECK(memcmp(host_tdef[PG_TBOX3], before[0], 32) == 0);   /* no tile defined yet either */
+    CHECK(host_cells > 0 && host_ch[10][40] == 0);            /* the screen before is gone */
+    CHECK(host_ch[LC_RULE_Y][0] == TL_RULE && at(PG_HINT_X, PG_HINT_Y, "UP DOWN PICK") && !at(2, 2, "ENV"));
     env();
     post();
     draw();
@@ -1860,7 +1862,7 @@ int main(void)
     RUN(test_fetch_rejects_odd_and_moved);
     RUN(test_fetch_ignores_seq0);
     RUN(test_image_of_other_button_ignored);
-    RUN(test_first_draw_waits_for_image);
+    RUN(test_first_draw_frames_before_image);
     RUN(test_layouts_per_screen);
     RUN(test_values_tall);
     RUN(test_place_fixed);

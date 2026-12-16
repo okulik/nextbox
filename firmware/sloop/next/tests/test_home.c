@@ -387,7 +387,10 @@ static void test_tabs_and_rows_from_image(void)
     home_open();
     clear();
     draw(1);
-    CHECK(host_cells == 0);                               /* no image yet: the screen before stays */
+    CHECK(host_cells > 0);                                /* no image yet: the frame, cleared, and the title */
+    CHECK(at_pal(HM_TITLE_X, LC_BAR_Y, "HOME", PAL_G4) && !at(69, LC_BAR_Y, "SCREEN"));
+    CHECK(host_ch[LC_RULE_Y][0] == TL_RULE);
+    host_cells = 0;
     memset(im, 0, sizeof im);                             /* an image of another button (ENV): never drawn */
     im[SLG_H_VER] = SLG_VER;
     im[SLG_H_BTN] = SLG_B_ENV;
@@ -403,7 +406,7 @@ static void test_tabs_and_rows_from_image(void)
     home_image("MONO");
     post();
     draw(0);
-    CHECK(at_pal(HM_TITLE_X, LC_BAR_Y, "MENU", PAL_G4) && at_pal(69, LC_BAR_Y, "SCREEN 1/4", PAL_G3));
+    CHECK(at_pal(HM_TITLE_X, LC_BAR_Y, "HOME", PAL_G4) && at_pal(69, LC_BAR_Y, "SCREEN 1/4", PAL_G3));
     CHECK(host_ch[LC_RULE_Y][0] == TL_RULE && host_ch[LC_RULE_Y][SCR_W - 1] == TL_RULE);
     /* the tabs: the current one white on G1 with a cell each side, the others dim */
     CHECK(tall_is(HM_TAB_X, HM_TAB_Y, "SCREEN", PAL_MSG));
@@ -505,7 +508,7 @@ static void test_about_opens_and_returns(void)
     home_leave();
     snap();
     draw(1);
-    CHECK(host_cells == 0);                               /* ABOUT stays until the image of HOME comes */
+    CHECK(at(HM_TITLE_X, LC_BAR_Y, "HOME") && !at(69, LC_BAR_Y, "SYSTEM"));   /* the frame until the image of HOME */
     post();
     draw(0);
     CHECK(at(69, LC_BAR_Y, "SYSTEM 4/4") && at_pal(HM_NAME_X, HM_ROW_Y(0), "ABOUT", PAL_WHITE));
@@ -799,7 +802,7 @@ static void test_messages(void)
     CHECK(row_is(LC_BAR_Y, "NOT YET") && host_pal[LC_BAR_Y][1] == PAL_WHITE);
     for (i = 0; i < 80; i++)
         draw(0);
-    CHECK(at(HM_TITLE_X, LC_BAR_Y, "MENU"));
+    CHECK(at(HM_TITLE_X, LC_BAR_Y, "HOME"));
     home_status("NO PI: NEXTBOXD NOT RUNNING");
     draw(0);
     CHECK(row_is(LC_BAR_Y, "NO PI: NEXTBOXD NOT RUNNING"));

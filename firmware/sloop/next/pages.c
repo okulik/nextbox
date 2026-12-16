@@ -72,6 +72,7 @@ uint8_t pages_btn, pages_from;
  * pages.c reads them, with the bank mapped (main maps it before every call here). */
 typedef struct {
     uint8_t ok;                   /* pages_img holds a whole image of the screen of pages_btn that has a layout */
+    uint8_t framed;               /* the screen before is cleared and the rules and hints drawn (no image yet) */
     uint8_t shown;                /* an image is drawn (pages_old): the screen is this one */
     uint8_t redo;                 /* the next image draws in full: the tiles, the rules, every card */
     uint8_t frame;                /* the value in the white frame, card x 4 + place */
@@ -1269,7 +1270,7 @@ void pages_open(uint8_t btn)
 {
     flush();
     pages_btn = btn;
-    pages_seq = S.ok = S.shown = S.frame = S.help_t = S.pend = 0;
+    pages_seq = S.ok = S.shown = S.framed = S.frame = S.help_t = S.pend = 0;
     S.want = btn;
     S.redo = 1;
 }
@@ -1383,8 +1384,20 @@ void pages_draw(const sl_view_t *v, uint8_t full)
         S.shown = 1;
         S.redo = 0;
     }
-    if (!S.shown)
-        return;                   /* the screen before stays until the first image */
+    if (!S.shown) {
+        if (!S.framed) {          /* the screen before is cleared, the rules and the hints stand until the image */
+            S.framed = 1;
+            S.theme = v ? v->theme : TH_MONO;
+            theme_styles(S.theme);
+            for (y = 0; y < SCR_H; y++) {
+                blank(0, SCR_W);
+                put(y, 0, SCR_W);
+            }
+            row(LC_RULE_Y, v);
+            row(PG_HINT_Y, v);
+        }
+        return;
+    }
     if (S.ok && S.frame != S.fdrawn)
         reframe();
     y = v && (v->flags & SLS_F_PLAYING);
@@ -1477,7 +1490,7 @@ void pages_status(const char *msg)
 void pages_leave(void)
 {
     flush();
-    pages_seq = S.shown = S.ok = S.pend = 0;
+    pages_seq = S.shown = S.framed = S.ok = S.pend = 0;
     if (!TH_SCREEN(app_screen))
         scr_styles(scr_styles_m2);
 }
