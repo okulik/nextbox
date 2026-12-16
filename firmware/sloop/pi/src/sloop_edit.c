@@ -170,7 +170,8 @@ static void ed_oneshots(void)
         srec_done = 0;
     }
     {   /* ported from ui_input.c:629 midi_entry (2.8.3): recording on a MONO / LEGATO sound, a key over a held one
-         * replaces it. Said once a session */
+         * replaces it. Said once a session, and last on purpose: a RECORDING from the same state read does not hide
+         * it (in SLOOP, RECORDING in the same frame can overwrite the once-only hint) */
         static uint8_t mono_said;
         if (mono_hint && !mono_said) {
             mono_said = 1;

@@ -532,6 +532,7 @@ static uint64_t user_page_body(void)
     CHECK(slc(SLC_USER, SLU_SAVE, 4, 0, 0, 0) == OK && msg_is(st(), "SAVED U05") && core_user_used(4));
     CHECK(cfg_chg() == cc + 3);
     CHECK(slc(SLC_USER, SLU_ERASE, 3, 0, 0, 0) == OK && msg_is(st(), "ERASED U04") && !core_user_used(3));
+    CHECK(cfg_chg() == cc + 4);
     CHECK(slc(SLC_USER, SLU_LOAD, 4, 0, 0, 0) == OK && msg_is(st(), "LOADED U05"));   /* (a load plays on) */
     play(0);
     CHECK(slc(SLC_USER, 3, 0, 0, 0, 0) == BAD && slc(SLC_USER, SLU_LOAD, 32, 0, 0, 0) == BAD);

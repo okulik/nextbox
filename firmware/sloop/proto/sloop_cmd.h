@@ -338,9 +338,10 @@
  *   SLT_CLRSQ      the pattern of the selected track cleared (PATTERN CLEARED); undo brings it back.
  *   SLT_INIT       the selected synth track: its engine defaults and first preset (SOUND INIT).
  *   SLT_NEW        a new loop (SLOOP project_new): every track empty, the power-on sounds, 90 BPM; the sections A..D
- *                  and the song order stay (NEW LOOP, A-D KEPT). While the song plays: STOP THE SONG FIRST.
+ *                  and the song order stay (NEW LOOP, A-D KEPT). While the song plays: it stops; the loop put aside at
+ *                  PLAY does not come back.
  *   SLT_NEWSONG    the loop as SLT_NEW, the sections A..D empty, the song order back to SLOOP defaults, loop mode,
- *                  no SONG REC (NEW SONG). While the song plays: STOP THE SONG FIRST. */
+ *                  no SONG REC (NEW SONG). */
 #define SLT_CLRSQ     0
 #define SLT_INIT      1
 #define SLT_NEW       2
@@ -350,9 +351,9 @@
  *   SLU_LOAD       the slot into the selected track: its engine and sound, not its mix or pattern values
  *                  (up_load: LOADED U04). Playing too. EMPTY SLOT; DRUM TRACK: NO SOUND.
  *   SLU_SAVE       the sound of the selected track into the slot, named as SLOOP names it (up_store: SAVED U04).
- *                  Stopped only (STOP BEFORE SAVE); DRUM TRACK: NO SOUND.
- *   SLU_ERASE      the slot empty again (ERASED U04); a track loaded from it keeps its sound. Stopped only (STOP
- *                  BEFORE SAVE); EMPTY SLOT. */
+ *                  Playing too (the settings reach the card once stopped). DRUM TRACK: NO SOUND.
+ *   SLU_ERASE      the slot empty again (ERASED U04); a track loaded from it keeps its sound. Playing too (the
+ *                  settings reach the card once stopped). EMPTY SLOT. */
 #define SLU_LOAD      0
 #define SLU_SAVE      1
 #define SLU_ERASE     2
