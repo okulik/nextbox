@@ -64,9 +64,10 @@ void cards_draw(const sl_view_t *v, uint8_t full);
 /* A key on this screen: UP / DOWN walk the values in reading order (PRESETS: the list; across USER, SECTION, TOOLS
  * and FILE, round), LEFT / RIGHT change the framed value (PRESETS: load the framed sound, SLC_SOUND set, as ENTER
  * does). A choice steps and stops at its ends (AUTOSAVE goes to the file job, app_file FJ_CFG with FJ_CFG_OPTS); a
- * GO is RIGHT, then RIGHT again within CARDS_AGAIN_FRAMES (LEFT, a move or the time cancels): SLC_USER with the SLOT,
- * SLC_SECTION with the SECT (SAVE: STORE confirmed, a2 1; ERASE while not stopped says STOP FIRST), SLC_TOOL. BREAK
- * goes back to TRACKS (app_screen SCREEN_TRACKS). Returns 1 when it used the key, 0 for main to handle it. */
+ * GO is RIGHT, then RIGHT again within CARDS_AGAIN_FRAMES (any key but RIGHT, or the time, cancels it; the key then
+ * does its own job): SLC_USER with the SLOT, SLC_SECTION with the SECT (SAVE: STORE confirmed, a2 1; ERASE while not
+ * stopped says STOP BEFORE ERASE), SLC_TOOL. BREAK goes back to TRACKS (app_screen SCREEN_TRACKS). Returns 1 when it
+ * used the key, 0 for main to handle it. */
 uint8_t cards_key(act_t a, cards_send_t send);
 
 /* Its row of screen_tab (screens.h): cards_draw, and cards_key with send of main (app_link.send). The auto-repeat
