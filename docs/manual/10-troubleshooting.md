@@ -285,7 +285,7 @@ the next start reads it again:
   and the top line shows the link's text, such as `NO PI: NEXTBOXD NOT RUNNING`.
 - **A start opens a new SONG-nnn in place of your song.** When a change reaches a freshly started nextboxd in the
   first moments after Nextbox connects, before Nextbox has sent it your song back from the card, Nextbox keeps the
-  Pi's song under a new name and never writes over your song's file. Open your song with OPEN: it is as you saved it.
+  Pi's song under a new name (LAST on the FILE card reads NOT SAVED) and never writes over your song's file. Open your song with OPEN: it is as you saved it.
 - **A HOME change is gone after a restart.** A start gives the Pi the settings on the card; a change not
   written yet when the app restarts is lost ([chapter 9](09-settings.md)).
 - **A chord loses a note.** The Next's keyboard reads up to four keys at once cleanly; a fifth may not play.

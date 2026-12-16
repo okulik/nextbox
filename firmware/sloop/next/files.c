@@ -1024,11 +1024,13 @@ void files_start(void)
 
 /* The come-back to a Pi that is not fresh (nextboxd ran on, or a change reached it before the come-back): it takes
  * SETTINGS.CFG again; the name of the file kept only for a song it took or saved since nextboxd started
- * (SLS_CHG_SAVED not 0), else its song is not that file, which is never written: the scan names it */
+ * (SLS_CHG_SAVED not 0), else its song is not that file, which is never written: the scan names it, NOT SAVED */
 static void keep(void)
 {
-    if (!app_view.chg_saved)
+    if (!app_view.chg_saved) {
         F.name[0] = 0;
+        files_age = FILES_AGE_NONE;
+    }
     start_job(J_KEEP, PR_KEEP);
 }
 

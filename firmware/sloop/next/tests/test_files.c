@@ -2013,6 +2013,25 @@ static void test_change_before_comeback_keeps_card(void)
     CHECK(strcmp(files_title, "SONG-001") == 0 && esx_fake_exists(SONG1));
 }
 
+/* A come-back to a Pi that took or saved no song since it started drops the song name: the FILE card then reads
+ * NOT SAVED for the new SONG-nnn, not the -- of a song read from its file */
+static void test_dropped_name_reads_not_saved(void)
+{
+    setup_bare();
+    esx_fake_mkdir(HOME);
+    esx_fake_mkdir(DIR);
+    card_cfg(0, "MY TUNE");                     /* autosave OFF: nothing saves the new name */
+    esx_fake_put(DIR "/MY TUNE.nxb", pi_song, SONG_LEN);
+    files_start();
+    CHECK(files_age == FILES_AGE_FILE);
+    app_view.chg_saved = 0;                     /* nextboxd ran on, but never took or saved a song */
+    attach(0);
+    run(300);
+    CHECK(count_op(SLC_FILE, SLF_TAKE_CFG) == 1);
+    CHECK(strcmp(files_title, "SONG-001") == 0);
+    CHECK(files_age == FILES_AGE_NONE);
+}
+
 /* The come-back could not read SETTINGS.CFG; the app starts again while nextboxd runs on (not fresh): that come-back
  * gives the Pi the settings of the card before any settings write */
 static void test_restart_after_unreadable_cfg(void)
@@ -2129,6 +2148,7 @@ int main(void)
     RUN(test_cfg_unreadable_never_overwritten);
     RUN(test_cfg_missing_still_defaults);
     RUN(test_change_before_comeback_keeps_card);
+    RUN(test_dropped_name_reads_not_saved);
     RUN(test_restart_after_unreadable_cfg);
     RUN(test_play_waits_for_keep_take);
     T_DONE();
