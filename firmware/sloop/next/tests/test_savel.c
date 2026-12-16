@@ -147,9 +147,10 @@ static void test_tiles_drawn(void)
     CHECK(has(LV_TILE_Y(9) + LV_LABEL_DY, LV_TILE_X(9) + 3, "SAVE"));
     CHECK(has(LV_TILE_Y(10) + LV_LABEL_DY, LV_TILE_X(10) + 2, "SAVE AS"));
     CHECK(has(LV_TILE_Y(11) + LV_LABEL_DY, LV_TILE_X(11) + 1, "NEW SONG"));
-    CHECK(has(LV_TILE_Y(12) + LV_LABEL_DY, LV_TILE_X(12) + 3, "LOOP"));
-    CHECK(has(LV_TILE_Y(13) + LV_LABEL_DY, LV_TILE_X(13) + 4, "REC"));
-    CHECK(has(LV_TILE_Y(15) + LV_LABEL_DY, LV_TILE_X(15) + 3, "CHAIN"));
+    CHECK(has(LV_TILE_Y(12) + LV_LABEL_DY, LV_TILE_X(12) + 1, "LOOP MODE"));
+    CHECK(has(LV_TILE_Y(13) + LV_LABEL_DY, LV_TILE_X(13) + 1, "SONG REC"));
+    CHECK(has(LV_TILE_Y(15) + LV_LABEL_DY, LV_TILE_X(15) + 3, "SONG"));
+    CHECK(has(LV_PANEL_Y(12), LV_PANEL_X, "V SONG      "));
     CHECK(has(LV_TILE_Y(14) + LV_LABEL_DY, LV_TILE_X(14), "           "));   /* C: nothing */
     /* the key letters: a glyph on the section tiles, a tile of the layer on the others */
     CHECK(has(LV_TILE_Y(1) + LV_KEY_DY, LV_TILE_X(1), "2"));
@@ -188,7 +189,7 @@ static void test_lit_and_framed(void)
     /* song mode: SONG on the Z tile, with the white band */
     v.song = SLS_G_SONGMODE;
     again(&v, SLD_SONG);
-    CHECK(has(LV_TILE_Y(12) + LV_LABEL_DY, LV_TILE_X(12) + 3, "SONG"));
+    CHECK(has(LV_TILE_Y(12) + LV_LABEL_DY, LV_TILE_X(12) + 1, "SONG MODE"));
     CHECK(host_ch[LV_TILE_Y(12)][LV_TILE_X(12) + 3] == SVT_BAND_W_G2);
     CHECK(has(LV_SUB_Y, LV_SUB_X, "SONG MODE"));
     savel_leave();
@@ -368,6 +369,27 @@ static void test_new_song_again_when_unsaved(void)
     savel_leave();
 }
 
+/* Any key but the confirming one cancels AGAIN: NEW SONG, and does its own job */
+static void test_new_song_again_any_key_cancels(void)
+{
+    sl_view_t v = state();
+
+    v.chg = 9;
+    show(&v);
+    key(ACT_TILE, 11);
+    CHECK(has(LV_HELP_Y, 1, "AGAIN: NEW SONG"));
+    CHECK(key(ACT_PLAY, 0) == 0);
+    CHECK(app_again == 0);
+    CHECK(!strstr(host_row(LV_HELP_Y), "AGAIN"));
+    key(ACT_TILE, 11);
+    CHECK(n_files == 0);
+    CHECK(has(LV_HELP_Y, 1, "AGAIN: NEW SONG"));
+    key(ACT_TILE, 0x80 | 11);
+    key(ACT_TILE, 11);
+    CHECK(n_files == 1 && file_job == FJ_NEW);
+    savel_leave();
+}
+
 /* C does nothing (SLOOP key 15 is empty), and neither do 5-8 nor the arrows */
 static void test_c_does_nothing(void)
 {
@@ -468,6 +490,7 @@ int main(void)
     RUN(test_chain_sub_line);
     RUN(test_row3_closes_layer_then_file);
     RUN(test_new_song_again_when_unsaved);
+    RUN(test_new_song_again_any_key_cancels);
     RUN(test_c_does_nothing);
     RUN(test_v_and_closing);
     RUN(test_help_status_partial);

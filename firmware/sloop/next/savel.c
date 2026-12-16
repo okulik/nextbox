@@ -52,8 +52,8 @@ static const char KEYS[] = "1234QWERASDFZXCV";
 /* The labels of the tiles, then that of Z in song mode */
 #define LABEL_SONG 16
 static const char *const LABEL[17] = {
-    "A", "B", "C", "D", "SAVE A", "SAVE B", "SAVE C", "SAVE D", "OPEN", "SAVE", "SAVE AS", "NEW SONG", "LOOP", "REC",
-    "", "CHAIN", "SONG",
+    "A", "B", "C", "D", "SAVE A", "SAVE B", "SAVE C", "SAVE D", "OPEN", "SAVE", "SAVE AS", "NEW SONG", "LOOP MODE",
+    "SONG REC", "", "SONG", "SONG MODE",
 };
 /* The jobs of the file row A S D F (files.h) */
 static const uint8_t JOB[4] = { FJ_OPEN_SCREEN, FJ_SAVE, FJ_SAVEAS_SCREEN, FJ_NEW };
@@ -65,10 +65,10 @@ static const uint8_t BANDS[14] = {
 /* The panel (rows LV_PANEL_Y(0..12)); the headings in G4 */
 static const char *const PANEL[13] = {
     "SECTIONS", "1-4 PLAY A-D", "Q-R SAVE INTO A-D", "", "FILES", "A OPEN  S SAVE", "D SAVE AS", "F NEW SONG", "",
-    "SONG", "Z LOOP / SONG", "X SONG REC", "V SONG SCREEN",
+    "SONG", "Z LOOP / SONG", "X SONG REC", "V SONG",
 };
 static const char HELP_SAVE[] = "1-4 PLAY  Q-R SAVE A-D  A OPEN  S SAVE  D SAVE AS  F NEW  V SONG  S+O CLOSE";
-static const char HELP_SONG[] = "ENTER STORE LOOP  1 LOOP/SONG  0 0 LOAD SECTION  SPACE PLAY  BREAK HOME";
+static const char HELP_SONG[] = "ENTER STORE LOOP  1 LOOP/SONG  0 0 LOAD SECTION  SPACE PLAY  BREAK TRACKS";
 
 /* ---- tables, text ---- */
 
@@ -448,6 +448,11 @@ static uint8_t layer_of(uint8_t let)
 uint8_t savel_key(act_t a, uint8_t rep)
 {
     (void)rep;
+    if (S.again_t && !(a.k == ACT_TILE && ((uint8_t)a.arg & 0x80 || ((uint8_t)a.arg & 15) == 11))) {
+        S.again_t = 0;                    /* any other key cancels AGAIN: NEW SONG, and then does its own job */
+        app_again = 0;
+        savel_help(0);
+    }
     switch (a.k) {
     case ACT_TILE:
         if (!((uint8_t)a.arg & 0x80))     /* a release does nothing */

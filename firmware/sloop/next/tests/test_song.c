@@ -280,6 +280,7 @@ static void test_break_tracks(void)
     CHECK(key(ACT_PLAY, 0) == 0 && app_screen == SCREEN_SONG);
     CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS);
     CHECK(n_ops == 0);
+    CHECK(strstr(host_row(LG_HELP_Y), "BREAK TRACKS") && !strstr(host_row(LG_HELP_Y), "BREAK HOME"));
     song_leave();
 }
 
