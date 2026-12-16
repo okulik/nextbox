@@ -6,7 +6,8 @@
  *
  * The field starts with the current name (files_title: its first 32 characters, a longer name from elsewhere cut),
  * the cursor after it. What is typed or rubbed out, and the cursor, stay across BREAK for the same song (the next
- * opening finds them); a started save, or another song, fills the field again from the name; the name is app_fname (files.h, resident) as it is typed. Its keys (saveas_key, KL_TEXT: main
+ * opening finds them); a started save, or another song, fills the field again from the name; the name is
+ * app_fname (files.h, resident) as it is typed. Its keys (saveas_key, KL_TEXT: main
  * sets it at the switch): a character (ACT_CHAR: letters as capitals, digits, space, S+J -, S+0 _, full stop) goes in
  * at the cursor, up to 32; LEFT and RIGHT (ACT_DIAL_CHANGE, with C+ too) move the cursor (C+5..8 type nothing:
  * Deviation 2, spec row 111); DELETE (SR_DELTAP: ACT_CLEAR at the press) rubs out the character before it. ENTER: an
