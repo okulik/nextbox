@@ -4,13 +4,13 @@
 ; the code of files.c reads them, and main maps bank 31 before every call into it (screens.h). zsdcc places C data in
 ; the resident data and BSS sections only, so the bytes are reserved here, as song_ram.asm does; they are zeros in the
 ; bank image (files_start clears them anyway). FILES_RAM in files.c is the size of files_ram, and files.c checks that
-; fs_t fits in it. The registers are at 0x4000 or above, as esx_call needs. No apostrophes in this file.
+; it is the size of fs_t. The registers are at 0x4000 or above, as esx_call needs. No apostrophes in this file.
 
     SECTION BANK_31
     PUBLIC _files_ram, _files_tm
 
 _files_ram:
-    defs 640
+    defs 602
 
 ; files_tm (files.h files_tm_t): the timing of the file job, read by pidbg (tools/filesmoke.py); FILES_TM in files.c
 _files_tm:

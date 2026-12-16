@@ -185,8 +185,8 @@ typedef struct {
     uint16_t t0;                  /* clk() when the job started (files_tm) */
 } fs_t;
 #ifdef __SDCC
-#define FILES_RAM 640             /* the bytes of files_ram.asm: at least sizeof (fs_t), checked here */
-typedef char fs_fits[sizeof(fs_t) <= FILES_RAM ? 1 : -1];
+#define FILES_RAM 602             /* the bytes of files_ram.asm: sizeof (fs_t) exactly, checked here */
+typedef char fs_fits[sizeof(fs_t) == FILES_RAM ? 1 : -1];
 extern fs_t files_ram;
 #define FILES_TM 34               /* the bytes of files_tm in files_ram.asm */
 typedef char tm_fits[sizeof(files_tm_t) == FILES_TM ? 1 : -1];
