@@ -153,7 +153,7 @@
  * but SLE_PEN, SLE_N_CURSOR and SLE_S_ENTRY), an SLC_UNDO that undid or redid, an erase that took something out,
  * the end of a recording pass (a loop round while recording, the end of recording, a free take closed), a note of
  * the NOTES step entry, SLC_SECTION STORE LOAD and ERASE, SLC_SECTION PLAY while stopped (a load; while playing
- * not), SLC_SONG MODE STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, a key down in KEY (the
+ * not), SLC_SONG STORE and LOAD, the parts SONG REC writes, SLC_TOOL, SLC_USER LOAD, a key down in KEY (the
  * key of the song), a MUTE tile of MIX, a tap of MIX that set the tempo, SLC_PAGE (but on HOME), and TAKEN OK of a
  * song (which also sets SLS_CHG_SAVED to it); not a solo of MIX (as SLC_SOLO) nor its fills. An op answered
  * NBNX_RS_BADARG does not move it, nor an SLC_SECTION, SLC_SONG, SLC_TOOL, SLC_USER or SLC_UNDO that only asked

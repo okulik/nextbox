@@ -1750,7 +1750,6 @@ int edit_song(uint32_t op)
         } else {
             arrangement_enabled ^= 1u;
             edit_msg(arrangement_enabled ? "SONG MODE" : "LOOP MODE");
-            edit_changed();
         }
         break;
     case SLG_SREC:

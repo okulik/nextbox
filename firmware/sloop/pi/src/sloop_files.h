@@ -31,6 +31,8 @@
 uint16_t nxb_make(uint8_t *buf, uint16_t max);
 /* A song image: everything is checked first; then the loop is applied as project.c project_apply does (the transport
  * stops), the sections come from SECx (absent ones empty, as project_erase leaves them) and the order from SONG.
+ * Song mode goes on when the order plays (arr_valid over the sections taken) and is not the one SLOOP boots with
+ * (arr_defaults: its count, loop flag and entries up to the count), and SONG REC is not armed; else loop mode.
  * NXB_OK, or NXB_BAD / NXB_NEWER and nothing changed. */
 int      nxb_take(const uint8_t *buf, uint16_t len);
 /* The settings image into buf: its length (NXC_LEN), or 0 if max is too small. */

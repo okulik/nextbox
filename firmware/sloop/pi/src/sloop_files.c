@@ -90,6 +90,18 @@ uint16_t nxb_make(uint8_t *buf, uint16_t max)
     return (uint16_t)off;
 }
 
+/* 1 when the order is the one SLOOP boots with (arr_defaults): its count, its loop flag and the entries up to the
+ * count (section and bars); the entries past the count are not compared */
+static int nxb_default_order(const arr_config_t *c)
+{
+    arr_config_t d;
+    arr_defaults(&d);
+    if (c->count != d.count || c->loop != d.loop) return 0;
+    for (uint32_t i = 0; i < d.count; i++)
+        if (c->entry[i].scene != d.entry[i].scene || c->entry[i].bars != d.entry[i].bars) return 0;
+    return 1;
+}
+
 int nxb_take(const uint8_t *buf, uint16_t len)
 {
     const uint8_t *song = 0, *loop = 0, *sec[4] = {0, 0, 0, 0};
@@ -141,6 +153,9 @@ int nxb_take(const uint8_t *buf, uint16_t len)
         else memset(&proj_slot[s], 0, sizeof proj_slot[s]);   /* as project_erase leaves a section */
     }
     arrangement = order;
+    /* song mode: an order of its own that plays (SONG REC armed: loop mode, as SLOOP never has both) */
+    arrangement_enabled = (uint8_t)(!srec && arr_valid(&arrangement, arrangement_ready()) &&
+                                    !nxb_default_order(&arrangement));
     live_sec = -1;                                      /* no section played yet (project_erase: -1) */
     live_req = -1;
     return NXB_OK;

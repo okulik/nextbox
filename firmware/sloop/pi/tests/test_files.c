@@ -12,7 +12,9 @@
 #include "crc32.h"
 #include "sloop_ids.h"
 #include "sloop_page.h"
+#include "sloop_cmd.h"
 #include "../src/sloop_core.h"
+#include "../src/sloop_edit.h"
 #include "../src/sloop_files.h"
 
 #ifndef NXB_RENDER                                  /* (module.mk gives both, as absolute paths) */
@@ -320,6 +322,75 @@ static uint64_t unknown_chunk_body(void)
 }
 static void test_take_unknown_chunk_skipped(void) { CHECK_FRESH(unknown_chunk_body); }
 
+/* ------------------------------------------------------------------------------------- the take's mode --- */
+/* the loop and all four sections A to D, the order as SLOOP boots with it (arr_defaults) */
+static void song_abcd(arr_config_t *order)
+{
+    fresh_song();
+    for (uint32_t s = 0; s < 4u; s++) {
+        put_note(0, 4 * s, (uint8_t)(48 + s));
+        core_section_store(s);
+    }
+    arr_defaults(order);
+}
+/* the image of the song so far, the mode set to was, then the take: the mode it leaves (2: the take refused) */
+static uint32_t take_mode(uint8_t was)
+{
+    uint16_t n = nxb_make(img, sizeof img);
+    core_set_song_mode(was);
+    return n && nxb_take(img, n) == NXB_OK ? core_song_mode() : 2u;
+}
+
+/* a song with an order of its own opens in song mode; one with SLOOP's default order (it never made one) in loop
+ * mode; the default order looping is one of its own */
+static uint64_t take_sets_song_mode_body(void)
+{
+    arr_config_t c;
+    song_ac();
+    CHECK(take_mode(0) == 1);
+    song_abcd(&c);
+    core_set_song(&c);
+    CHECK(take_mode(1) == 0);
+    CHECK(take_mode(0) == 0);
+    c.loop = 1;
+    core_set_song(&c);
+    CHECK(take_mode(0) == 1);
+    return fresh_ok();
+}
+static void test_take_sets_song_mode(void) { CHECK_FRESH(take_sets_song_mode_body); }
+
+/* an order that names an empty section (the take takes it: arr_valid(&order, 15)) opens in loop mode; so does the
+ * default order with an entry past its count changed (only the entries up to the count are compared) */
+static uint64_t take_odd_order_body(void)
+{
+    static const uint8_t ab[2][2] = {{0, 4}, {1, 4}};
+    arr_config_t c;
+    fresh_song();
+    put_note(0, 0, 48);
+    core_section_store(0);                               /* A only: B is empty */
+    set_order(ab, 2);
+    CHECK(take_mode(0) == 0);
+    CHECK(take_mode(1) == 0);
+    song_abcd(&c);
+    c.entry[5].scene = 2;
+    core_set_song(&c);
+    CHECK(take_mode(1) == 0);
+    return fresh_ok();
+}
+static void test_take_odd_order_stays_loop(void) { CHECK_FRESH(take_odd_order_body); }
+
+/* a song opened while SONG REC is armed opens in loop mode (SLOOP never has both: SONG REC turns the mode off) */
+static uint64_t take_with_song_rec_body(void)
+{
+    song_ac();
+    CHECK(edit_song(SLG_SREC) == 0 && core_song_mode() == 0);
+    uint16_t n = nxb_make(img, sizeof img);
+    CHECK(n && nxb_take(img, n) == NXB_OK);
+    CHECK(core_song_mode() == 0);
+    return fresh_ok();
+}
+static void test_take_with_song_rec_stays_loop(void) { CHECK_FRESH(take_with_song_rec_body); }
+
 /* ------------------------------------------------------------------------------------------- settings --- */
 static uint64_t cfg_body(void)
 {
@@ -614,6 +685,9 @@ int main(int argc, char **argv)
     RUN(test_take_bad_fun6);
     RUN(test_take_missing_loop);
     RUN(test_take_unknown_chunk_skipped);
+    RUN(test_take_sets_song_mode);
+    RUN(test_take_odd_order_stays_loop);
+    RUN(test_take_with_song_rec_stays_loop);
     RUN(test_cfg_round_trip);
     RUN(test_cfg_home_round_trip);
     RUN(test_cfg_without_home_defaults);

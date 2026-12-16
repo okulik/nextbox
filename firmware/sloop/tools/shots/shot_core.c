@@ -124,9 +124,8 @@ static int prepare(const uint8_t *nxb, uint16_t len, uint32_t blocks)
                 g_state[SLS_JOB_RES]);
         return -1;
     }
-    if (command(SLC_SONG, SLG_MODE, 0) < 0) return -1;   /* SONG MODE: PLAY plays the song order */
-    if (!(g_state[SLS_SONG] & SLS_G_SONGMODE)) {
-        fprintf(stderr, "shot_core: song mode did not go on\n");
+    if (!(g_state[SLS_SONG] & SLS_G_SONGMODE)) {      /* the take: an order of its own, song mode */
+        fprintf(stderr, "shot_core: House One did not open in song mode\n");
         return -1;
     }
     /* PLAY, then the blocks, a period's hooks every SHOT_PERIOD_BLOCKS blocks (the first: PLAY's) */

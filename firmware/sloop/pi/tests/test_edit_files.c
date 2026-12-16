@@ -203,8 +203,8 @@ static uint64_t counter_bumps_body(void)
     blocks(2);                                  /* (a load stops the transport: taken by the next block) */
     CHECK(SEC3(SLS_SEC_LOAD, 2, 0) == OK && msg_is(st(), "EMPTY SECTION C") && bumped("SECTION LOAD empty", 0));
     CHECK(SEC3(SLS_SEC_ERASE, 1, 0) == OK && bumped("SECTION ERASE", 1));
-    CHECK(SONG(SLG_MODE) == OK && bumped("SONG MODE", 1));
-    CHECK(SONG(SLG_MODE) == OK && bumped("SONG MODE back", 1));
+    CHECK(SONG(SLG_MODE) == OK && bumped("SONG MODE", 0));
+    CHECK(SONG(SLG_MODE) == OK && bumped("SONG MODE back", 0));
     CHECK(VIEW(SLV_SONG, 0) == OK && EDIT_SET(SLE_S_SECTION, 3) == OK && bumped("EDIT S_SECTION", 1));
     CHECK(SONG(SLG_STORE) == OK && bumped("SONG STORE (D empty)", 1));
     CHECK(SONG(SLG_LOAD) == OK && bumped("SONG LOAD, AGAIN", 0));
