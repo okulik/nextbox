@@ -131,7 +131,8 @@ static int ed_msg_shown(void)
     return ed.msg_blk && (uint64_t)(ed.blocks + 1u - ed.msg_blk) * CTL * 1000u / FS < ED_MSG_MS;
 }
 
-/* ported from ui_draw.c:1055 ui_draw: SLOOP's one-shot flags (rec_go, ft_bars, er_flash) said once, then cleared */
+/* ported from ui_draw.c:1055 ui_draw: SLOOP's one-shot flags (rec_go, ft_bars, er_flash, mono_hint) said once, then
+ * cleared */
 static void ed_oneshots(void)
 {
     if (rec_go) {                               /* the take started: say so */
@@ -167,6 +168,15 @@ static void ed_oneshots(void)
             edit_msg("NO SONG");
         }
         srec_done = 0;
+    }
+    {   /* ported from ui_input.c:629 midi_entry (2.8.3): recording on a MONO / LEGATO sound, a key over a held one
+         * replaces it. Said once a session */
+        static uint8_t mono_said;
+        if (mono_hint && !mono_said) {
+            mono_said = 1;
+            edit_msg("MONO: SET VOICE POLY");
+        }
+        mono_hint = 0;
     }
 }
 
@@ -1835,17 +1845,17 @@ static int ed_song_field(uint32_t field, uint32_t mode, int32_t v)
     return 0;
 }
 
-/* ported from ui_input.c:462 project_new (core_new_project, sloop_core.c) with ui_input.c:604 G_NEWPRJ: while the song
- * plays its stop would bring the old loop back. NEW SONG (spec 10.12) is the loop as NEW, then the sections empty as
- * project_erase leaves them, the order SLOOP boots with (project.c persist_boot: arr_defaults), loop mode, no SONG REC
- * and no chain: cleared now, so the stop NEW asks for (transport_req) writes no SONG REC order over them. */
+/* ported from ui_input.c:462 project_new (core_new_project, sloop_core.c) with ui_input.c:604 G_NEWPRJ. NEW stops in
+ * both modes (SLOOP refuses while the song plays, as the song's stop would bring the old loop back): the loop put
+ * aside at PLAY (arranger_scene.c song_kept) is let go first, so the stop restores nothing; the sections, the order
+ * and the mode stay. NEW SONG (spec 10.12) is the loop as NEW, then the sections empty as project_erase leaves them,
+ * the order SLOOP boots with (project.c persist_boot: arr_defaults), loop mode, no SONG REC and no chain: cleared now,
+ * so the stop NEW asks for (transport_req) writes no SONG REC order over them. */
 static void ed_new(int song_too)
 {
     uint32_t s;
-    if (song.playing && arrangement_enabled) {
-        edit_msg("STOP THE SONG FIRST");
-        return;
-    }
+    if (song.playing && arrangement_enabled)
+        song_kept = 0;
     core_new_project();
     edit_changed();
     if (!song_too) {
@@ -1992,10 +2002,10 @@ static uint32_t ed_trk_level(uint32_t c)
 }
 
 /* --------------------------------------------------------------------------------------------- user, favs --- */
-/* ported from upreset.c:355 up_ui, the SAVE > USER page GO values (its AGAIN is the Next's): LOAD into the selected
- * track (playing too), SAVE and ERASE stopped only (SLOOP: a flash erase stops the audio; kept as SLOOP says it). The
- * Pi keeps the banks in RAM (the settings image): no NO FLASH, SAVE ERROR. A LOAD changes the song, SAVE and ERASE
- * the settings. */
+/* ported from upreset.c:355 up_ui, the SAVE > USER page GO values (its AGAIN is the Next's): LOAD, SAVE and ERASE,
+ * playing too. SLOOP refuses SAVE and ERASE while playing because its flash erase stops the FM-1's audio; the Pi keeps
+ * the banks in RAM (the settings image), which the Next writes to the card only once stopped, so nothing stalls: no
+ * STOP BEFORE SAVE, NO FLASH or SAVE ERROR. A LOAD changes the song, SAVE and ERASE the settings. */
 int edit_user(uint32_t op, uint32_t k)
 {
     char l[8];
@@ -2014,10 +2024,6 @@ int edit_user(uint32_t op, uint32_t k)
         core_user_load(k);
         ed_say("LOADED ", l);
         edit_changed();
-        return 0;
-    }
-    if (!ed_stopped()) {
-        edit_msg("STOP BEFORE SAVE");
         return 0;
     }
     if (op == SLU_ERASE)

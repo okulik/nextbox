@@ -593,8 +593,15 @@ static uint64_t tool_new_song_plays_body(void)
     core_set_song(&o);
     CHECK(SONG(SLG_MODE) == OK);
     play(1);
-    CHECK(TOOL(SLT_NEW) == OK);                 /* the song stop would bring the old loop back */
-    CHECK(msg_is(st(), "STOP THE SONG FIRST") && core_playing());
+    CHECK(TOOL(SLT_NEW) == OK);                 /* it stops, and the stop brings no old loop back */
+    blocks(2);
+    CHECK(!core_playing());
+    CHECK(msg_is(st(), "NEW LOOP, A-D KEPT"));
+    CHECK(track_empty(0));
+    CHECK(core_section_used(0) && core_section_used(1) && core_section_used(2));
+    CHECK(memcmp(core_song(), &o, sizeof o) == 0 && core_song_mode() == 1);
+    blocks(2 * BAR_BLOCKS);
+    CHECK(track_empty(0));
     return fresh_ok();
 }
 static void test_tool_new_song_plays(void) { CHECK_FRESH(tool_new_song_plays_body); }

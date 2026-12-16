@@ -19,6 +19,9 @@
 uint8_t *preview_buffer(void);
 void     preview_step(uint32_t k, uint32_t i);
 
+#define P_VOICE (SL_P_PAN - 2)
+#define V_MONO  1
+
 #define FRESH_OK 0x600dULL
 static int fresh_base;
 static uint64_t fresh_ok(void) { fflush(stdout); return t_fail != fresh_base ? 1 : FRESH_OK; }
@@ -421,6 +424,49 @@ static uint64_t rec_follows_select_body(void)
 }
 static void test_rec_follows_select(void) { CHECK_FRESH(rec_follows_select_body); }
 
+/* ported from ui_input.c:629 midi_entry (2.8.3): recording on a MONO sound, a key over a held one replaces it; SLOOP
+ * says so once a session */
+static uint64_t mono_hint_while_recording_body(void)
+{
+    const uint8_t *s;
+    uint8_t seq;
+    setup();
+    core_set_param(0, P_VOICE, V_MONO);
+    arm_tempo();
+    core_note(0, 60, 1);
+    blocks(4);
+    CHECK(msg_is(st(), "RECORDING"));
+    core_note(0, 64, 1);
+    blocks(2);
+    CHECK(msg_is(st(), "MONO: SET VOICE POLY"));
+    core_note(0, 64, 0);
+    core_note(0, 60, 0);
+    blocks(2);
+    seq = st()[SLS_MSG_SEQ];
+    core_note(0, 62, 1);
+    core_note(0, 65, 1);
+    blocks(2);
+    s = st();
+    CHECK(s[SLS_MSG_SEQ] == seq);                  /* once a session */
+    return fresh_ok();
+}
+static void test_mono_hint_while_recording(void) { CHECK_FRESH(mono_hint_while_recording_body); }
+
+static uint64_t mono_hint_not_when_stopped_body(void)
+{
+    uint8_t seq;
+    setup();
+    core_set_param(0, P_VOICE, V_MONO);
+    blocks(2);
+    seq = st()[SLS_MSG_SEQ];
+    core_note(0, 60, 1);
+    core_note(0, 64, 1);
+    blocks(2);
+    CHECK(st()[SLS_MSG_SEQ] == seq);
+    return fresh_ok();
+}
+static void test_mono_hint_not_when_stopped(void) { CHECK_FRESH(mono_hint_not_when_stopped_body); }
+
 int main(void)
 {
     RUN(test_rec_toggle_stopped_arms);
@@ -437,5 +483,7 @@ int main(void)
     RUN(test_msg_seq_moves_on_repeat);
     RUN(test_msg_names_next_keys);
     RUN(test_rec_follows_select);
+    RUN(test_mono_hint_while_recording);
+    RUN(test_mono_hint_not_when_stopped);
     T_DONE();
 }

@@ -528,9 +528,11 @@ static uint64_t user_page_body(void)
     CHECK(!core_user_used(4) && cfg_chg() == cc + 2);
     CHECK(slc(SLC_SELECT, 0, 0, 0, 0, 0) == OK);
     play(1);
-    CHECK(slc(SLC_USER, SLU_SAVE, 4, 0, 0, 0) == OK && msg_is(st(), "STOP BEFORE SAVE") && !core_user_used(4));
-    CHECK(slc(SLC_USER, SLU_ERASE, 3, 0, 0, 0) == OK && msg_is(st(), "STOP BEFORE SAVE") && core_user_used(3));
-    CHECK(slc(SLC_USER, SLU_LOAD, 3, 0, 0, 0) == OK && msg_is(st(), "LOADED U04"));   /* (a load plays on) */
+    /* playing: SAVE and ERASE too (the settings reach the card once stopped) */
+    CHECK(slc(SLC_USER, SLU_SAVE, 4, 0, 0, 0) == OK && msg_is(st(), "SAVED U05") && core_user_used(4));
+    CHECK(cfg_chg() == cc + 3);
+    CHECK(slc(SLC_USER, SLU_ERASE, 3, 0, 0, 0) == OK && msg_is(st(), "ERASED U04") && !core_user_used(3));
+    CHECK(slc(SLC_USER, SLU_LOAD, 4, 0, 0, 0) == OK && msg_is(st(), "LOADED U05"));   /* (a load plays on) */
     play(0);
     CHECK(slc(SLC_USER, 3, 0, 0, 0, 0) == BAD && slc(SLC_USER, SLU_LOAD, 32, 0, 0, 0) == BAD);
     return fresh_ok();
