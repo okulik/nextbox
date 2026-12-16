@@ -125,6 +125,7 @@ static void show(const char *title, int n)
     memset(files_title, 0, sizeof files_title);
     strncpy(files_title, title, 40);
     memset(app_fname, 0x55, sizeof app_fname);          /* what was there before */
+    saveas_forget();
     app_again = 0;
     scr_init();
     app_screen = SCREEN_TRACKS;
@@ -353,7 +354,7 @@ static void test_own_name_no_ask(void)
 }
 
 /* BREAK cancels: no job, the song keeps its name, and the next SAVE AS starts from it again */
-static void test_break_keeps_name(void)
+static void test_break_keeps_typed_name(void)
 {
     card();
     show("MY TUNE", 2);
@@ -362,8 +363,23 @@ static void test_break_keeps_name(void)
     CHECK(app_screen == SCREEN_SAVE && n_files == 0);   /* one level up: the SAVE layer that opened it */
     CHECK(strcmp(files_title, "MY TUNE") == 0);
     app_screen = SCREEN_TRACKS;
+    saveas_open();                                      /* the same song: the typed name stays */
+    CHECK(strcmp(app_fname, "MY TUNE V2") == 0);
+    saveas_draw(&app_view, SLD_ALL, 1);
+    CHECK(cursor_at(LA_NAME_X + 10));
+    key(ACT_HOME, 0);
+    strcpy(files_title, "OTHER");                       /* another song: the field is its name */
+    app_screen = SCREEN_TRACKS;
+    saveas_open();
+    CHECK(strcmp(app_fname, "OTHER") == 0);
+    show("MY TUNE", 2);                                 /* a started save: the next SAVE AS refills */
+    type("X");
+    key(ACT_REC, 0);
+    CHECK(n_files == 1 && app_screen == SCREEN_TRACKS);
+    app_screen = SCREEN_TRACKS;
     saveas_open();
     CHECK(strcmp(app_fname, "MY TUNE") == 0);
+    show("MY TUNE", 2);
     /* after a question too: BREAK, no job */
     card();
     nxb("OTHER.nxb");
@@ -445,7 +461,7 @@ int main(void)
     RUN(test_replace_again);
     RUN(test_replace_case_twin_asks_again);
     RUN(test_own_name_no_ask);
-    RUN(test_break_keeps_name);
+    RUN(test_break_keeps_typed_name);
     RUN(test_keys_taken);
     RUN(test_leave_mid_listing);
     RUN(test_waits_for_files_step);

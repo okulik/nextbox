@@ -615,8 +615,8 @@ static void test_text_cs_digit_none(void)
     keys_layer(KL_NONE);
 }
 
-/* KL_LIST (OPEN, spec 10.16): the matrix keys give nothing but ENTER; the extended keys keep the table */
-static void test_list_matrix_none(void)
+/* KL_LIST (OPEN, spec 10.16): the matrix keys give nothing but ENTER and SPACE; the extended keys keep the table */
+static void test_list_keys(void)
 {
     keys_layer(KL_LIST);
     CHECK(keys_lmode == KL_LIST);
@@ -624,7 +624,10 @@ static void test_list_matrix_none(void)
     CHECK(is(keys_action(KC_Z | KC_REL, 0, 0), ACT_NONE, 0));
     CHECK(is(keys_action(KC_1, 0, 0), ACT_NONE, 0));
     CHECK(is(keys_action(KC_1, 0, 1), ACT_NONE, 0));
-    CHECK(is(keys_action(KC_SPACE, 0, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_SPACE, 0, 0), ACT_PLAY, 0));
+    CHECK(is(keys_action(KC_SPACE, 1, 0), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_SPACE, 0, 1), ACT_NONE, 0));
+    CHECK(is(keys_action(KC_SPACE | KC_REL, 0, 0), ACT_NONE, 0));
     CHECK(is(keys_action(KC_O, 1, 0), ACT_NONE, 0));
     CHECK(is(keys_action(KC_ENTER, 0, 0), ACT_REC, 0));
     CHECK(is(keys_action(KC_COMMA, 0, 0), ACT_SOUND, -1));
@@ -839,7 +842,7 @@ int main(void)
     RUN(test_text_digits_and_marks);
     RUN(test_text_ss_letter_none);
     RUN(test_text_cs_digit_none);
-    RUN(test_list_matrix_none);
+    RUN(test_list_keys);
     RUN(test_text_notes_off);
     RUN(test_s_f_a_k_g_ready);
     RUN(test_flags_layer_per_screen);

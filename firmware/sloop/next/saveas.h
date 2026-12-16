@@ -38,5 +38,8 @@ void saveas_open(void);
 void saveas_draw(const sl_view_t *v, sl_diff_t d, uint8_t full);
 uint8_t saveas_key(act_t a, uint8_t rep);
 void saveas_help(const char *msg);
+#ifndef __SDCC
+void saveas_forget(void);         /* host tests: the typed name is forgotten (a new run) */
+#endif
 
 #endif

@@ -451,6 +451,25 @@ static void test_enter_again_when_unsaved(void)
 }
 
 /* DELETE asks, the second DELETE deletes; the row goes at once, the entries after it move up in the folder */
+/* SPACE while ENTER AGAIN: LOSE CHANGES asks: main plays, and the question is gone */
+static void test_space_cancels_again(void)
+{
+    card();
+    nxb("A.nxb", 1);
+    nxb("B.nxb", 1);
+    show(5);
+    app_view.chg = 4;                                   /* unsaved */
+    key(ACT_DIAL_NEXT, 0);
+    key(ACT_REC, 0);
+    frames(1);
+    CHECK(n_files == 0 && row_has(LV_HELP_Y, "ENTER AGAIN: LOSE CHANGES"));
+    CHECK(key(ACT_PLAY, 0) == 0);                       /* main plays */
+    key(ACT_REC, 0);
+    CHECK(n_files == 0);                                /* it asks again */
+    frames(1);
+    CHECK(row_has(LV_HELP_Y, "ENTER AGAIN: LOSE CHANGES"));
+}
+
 static void test_delete_again_then_gone(void)
 {
     card();
@@ -730,6 +749,7 @@ int main(void)
     RUN(test_sections_from_header);
     RUN(test_bad_header_question_mark);
     RUN(test_enter_again_when_unsaved);
+    RUN(test_space_cancels_again);
     RUN(test_delete_again_then_gone);
     RUN(test_delete_open_song_refused);
     RUN(test_open_song_marked);

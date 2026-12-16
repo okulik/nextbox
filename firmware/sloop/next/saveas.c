@@ -38,9 +38,11 @@ typedef struct {
     uint8_t ask, ask_t;           /* ENTER AGAIN asked; the frames it waits */
     uint8_t listed;               /* the list read since saveas_open (open_list_step answered 1) */
     uint8_t dirty;                /* SD_* */
+    uint8_t typed;                /* a character typed or rubbed out since the field was filled */
+    uint8_t sum;                  /* the sum of the 41 bytes of files_title at the fill */
 } sa_t;
 #ifdef __SDCC
-#define SAVEAS_RAM 12             /* the bytes of saveas_ram in open_ram.asm: at least sizeof (sa_t), checked here */
+#define SAVEAS_RAM 13             /* the bytes of saveas_ram in open_ram.asm: at least sizeof (sa_t), checked here */
 typedef char sa_fits[sizeof(sa_t) <= SAVEAS_RAM ? 1 : -1];
 extern sa_t saveas_ram;
 #else
@@ -155,14 +157,36 @@ void saveas_draw(const sl_view_t *v, sl_diff_t d, uint8_t full_)
 
 /* ---- the keys ---- */
 
+static uint8_t title_sum(void)
+{
+    uint8_t i, s = 0;
+
+    for (i = 0; i < sizeof files_title; i++)
+        s = (uint8_t)(s + (uint8_t)files_title[i]);
+    return s;
+}
+
+#ifndef __SDCC
+void saveas_forget(void)
+{
+    S.typed = 0;
+}
+#endif
+
 void saveas_open(void)
 {
+    uint8_t keep = S.typed && S.sum == title_sum();
+
     if (app_screen != SCREEN_SAVEAS)
         S.from = app_screen;
     app_screen = SCREEN_SAVEAS;
-    memcpy(N, files_title, FN_MAX);               /* the current name: its first 32 (files_title is zero padded) */
-    N[FN_MAX] = 0;
-    S.cur = (uint8_t)strlen(N);
+    if (!keep) {                                  /* else the name typed before BREAK, for the same song */
+        memcpy(N, files_title, FN_MAX);           /* the current name: its first 32 (files_title is zero padded) */
+        N[FN_MAX] = 0;
+        S.cur = (uint8_t)strlen(N);
+        S.sum = title_sum();
+        S.typed = 0;
+    }
     S.ask = S.ask_t = S.help_t = S.shown = S.listed = 0;
     open_list_start();
 }
@@ -181,6 +205,7 @@ static void enter(uint8_t asked)
     r = app_file(asked ? FJ_SAVEAS_FORCE : FJ_SAVEAS, 0);
     if (r == FR_STARTED) {
         app_screen = S.from;
+        S.typed = 0;
     } else if (r == FR_EXISTS) {
         S.ask = 1;
         S.ask_t = OPEN_AGAIN_FRAMES;
@@ -203,12 +228,15 @@ uint8_t saveas_key(act_t a, uint8_t rep)
             for (i++; i > S.cur; i--)             /* the NUL too */
                 N[i] = N[i - 1];
             N[S.cur++] = (char)a.arg;
+            S.typed = 1;
         }
         break;
     case ACT_CLEAR:                               /* DELETE (SR_DELTAP): the character before the cursor */
-        if (S.cur)
+        if (S.cur) {
             for (i = --S.cur; N[i]; i++)
                 N[i] = N[i + 1];
+            S.typed = 1;
+        }
         break;
     case ACT_DIAL_CHANGE:                         /* LEFT, RIGHT (C+ too) */
         if (a.arg < 0) {

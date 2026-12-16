@@ -132,7 +132,8 @@ act_t keys_action(uint8_t code, uint8_t cs, uint8_t ss);
  *             stop key a full stop; ENTER stays ACT_REC (unshifted). Every other matrix key, S+ letters included,
  *             gives ACT_NONE, and so does a release. The other extended keys keep the table (BREAK ACT_HOME, the
  *             arrows, DELETE ACT_CLEAR);
- *   KL_LIST   a list (OPEN, spec 10.16): the matrix keys give ACT_NONE but ENTER (ACT_REC); the extended keys keep
+ *   KL_LIST   a list (OPEN, spec 10.16): the matrix keys give ACT_NONE but ENTER (ACT_REC) and SPACE (ACT_PLAY,
+ *             unshifted, at the press); the extended keys keep
  *             the table (comma and full stop ACT_SOUND, BREAK ACT_HOME, the arrows). */
 #define KL_NONE  0
 #define KL_TILES 1

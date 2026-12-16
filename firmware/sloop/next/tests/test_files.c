@@ -1129,6 +1129,26 @@ static void test_play_cancels_autosave(void)
     CHECK(!files_say);
 }
 
+/* SPACE while the load of OPEN runs waits, and plays once after it */
+static void test_play_waits_for_open(void)
+{
+    int i;
+
+    setup();
+    esx_fake_put(DIR "/OTHER.nxb", pi_song, SONG_LEN);
+    list_rec(3, "OTHER.nxb");
+    CHECK(files_request(FJ_OPEN, 3) == FR_STARTED);
+    run(3);
+    CHECK(files_hold(key(ACT_PLAY)) == 1);
+    CHECK(n_replayed == 0);
+    for (i = 0; i < 300 && n_replayed == 0; i++)
+        frame();
+    CHECK(n_taken == 1);
+    CHECK(n_replayed == 1 && replayed[0].k == ACT_PLAY);
+    run(50);
+    CHECK(n_replayed == 1);
+}
+
 static void test_play_waits_for_manual_save(void)
 {
     int i;
@@ -1864,5 +1884,6 @@ int main(void)
     RUN(test_no_cfg_write_on_open);
     RUN(test_saved_sent_when_ring_full);
     RUN(test_cancelled_cfg_waits_for_state);
+    RUN(test_play_waits_for_open);
     T_DONE();
 }
