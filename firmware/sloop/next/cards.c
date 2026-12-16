@@ -80,7 +80,7 @@ static const card_t SAVE_CARD[SAVE_N] = {
     { "FILE", 4, FILE_VALS },
 };
 static const char *const AUTO_NAME[5] = { "OFF", "10 S", "30 S", "1 MIN", "5 MIN" };
-static const char M_STOP[] = "STOP FIRST";
+static const char M_STOP[] = "STOP BEFORE ERASE";
 
 static uint8_t frame;             /* the row in the frame (PRESETS) */
 static uint8_t scard;             /* the card with the frame, 0 PRESETS .. 4 FILE */
@@ -622,6 +622,10 @@ uint8_t cards_key(act_t a, cards_send_t send)
 {
     uint8_t b[5], n = c_n;
 
+    /* any key but RIGHT on the framed GO (or a key release) cancels the GO asked; the key then does its own job */
+    if (!(scard && a.k == ACT_DIAL_CHANGE && a.arg > 0 && sval(vsel)->fmt == FMT_GO) &&
+        !((a.k == ACT_PIANO || a.k == ACT_TILE) && ((uint8_t)a.arg & 0x80)))
+        disarm();
     if (scard && a.k != ACT_HOME)
         return save_key(a, send);
     if (a.k == ACT_REC)

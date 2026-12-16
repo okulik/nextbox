@@ -496,6 +496,23 @@ static void test_go_cancel_left(void)
     CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS && app_again == 0);
 }
 
+/* Any key but the confirming RIGHT cancels an armed GO, and then does its own job */
+static void test_go_cancel_any_key(void)
+{
+    sl_view_t v = fresh();
+
+    choices_first(&v);
+    at_val(&v, 3);                                   /* USER SAVE */
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && has(LC_BAR_Y, 1, "AGAIN: SAVE"));
+    CHECK(key(ACT_PLAY, 0) == 0);                    /* SPACE still plays */
+    CHECK(!has(LC_BAR_Y, 1, "AGAIN") && app_again == 0);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "AGAIN: SAVE"));
+    key(ACT_TEMPO, 1);
+    CHECK(!has(LC_BAR_Y, 1, "AGAIN") && app_again == 0);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_USER, SLU_SAVE, 0, 0, 0, 0));
+}
+
 /* The second press counts within 1.5 s (75 frames) of the first */
 static void test_go_timeout_1500ms(void)
 {
@@ -553,8 +570,8 @@ static void test_user_save_sends(void)
     choices_first(&v);
 }
 
-/* SECTION ERASE while playing (or REC armed) says STOP FIRST and asks nothing */
-static void test_section_erase_stop_first(void)
+/* SECTION ERASE while playing (or REC armed) says STOP BEFORE ERASE and asks nothing */
+static void test_section_erase_stop_before_erase(void)
 {
     sl_view_t v = fresh();
 
@@ -562,13 +579,13 @@ static void test_section_erase_stop_first(void)
     app_again = 0;
     v.flags = SLS_F_PLAYING;
     at_val(&v, 5);
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "STOP FIRST"));
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "STOP FIRST"));
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "STOP BEFORE ERASE"));
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "STOP BEFORE ERASE"));
     CHECK(app_again == 0);
     v.flags = 0;
     v.rec = SLS_R_ARMED;
     cards_draw(&v, 0);
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "STOP FIRST"));
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "STOP BEFORE ERASE"));
     v.rec = 0;
     cards_draw(&v, 0);
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && has(LC_BAR_Y, 1, "AGAIN: ERASE"));
@@ -677,9 +694,10 @@ int main(void)
     RUN(test_theme_on_full_draw);
     RUN(test_go_needs_two_presses);
     RUN(test_go_cancel_left);
+    RUN(test_go_cancel_any_key);
     RUN(test_go_timeout_1500ms);
     RUN(test_user_save_sends);
-    RUN(test_section_erase_stop_first);
+    RUN(test_section_erase_stop_before_erase);
     RUN(test_autosave_choice_saves_cfg);
     RUN(test_last_saved_text);
     T_DONE();
