@@ -4,13 +4,15 @@
 # optionally serve it:
 #   site/build.sh --src DIR --assets DIR --version TAG [--preview] [--config FILE] [--no-search] [--out DIR]
 #                 [--serve]
-# The output defaults to site/public. --preview accepts missing release files (a working tree has no release) but
-# still needs SUPPORTED.md: the manual links to /supported/. The local preview from a nextbox working tree:
-#   site/build.sh --src "$NB" --assets "$NB/dist" --version TAG --preview --serve
+# The output defaults to site/public. The site links the release's files on GitHub and serves none of them.
+# --preview accepts missing release files (a working tree has no release) but still needs SUPPORTED.md: the manual
+# links to /supported/. The local preview, from the repo's root:
+#   site/build.sh --src . --assets dist --version TAG --preview --serve
 set -euo pipefail
 
 site=$(cd "$(dirname "$0")" && pwd)
 hugo_want=v0.172.3
+releases=https://github.com/okulik/nextbox/releases/download/
 
 usage() {
   sed -n '5,6p' "$0" | sed 's/^# *//' >&2
@@ -77,7 +79,7 @@ if [ -n "$config" ]; then
   hugo_args+=(--config "hugo.toml,$config")
 fi
 step hugo env HUGO_PARAMS_VERSION="$version" HUGO_PARAMS_PREVIEW="$preview" HUGO_PARAMS_SEARCH="$search" \
-  hugo "${hugo_args[@]}"
+  HUGO_PARAMS_RELEASES="$releases" hugo "${hugo_args[@]}"
 
 if ! $preview; then
   if command -v sha256sum > /dev/null; then
@@ -85,7 +87,7 @@ if ! $preview; then
   else
     sha=(shasum -a 256 -c)
   fi
-  (cd "$out/download" && step sha256 "${sha[@]}" nextbox-installer.nex.sha256)
+  (cd "$site/fetched/release" && step sha256 "${sha[@]}" nextbox-installer.nex.sha256)
 fi
 
 if $search; then
@@ -96,8 +98,8 @@ fi
 
 step anchors python3 "$site/tools/anchors.py" "$site/fetched/content/manual" "$out"
 # Also in a preview: the manual's links to /supported/ need SUPPORTED.md
-step sitecheck python3 "$site/tools/sitecheck.py" "$out" \
-  --forbid github.com/okulik/nextbox --forbid //nisdom.com --forbid //www.nisdom.com
+step sitecheck python3 "$site/tools/sitecheck.py" "$out" --forbid //nisdom.com --forbid //www.nisdom.com \
+  --release-url "${releases}${version}/" --release-files "$site/fetched/release"
 
 if $serve; then
   echo "build: serving $out at http://127.0.0.1:1313/"

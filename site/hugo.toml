@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The Nextbox site (nextbox.nisdom.com). Build it with site/build.sh, which fetches the release's manual and
-# files into fetched/ and sets params.version and params.preview.
+# files into fetched/ and sets params.version, params.preview and params.releases (where the release files are
+# downloaded from: params.releases, the version, "/", the file's name).
 baseURL = "https://nextbox.nisdom.com/"
 title = "Nextbox"
 locale = "en-gb"
@@ -36,6 +37,7 @@ target = "layouts"
 [params]
 version = ""
 preview = false
+releases = ""
 
 # The manual's sidebar, in order: every manual page but /manual/ is in one group.
 [[params.manual.groups]]

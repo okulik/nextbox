@@ -83,7 +83,8 @@ class FetchTest(unittest.TestCase):
         for n in ["nextbox-installer.nex", "nextbox-installer.nex.sha256", "nextbox-manual.pdf",
                   "SUPPORTED.md", "nextbox-v9.9.9-source.tar.gz"]:
             self.assertTrue(filecmp.cmp(os.path.join(self.assets, n),
-                            os.path.join(self.out, "static/download", n), shallow=False), n)
+                            os.path.join(self.out, "release", n), shallow=False), n)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "static/download")))
         with open(os.path.join(self.out, "content/supported.md"), "rb") as f:
             page = f.read()
         head = b'---\ntitle: "What is supported"\nurl: /supported/\n---\n'
@@ -104,7 +105,8 @@ class FetchTest(unittest.TestCase):
         self.assertIn("assets: nextbox-manual.pdf missing", r.stderr)
         r = self.run_fetch("--preview")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.out, "static/download/nextbox-manual.pdf")))
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "release/nextbox-installer.nex")))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "release/nextbox-manual.pdf")))
 
     def test_source_archive_names_the_version(self):
         for f in os.listdir(self.assets):

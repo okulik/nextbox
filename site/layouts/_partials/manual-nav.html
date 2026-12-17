@@ -1,7 +1,7 @@
 {{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
 {{- /* The manual's sidebar: About this manual, the groups of params.manual.groups, the page in view opened to its
-  H2s, and the PDF (in a preview without it, its name). Under 940 px it folds above the article; the script opens it
-  on wide screens, also when the page comes back from the browser's history. */ -}}
+  H2s, and the PDF, linked to the release on GitHub (in a preview without it, its name). Under 940 px it folds above
+  the article; the script opens it on wide screens, also when the page comes back from the browser's history. */ -}}
 {{- $current := . -}}
 {{- $pages := partialCached "manual-pages.html" . -}}
 {{- define "_partials/inline/manual-nav-item.html" -}}
@@ -33,8 +33,8 @@
     (dict "page" (site.GetPage (printf "/manual/%s" .)) "current" $current) }}{{ end -}}
 </ul>
 {{- end }}
-{{- if fileExists "fetched/static/download/nextbox-manual.pdf" }}
-<p class="pdf"><a href="/download/nextbox-manual.pdf">PDF</a></p>
+{{- if fileExists "fetched/release/nextbox-manual.pdf" }}
+<p class="pdf"><a href="{{ partial "release-url.html" "nextbox-manual.pdf" }}">PDF</a></p>
 {{- else }}
 <p class="pdf"><span>PDF (not in this preview)</span></p>
 {{- end }}

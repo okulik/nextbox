@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Check a built site's internal links, anchors and forbidden texts."""
+"""Check a built site's internal links, anchors, forbidden texts and links to release files.
+
+sitecheck.py SITE [--base URL] [--forbid TEXT]... [--release-url URL --release-files DIR]
+A link into a GitHub release's files (https://github.com/.../releases/download/...) must start with URL and name a
+file in DIR."""
 import argparse
 import os
 import sys
@@ -32,7 +36,17 @@ def main(argv):
     ap.add_argument("site")
     ap.add_argument("--base", default="https://nextbox.nisdom.com/")
     ap.add_argument("--forbid", action="append", default=[])
+    ap.add_argument("--release-url")
+    ap.add_argument("--release-files")
     args = ap.parse_args(argv)
+    if (args.release_url is None) != (args.release_files is None):
+        ap.error("--release-url and --release-files go together")
+    release_files = set()
+    if args.release_files is not None:
+        if not os.path.isdir(args.release_files):
+            ap.error("--release-files: %s is no folder" % args.release_files)
+        release_files = {f for f in os.listdir(args.release_files)
+                         if os.path.isfile(os.path.join(args.release_files, f))}
     base = args.base if args.base.endswith("/") else args.base + "/"
     site = args.site
 
@@ -54,6 +68,11 @@ def main(argv):
             nrefs += 1
             if any(t in ref for t in args.forbid):
                 problems.append("%s: %s: forbidden" % (rel, ref))
+                continue
+            if ref.startswith("https://github.com/") and "/releases/download/" in ref:
+                rest = ref[len(args.release_url):] if args.release_url and ref.startswith(args.release_url) else None
+                if rest not in release_files:
+                    problems.append("%s: %s: not a release file" % (rel, ref))
                 continue
             u = urlsplit(ref)
             internal = ref.startswith(base) or (not u.scheme and not ref.startswith("//"))

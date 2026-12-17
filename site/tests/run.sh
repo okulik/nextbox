@@ -19,6 +19,7 @@ build="$here/../build.sh"
 src=$(cd "$1" && pwd)
 assets=$(cd "$2" && pwd)
 version=$3
+release=https://github.com/okulik/nextbox/releases/download/$version
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failed=0
@@ -108,7 +109,7 @@ groups_toml() { # the [[params.manual.groups]] tables of hugo.toml, wherever the
 groups=$(groups_toml | sed -n 's/^title *= *"\(.*\)".*/\1/p')
 
 # nav (on the good build): the sidebar's labels, the page in view opened to its H2s; previous and next; the H1's ID;
-# tables in a table-scroll div; the PDF on every page
+# tables in a table-scroll div; the PDF, the release's, on every page
 why=""
 nav=$(part "$out/manual/recording/index.html" manual-nav)
 n=$(printf '%s' "$nav" | grep -Eo 'href="?#' | wc -l | tr -d ' ')
@@ -141,8 +142,8 @@ elif ! grep -Eq 'class="?keyref"?><div class="?table-scroll"?[^>]*><table>' "$ou
   why="key-reference: the table is not in a table-scroll div"
 else
   for page in "$out"/manual/index.html "$out"/manual/*/index.html; do
-    if ! part "$page" manual-nav | grep -Eq 'href="?/download/nextbox-manual\.pdf"?>PDF<'; then
-      why="${page#"$out"}: no PDF link in the sidebar"
+    if ! part "$page" manual-nav | grep -Eq "href=\"?$release/nextbox-manual\\.pdf\"?>PDF<"; then
+      why="${page#"$out"}: no link to $release/nextbox-manual.pdf in the sidebar"
       break
     fi
   done
@@ -234,8 +235,8 @@ case_shot_table() {
 case_shot_table
 
 # home (on the good build): the hero's download button, the installer's SHA-256, the four blocks and five shots; the
-# download page, its sizes in bytes under 1000 and in kB (SI) above; What is supported; the installer served byte for
-# byte
+# download page, its sizes in bytes under 1000 and in kB (SI) above; What is supported; the installer linked to the
+# release on / and /download/, and no release file served by the site
 case_home() {
   local why page n m nav title
   hash=$(cut -d' ' -f1 "$assets/nextbox-installer.nex.sha256")
@@ -259,8 +260,12 @@ case_home() {
     why="/download/: a size in KB, not kB"
   elif ! grep -qF 'What this release is tested on' "$out/supported/index.html"; then
     why="/supported/: no 'What this release is tested on'"
-  elif ! cmp -s "$assets/nextbox-installer.nex" "$out/download/nextbox-installer.nex"; then
-    why="/download/nextbox-installer.nex: not the release's bytes"
+  elif ! grep -Eq "href=\"?$release/nextbox-installer\\.nex\"?>" "$out/index.html"; then
+    why="/: no link to $release/nextbox-installer.nex"
+  elif ! grep -Eq "href=\"?$release/nextbox-installer\\.nex\"?>" "$out/download/index.html"; then
+    why="/download/: no link to $release/nextbox-installer.nex"
+  elif [ -n "$(find "$out" -name '*.nex' -o -name '*.pdf' -o -name '*.tar.gz')" ]; then
+    why="the site serves a release file: $(find "$out" -name '*.nex' -o -name '*.pdf' -o -name '*.tar.gz' | head -1)"
   else
     for title in 'Play live' 'Record' 'Shape sounds' 'Make songs'; do
       if ! grep -Eq "<h2[^>]*>$title</h2>" "$out/index.html"; then
@@ -272,6 +277,29 @@ case_home() {
   verdict home
 }
 case_home
+
+# sizes: a file of 999,500 bytes or more shows in MB, not as 1000 kB; one of 999,499 bytes in kB
+case_sizes() {
+  local page
+  rm -rf "${tmp:?}/sizes"
+  mkdir -p "$tmp/sizes/assets"
+  cp -R "$src" "$tmp/sizes/src"
+  cp "$assets"/* "$tmp/sizes/assets/"
+  head -c 999500 /dev/zero > "$tmp/sizes/assets/nextbox-manual.pdf"
+  head -c 999499 /dev/zero > "$tmp/sizes/assets/nextbox-$version-source.tar.gz"
+  build_case sizes --assets "$tmp/sizes/assets"
+  page=$tmp/sizes/out/download/index.html
+  if [ "$code" -ne 0 ]; then
+    result sizes 1 "exit $code"
+  elif ! grep -Eq 'nextbox-manual\.pdf</a> <span class="?size"?>1\.0 MB<' "$page"; then
+    result sizes 1 "/download/: the PDF of 999,500 bytes is not '1.0 MB'"
+  elif ! grep -Eq "nextbox-$version-source\\.tar\\.gz</a> <span class=\"?size\"?>999 kB<" "$page"; then
+    result sizes 1 "/download/: the source of 999,499 bytes is not '999 kB'"
+  else
+    result sizes 0
+  fi
+}
+case_sizes
 
 # missing-asset: a release without its PDF stops the build; a preview builds and says so
 case_missing_asset() {
@@ -329,6 +357,28 @@ prepare bad-image
 append bad-image 03-first-steps.md '![x](images/missing.png)'
 build_case bad-image
 expect_failure bad-image 'images/missing.png'
+
+# blog-link: a link to the blog is refused
+prepare blog-link
+append blog-link 03-first-steps.md '[x](https://nisdom.com/)'
+build_case blog-link
+expect_failure blog-link 'https://nisdom.com/: forbidden'
+
+# repo-link: a link to the repo is allowed
+prepare repo-link
+append repo-link 03-first-steps.md '[x](https://github.com/okulik/nextbox)'
+build_case repo-link
+if [ "$code" -ne 0 ]; then
+  cat "$tmp/repo-link/log"
+fi
+result repo-link "$code" "exit $code"
+
+# bad-release-link: a link into another release's files
+prepare bad-release-link
+append bad-release-link 03-first-steps.md \
+  '[x](https://github.com/okulik/nextbox/releases/download/v0.0.1/nextbox-installer.nex)'
+build_case bad-release-link
+expect_failure bad-release-link 'nextbox-installer.nex: not a release file'
 
 # search: a build with the index; Pagefind indexes the 14 manual pages and /supported/ and serves its UI from the site
 case_search() {

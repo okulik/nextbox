@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+RELEASES = "https://github.com/okulik/nextbox/releases/download/"
 
 
 def check(files, *extra):
@@ -54,13 +55,30 @@ class SitecheckTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
     def test_forbidden(self):
-        code, out = check({"index.html": '<a href="https://github.com/okulik/nextbox/releases">x</a>'},
-                          "--forbid", "github.com/okulik/nextbox")
+        code, out = check({"index.html": '<a href="https://nisdom.com/x">x</a>'}, "--forbid", "//nisdom.com")
         self.assertEqual(code, 1)
-        self.assertIn("forbidden", out)
-        code, out = check({"index.html": '<a href="https://nextbox.nisdom.com/">x</a>'},
-                          "--forbid", "//nisdom.com")
+        self.assertIn("index.html: https://nisdom.com/x: forbidden", out)
+        for ref in ["https://nextbox.nisdom.com/", "https://github.com/okulik/nextbox/releases"]:
+            code, out = check({"index.html": '<a href="%s">x</a>' % ref}, "--forbid", "//nisdom.com")
+            self.assertEqual(code, 0, ref + ": " + out)
+
+    def test_release_links(self):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "a.nex"), "w") as f:
+            f.write("nex")
+        flags = ("--release-url", RELEASES + "v9.9.9/", "--release-files", d)
+        code, out = check({"index.html": '<a href="%sv9.9.9/a.nex">x</a>' % RELEASES}, *flags)
         self.assertEqual(code, 0, out)
+        for ref in [RELEASES + "v9.9.9/b.nex", RELEASES + "v9.9.8/a.nex"]:
+            code, out = check({"index.html": '<a href="%s">x</a>' % ref}, *flags)
+            self.assertEqual(code, 1, ref)
+            self.assertIn("index.html: %s: not a release file" % ref, out)
+
+    def test_release_flags_together(self):
+        d = tempfile.mkdtemp()
+        for flags in [("--release-url", RELEASES + "v9.9.9/"), ("--release-files", d)]:
+            code, _ = check({"index.html": ""}, *flags)
+            self.assertEqual(code, 2, flags)
 
     def test_img_src_missing(self):
         code, out = check({"index.html": '<img src=/i.png>'})

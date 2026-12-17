@@ -1,0 +1,5 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* A release file's URL on GitHub (the context: its name): params.releases, params.version, "/", the name.
+  build.sh sets params.releases. */ -}}
+{{- if not site.Params.releases }}{{ errorf "release-url: params.releases is empty" }}{{ end -}}
+{{- return printf "%s%s/%s" site.Params.releases site.Params.version . -}}

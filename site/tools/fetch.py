@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Copy a release's manual and files into the site's fetched/ folder."""
+"""Copy a release's manual and files into the site's fetched/ folder.
+
+The manual goes into content/ and static/, which the site mounts; the release's files into release/, which it does
+not: the site reads their sizes and the SHA-256 there and links them to the release on GitHub."""
 import argparse
 import glob
 import hashlib
@@ -50,7 +53,8 @@ def fetch(src, assets, version, preview, out):
     else:
         problems.append("manual: docs/logo/nextbox.svg missing")
 
-    dl = os.path.join(out, "static", "download")
+    dl = os.path.join(out, "release")
+    os.makedirs(dl)
     for name in DOWNLOADS:
         path = os.path.join(assets, name)
         if os.path.isfile(path):

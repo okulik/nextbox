@@ -41,7 +41,7 @@ const below = (doc, win, id) => { // the target's top against the top bar's bott
   const t = doc.getElementById(id).getBoundingClientRect().top;
   const b = doc.querySelector(".topbar").getBoundingClientRect().bottom;
   return {
-    ok: win.scrollY > 0 && t >= b,
+    ok: win.scrollY > 0 && t >= Math.max(b, 0),
     why: "#" + id + " top " + Math.round(t) + ", bar bottom " + Math.round(b) + ", scrolled " + Math.round(win.scrollY),
   };
 };

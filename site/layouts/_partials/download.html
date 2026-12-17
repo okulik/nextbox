@@ -1,9 +1,10 @@
 {{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
-{{- /* The downloads, read at build from the release's files beside /download/ (fetched/static/download): the
-  installer with its size and SHA-256, its .sha256, the manual PDF, the source archive, What is supported; then
-  "Install in three steps". (dict "h" 2): the level of its heading. A missing file stops the build, or says so in a
-  preview. */ -}}
-{{- $dir := "fetched/static/download" -}}
+{{- /* The downloads, read at build from the release's files (fetched/release, not served) and linked to the
+  release on GitHub (release-url.html): the installer with its size and SHA-256, its .sha256, the manual PDF, the
+  source archive, What is supported; then "Install in three steps". (dict "h" 2): the level of its heading. A missing
+  file stops the build, or says so in a preview. No download attribute: browsers ignore it across origins, and GitHub
+  sends every release file as an attachment. */ -}}
+{{- $dir := "fetched/release" -}}
 {{- $h := .h | default 2 -}}
 
 {{- define "_partials/inline/download-file.html" -}}
@@ -12,10 +13,11 @@
   {{- $size := "" -}}
   {{- if fileExists $path -}}
     {{- $n := (os.Stat $path).Size -}}
+    {{- $kB := math.Round (div (float $n) 1000) | int -}}
     {{- if lt $n 1000 -}}
       {{- $size = printf "%d bytes" $n -}}
-    {{- else if lt $n 1000000 -}}
-      {{- $size = printf "%d kB" (math.Round (div (float $n) 1000) | int) -}}
+    {{- else if lt $kB 1000 -}}
+      {{- $size = printf "%d kB" $kB -}}
     {{- else -}}
       {{- $size = printf "%.1f MB" (div (float $n) 1000000) -}}
     {{- end -}}
@@ -23,7 +25,7 @@
   {{- else -}}
     {{- errorf "download: %s missing" .name -}}
   {{- end -}}
-  {{- return dict "name" .name "href" (printf "/download/%s" .name) "size" $size -}}
+  {{- return dict "name" .name "href" (partial "release-url.html" .name) "size" $size -}}
 {{- end -}}
 
 {{- $sources := slice -}}
@@ -49,7 +51,7 @@
 {{- define "_partials/inline/download-name.html" -}}
   {{- /* a file's link and size, or its name and "(not in this preview)" */ -}}
   {{- if .size -}}
-    <a href="{{ .href }}"{{ if not (hasSuffix .name ".pdf") }} download{{ end }}>{{ .name }}</a>
+    <a href="{{ .href }}">{{ .name }}</a>
     {{- " " }}<span class="size">{{ .size }}</span>
   {{- else -}}
     <span class="file">{{ .name }}</span> <span class="size">(not in this preview)</span>
