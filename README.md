@@ -1,6 +1,6 @@
 # nextbox
 
-<img src="docs/logo/nextbox.svg" alt="The Nextbox logo: a falling sawtooth as four diagonal bands in blue, green, yellow and orange, making an N" width="128" height="128">
+<img src="docs/images/nextbox-hero.jpg" alt="Nextbox: the logo and title, a ZX Spectrum Next, and the TRACKS screen playing House One" width="800">
 
 Nextbox turns a ZX Spectrum Next into a groovebox: three synth tracks and a drum track, a step sequencer, and
 effects you play live, on the Next's keyboard and screen. A Raspberry Pi Zero inside the Next makes all of the sound;
