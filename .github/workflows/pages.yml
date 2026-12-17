@@ -3,8 +3,8 @@ name: Pages
 
 # The site at nextbox.nisdom.com, from a published release: its tag's manual, its files on GitHub
 # (site/release-build.sh). Publishing a release deploys it if it is the latest and not a prerelease (a draft never
-# fires this event). By hand (Actions, Pages, Run workflow): the chosen branch's site code with TAG's manual, for a
-# rebuild or an older release.
+# fires this event). By hand (Actions, Pages, Run workflow): main's site code with TAG's manual, for a rebuild or an
+# older release (the github-pages environment deploys only from main and v* tags).
 on:
   release:
     types: [published]
