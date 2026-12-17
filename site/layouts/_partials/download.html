@@ -1,0 +1,87 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* The downloads, read at build from the release's files beside /download/ (fetched/static/download): the
+  installer with its size and SHA-256, its .sha256, the manual PDF, the source archive, What is supported; then
+  "Install in three steps". (dict "h" 2): the level of its heading. A missing file stops the build, or says so in a
+  preview. */ -}}
+{{- $dir := "fetched/static/download" -}}
+{{- $h := .h | default 2 -}}
+
+{{- define "_partials/inline/download-file.html" -}}
+  {{- /* (dict "dir" DIR "name" NAME): dict name, href, size ("" when the file is missing) */ -}}
+  {{- $path := printf "%s/%s" .dir .name -}}
+  {{- $size := "" -}}
+  {{- if fileExists $path -}}
+    {{- $n := (os.Stat $path).Size -}}
+    {{- if lt $n 1000 -}}
+      {{- $size = printf "%d bytes" $n -}}
+    {{- else if lt $n 1000000 -}}
+      {{- $size = printf "%d kB" (math.Round (div (float $n) 1000) | int) -}}
+    {{- else -}}
+      {{- $size = printf "%.1f MB" (div (float $n) 1000000) -}}
+    {{- end -}}
+  {{- else if site.Params.preview -}}
+  {{- else -}}
+    {{- errorf "download: %s missing" .name -}}
+  {{- end -}}
+  {{- return dict "name" .name "href" (printf "/download/%s" .name) "size" $size -}}
+{{- end -}}
+
+{{- $sources := slice -}}
+{{- if fileExists $dir -}}
+  {{- range os.ReadDir $dir -}}
+    {{- if findRE `^nextbox-.+-source\.tar\.gz$` .Name }}{{ $sources = $sources | append .Name }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- if gt (len $sources) 1 }}{{ errorf "download: %d source archives" (len $sources) }}{{ end -}}
+{{- $sourceName := index $sources 0 | default (printf "nextbox-%s-source.tar.gz" site.Params.version) -}}
+
+{{- $installer := partial "inline/download-file.html" (dict "dir" $dir "name" "nextbox-installer.nex") -}}
+{{- $sha := partial "inline/download-file.html" (dict "dir" $dir "name" "nextbox-installer.nex.sha256") -}}
+{{- $pdf := partial "inline/download-file.html" (dict "dir" $dir "name" "nextbox-manual.pdf") -}}
+{{- $source := partial "inline/download-file.html" (dict "dir" $dir "name" $sourceName) -}}
+{{- $hash := "" -}}
+{{- if $sha.size -}}
+  {{- $hash = index (findRE `\S+` (os.ReadFile (printf "%s/%s" $dir $sha.name)) 1) 0 | default "" | lower -}}
+  {{- if not (findRE `^[0-9a-f]{64}$` $hash) }}{{ errorf "download: %s holds no SHA-256" $sha.name }}{{ end -}}
+{{- end -}}
+{{- $supported := site.GetPage "/supported" -}}
+
+{{- define "_partials/inline/download-name.html" -}}
+  {{- /* a file's link and size, or its name and "(not in this preview)" */ -}}
+  {{- if .size -}}
+    <a href="{{ .href }}"{{ if not (hasSuffix .name ".pdf") }} download{{ end }}>{{ .name }}</a>
+    {{- " " }}<span class="size">{{ .size }}</span>
+  {{- else -}}
+    <span class="file">{{ .name }}</span> <span class="size">(not in this preview)</span>
+  {{- end -}}
+{{- end -}}
+
+<ul class="downloads">
+<li class="installer">{{ partial "inline/download-name.html" $installer }}
+<p>The installer. Start it once on the Next: it installs the app on the Next’s SD card and nextboxd, which makes the
+sound, on the Pi’s own card.</p>
+<p class="sha">SHA-256 {{ with $hash }}<code class="hash">{{ . }}</code>
+  {{- else }}(not in this preview){{ end }}</p></li>
+<li>{{ partial "inline/download-name.html" $sha }}
+<p>The installer’s checksum, to check the download with.</p></li>
+<li>{{ partial "inline/download-name.html" $pdf }}
+<p>The manual as a PDF.</p></li>
+<li>{{ partial "inline/download-name.html" $source }}
+<p>The source, GPL-3.0.</p></li>
+<li>{{ with $supported }}<a href="{{ .RelPermalink }}">What is supported</a>
+  {{- else }}<span class="file">What is supported</span> <span class="size">(not in this preview)</span>{{ end }}
+<p>The Next, its core and NextZXOS, the Pi and AlpineNext that this release is tested on.</p></li>
+</ul>
+
+<h{{ $h }} id="install">Install in three steps</h{{ $h }}>
+<ol class="steps">
+<li>Download <code>nextbox-installer.nex</code> and <code>nextbox-installer.nex.sha256</code> into one folder, and check
+the download in a terminal there: <code>shasum -a 256 -c nextbox-installer.nex.sha256</code> prints
+<code>nextbox-installer.nex: OK</code>.</li>
+<li>Copy <code>nextbox-installer.nex</code> to the Next’s SD card, into any folder, for example
+<code>C:/DOWNLOAD/</code>.</li>
+<li>Start it from the Next’s Browser. When the screen says <code>INSTALLED</code>, press <code>ENTER</code>, and
+Nextbox opens on TRACKS.</li>
+</ol>
+<p><a href="/manual/installing/">Chapter 2, Installing</a> has the rest: the check on Linux and Windows, upgrading,
+and what to do when a step fails.</p>

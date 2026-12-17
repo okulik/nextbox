@@ -20,9 +20,13 @@ lint-image:
 lint-py: lint-image
 	git ls-files '*.py' | xargs $(LINT_RUN) ruff check --config ruff.toml
 
+# Shell scripts (shellcheck): the platform's here; the root and the modules add theirs to LINT_SH_FILES.
 lint-sh: lint-image
 	$(LINT_RUN) shellcheck $(NB_PLATFORM)/tools/pi/fetch-apks.sh $(LINT_DIR)/standalone.sh
 	$(LINT_RUN) shellcheck --shell=sh $(NB_PLATFORM)/pi/init.d/nextboxd
+ifneq ($(strip $(LINT_SH_FILES)),)
+	$(LINT_RUN) shellcheck $(LINT_SH_FILES)
+endif
 
 lint-json: lint-image
 	git ls-files '*.json' | xargs $(LINT_RUN) python3 $(LINT_DIR)/jsonc.py

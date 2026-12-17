@@ -1,0 +1,7 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{ define "main" }}
+<article class="page download" id="text">
+  <h1>{{ .Title }} {{ site.Params.version }}</h1>
+  {{ partial "download.html" (dict "h" 2) }}
+</article>
+{{ end }}

@@ -1,0 +1,54 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* A table scrolls sideways in its own box when it is wider than the text, so the page does not; the table stays
+  a table for screen readers, and the box takes the focus (the keys scroll it) and is named by the table's header.
+  A table of screenshots (chapter 9's colours) repeats each shot's alt text in the row under it, for GitHub, where the
+  image has no caption: here the figure's caption says it, so such a row is dropped, but only when each of its cells
+  equals the alt text of the shot above it. An empty header row is dropped too. */ -}}
+{{- $head := slice -}}
+{{- range .THead }}{{ range . }}{{ with .Text -}}
+  {{- $head = $head | append (. | plainify | htmlUnescape) -}}
+{{- end }}{{ end }}{{ end -}}
+{{- $keep := slice -}}
+{{- $above := slice -}}
+{{- $shots := false -}}
+{{- range $r, $row := .TBody -}}
+  {{- $caption := and (gt (len $row) 0) (eq (len $row) (len $above)) -}}
+  {{- range $i, $cell := $row -}}
+    {{- if hasPrefix (string $cell.Text | strings.TrimSpace) `<figure class="shot">` }}{{ $shots = true }}{{ end -}}
+    {{- if $caption -}}
+      {{- $alt := findRESubmatch `^\s*<figure class="shot"><img [^>]*?alt="([^"]*)"`
+        (string (index $above $i).Text) 1 -}}
+      {{- if not $alt -}}
+        {{- $caption = false -}}
+      {{- else if ne (index (index $alt 0) 1 | htmlUnescape) (string $cell.Text | htmlUnescape | strings.TrimSpace) -}}
+        {{- $caption = false -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if not $caption }}{{ $keep = $keep | append $r }}{{ end -}}
+  {{- $above = $row -}}
+{{- end -}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="
+  {{- with $head }}Table: {{ delimit . ", " }}{{ else }}{{ if $shots }}Screenshots{{ else }}Table{{ end }}{{ end -}}
+  "><table
+  {{- range $k, $v := .Attributes }}{{ if $v }}{{ printf " %s=%q" $k $v | safeHTMLAttr }}{{ end }}{{ end }}>
+{{- with $head }}
+<thead>
+{{- range $.THead }}
+<tr>
+  {{- range . }}<th{{ with .Alignment }}{{ printf " style=%q" (printf "text-align:%s" .) | safeHTMLAttr }}{{ end -}}
+    >{{ .Text }}</th>{{ end }}
+</tr>
+{{- end }}
+</thead>
+{{- end }}
+<tbody>
+{{- range $r, $row := .TBody }}{{ if in $keep $r }}
+<tr>
+  {{- range . }}<td{{ with .Alignment }}{{ printf " style=%q" (printf "text-align:%s" .) | safeHTMLAttr }}{{ end -}}
+    >{{ .Text }}</td>{{ end }}
+</tr>
+{{- end }}{{ end }}
+</tbody>
+</table></div>
+{{- /* no newline after the table */ -}}

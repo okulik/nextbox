@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The Nextbox site (nextbox.nisdom.com). Build it with site/build.sh, which fetches the release's manual and
+# files into fetched/ and sets params.version and params.preview.
+baseURL = "https://nextbox.nisdom.com/"
+title = "Nextbox"
+locale = "en-gb"
+disableKinds = ["taxonomy", "term", "rss"]
+
+[markup.goldmark.renderer]
+unsafe = true # the key reference's <div class="keyref">
+
+[markup.goldmark.parser]
+autoHeadingIDType = "github"
+wrapStandAloneImageWithinParagraph = false
+
+[[module.mounts]]
+source = "content"
+target = "content"
+
+[[module.mounts]]
+source = "fetched/content"
+target = "content"
+
+[[module.mounts]]
+source = "static"
+target = "static"
+
+[[module.mounts]]
+source = "fetched/static"
+target = "static"
+
+[[module.mounts]]
+source = "layouts"
+target = "layouts"
+
+[params]
+version = ""
+preview = false
+
+# The manual's sidebar, in order: every manual page but /manual/ is in one group.
+[[params.manual.groups]]
+title = "Getting started"
+pages = ["what-is-nextbox", "installing", "first-steps"]
+
+[[params.manual.groups]]
+title = "Playing"
+pages = ["keys", "playing-live"]
+
+[[params.manual.groups]]
+title = "Making music"
+pages = ["recording", "sounds", "songs-and-files"]
+
+[[params.manual.groups]]
+title = "Settings and help"
+pages = ["settings", "troubleshooting", "key-reference"]
+
+[[params.manual.groups]]
+title = "Appendices"
+pages = ["synthesis-basics", "credits"]

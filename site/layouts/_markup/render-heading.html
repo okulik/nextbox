@@ -1,0 +1,5 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* In the manual the layout prints the title, so the chapter's own H1 is dropped; its ID still counts. */ -}}
+{{- if not (and (eq .Level 1) (eq .Page.Section "manual")) -}}
+<h{{ .Level }} id="{{ .Anchor }}">{{ .Text }}</h{{ .Level }}>
+{{- end -}}

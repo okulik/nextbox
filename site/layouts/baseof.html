@@ -1,0 +1,25 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+<!DOCTYPE html>
+<html lang="{{ site.Language.Locale }}">
+<head>
+{{ partial "head.html" . }}
+</head>
+<body class="{{ .Kind }}{{ with .Section }} {{ . }}{{ end }}">
+<a class="skip" href="#text">Skip to the text</a>
+{{ partial "topbar.html" . }}
+<main>
+{{ block "main" . }}{{ end }}
+</main>
+{{ partial "footer.html" . }}
+{{- /* A screenshot wider than its column scrolls inside its figure: then the figure takes the focus, so the keys
+  scroll it too. */}}
+<script>(() => {
+  const f = () => {
+    for (const e of document.querySelectorAll("figure.shot")) {
+      if (e.scrollWidth > e.clientWidth) e.tabIndex = 0; else e.removeAttribute("tabindex");
+    }
+  };
+  f(); addEventListener("load", f); addEventListener("resize", f);
+})();</script>
+</body>
+</html>

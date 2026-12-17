@@ -6,6 +6,6 @@ __pycache__/
 .worktrees/
 dist/
 dist-*/
-# the records (specs, plans, spikes) live in the private nextbox-notes repo, linked in here
+# the records (specs, plans, spikes) live in the private nextbox-private repo, linked in here
 /docs/superpowers
 /docs/spikes

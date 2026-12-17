@@ -1,0 +1,21 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* images/x.png is the manual's copy at /manual/images/x.png, with its size; a block image is a figure, its alt
+  text the caption. */ -}}
+{{- $src := .Destination -}}
+{{- $w := 0 -}}
+{{- $h := 0 -}}
+{{- if hasPrefix $src "images/" -}}
+  {{- $file := printf "fetched/static/manual/%s" $src -}}
+  {{- if fileExists $file -}}
+    {{- with images.Config $file }}{{ $w = .Width }}{{ $h = .Height }}{{ end -}}
+  {{- else -}}
+    {{- errorf "manual image %q: no file %s" $src $file -}}
+  {{- end -}}
+  {{- $src = printf "/manual/%s" $src -}}
+{{- end -}}
+{{- if .IsBlock -}}
+<figure class="shot"><img src="{{ $src }}" alt="{{ .PlainText }}"
+  {{- with $w }} width="{{ . }}" height="{{ $h }}"{{ end }} loading="lazy"><figcaption>{{ .Text }}</figcaption></figure>
+{{- else -}}
+<img src="{{ $src }}" alt="{{ .PlainText }}"{{ with $w }} width="{{ . }}" height="{{ $h }}"{{ end }} loading="lazy">
+{{- end -}}

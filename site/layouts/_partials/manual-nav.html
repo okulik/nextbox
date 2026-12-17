@@ -1,0 +1,47 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* The manual's sidebar: About this manual, the groups of params.manual.groups, the page in view opened to its
+  H2s, and the PDF (in a preview without it, its name). Under 940 px it folds above the article; the script opens it
+  on wide screens, also when the page comes back from the browser's history. */ -}}
+{{- $current := . -}}
+{{- $pages := partialCached "manual-pages.html" . -}}
+{{- define "_partials/inline/manual-nav-item.html" -}}
+  {{- $p := .page -}}
+  <li>
+  {{- if $p.Eq .current -}}
+    <a href="{{ $p.RelPermalink }}" aria-current="page">{{ partial "manual-label.html" $p }}</a>
+    {{- range $p.Fragments.Headings -}}
+      {{- with .Headings -}}
+        <ul class="toc">
+        {{- range . }}<li><a href="#{{ .ID }}">{{ .Title | safeHTML }}</a></li>{{ end -}}
+        </ul>
+      {{- end -}}
+    {{- end -}}
+  {{- else -}}
+    <a href="{{ $p.RelPermalink }}">{{ partial "manual-label.html" $p }}</a>
+  {{- end -}}
+  </li>
+{{- end -}}
+<nav class="manual-nav" aria-label="Manual">
+<details id="manual-contents" open>
+<summary>Contents</summary>
+<ul>{{ partial "inline/manual-nav-item.html" (dict "page" (index $pages 0) "current" $current) }}</ul>
+{{- range site.Params.manual.groups }}
+{{- $id := printf "group-%s" (anchorize .title) }}
+<p class="group" id="{{ $id }}">{{ .title }}</p>
+<ul aria-labelledby="{{ $id }}">
+  {{- range .pages }}{{ partial "inline/manual-nav-item.html"
+    (dict "page" (site.GetPage (printf "/manual/%s" .)) "current" $current) }}{{ end -}}
+</ul>
+{{- end }}
+{{- if fileExists "fetched/static/download/nextbox-manual.pdf" }}
+<p class="pdf"><a href="/download/nextbox-manual.pdf">PDF</a></p>
+{{- else }}
+<p class="pdf"><span>PDF (not in this preview)</span></p>
+{{- end }}
+</details>
+</nav>
+<script>(() => {
+  const d = document.getElementById("manual-contents"), m = matchMedia("(min-width: 940px)");
+  const f = () => { d.open = m.matches; };
+  f(); m.addEventListener("change", f); addEventListener("pageshow", f);
+})();</script>

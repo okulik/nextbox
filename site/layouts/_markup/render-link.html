@@ -1,0 +1,16 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* A manual link (NN-name.md, name.md, either with #anchor) goes to the chapter's page; others stay as they
+  are. */ -}}
+{{- $dest := .Destination -}}
+{{- with findRESubmatch `^(\d\d-)?([a-z0-9-]+)\.md(#.+)?$` $dest 1 -}}
+  {{- $m := index . 0 -}}
+  {{- $name := index $m 2 -}}
+  {{- /* GetPage finds /manual/index as the section page, /manual/ (00-index.md) */ -}}
+  {{- with site.GetPage (printf "/manual/%s" $name) -}}
+    {{- $dest = printf "%s%s" .RelPermalink (index $m 3) -}}
+  {{- else -}}
+    {{- errorf "manual link %q: no page" $dest -}}
+  {{- end -}}
+{{- end -}}
+<a href="{{ $dest | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text }}</a>
+{{- /* no newline after the link */ -}}

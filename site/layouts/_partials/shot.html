@@ -1,0 +1,30 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* A screenshot of the manual, (dict "name" "tracks" "scale" 2): the figure of /manual/images/<name>.png at its
+  own size (scale 2: twice that where the window has room, site.css), its caption the image's alt text in the
+  manual. */ -}}
+{{- $name := .name -}}
+{{- $scale := .scale | default 1 -}}
+{{- if not (findRE `^[a-z0-9-]+$` $name) }}{{ errorf "shot %q: not a screenshot's name" $name }}{{ end -}}
+{{- if not (in (slice 1 2) $scale) }}{{ errorf "shot %s: scale %v, not 1 or 2" $name $scale }}{{ end -}}
+{{- $file := printf "fetched/static/manual/images/%s.png" $name -}}
+{{- $alt := "" -}}
+{{- range partialCached "manual-pages.html" . -}}
+  {{- if not $alt -}}
+    {{- with findRESubmatch (printf `!\[([^\]]*)\]\(images/%s\.png\)` $name) .RawContent 1 -}}
+      {{- $alt = index (index . 0) 1 -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $alt }}{{ errorf "shot %s: not in the manual" $name }}{{ end -}}
+{{- $w := 0 -}}
+{{- $h := 0 -}}
+{{- if fileExists $file -}}
+  {{- with images.Config $file }}{{ $w = .Width }}{{ $h = .Height }}{{ end -}}
+{{- else -}}
+  {{- errorf "shot %s: no file %s" $name $file -}}
+{{- end -}}
+{{- $caption := $alt | markdownify -}}
+<figure class="shot{{ if eq $scale 2 }} shot-2{{ end }}"><img src="/manual/images/{{ $name }}.png"
+  alt="{{ $caption | plainify | htmlUnescape }}" width="{{ $w }}" height="{{ $h }}"
+  {{- if eq $scale 1 }} loading="lazy"{{ end }}><figcaption>{{ $caption }}</figcaption></figure>
+{{- /* no newline after the figure */ -}}

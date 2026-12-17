@@ -1,0 +1,771 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The Nextbox site: the Rex docs' palette, light and dark by the system setting, Inter for text.
+   Contrast (WCAG): text is --ink on --paper (15.7:1 light, 15.9:1 dark) or on --shade (14.2:1, 13.7:1); --muted on
+   --paper is 4.0:1 in light, under the 4.5:1 that small text needs, so no text is drawn in --muted. The accent is
+   for underlines and the download button (ink #181d16 on it: 7.4:1). The focus ring (--focus) is the ink in light
+   (15.7:1) and the accent in dark (8.2:1), over the 3:1 a ring needs. */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/InterVariable-Italic.woff2") format("woff2");
+}
+
+:root {
+  --paper: #f5f5f4;
+  --ink: #181d16;
+  --muted: #737b6f; /* not for text: 4.0:1 on the light paper */
+  --rule: #181d161f;
+  --frame: #181d1640; /* the ink at 25 %: a screenshot's frame */
+  --shade: #181d160d; /* the key reference's even rows */
+  --accent: #ff8b5d;
+  --focus: #181d16; /* the focus ring: the ink, 15.7:1 on the paper (the accent would be 2.1:1) */
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #10120f;
+    --ink: #ececea;
+    --muted: #b3b3b3;
+    --rule: #ececea26;
+    --frame: #ececea40;
+    --shade: #ececea12;
+    --focus: #ff8b5d; /* the accent: 8.2:1 on the dark paper */
+    color-scheme: dark;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--accent);
+}
+
+a:focus-visible,
+[tabindex]:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* "Skip to the text", first in the page: shown when it has the focus */
+
+.skip {
+  position: absolute;
+  top: -100px;
+  left: 8px;
+  z-index: 20;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.skip:focus {
+  top: 8px;
+}
+
+.skip:hover {
+  color: var(--paper);
+}
+
+/* The top bar: the logo, Manual, Download, search */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 24px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+
+/* A jump to an anchor, and "Skip to the text", stop below the sticky top bar (79 px with the search field) */
+
+html {
+  scroll-padding-top: 96px;
+}
+
+.topbar .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.topbar .brand img {
+  display: block;
+  border-radius: 6px;
+}
+
+.topbar nav {
+  display: flex;
+  gap: 20px;
+}
+
+.topbar nav a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.topbar nav a:hover,
+.topbar nav a[aria-current] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+
+.topbar nav a[aria-current] {
+  font-weight: 600;
+}
+
+.topbar #search {
+  position: relative;
+  margin-left: auto;
+  width: min(100%, 320px);
+  --pagefind-ui-scale: 0.9;
+  --pagefind-ui-primary: var(--ink);
+  --pagefind-ui-text: var(--ink);
+  --pagefind-ui-background: var(--paper);
+  --pagefind-ui-border: var(--ink);
+  --pagefind-ui-tag: var(--shade);
+  --pagefind-ui-border-width: 1px;
+  --pagefind-ui-border-radius: 6px;
+  --pagefind-ui-font: var(--sans);
+}
+
+/* The results open below the field over the page, in a box that scrolls */
+
+.topbar #search .pagefind-ui__drawer {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  padding: 16px 20px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+}
+
+.topbar #search .pagefind-ui__search-input::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
+
+/* Under 600 px the field takes its own row, the results span the top bar's width, and the bar, two rows high,
+   scrolls away with the page */
+
+@media (max-width: 599px) {
+  html {
+    scroll-padding-top: 16px;
+  }
+
+  .topbar {
+    position: relative; /* not sticky; still over the page, so the results stay on top */
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
+
+  .topbar #search {
+    position: static;
+    flex: 1 0 100%;
+    width: auto;
+    margin-left: 0;
+  }
+
+  .topbar #search .pagefind-ui__drawer {
+    left: 24px;
+    right: 24px;
+    width: auto;
+  }
+}
+
+.topbar #search .pagefind-ui__drawer.pagefind-ui__hidden {
+  display: none;
+}
+
+.topbar #search .pagefind-ui__result-link {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+}
+
+.topbar #search .pagefind-ui__result-excerpt,
+.topbar #search .pagefind-ui__message {
+  color: var(--ink);
+}
+
+.topbar #search mark {
+  color: var(--ink);
+  background: var(--shade);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+
+.topbar #search .pagefind-ui__search-input:focus-visible,
+.topbar #search .pagefind-ui__search-clear:focus-visible,
+.topbar #search .pagefind-ui__result-link:focus-visible,
+.topbar #search .pagefind-ui__button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The text */
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+/* The manual: the sidebar beside an article of at most 720 px (a 640 px shot and its frame fit); under 940 px the
+   sidebar folds above the article */
+
+body.manual main {
+  max-width: 1040px;
+}
+
+.manual-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 720px);
+  gap: 40px;
+  justify-content: center;
+}
+
+.manual-nav {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  max-height: calc(100vh - 112px);
+  overflow-y: auto;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.manual-nav summary {
+  padding: 6px 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* wide, the sidebar is open and needs no "Contents"; closed (no script ran yet, or the history kept it closed) it
+   shows the summary, never a blank column */
+@media (min-width: 940px) {
+  .manual-nav details[open] > summary {
+    display: none;
+  }
+}
+
+.manual-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.manual-nav li + li {
+  margin-top: 0;
+}
+
+.manual-nav a {
+  display: block;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.manual-nav a:hover {
+  color: var(--ink);
+  background: var(--shade);
+}
+
+.manual-nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--shade);
+}
+
+.manual-nav .toc {
+  margin: 2px 0 6px 12px;
+  padding-left: 4px;
+  border-left: 1px solid var(--rule);
+}
+
+.manual-nav .toc a {
+  font-size: 0.85rem;
+}
+
+.manual-nav .group {
+  margin: 1.2em 0 0.3em;
+  padding: 0 8px;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.manual-nav .pdf {
+  margin: 1.2em 0 0;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--rule);
+}
+
+.manual-nav .pdf a {
+  font-weight: 600;
+}
+
+.manual-nav .pdf span {
+  padding: 0 8px;
+}
+
+.pager {
+  display: flex;
+  gap: 16px;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.pager a {
+  display: flex;
+  flex-direction: column;
+  max-width: 48%;
+  text-decoration: none;
+}
+
+.pager a span {
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pager a[rel="next"] {
+  margin-left: auto;
+  text-align: right;
+}
+
+@media (max-width: 939px) {
+  .manual-layout {
+    display: block;
+  }
+
+  .manual-nav {
+    position: static;
+    max-height: none;
+    margin-bottom: 24px;
+    padding: 4px 8px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+  }
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 1.8em 0 0.6em;
+}
+
+h1 {
+  font-size: 2.2rem;
+  margin-top: 0.4em;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: 1.5rem;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--rule);
+}
+
+h3 {
+  font-size: 1.2rem;
+}
+
+p,
+ul,
+ol,
+table,
+pre,
+figure {
+  margin: 0 0 1em;
+}
+
+li + li {
+  margin-top: 0.25em;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 2em 0;
+}
+
+/* Code: blocks in the monospace stack; inline code (keys, screen texts) drawn as a key chip */
+
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 0.875em;
+}
+
+pre {
+  padding: 12px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  line-height: 1.45;
+}
+
+/* A chip wraps like text (a long screen text must not widen the page); each line's part keeps its own border. */
+:not(pre) > code {
+  display: inline;
+  padding: 0 0.4em;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Tables: a table wider than the text scrolls sideways in its own box (render-table.html), not the page */
+
+.table-scroll {
+  overflow-x: auto;
+  margin: 0 0 1em;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+th {
+  font-weight: 600;
+}
+
+/* Screenshots: never blurred, never scaled but by whole factors. A shot is shown at its own size, the width and
+   height of its img (640 x 512: 1x; 2x or 3x on a high-density screen), its 1 px frame outside them; the product
+   page's large one at twice that where the window has room. Where the text is narrower (under about 700 px of
+   window) the shot scrolls sideways inside its figure, which then takes the focus (baseof.html); it is never
+   shrunk. */
+
+figure.shot {
+  margin: 1.5em 0;
+  overflow-x: auto;
+}
+
+figure.shot img,
+img[src^="/manual/images/"] {
+  display: block;
+  image-rendering: pixelated;
+  max-width: none;
+  height: auto;
+  box-sizing: content-box;
+  border: 1px solid var(--frame);
+}
+
+figure.shot figcaption {
+  margin-top: 6px;
+  font-size: 0.9rem;
+}
+
+/* scale 2 (shot.html): the shot doubled, its frame too, where it fits the window; its own size elsewhere */
+figure.shot-2 {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+@media (min-width: 1360px) {
+  figure.shot-2 img {
+    zoom: 2;
+  }
+}
+
+/* A table of screenshots (chapter 9's colours, two to a row on GitHub) shows its shots one under another, each with
+   its caption: two 640 px shots side by side do not fit the text. The rows that only repeated the captions are left
+   out by render-table.html. */
+.table-scroll:has(figure.shot) table,
+.table-scroll:has(figure.shot) tbody,
+.table-scroll:has(figure.shot) td {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.table-scroll:has(figure.shot) tr {
+  display: contents;
+}
+
+/* The key reference: smaller type, tight rows, the even rows shaded (as the PDF's keyref.lua) */
+
+.keyref table {
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.keyref th,
+.keyref td {
+  padding: 3px 8px;
+}
+
+.keyref tbody tr:nth-child(even) {
+  background: var(--shade);
+}
+
+
+/* The product page: the hero, the large TRACKS shot, four blocks (text beside its shot where both fit), Download */
+
+body.home main {
+  max-width: none;
+}
+
+.home > section {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.hero {
+  padding: 24px 0 8px;
+  text-align: center;
+}
+
+.hero .logo {
+  display: block;
+  margin: 0 auto 16px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--frame); /* the logo's black square against the dark paper */
+}
+
+.hero h1 {
+  margin-top: 0;
+  font-size: 2.4rem;
+  text-wrap: balance;
+}
+
+.hero .lede {
+  font-size: 1.2rem;
+  text-wrap: balance;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+
+.button {
+  display: inline-block;
+  padding: 10px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover {
+  color: var(--ink);
+  background: var(--shade);
+}
+
+/* the ink of the light mode in both modes: 7.4:1 on the accent */
+.button.primary,
+.button.primary:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #181d16;
+}
+
+.button.primary:hover {
+  text-decoration: underline;
+  text-decoration-color: #181d16;
+}
+
+.needs {
+  font-size: 0.9rem;
+}
+
+.home > figure.shot-2 {
+  margin: 32px auto 48px;
+}
+
+.home > figure.shot-2 figcaption {
+  text-align: center;
+}
+
+/* more specific than .home > section, whose margin: 0 auto it overrides: 48 px between the blocks */
+.home > section.feature {
+  margin: 48px auto;
+}
+
+.home h2 {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.feature .more a {
+  font-weight: 600;
+}
+
+/* a block's caption wraps at its shot's width (the figure as wide as the shot, or as the column when narrower) */
+.feature figure.shot {
+  width: min-content;
+  max-width: 100%;
+}
+
+@media (min-width: 1120px) {
+  .home > section.feature {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 48px;
+    align-items: center;
+    max-width: 1040px;
+  }
+
+  /* every second block: its shot on the left */
+  .home > section.feature.flip {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .feature.flip .feature-text {
+    order: 2;
+  }
+
+  .feature figure.shot {
+    margin: 0;
+  }
+}
+
+.home > section.download {
+  margin-top: 64px;
+  padding-top: 32px;
+  border-top: 1px solid var(--rule);
+}
+
+/* The downloads (download.html), on the product page and on /download/ */
+
+.downloads {
+  list-style: none;
+  padding: 0;
+}
+
+.downloads > li {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.downloads > li:last-child {
+  border-bottom: 0;
+}
+
+.downloads > li > a,
+.downloads .file {
+  font-weight: 600;
+}
+
+.downloads .size {
+  margin-left: 6px;
+  font-size: 0.9rem;
+}
+
+.downloads p {
+  margin: 4px 0 0;
+}
+
+.downloads .sha {
+  font-size: 0.9rem;
+}
+
+.downloads code.hash {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.steps li + li {
+  margin-top: 0.5em;
+}
+
+/* The footer: SLOOP's credit, the credits, the licences, the owner */
+
+.footer {
+  padding: 24px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.footer p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 24px;
+  margin: 0;
+}

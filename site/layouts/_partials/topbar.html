@@ -1,0 +1,16 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+<header class="topbar">
+  <a class="brand" href="/"><img src="/logo/nextbox.svg" alt="" width="28" height="28"><span>Nextbox</span></a>
+  <nav>
+    <a href="/manual/"{{ if eq .Section "manual" }} aria-current="true"{{ end }}>Manual</a>
+    <a href="/download/"{{ if eq .Section "download" }} aria-current="true"{{ end }}>Download</a>
+  </nav>
+  <div id="search"></div>
+</header>
+{{- if eq (printf "%v" site.Params.search) "true" }}
+<script src="/pagefind/pagefind-ui.js"></script>
+<script>addEventListener("DOMContentLoaded", () => {
+  new PagefindUI({ element: "#search", showImages: false });
+  document.querySelector("#search .pagefind-ui__search-input").setAttribute("aria-label", "Search the manual");
+});</script>
+{{- end }}

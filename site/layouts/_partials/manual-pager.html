@@ -1,0 +1,14 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* Previous and next in the manual's reading order: none before /manual/, none after the last page (index out of
+  range gives nothing). */ -}}
+{{- $pages := partialCached "manual-pages.html" . -}}
+{{- $i := 0 -}}
+{{- range $k, $p := $pages }}{{ if $p.Eq $ }}{{ $i = $k }}{{ end }}{{ end -}}
+<nav class="pager" aria-label="Previous and next">
+{{- with index $pages (sub $i 1) }}
+<a href="{{ .RelPermalink }}" rel="prev"><span>Previous</span>{{ partial "manual-label.html" . }}</a>
+{{- end }}
+{{- with index $pages (add $i 1) }}
+<a href="{{ .RelPermalink }}" rel="next"><span>Next</span>{{ partial "manual-label.html" . }}</a>
+{{- end }}
+</nav>

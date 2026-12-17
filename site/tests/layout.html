@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html><body style="margin:0"><pre id="out"></pre><script>
+// Copied into a built site by layout.sh: measures the home page in an iframe of each width and prints one line per
+// check; then, at 375 and 1280 px, a jump to a heading's anchor and "Skip to the text" leave the target below the top
+// bar.
+const out = [], widths = [1440, 800], jumps = [375, 1280];
+const lum = (c) => {
+  const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => {
+    x /= 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+};
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const run = (i) => {
+  if (i === widths.length) { jump(0); return; }
+  const w = widths[i], f = document.createElement("iframe");
+  f.style.cssText = "border:0;width:" + w + "px;height:900px";
+  f.onload = () => setTimeout(() => {
+    const doc = f.contentDocument, win = f.contentWindow;
+    const blocks = [...doc.querySelectorAll(".home > section.feature")];
+    let gap = Infinity;
+    for (let k = 1; k < blocks.length; k++) {
+      gap = Math.min(gap, blocks[k].getBoundingClientRect().top - blocks[k - 1].getBoundingClientRect().bottom);
+    }
+    out.push((blocks.length === 4 && gap >= 48 ? "ok" : "FAIL") + " feature-gap " + w + ": " + blocks.length
+      + " blocks, smallest gap " + Math.round(gap) + " px");
+    const a = doc.querySelector(".skip");
+    a.focus();
+    const cs = win.getComputedStyle(a), paper = win.getComputedStyle(doc.body).backgroundColor;
+    const r = ratio(cs.outlineColor, paper);
+    out.push((a.matches(":focus-visible") && cs.outlineStyle !== "none" && r >= 3 ? "ok" : "FAIL") + " focus-ring "
+      + w + ": " + cs.outlineStyle + " " + cs.outlineColor + " on " + paper + " " + r.toFixed(2) + ":1");
+    f.remove(); run(i + 1);
+  }, 300);
+  f.src = "/";
+  document.body.appendChild(f);
+};
+const below = (doc, win, id) => { // the target's top against the top bar's bottom, and how far the page scrolled
+  const t = doc.getElementById(id).getBoundingClientRect().top;
+  const b = doc.querySelector(".topbar").getBoundingClientRect().bottom;
+  return {
+    ok: win.scrollY > 0 && t >= b,
+    why: "#" + id + " top " + Math.round(t) + ", bar bottom " + Math.round(b) + ", scrolled " + Math.round(win.scrollY),
+  };
+};
+const jump = (i) => {
+  if (i === jumps.length) {
+    document.getElementById("out").textContent = "LAYOUT\n" + out.join("\n") + "\nDONE";
+    return;
+  }
+  const w = jumps[i], f = document.createElement("iframe");
+  f.style.cssText = "border:0;width:" + w + "px;height:800px";
+  f.onload = () => setTimeout(() => {
+    const doc = f.contentDocument, win = f.contentWindow;
+    let r = below(doc, win, "filters");
+    out.push((r.ok ? "ok" : "FAIL") + " anchor-jump " + w + ": " + r.why);
+    win.scrollTo(0, 0);
+    doc.querySelector(".skip").click();
+    setTimeout(() => {
+      r = below(doc, win, "text");
+      out.push((r.ok ? "ok" : "FAIL") + " skip-link " + w + ": " + r.why);
+      f.remove(); jump(i + 1);
+    }, 300);
+  }, 500);
+  f.src = "/manual/synthesis-basics/#filters";
+  document.body.appendChild(f);
+};
+run(0);
+</script></body></html>

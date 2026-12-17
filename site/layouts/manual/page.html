@@ -1,0 +1,13 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{ define "main" }}
+<div class="manual-layout">
+{{ partial "manual-nav.html" . }}
+<div class="manual-main" id="text">
+<article class="manual" data-pagefind-body>
+  <h1 id="{{ anchorize .Title }}">{{ .Title }}</h1>
+  {{ .Content }}
+</article>
+{{ partial "manual-pager.html" . }}
+</div>
+</div>
+{{ end }}

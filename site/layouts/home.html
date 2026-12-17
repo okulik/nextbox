@@ -1,0 +1,30 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{ define "main" }}
+<div class="home" id="text">
+<section class="hero">
+  <img class="logo" src="/logo/nextbox.svg" alt="" width="96" height="96">
+  <h1>Nextbox: a groovebox for the ZX Spectrum Next</h1>
+  <p class="lede">{{ .Params.lede | markdownify }}</p>
+  <p class="actions"><a class="button primary" href="/download/">Download {{ site.Params.version }}</a>
+    <a class="button" href="/manual/">Read the manual</a></p>
+  <p class="needs">{{ .Params.needs | markdownify }}</p>
+</section>
+{{ partial "shot.html" (dict "name" "tracks" "scale" 2) }}
+{{- range $i, $f := .Params.features }}
+<section class="feature{{ if modBool $i 2 | not }} flip{{ end }}">
+  <div class="feature-text">
+    <h2>{{ .title }}</h2>
+    <p>{{ .text | markdownify }}</p>
+    {{- with site.GetPage (printf "/manual/%s" .chapter) }}
+    <p class="more"><a href="{{ .RelPermalink }}">Chapter {{ .Weight }}, {{ .Title }}</a></p>
+    {{- else }}{{ errorf "home: %q: chapter %s is no manual page" .title .chapter }}{{ end }}
+  </div>
+  {{ partial "shot.html" (dict "name" .shot "scale" 1) }}
+</section>
+{{- end }}
+<section class="download" id="download">
+  <h2>Download</h2>
+  {{ partial "download.html" (dict "h" 3) }}
+</section>
+</div>
+{{ end }}

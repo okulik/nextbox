@@ -1,0 +1,10 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* A manual page's label: a chapter's number and title (1 What Nextbox is), an appendix's letter and title
+  (A Synthesis basics), /manual/'s title. */ -}}
+{{- $label := .Title -}}
+{{- if hasPrefix .Title "Appendix " -}}
+  {{- $label = replaceRE `^Appendix ([A-Z]): ` "$1 " .Title -}}
+{{- else if .Weight -}}
+  {{- $label = printf "%d %s" .Weight .Title -}}
+{{- end -}}
+{{- return $label -}}

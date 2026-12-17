@@ -1,0 +1,14 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Title }}{{ end }}</title>
+{{- if site.Params.preview }}
+<meta name="robots" content="noindex">
+{{- end }}
+<link rel="icon" href="/logo/nextbox.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/site.css">
+{{- if eq (printf "%v" site.Params.search) "true" }}
+<link rel="stylesheet" href="/pagefind/pagefind-ui.css">
+{{- end }}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The repo root: the platform's definitions, the firmware modules (firmware/*/module.mk), then the platform's rules;
-# one make and one graph. All output goes to build/. `make -C platform ...` builds the platform alone.
+# The repo root: the platform's definitions, the firmware modules (firmware/*/module.mk), the website (site/site.mk),
+# then the platform's rules; one make and one graph. All output goes to build/. `make -C platform ...` builds the
+# platform alone.
 include platform/mk/defs.mk
 
 # Licences: the root's files are GPL-3.0-only, the platform's are MIT (modules add their areas, see lint-spdx).
@@ -16,4 +17,5 @@ DOCMETA_FILES := README.md SUPPORTED.md LICENSING.md
 LINKCHECK_FILES := README.md
 
 include $(wildcard firmware/*/module.mk)
+include site/site.mk
 include platform/mk/rules.mk

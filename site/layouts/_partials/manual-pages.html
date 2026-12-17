@@ -1,0 +1,22 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* The manual's pages in reading order: /manual/, then the pages of params.manual.groups. A group naming no page,
+  or a manual page in no group, stops the build. Called through partialCached, so each error prints once. */ -}}
+{{- $section := site.GetPage "/manual" -}}
+{{- $pages := slice $section -}}
+{{- $names := slice -}}
+{{- range site.Params.manual.groups -}}
+  {{- range .pages -}}
+    {{- with site.GetPage (printf "/manual/%s" .) -}}
+      {{- $pages = $pages | append . -}}
+    {{- else -}}
+      {{- errorf "manual: %s in params.manual.groups names no page" . -}}
+    {{- end -}}
+    {{- $names = $names | append . -}}
+  {{- end -}}
+{{- end -}}
+{{- range $section.RegularPages -}}
+  {{- if not (in $names .File.ContentBaseName) -}}
+    {{- errorf "manual: %s is not in params.manual.groups" .File.ContentBaseName -}}
+  {{- end -}}
+{{- end -}}
+{{- return $pages -}}
