@@ -7,7 +7,7 @@
  * nbb_t included) must lie outside slot 7: in slot 6, or resident. The file calls: one esxDOS call each, through
  * esx_call (esx.h), with the registers in nbb.r, also those before kbd_start (nbb_probe): the caller sets esx_mmu0
  * and esx_mmu1 first.
- * The UART (docs/spikes/uart-launch.md): NR 0xA0 bits 5 and 4 (the UART on GPIO 14 and 15, Rx on 14: a Pi) and bit 1
+ * The UART: NR 0xA0 bits 5 and 4 (the UART on GPIO 14 and 15, Rx on 14: a Pi) and bit 1
  * (the SPI slave), port 0x153B = 0x40 (the Pi UART), the prescaler of uart.h on port 0x143B (low half first), Rx
  * drained. Port 0x133B: read, the status (bit 0 a byte waits, bit 1 Tx full or busy); write, a byte to send. A byte
  * is sent only while bit 1 reads 0; nbb_hw_tx waits for it at most about a byte time. The NextRegs through nr_read

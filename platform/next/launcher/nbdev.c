@@ -32,9 +32,8 @@
  * into 0xC000-0xFFFF and need SP below 0xBFE0. The launcher executes DI itself
  * (z88dk's crt DI at start, again after IDE_BANK, and in park()); it does not
  * rely on interrupts. Note that pushed apps were seen running with interrupts
- * ENABLED although their crt only executes DI (cause unknown, see
- * docs/spikes/launcher.md), which is one more reason park() leaves IY = 0x5C3A
- * for the ROM IM1 handler.
+ * ENABLED although their crt only executes DI (cause unknown), which is one
+ * more reason park() leaves IY = 0x5C3A for the ROM IM1 handler.
  *
  * Not supported compared with the NEX loader: loading screens, the file handle,
  * the core version check and NextReg reset. BREAK (Caps Shift + Space) releases

@@ -2,8 +2,7 @@
 """nxdev dzrp: a DeZog Remote Protocol (DZRP) server for the real ZX Next, over the Pi debug SPI link.
 
 DeZog connects over TCP and speaks DZRP (DeZog design/DeZogProtocol.md). Each request is done with
-the Pi debug control commands (PiDbg). Findings, the supported command list and the hardware
-results are in docs/spikes/dzrp.md.
+the Pi debug control commands (PiDbg). The supported commands are below.
 
 Which DeZog remote talks to this:
   - DeZog 3.7.x (the Marketplace release): remoteType "cspect" (a socket DZRP remote; its "zxnext"
@@ -135,7 +134,7 @@ GET_REGS = (REG_PCH, REG_PCL, REG_SPH, REG_SPL, REG_A, REG_F, REG_B, REG_C, REG_
             REG_H, REG_L, REG_IXH, REG_IXL, REG_IYH, REG_IYL, REG_AP, REG_FP, REG_BP, REG_CP,
             REG_DP, REG_EP, REG_HP, REG_LP, REG_R, REG_I, REG_FLAGS)
 # REG_FLAGS = {IMode, Halt_FF, IFF2, IFF1} (AlpineNext): the IM field position is not confirmed on
-# hardware yet (docs/spikes/launcher.md finding 3); bits 4:3 assumed.
+# hardware yet; bits 4:3 assumed.
 IM_SHIFT = 3
 
 # Opcodes that push a register or an immediate (not the PC): a stack that looks like an

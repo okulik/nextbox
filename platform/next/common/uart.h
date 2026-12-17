@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* The Pi console on the Next UART (spec 7, docs/spikes/uart-launch.md): the baud prescaler and the reader of what
+/* The Pi console on the Next UART (spec 7): the baud prescaler and the reader of what
  * the AlpineNext shell sends back. Portable C, built by z88dk (the launch bank of an app) and by cc for the host test
  * (next/tests/test_uart.c); the ports are nbboot_next.c. No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef UART_H

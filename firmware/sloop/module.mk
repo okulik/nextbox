@@ -100,7 +100,7 @@ SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC
 # include arranger.c just before seq.c, which uses it; host/preview.c has no such line. The mirror's host/preview.c
 # is a copy with `#if FELUCCA_ARRANGER / #include "../src/arranger.c" / #endif` added before its seq.c include. The
 # checks fail the build unless preview.c has exactly one seq.c include and the copy adds those 3 lines, nothing else.
-# 320: the measured average key to DAC, 7.0 ms x 44.1 = 309 samples, to a multiple of 32 (docs/spikes/spi-stalls.md).
+# 320: the measured average key to DAC, 7.0 ms x 44.1 = 309 samples, to a multiple of 32.
 SLOOP_REC_LAT ?= 320
 SLOOPFW      := $(GEN)/sloopfw
 SLOOPFW_DONE := $(SLOOPFW)/.done

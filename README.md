@@ -131,7 +131,6 @@ Not planned: recording or exporting audio (only notes are stored), and running w
 - `docs/manual/`: the player's manual, with its screenshots.
 - `docs/logo/`: the Nextbox logo.
 - `SUPPORTED.md`: the setup a release is tested on, and the release's notes.
-- `docs/superpowers/` and `docs/spikes/`: the records (below).
 
 **Licences.** `platform/` is MIT; the release, `nextbox-installer.nex` with nextboxd and the SLOOP engine inside, is
 GPL-3.0-only. [LICENSING.md](LICENSING.md) says which folder carries which licence and why. Each release carries
@@ -140,14 +139,3 @@ GPL-3.0-only. [LICENSING.md](LICENSING.md) says which folder carries which licen
 
 Nextbox builds on [SLOOP](https://github.com/isod89/sloop-fm1) by isod89 and on Felucca by Leo Kuroshita (Hügelton
 Instruments).
-
-### Records
-
-These are the project's history, kept as they were written; the guides above say how things are.
-
-- The design specs and the plans: the design
-  ([docs/superpowers/specs/2026-11-30-next-sloop-design.md](docs/superpowers/specs/2026-11-30-next-sloop-design.md)),
-  the platform split
-  ([docs/superpowers/specs/2026-12-02-platform-split-design.md](docs/superpowers/specs/2026-12-02-platform-split-design.md))
-  and the plans in [docs/superpowers/plans/](docs/superpowers/plans/).
-- [docs/spikes/](docs/spikes/README.md): the experiments, as run (results, decisions, open issues).

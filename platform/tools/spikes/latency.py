@@ -29,7 +29,7 @@ Method (stdlib only), shaped by the owner's recordings of Task 13 (headphones on
 
 The thresholds of step 2 (+6 dB, +9 dB, 1.6x for 90 % of 100 ms) and the transient level (8x) were fitted to the two
 owner recordings of Task 13; they are not general. On those recordings (note ~10 dB above the noise) the onsets are
-noise-limited: see docs/spikes/1c-latency.md before trusting a p95 from a microphone recording.
+noise-limited: do not trust a p95 from a microphone recording.
 
 Play single notes about 1 s apart and let each note end before the next. Record lossless (WAV, AIFF or Apple
 Lossless, converted with afconvert -f WAVE -d LEI16 in.m4a rec.wav): AAC smears the onsets by milliseconds.

@@ -2,7 +2,7 @@
 /* The Pi console: see uart.h. No apostrophes in this file (z88dk pragma pre-pass). */
 #include "uart.h"
 
-/* the UART clock of each video timing / 115200, rounded (docs/spikes/uart-launch.md step 3) */
+/* the UART clock of each video timing / 115200, rounded (measured on the KS3) */
 static const uint16_t UART_PRE[8] = { 243, 248, 256, 260, 269, 278, 286, 234 };
 
 void uart_prescaler(uint8_t nr11, uint8_t *lo, uint8_t *hi)

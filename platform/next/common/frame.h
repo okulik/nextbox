@@ -4,7 +4,7 @@
 
 /* Frame pacing that does not depend on interrupts. The z88dk zxn crt
  * (__crt_enable_eidi = 1) executes DI at start and has no EI on the way to main,
- * yet on hardware (2026-11-30, docs/spikes/launcher.md) pushed apps were found
+ * yet on hardware (2026-11-30) pushed apps were found
  * running with IFF1 = 1 and the ROM IM1 handler counting FRAMES; the cause is not
  * known. So neither "interrupts off" nor "interrupts on" can be assumed, and HALT
  * is not used. Poll the raster line instead (NR 0x1E bit 0 = MSB, NR 0x1F = LSB):
