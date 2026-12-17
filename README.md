@@ -56,7 +56,7 @@ fails, and what is written where.
 
 The manual explains every screen and key from the start: [read it here](docs/manual/00-index.md), or download
 `nextbox-manual.pdf` from the [releases page](https://github.com/okulik/nextbox/releases), where each release carries
-it.
+it, or on the web at <https://nextbox.nisdom.com/manual/>.
 
 ## Developing
 
@@ -86,6 +86,8 @@ make test lint    # the host tests and the checks
 | `make pi` | cross-builds nextboxd for the Pi, `build/pi/nextboxd-fm1` |
 | `make screenshots` | draws the manual's screenshots in `docs/manual/images/`; `make screenshots-check` fails when one is stale |
 | `make manual` | writes the manual, `dist/nextbox-manual.pdf` and `dist/nextbox-manual.html` |
+| `make site` | builds the website into `site/public/` from this tree's manual and `dist/` (needs Hugo 0.172.3) |
+| `make site-serve` | the same, then serves it at `http://127.0.0.1:1313/` |
 
 **Running on the KS3.** Plug the USB cable in before you switch the Next on. The Next's SPI link to the Pi is off
 after a power-on until a program turns it on: the dev launcher and the apps do, AlpineNext's `.spiserve` does not.
@@ -108,6 +110,9 @@ make smoke                  # with the app running: a short loop through the eve
 5. The Release workflow (`.github/workflows/release.yml`) runs `make test`, builds the release with the tag as its
    version, and makes a draft GitHub release: the installer, its `.sha256`, the source archive, `SUPPORTED.md` and
    the manual's PDF and HTML, with `SUPPORTED.md` as its notes. Read the draft, then publish it.
+6. Publishing the draft runs the Pages workflow (`.github/workflows/pages.yml`), which builds nextbox.nisdom.com from
+   the tag's manual and the release's files and deploys it. To build it again: Actions, Pages, Run workflow with the
+   tag, or `gh workflow run pages.yml -f tag=vX.Y.Z`.
 
 **More:** [platform/docs/devloop.md](platform/docs/devloop.md) has every command, a session on the hardware,
 recovery, making a release in full, and the sound's path from the Pi to the jack;
@@ -130,6 +135,7 @@ Not planned: recording or exporting audio (only notes are stored), and running w
   SLOOP itself as a git submodule in `third_party/`.
 - `docs/manual/`: the player's manual, with its screenshots.
 - `docs/logo/`: the Nextbox logo.
+- `site/`: the website nextbox.nisdom.com (Hugo): the product page, the manual and the downloads, built from a release.
 - `SUPPORTED.md`: the setup a release is tested on, and the release's notes.
 
 **Licences.** `platform/` is MIT; the release, `nextbox-installer.nex` with nextboxd and the SLOOP engine inside, is
