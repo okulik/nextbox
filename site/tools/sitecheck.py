@@ -3,15 +3,24 @@
 """Check a built site's internal links, anchors, forbidden texts and links to release files.
 
 sitecheck.py SITE [--base URL] [--forbid TEXT]... [--release-url URL --release-files DIR]
-A link into a GitHub release's files (https://github.com/.../releases/download/...) must start with URL and name a
-file in DIR."""
+A link into a GitHub release's files (github.com/OWNER/REPO/releases/download/... or .../releases/latest/download/...,
+with any scheme, or none, and any case of the host) must be URL followed by the name of a file in DIR."""
 import argparse
 import os
+import re
 import sys
 from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
 
 REFS = {"a": "href", "link": "href", "img": "src", "script": "src", "source": "src"}
+RELEASE_FILES = re.compile(r"/[^/]+/[^/]+/releases/(latest/)?download/", re.I)
+
+
+def release_file_link(ref):
+    """Whether REF points into a GitHub release's files, in whatever spelling."""
+    u = urlsplit(ref.strip())
+    return (u.scheme.lower() in ("", "http", "https") and u.hostname in ("github.com", "www.github.com")
+            and RELEASE_FILES.match(u.path) is not None)
 
 
 class Page(HTMLParser):
@@ -69,7 +78,7 @@ def main(argv):
             if any(t in ref for t in args.forbid):
                 problems.append("%s: %s: forbidden" % (rel, ref))
                 continue
-            if ref.startswith("https://github.com/") and "/releases/download/" in ref:
+            if release_file_link(ref):
                 rest = ref[len(args.release_url):] if args.release_url and ref.startswith(args.release_url) else None
                 if rest not in release_files:
                     problems.append("%s: %s: not a release file" % (rel, ref))

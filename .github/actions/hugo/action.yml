@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Hugo
+description: >-
+  Installs Hugo extended 0.172.3, the site's version (site/build.sh stops on another one under CI=true). This is CI's
+  one copy of the version.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        deb=$RUNNER_TEMP/hugo.deb
+        curl -sSfL -o "$deb" \
+          https://github.com/gohugoio/hugo/releases/download/v0.172.3/hugo_extended_0.172.3_linux-amd64.deb
+        sudo dpkg -i "$deb"
+        hugo version

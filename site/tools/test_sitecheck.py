@@ -74,6 +74,36 @@ class SitecheckTest(unittest.TestCase):
             self.assertEqual(code, 1, ref)
             self.assertIn("index.html: %s: not a release file" % ref, out)
 
+    def test_release_links_in_other_forms(self):
+        # Any spelling that reaches the repo's release files must be the tag's own URL for one of its files
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "a.nex"), "w") as f:
+            f.write("nex")
+        flags = ("--release-url", RELEASES + "v9.9.9/", "--release-files", d)
+        for ref in ["http://github.com/okulik/nextbox/releases/download/v9.9.9/a.nex",
+                    "//github.com/okulik/nextbox/releases/download/v9.9.9/a.nex",
+                    "https://github.com/okulik/nextbox/releases/latest/download/a.nex",
+                    "http://github.com/okulik/nextbox/releases/latest/download/a.nex",
+                    "//github.com/okulik/nextbox/releases/latest/download/a.nex",
+                    "https://GitHub.com/okulik/nextbox/releases/download/v9.9.9/a.nex",
+                    "https://www.github.com/okulik/nextbox/releases/download/v9.9.9/a.nex",
+                    "https://github.com:443/okulik/nextbox/releases/download/v9.9.9/a.nex",
+                    "https://github.com/OKULIK/NEXTBOX/releases/download/v9.9.9/a.nex",
+                    " https://github.com/okulik/nextbox/releases/latest/download/a.nex",
+                    RELEASES + "v9.9.9/a.nex?x=1", RELEASES + "v9.9.9/a.nex#x"]:
+            code, out = check({"index.html": '<a href="%s">x</a>' % ref}, *flags)
+            self.assertEqual(code, 1, ref)
+            self.assertIn("index.html: %s: not a release file" % ref, out)
+
+    def test_release_pages_are_not_files(self):
+        # The release's page and the list of releases are links like any other
+        d = tempfile.mkdtemp()
+        flags = ("--release-url", RELEASES + "v9.9.9/", "--release-files", d)
+        for ref in ["https://github.com/okulik/nextbox/releases/tag/v9.9.9",
+                    "https://github.com/okulik/nextbox/releases/latest", "https://github.com/okulik/nextbox"]:
+            code, out = check({"index.html": '<a href="%s">x</a>' % ref}, *flags)
+            self.assertEqual(code, 0, ref + ": " + out)
+
     def test_release_flags_together(self):
         d = tempfile.mkdtemp()
         for flags in [("--release-url", RELEASES + "v9.9.9/"), ("--release-files", d)]:

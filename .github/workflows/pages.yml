@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Pages
+
+# The site at nextbox.nisdom.com, from a published release: its tag's manual, its files on GitHub
+# (site/release-build.sh). Publishing a release deploys it if it is the latest and not a prerelease (a draft never
+# fires this event). By hand (Actions, Pages, Run workflow): the chosen branch's site code with TAG's manual, for a
+# rebuild or an older release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The published release to build the site from, vX.Y.Z
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One deploy at a time; a second waits instead of racing the first.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      # The run's ref: the tag on a release, the chosen branch by hand; the full history, so the tag is there
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/hugo
+      # npx runs Pagefind, the search index
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: |
+          latest=()
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            latest=(--latest)
+          fi
+          site/release-build.sh "${latest[@]}" "$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/configure-pages@v6
+      # An Actions-built site takes its custom domain from the repository's settings, never from a file in the site.
+      # Without it Pages serves at okulik.github.io/nextbox/, where the site's root-relative links break.
+      - run: |
+          if [ "$HOST" != nextbox.nisdom.com ]; then
+            echo "::error::Pages serves at $HOST, not nextbox.nisdom.com: set the custom domain (Settings, Pages)"
+            exit 1
+          fi
+        env:
+          HOST: ${{ steps.pages.outputs.host }}
+      - id: deployment
+        uses: actions/deploy-pages@v5

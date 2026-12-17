@@ -8,6 +8,7 @@
 # --preview accepts missing release files (a working tree has no release) but still needs SUPPORTED.md: the manual
 # links to /supported/. The local preview, from the repo's root:
 #   site/build.sh --src . --assets dist --version TAG --preview --serve
+# Another Hugo than the site's version warns, and stops the build under CI=true (as CI and the Pages workflow run).
 set -euo pipefail
 
 site=$(cd "$(dirname "$0")" && pwd)
@@ -65,6 +66,10 @@ step() { # step NAME COMMAND...: stops the build when the command fails
 
 have=$(hugo version | awk '{print $2}')
 if [ "${have%%[+-]*}" != "$hugo_want" ]; then
+  if [ "${CI-}" = true ]; then
+    echo "build: hugo $have, the site is built with $hugo_want" >&2
+    exit 1
+  fi
   echo "build: warning: hugo $have, the site is built with $hugo_want" >&2
 fi
 

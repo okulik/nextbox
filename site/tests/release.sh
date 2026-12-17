@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# The release build's cases: bash site/tests/release.sh
+# A temp git repo holds this tree's docs/manual and docs/logo in one commit tagged v9.9.9, with a stand-in release
+# made from it (fake-release.sh). Stub gh and curl come first on PATH and answer as STUB_DRAFT, STUB_PRE (true or
+# false), STUB_LATEST (the latest release's tag), STUB_ASSETS (the release's files) and STUB_CURL_FAIL (1: every URL
+# fails) say; both log their calls. Each case runs site/release-build.sh --no-search inside the temp repo with the
+# site of this tree, and prints "ok <case>" or "FAIL <case>".
+set -u
+
+if [ $# -ne 0 ]; then
+  echo "usage: release.sh" >&2
+  exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(cd "$here/../.." && pwd)
+rb=$here/../release-build.sh
+tag=v9.9.9
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+result() { # result CASE STATUS [WHY]
+  if [ "$2" -eq 0 ]; then
+    echo "ok $1"
+  else
+    echo "FAIL $1${3:+: $3}"
+    failed=1
+  fi
+}
+
+# The clone: one commit with the manual, tagged
+repo=$tmp/repo
+mkdir -p "$repo/docs"
+cp -R "$top/docs/manual" "$top/docs/logo" "$repo/docs/"
+git -C "$repo" init -q
+git -C "$repo" add docs
+git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm release
+git -C "$repo" tag "$tag"
+
+# The release, and one whose source archive has a chapter changed
+bash "$here/fake-release.sh" "$tmp/release" "$tag" "$repo"
+cp -R "$repo" "$tmp/changed"
+chapter=$(find "$tmp/changed/docs/manual" -name '03-*.md' | head -1)
+printf '\nA sentence the tag does not have.\n' >> "$chapter"
+bash "$here/fake-release.sh" "$tmp/release-differs" "$tag" "$tmp/changed"
+
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/gh" << 'EOF'
+#!/usr/bin/env bash
+# The stand-in gh: release view (one tag's state, or the latest tag) and release download from STUB_ASSETS
+echo "gh $*" >> "$STUB_LOG"
+if [ "$1 $2" = "release view" ] && [ "$3" = --json ]; then
+  echo "${STUB_LATEST:-v9.9.9}"
+elif [ "$1 $2" = "release view" ]; then
+  if [ "$3" != v9.9.9 ]; then
+    echo "release not found" >&2
+    exit 1
+  fi
+  echo "${STUB_DRAFT:-false} ${STUB_PRE:-false}"
+elif [ "$1 $2" = "release download" ]; then
+  shift 3
+  dir=.
+  patterns=()
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -D) dir=$2; shift 2 ;;
+      -p) patterns+=("$2"); shift 2 ;;
+      *) echo "gh stub: $1?" >&2; exit 1 ;;
+    esac
+  done
+  mkdir -p "$dir"
+  for f in "$STUB_ASSETS"/*; do
+    for p in "${patterns[@]}"; do
+      # shellcheck disable=SC2254
+      case ${f##*/} in $p) cp "$f" "$dir/" ;; esac
+    done
+  done
+else
+  echo "gh stub: $*?" >&2
+  exit 1
+fi
+EOF
+cat > "$tmp/bin/curl" << 'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >> "$STUB_LOG"
+if [ "${STUB_CURL_FAIL:-}" = 1 ]; then
+  echo "curl: (22) The requested URL returned error: 404" >&2
+  exit 22
+fi
+EOF
+mkdir -p "$tmp/hugo-bin"
+cat > "$tmp/hugo-bin/hugo" << 'EOF'
+#!/usr/bin/env bash
+echo "hugo v0.171.0 stand-in"
+EOF
+chmod +x "$tmp/bin/gh" "$tmp/bin/curl" "$tmp/hugo-bin/hugo"
+
+run() { # run CASE [VAR=VALUE]... -- [release-build.sh args]: sets $code; the output in $tmp/CASE.log
+  local c=$1
+  shift
+  local vars=()
+  while [ "$1" != -- ]; do
+    vars+=("$1")
+    shift
+  done
+  shift
+  rm -rf "${repo:?}/site"
+  : > "$tmp/$c.stub"
+  code=0
+  (cd "$repo" && env PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/$c.stub" STUB_ASSETS="$tmp/release" ${vars[@]+"${vars[@]}"} \
+    bash "$rb" --no-search "$@") > "$tmp/$c.log" 2>&1 || code=$?
+}
+
+refused() { # refused CASE CODE TEXT: sets $why unless exit CODE and TEXT in a release-build: line
+  why=""
+  if [ "$code" -ne "$2" ]; then
+    why="exit $code, not $2"
+  elif ! grep -F -- "$3" "$tmp/$1.log" | grep -q '^release-build: '; then
+    why="no 'release-build: ...$3' in the output"
+  fi
+}
+
+verdict() { # verdict CASE: ok when $why is empty, else the log and FAIL with $why
+  if [ -z "$why" ]; then
+    result "$1" 0
+  else
+    cat "$tmp/$1.log"
+    result "$1" 1 "$why"
+  fi
+}
+
+url=https://github.com/okulik/nextbox/releases/download/$tag/nextbox-installer.nex
+
+# good: the hand rebuild's shape: the site from this tree, the output outside the clone; every release link is asked
+run good -- --out "$tmp/good-out" "$tag"
+why=""
+if [ "$code" -ne 0 ]; then
+  why="exit $code"
+elif ! grep -qF "Download $tag" "$tmp/good-out/index.html"; then
+  why="/: no 'Download $tag'"
+elif ! grep -qxF "curl -sSfIL -o /dev/null $url" "$tmp/good.stub"; then
+  why="no curl for $url"
+elif [ -e "$repo/site" ]; then
+  why="an output in the clone despite --out"
+fi
+verdict good
+
+# draft: refused; with --allow-draft built into the clone's site/public, and no URL asked
+run draft STUB_DRAFT=true -- "$tag"
+refused draft 1 "$tag is a draft"
+if [ -z "$why" ]; then
+  run draft STUB_DRAFT=true -- --allow-draft "$tag"
+  if [ "$code" -ne 0 ]; then
+    why="--allow-draft: exit $code"
+  elif [ ! -f "$repo/site/public/index.html" ]; then
+    why="--allow-draft: no site/public/index.html in the clone"
+  elif grep -q '^curl ' "$tmp/draft.stub"; then
+    why="--allow-draft: curl was called"
+  fi
+fi
+verdict draft
+
+# prerelease: refused
+run prerelease STUB_PRE=true -- "$tag"
+refused prerelease 1 "$tag is a prerelease"
+verdict prerelease
+
+# not-latest: a release event for an older release is refused; the latest builds
+run not-latest STUB_LATEST=v9.9.10 -- --latest "$tag"
+refused not-latest 1 "$tag is not the latest release (v9.9.10)"
+if [ -z "$why" ]; then
+  run not-latest STUB_LATEST="$tag" -- --latest --out "$tmp/latest-out" "$tag"
+  [ "$code" -eq 0 ] || why="--latest, $tag the latest: exit $code"
+fi
+verdict not-latest
+
+# bad-tag: not vX.Y.Z, and gh is not asked
+run bad-tag -- 9.9.9
+refused bad-tag 2 "TAG must be vX.Y.Z"
+if [ -z "$why" ] && [ -s "$tmp/bad-tag.stub" ]; then
+  why="gh or curl was called"
+fi
+verdict bad-tag
+
+# manual-differs: the release's source archive is not the tag's manual
+run manual-differs STUB_ASSETS="$tmp/release-differs" -- --out "$tmp/differs-out" "$tag"
+refused manual-differs 1 "the manual at $tag differs from the release's source archive"
+verdict manual-differs
+
+# dead-link: a release link that does not answer
+run dead-link STUB_CURL_FAIL=1 -- --out "$tmp/dead-out" "$tag"
+refused dead-link 1 "$url does not answer"
+verdict dead-link
+
+# hugo-version: under CI=true another Hugo stops the build, naming both versions
+code=0
+CI=true PATH="$tmp/hugo-bin:$PATH" bash "$here/../build.sh" --src "$repo" --assets "$tmp/release" --version "$tag" \
+  --no-search --out "$tmp/hugo-out" > "$tmp/hugo-version.log" 2>&1 || code=$?
+why=""
+if [ "$code" -ne 1 ]; then
+  why="exit $code, not 1"
+elif ! grep -q '^build: hugo v0\.171\.0.*v0\.172\.3' "$tmp/hugo-version.log"; then
+  why="no 'build: hugo v0.171.0 ... v0.172.3' line"
+fi
+verdict hugo-version
+
+exit "$failed"

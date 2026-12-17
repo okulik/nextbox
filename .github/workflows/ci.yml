@@ -47,6 +47,17 @@ jobs:
           submodules: recursive
       - run: make next
 
+  # The site (site/): its build cases and the release build's, with a stand-in release; deploying is pages.yml's.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/hugo
+      - run: make site-test
+
   # The release as a tag would build it (a clean tree; VERSION from git describe, so the full history is fetched);
   # it builds nextboxd too.
   package:
