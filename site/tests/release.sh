@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 # The release build's cases: bash site/tests/release.sh
-# A temp git repo holds this tree's docs/manual and docs/logo in one commit tagged v9.9.9, with a stand-in release
-# made from it (fake-release.sh). Stub gh and curl come first on PATH and answer as STUB_DRAFT, STUB_PRE (true or
-# false), STUB_LATEST (the latest release's tag), STUB_ASSETS (the release's files) and STUB_CURL_FAIL (1: every URL
-# fails) say; both log their calls. Each case runs site/release-build.sh --no-search inside the temp repo with the
-# site of this tree, and prints "ok <case>" or "FAIL <case>".
+# A temp git repo holds this tree's docs/manual and docs/logo in a commit tagged v9.9.9, with a stand-in release
+# made from it (fake-release.sh), and a commit after the tag that changes a chapter. Stub gh and curl come first on
+# PATH and answer as STUB_DRAFT, STUB_PRE (true or false), STUB_LATEST (the latest release's tag), STUB_ASSETS (the
+# release's files) and STUB_CURL_FAIL (1: every URL fails) say; both log their calls. Each case runs
+# site/release-build.sh --no-search inside the temp repo with the site of this tree, and prints "ok <case>" or
+# "FAIL <case>".
 set -u
 
 if [ $# -ne 0 ]; then
@@ -29,21 +30,31 @@ result() { # result CASE STATUS [WHY]
   fi
 }
 
-# The clone: one commit with the manual, tagged
+# The clone: the manual in a commit tagged TAG (a marker sentence in chapter 03), then a commit on top that adds
+# another, so HEAD is ahead of the tag as main is on a hand run
 repo=$tmp/repo
+tag_marker="Tagmarker7f3a is in the tag."
+head_marker="Headmarker9c1e is only after the tag."
 mkdir -p "$repo/docs"
 cp -R "$top/docs/manual" "$top/docs/logo" "$repo/docs/"
+chapter=$(cd "$repo" && find docs/manual -name '03-*.md' | head -1)
+printf '\n%s\n' "$tag_marker" >> "$repo/$chapter"
+commit() { # commit MESSAGE
+  git -C "$repo" add docs
+  git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm "$1"
+}
 git -C "$repo" init -q
-git -C "$repo" add docs
-git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm release
+commit release
 git -C "$repo" tag "$tag"
 
-# The release, and one whose source archive has a chapter changed
+# The release, and one whose source archive has a chapter changed; both from the tag's tree
 bash "$here/fake-release.sh" "$tmp/release" "$tag" "$repo"
 cp -R "$repo" "$tmp/changed"
-chapter=$(find "$tmp/changed/docs/manual" -name '03-*.md' | head -1)
-printf '\nA sentence the tag does not have.\n' >> "$chapter"
+printf '\nA sentence the tag does not have.\n' >> "$tmp/changed/$chapter"
 bash "$here/fake-release.sh" "$tmp/release-differs" "$tag" "$tmp/changed"
+
+printf '\n%s\n' "$head_marker" >> "$repo/$chapter"
+commit "after the release"
 
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" << 'EOF'
@@ -132,11 +143,16 @@ verdict() { # verdict CASE: ok when $why is empty, else the log and FAIL with $w
 
 url=https://github.com/okulik/nextbox/releases/download/$tag/nextbox-installer.nex
 
-# good: the hand rebuild's shape: the site from this tree, the output outside the clone; every release link is asked
+# good: the hand rebuild's shape: the site from this tree, the output outside the clone, HEAD ahead of the tag; the
+# manual is the tag's; every release link is asked
 run good -- --out "$tmp/good-out" "$tag"
 why=""
 if [ "$code" -ne 0 ]; then
   why="exit $code"
+elif ! grep -rqF "$tag_marker" "$tmp/good-out"; then
+  why="the tag's text '$tag_marker' is not in the site"
+elif grep -rqF "$head_marker" "$tmp/good-out"; then
+  why="the text after the tag '$head_marker' is in the site: not the tag's manual"
 elif ! grep -qF "Download $tag" "$tmp/good-out/index.html"; then
   why="/: no 'Download $tag'"
 elif ! grep -qxF "curl -sSfIL -o /dev/null $url" "$tmp/good.stub"; then
