@@ -100,7 +100,7 @@ On the SYSTEM tab, `0` on the ABOUT row opens ABOUT.
 
 ![ABOUT (HOME, the SYSTEM tab, 0 on the ABOUT row)](images/about.png)
 
-ABOUT shows the Nextbox logo and name, who made it, where it lives (GITHUB.COM/OKULIK/NEXTBOX), its licence and the
+ABOUT shows the Nextbox logo and name, who made it, where it lives (NEXTBOX.NISDOM.COM), its licence and the
 version installed, such as `VERSION V0.6.1`. Under the rule it names what Nextbox is built on: SLOOP for the M-VAVE
 FM-1 by isod89, and Felucca by Leo Kuroshita, Hügelton Instruments. [Credits](credits.md) says more.
 

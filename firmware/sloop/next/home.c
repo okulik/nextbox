@@ -94,7 +94,7 @@ static uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
 typedef struct { uint8_t y, x, role; const char *s; } ab_line_t;
 static const ab_line_t AB_LINES[AB_N] = {
     { 6, AB_NAME_X, AB_HI, "BY OREST KULIK" },
-    { 7, AB_NAME_X, AB_AMB, "GITHUB.COM/OKULIK/NEXTBOX" },
+    { 7, AB_NAME_X, AB_AMB, "NEXTBOX.NISDOM.COM" },
     { 8, AB_NAME_X, AB_HI, "GPL-3.0, NO WARRANTY" },
     { AB_VER_Y, AB_NAME_X, AB_DIM, "VERSION " NB_VERSION_UC },
     { 14, AB_TEXT_X, AB_HI, "BASED ON SLOOP FOR THE M-VAVE FM-1 BY ISOD89" },

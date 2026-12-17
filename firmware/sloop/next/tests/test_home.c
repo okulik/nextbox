@@ -550,7 +550,7 @@ static void test_about_text_order(void)
         CHECK(at_pal(HM_TITLE_X, LC_BAR_Y, "ABOUT", PAL_G4) && host_ch[LC_RULE_Y][5] == TL_RULE);
         CHECK(name_is(16, 3, "NEXTBOX", PAL_WHITE));
         CHECK(line_is(16, 6, "BY OREST KULIK", PAL_G4));
-        CHECK(line_is(16, 7, "GITHUB.COM/OKULIK/NEXTBOX", TH_TITLE(v.theme)));
+        CHECK(line_is(16, 7, "NEXTBOX.NISDOM.COM", TH_TITLE(v.theme)));
         CHECK(line_is(16, 8, "GPL-3.0, NO WARRANTY", PAL_G4));
         for (x = 0; x < SCR_W; x++)
             CHECK((host_ch[12][x] == TL_RULE) == (x >= 2 && x < 78));
