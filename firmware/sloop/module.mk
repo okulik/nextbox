@@ -405,7 +405,7 @@ MODULE_TESTS += fm1-next-test
 # install screens show SHOT_VERSION: shot_draw takes its own release header (SHOT_GEN/nb_release.h), so the images do
 # not change with each commit. SLOOP_SONG_NAME: the song the release copies to the card, as OPEN, SAVE AS and the FILE
 # card show it. test_shots (next/app.mk) checks the list and the TRACKS shot.
-SHOT_VERSION   := v0.6.3
+SHOT_VERSION   := v0.6.4
 SHOT_LIST      := $(SHOTS_DIR)/shots.tsv
 SHOT_IMAGES    := docs/manual/images
 SHOT_RAW        = $(BUILD)/shots/raw
