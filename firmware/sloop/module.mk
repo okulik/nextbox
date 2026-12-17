@@ -441,15 +441,16 @@ screenshots-check: shot-raw
 
 # The manual (docs/manual): `make manual` writes $(DIST)/nextbox-manual.pdf and nextbox-manual.html, which Pandoc makes
 # in Docker (platform/mk/docs.mk) from the chapters that docs/manual/manual.yaml lists, the screenshots in
-# docs/manual/images and the logo (docs/logo/nextbox.svg). Typst makes the PDF with the layout of template.typ, in
-# the fonts of the image; the HTML is one file with its images inlined. The sources are copied to $(BUILD)/manual/stage
-# first (Typst reads no file outside its root folder, and the logo lies outside docs/manual); the cover and the
-# title show VERSION, which is rewritten only when it changes. `make release` carries the PDF (NB_RELEASE_EXTRA).
+# docs/manual/images and the cover image (docs/images/nextbox-hero.jpg). Typst makes the PDF with the layout of
+# template.typ, in the fonts of the image; the HTML is one file with its images inlined. The sources are copied to
+# $(BUILD)/manual/stage first (Typst reads no file outside its root folder, and the cover image lies outside
+# docs/manual); the cover and the title show VERSION, which is rewritten only when it changes. `make release` carries
+# the PDF (NB_RELEASE_EXTRA).
 MANUAL_DIR   := docs/manual
 MANUAL_BUILD := $(BUILD)/manual
 MANUAL_REL   := $(patsubst $(CURDIR)/%,%,$(MANUAL_BUILD))
 MANUAL_SRC   := $(wildcard $(MANUAL_DIR)/*.md $(MANUAL_DIR)/*.yaml $(MANUAL_DIR)/*.typ $(MANUAL_DIR)/*.lua $(MANUAL_DIR)/images/*.png) \
-  docs/logo/nextbox.svg
+  docs/images/nextbox-hero.jpg
 MANUAL_ARGS   = -d manual.yaml -M subtitle='Version $(VERSION)'
 .PHONY: manual manual-version-force
 manual: $(DIST)/nextbox-manual.pdf $(DIST)/nextbox-manual.html
@@ -464,7 +465,7 @@ $(MANUAL_BUILD)/stage.stamp: $(MANUAL_SRC) $(MANUAL_BUILD)/version $(MANUAL_BUIL
 	rm -rf $(MANUAL_BUILD)/stage
 	mkdir -p $(MANUAL_BUILD)/stage/logo
 	cp -R $(MANUAL_DIR)/. $(MANUAL_BUILD)/stage
-	cp docs/logo/nextbox.svg $(MANUAL_BUILD)/stage/logo/
+	cp docs/images/nextbox-hero.jpg $(MANUAL_BUILD)/stage/logo/
 	@touch $@
 $(DIST)/nextbox-manual.pdf: $(MANUAL_BUILD)/stage.stamp $(NB_PLATFORM)/docker/pandoc.Dockerfile | pandoc-image
 	$(call nb_pandoc,$(MANUAL_REL)/stage,$(MANUAL_ARGS) --pdf-engine=typst -V mainfont=Inter \

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The PDF layout of the manual: `conf` is what Pandoc's Typst writer calls (variables: template in manual.yaml). A4,
-// the cover with the logo (logo/nextbox.svg in the staging folder, see firmware/sloop/module.mk), the contents, and
-// page numbers that start at 1 after the cover. Screenshots print at the full text width; a long table breaks across
-// pages, and table cells are not justified.
+// the cover with the header image (logo/nextbox-hero.jpg in the staging folder, see firmware/sloop/module.mk), the
+// contents, and page numbers that start at 1 after the cover. Screenshots print at the full text width; a long table
+// breaks across pages, and table cells are not justified.
 #let content-to-string(content) = {
   if content.has("text") {
     content.text
@@ -64,8 +64,8 @@
 
   page(numbering: none, margin: margin)[
     #align(center)[
-      #v(4cm)
-      #image("logo/nextbox.svg", width: 6cm)
+      #v(2.5cm)
+      #image("logo/nextbox-hero.jpg", width: 100%, scaling: "smooth")
       #v(1.2cm)
       #text(size: 32pt, weight: "bold")[#title]
       #v(0.6cm)
