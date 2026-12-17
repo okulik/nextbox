@@ -32,7 +32,7 @@ site-serve:
 # runs it.
 site-test:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && mkdir -p "$$tmp/src/docs" && \
-	  cp -R docs/manual docs/logo "$$tmp/src/docs/" && \
+	  cp -R docs/manual docs/logo docs/images "$$tmp/src/docs/" && \
 	  bash $(SITE)/tests/fake-release.sh "$$tmp/assets" v9.9.9 "$$tmp/src" && \
 	  bash $(SITE)/tests/run.sh --no-search "$$tmp/src" "$$tmp/assets" v9.9.9
 	@bash $(SITE)/tests/release.sh

@@ -95,9 +95,12 @@ archive=$tmp/assets/nextbox-$tag-source.tar.gz
 # The manual: the tag's, and the same as the release's source archive's
 git -C "$top" rev-parse -q --verify "refs/tags/$tag^{commit}" > /dev/null || fail "no tag $tag in $top"
 mkdir -p "$tmp/src" "$tmp/archived"
-git -C "$top" archive "$tag" docs/manual docs/logo | tar -x -C "$tmp/src" || fail "git archive $tag failed"
-tar -xzf "$archive" -C "$tmp/archived" "nextbox-$tag/docs/manual" "nextbox-$tag/docs/logo" 2> /dev/null ||
-  fail "nextbox-$tag-source.tar.gz has no nextbox-$tag/docs/manual or docs/logo"
+docs=(docs/manual docs/logo)
+# the header image (docs/images), from the release after v0.6.3 on
+if git -C "$top" cat-file -e "$tag:docs/images" 2> /dev/null; then docs+=(docs/images); fi
+git -C "$top" archive "$tag" "${docs[@]}" | tar -x -C "$tmp/src" || fail "git archive $tag failed"
+tar -xzf "$archive" -C "$tmp/archived" "${docs[@]/#/nextbox-$tag/}" 2> /dev/null ||
+  fail "nextbox-$tag-source.tar.gz has no nextbox-$tag/${docs[*]}"
 if ! diff -rq "$tmp/src/docs" "$tmp/archived/nextbox-$tag/docs" > "$tmp/diff"; then
   first=$(head -1 "$tmp/diff" | sed -e "s|$tmp/src/||g" -e "s|$tmp/archived/||g")
   fail "the manual at $tag differs from the release's source archive: $first"

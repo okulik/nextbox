@@ -238,7 +238,7 @@ case_shot_table
 # download page, its sizes in bytes under 1000 and in kB (SI) above; What is supported; the installer linked to the
 # release on / and /download/, and no release file served by the site
 case_home() {
-  local why page n m nav title
+  local why page n m nav title shots want
   hash=$(cut -d' ' -f1 "$assets/nextbox-installer.nex.sha256")
   why=""
   if [ "$good" -ne 0 ]; then
@@ -247,8 +247,9 @@ case_home() {
     why="/: no 'Download $version'"
   elif ! grep -qF "$hash" "$out/index.html"; then
     why="/: no SHA-256 $hash"
-  elif [ "$(grep -Eo '<figure class="?shot' "$out/index.html" | wc -l | tr -d ' ')" != 5 ]; then
-    why="/: not five figure class=shot"
+  elif shots=$(grep -Eo '<figure class="?shot' "$out/index.html" | wc -l | tr -d ' ') \
+    && want=5 && { [ ! -f "$src/docs/images/nextbox-hero.jpg" ] || want=4; } && [ "$shots" != "$want" ]; then
+    why="/: $shots figure class=shot, not $want (the four blocks, and TRACKS without the header image)"
   elif [ ! -f "$out/download/index.html" ]; then
     why="no /download/index.html"
   elif ! grep -qF "$hash" "$out/download/index.html"; then
@@ -300,6 +301,38 @@ case_sizes() {
   fi
 }
 case_sizes
+
+# hero: the home page shows the header image when the source has docs/images/nextbox-hero.jpg, the logo without it
+case_hero() {
+  local page
+  prepare hero
+  mkdir -p "$tmp/hero/src/docs/images"
+  cp "$here/../../docs/images/nextbox-hero.jpg" "$tmp/hero/src/docs/images/"
+  build_case hero
+  page=$tmp/hero/out/index.html
+  if [ "$code" -ne 0 ]; then
+    result hero 1 "exit $code"
+  elif ! grep -Eq '<img[^>]* src="?/images/nextbox-hero\.jpg' "$page"; then
+    result hero 1 "/: no header image"
+  elif grep -qF '/manual/images/tracks.png' "$page"; then
+    result hero 1 "/: the large TRACKS shot is there beside the header image"
+  else
+    rm -rf "$tmp/hero/src/docs/images"
+    build_case hero
+    if [ "$code" -ne 0 ]; then
+      result hero 1 "without docs/images: exit $code"
+    elif grep -qF 'nextbox-hero.jpg' "$tmp/hero/out/index.html"; then
+      result hero 1 "without docs/images: / still names the header image"
+    elif ! grep -Eq '<img[^>]* src="?/logo/nextbox\.svg' "$tmp/hero/out/index.html"; then
+      result hero 1 "without docs/images: / has no logo"
+    elif ! grep -qF '/manual/images/tracks.png' "$tmp/hero/out/index.html"; then
+      result hero 1 "without docs/images: / has no large TRACKS shot"
+    else
+      result hero 0
+    fi
+  fi
+}
+case_hero
 
 # missing-asset: a release without its PDF stops the build; a preview builds and says so
 case_missing_asset() {

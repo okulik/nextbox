@@ -1,15 +1,29 @@
 {{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
 {{ define "main" }}
 <div class="home" id="text">
+{{- $header := "fetched/static/images/nextbox-hero.jpg" }}
+{{- if fileExists $header }}{{ with images.Config $header }}
+<div class="banner">
+  <img class="header" src="/images/nextbox-hero.jpg" width="{{ .Width }}" height="{{ .Height }}"
+    alt="Nextbox: the logo and title, a ZX Spectrum Next, and the TRACKS screen playing House One">
+</div>
+{{- end }}{{ end }}
 <section class="hero">
+  {{- if fileExists $header }}
+  <h1 class="visually-hidden">Nextbox: a groovebox for the ZX Spectrum Next</h1>
+  {{- else }}
   <img class="logo" src="/logo/nextbox.svg" alt="" width="96" height="96">
   <h1>Nextbox: a groovebox for the ZX Spectrum Next</h1>
+  {{- end }}
   <p class="lede">{{ .Params.lede | markdownify }}</p>
   <p class="actions"><a class="button primary" href="/download/">Download {{ site.Params.version }}</a>
     <a class="button" href="/manual/">Read the manual</a></p>
   <p class="needs">{{ .Params.needs | markdownify }}</p>
 </section>
+{{- /* the header image shows TRACKS already; a release from before it shows the large TRACKS shot */}}
+{{- if not (fileExists "fetched/static/images/nextbox-hero.jpg") }}
 {{ partial "shot.html" (dict "name" "tracks" "scale" 2) }}
+{{- end }}
 {{- range $i, $f := .Params.features }}
 <section class="feature{{ if modBool $i 2 | not }} flip{{ end }}">
   <div class="feature-text">

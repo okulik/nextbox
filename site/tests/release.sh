@@ -36,7 +36,7 @@ repo=$tmp/repo
 tag_marker="Tagmarker7f3a is in the tag."
 head_marker="Headmarker9c1e is only after the tag."
 mkdir -p "$repo/docs"
-cp -R "$top/docs/manual" "$top/docs/logo" "$repo/docs/"
+cp -R "$top/docs/manual" "$top/docs/logo" "$top/docs/images" "$repo/docs/"
 chapter=$(cd "$repo" && find docs/manual -name '03-*.md' | head -1)
 printf '\n%s\n' "$tag_marker" >> "$repo/$chapter"
 commit() { # commit MESSAGE

@@ -52,6 +52,9 @@ def fetch(src, assets, version, preview, out):
         copy(logo, os.path.join(out, "static", "logo", "nextbox.svg"))
     else:
         problems.append("manual: docs/logo/nextbox.svg missing")
+    hero = os.path.join(src, "docs", "images", "nextbox-hero.jpg")
+    if os.path.isfile(hero):  # the header image; a release from before it has none
+        copy(hero, os.path.join(out, "static", "images", "nextbox-hero.jpg"))
 
     dl = os.path.join(out, "release")
     os.makedirs(dl)

@@ -70,6 +70,18 @@ class FetchTest(unittest.TestCase):
         self.assertTrue(filecmp.cmp(os.path.join(self.src, "docs/logo/nextbox.svg"),
                         os.path.join(self.out, "static/logo/nextbox.svg"), shallow=False))
 
+    def test_header_image_copied_when_present(self):
+        write(os.path.join(self.src, "docs/images/nextbox-hero.jpg"), b"\xff\xd8jpeg")
+        r = self.run_fetch()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(filecmp.cmp(os.path.join(self.src, "docs/images/nextbox-hero.jpg"),
+                        os.path.join(self.out, "static/images/nextbox-hero.jpg"), shallow=False))
+
+    def test_header_image_optional(self):
+        r = self.run_fetch()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "static/images/nextbox-hero.jpg")))
+
     def test_name_collision_fails(self):
         self.chapter("04-keys.md", b"a")
         self.chapter("keys.md", b"b")

@@ -577,7 +577,8 @@ figure.shot-2 {
 }
 
 
-/* The product page: the hero, the large TRACKS shot, four blocks (text beside its shot where both fit), Download */
+/* The product page: the hero (the header image, or the logo and the large TRACKS shot), four blocks (text beside its
+   shot where both fit), Download */
 
 body.home main {
   max-width: none;
@@ -598,6 +599,36 @@ body.home main {
   margin: 0 auto 16px;
   border-radius: 12px;
   box-shadow: 0 0 0 1px var(--frame); /* the logo's black square against the dark paper */
+}
+
+/* The header image (docs/images/nextbox-hero.jpg) on a band the page's full width, right under the top bar (main's
+   padding taken back). The image's edges are a plain gradient, rgb(12 13 15) at its top to rgb(29 30 32) at its
+   foot; the band repeats it level with the image, so the two meet without a seam. A photo, so it scales smoothly.
+   The image carries the title, so the h1 is there for screen readers and search only */
+.banner {
+  margin: -32px -24px 0;
+  padding: 40px 24px;
+  background: linear-gradient(rgb(12 13 15) 40px, rgb(29 30 32) calc(100% - 40px));
+}
+
+.banner .header {
+  display: block;
+  width: 100%;
+  max-width: 960px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .hero h1 {

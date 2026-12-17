@@ -37,5 +37,6 @@ fi
 printf '%%PDF-1.7\n%% NEXTBOX stand-in manual, not a document\n%%%%EOF\n' > "$out/nextbox-manual.pdf"
 mkdir -p "$tmp/nextbox-$version/docs"
 cp -R "$src/docs/manual" "$src/docs/logo" "$tmp/nextbox-$version/docs/"
+if [ -d "$src/docs/images" ]; then cp -R "$src/docs/images" "$tmp/nextbox-$version/docs/"; fi
 COPYFILE_DISABLE=1 tar -C "$tmp" -czf "$out/nextbox-$version-source.tar.gz" "nextbox-$version"
 cp "$here/../../SUPPORTED.md" "$out/SUPPORTED.md"
