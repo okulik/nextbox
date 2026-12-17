@@ -119,14 +119,6 @@ recovery, making a release in full, and the sound's path from the Pi to the jack
 [platform/docs/pi-access.md](platform/docs/pi-access.md) has the Pi link, logging in and debugging on the Pi;
 [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md) has the module's build, run and keys.
 
-## Coming next
-
-- **MIDI:** an external MIDI keyboard on the Pi's USB port as a second source of notes, GLO's MIDI pages and MIDI
-  LEARN. It gets its own design round first.
-- Later: the visualiser and more firmware modules (SIDOU, ChoralRoot, Hortator).
-
-Not planned: recording or exporting audio (only notes are stored), and running without the Pi.
-
 ## The repository
 
 - `platform/` (MIT): the **nextbox platform**, reusable for any synth engine: the Pi daemon nextboxd, the Next-side
