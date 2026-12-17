@@ -1,8 +1,7 @@
 # What this release is tested on
 
 Nextbox (`nextbox-installer.nex`) is tested on the setup below, and on nothing else. Other versions may work; this
-list says only what was checked. How to install it: the Install section of the
-[README](https://github.com/okulik/nextbox#install).
+list says only what was checked. How to install it: [chapter 2 of the manual](https://nextbox.nisdom.com/manual/installing/).
 
 | Part | Tested version |
 |---|---|

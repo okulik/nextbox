@@ -64,7 +64,7 @@ A start of the installed app says the same in a short form on the bottom line, a
 | On the install screen | On a start | What it means, and what to do |
 |:------------------------------|:--------------------|:---------------------------------------|
 | `THE PI DOES NOT ANSWER`, `IS THE PI FITTED, WITH ALPINENEXT ON ITS CARD?` | `PI: NO ANSWER` | The Pi's console gave no answer for two minutes. Check that the Pi is fitted and that AlpineNext is on its card. If you have just switched the Next on, press `ENTER`. |
-| `THE PI SPI LINK IS OFF`, `THIS CORE MAY HAVE NO PI SPI LINK: SEE SUPPORTED.MD` | `PI: SPI LINK OFF` | The Next's core has no SPI link to the Pi. Use a core with the link: [SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) names the tested one. |
+| `THE PI SPI LINK IS OFF`, `THIS CORE MAY HAVE NO PI SPI LINK: SEE SUPPORTED.MD` | `PI: SPI LINK OFF` | The Next's core has no SPI link to the Pi. Use a core with the link: [SUPPORTED.md](https://nextbox.nisdom.com/supported/) names the tested one. |
 | `ALPINENEXT IS TOO OLD`, `NEXTBOX NEEDS ALPINENEXT 0.5.9 OR NEWER` | `PI: ALPINENEXT TOO OLD` | Update AlpineNext to 0.5.9 or newer. |
 | `THE PI HAS NO PYTHON WITH SPIDEV AND LZMA` | `PI: NO PYTHON` | AlpineNext's Python is incomplete. Update or reinstall AlpineNext. |
 | `NEXTBOXD ARRIVED DAMAGED`, `IF IT HAPPENS AGAIN, COPY THE DOWNLOAD AGAIN` | `PI: NEXTBOXD DAMAGED` | nextboxd did not reach the Pi whole. Press `ENTER`. If it happens again, download the file again, check its checksum ([chapter 2](02-installing.md)) and copy it again. If a start of `C:/NEXTBOX/NEXTBOX.NEX` says it every time it sends nextboxd, that copy is damaged: delete it and start the download again. |

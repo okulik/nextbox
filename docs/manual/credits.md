@@ -44,8 +44,8 @@ What you download, `nextbox-installer.nex`, is licensed GPL-3.0-only as a whole:
 screens and nextboxd with SLOOP's engine. The release carries the whole source beside it. The nextbox platform's own
 source in `platform/` (the Pi daemon, the Next-side apps, the wire protocol and the tools) is MIT, and stays MIT inside
 the GPL whole; the Pi loader in the download is platform code too.
-[LICENSING.md](https://github.com/okulik/nextbox/blob/main/LICENSING.md) says which part carries which licence, and
-why.
+`LICENSING.md`, in the [source archive](https://nextbox.nisdom.com/download/), says which part carries which
+licence, and why.
 
 Nextbox comes with no warranty, as the GPL says.
 

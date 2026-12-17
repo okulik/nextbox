@@ -49,7 +49,7 @@ for it, says `THE PI DOES NOT ANSWER` (`PI: NO ANSWER` once installed), and make
 **A Next core with the Pi SPI link.** The Next and the Pi talk over SPI, which the Next's core has to provide. If it
 does not, Nextbox says `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF` once installed). Nextbox is tested on a KS3
 (board issue 5) with System/Next 26.11a: NextZXOS 2.10a and core 3.03.03.
-[SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) lists the exact setup.
+[SUPPORTED.md](https://nextbox.nisdom.com/supported/) lists the exact setup.
 
 **AlpineNext 0.5.9 or newer** on the Pi's own SD card. AlpineNext is the Pi's system. On the Next, the dot command
 `.term` opens the Pi's console. To see which AlpineNext you have, run this there:

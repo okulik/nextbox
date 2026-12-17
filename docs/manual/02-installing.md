@@ -11,7 +11,7 @@ on the Next's SD card, and nextboxd, the program that makes the sound, on the Pi
 ## Downloading
 
 Download `nextbox-installer.nex` and `nextbox-installer.nex.sha256` from the
-[releases page](https://github.com/okulik/nextbox/releases). The second file holds the checksum of the first.
+[Nextbox site](https://nextbox.nisdom.com/download/). The second file holds the checksum of the first.
 
 Check that the download is whole. In a terminal, in the folder you downloaded to:
 
@@ -112,7 +112,7 @@ The messages you are most likely to meet:
 | Message | What to do |
 |:----------------------|:----------------------------------------|
 | `THE PI DOES NOT ANSWER` (`PI: NO ANSWER`) | Check that the Pi is fitted and that AlpineNext is on its card. If the Pi was only just switched on, press `ENTER` to try again. |
-| `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF`) | The Next's core has no SPI link to the Pi. Use a core with the link ([SUPPORTED.md](https://github.com/okulik/nextbox/blob/main/SUPPORTED.md) names the tested one). |
+| `THE PI SPI LINK IS OFF` (`PI: SPI LINK OFF`) | The Next's core has no SPI link to the Pi. Use a core with the link ([SUPPORTED.md](https://nextbox.nisdom.com/supported/) names the tested one). |
 | `ALPINENEXT IS TOO OLD` (`PI: ALPINENEXT TOO OLD`) | Update AlpineNext to 0.5.9 or newer. |
 | `NEXTBOXD ARRIVED DAMAGED` (`PI: NEXTBOXD DAMAGED`) | Press `ENTER` to try again. If it happens again, download the file again, check its checksum and copy it again. |
 
