@@ -188,6 +188,7 @@ void nr_write16(uint16_t reg_val)
 /* ---- the mailbox (mailbox.c: MB is host_mb), the bulk pages, the NEX header (launch.c) ---- */
 
 uint8_t host_mb[8192];
+uint8_t mb_bulk[2] = { 0xFF, 0xFF };   /* mailbox.c: no bulk page of NextZXOS (the shots read bulk0, host_bulk1) */
 static uint8_t bulk0[4 * NBNX_BULK_SLOT];   /* page BULK0: slots 0..3; BULK1 is scr_host.c host_bulk1 */
 static uint8_t slot_seq[NBNX_BULK_SLOTS];
 uint8_t pg_banks[PG_NEX_BANKS];

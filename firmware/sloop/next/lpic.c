@@ -24,6 +24,7 @@
 #include "launch.h"
 #include "nbboot.h"               /* NBB_S_* */
 #include "lpic.h"
+#include "mailbox.h"              /* mb_bulk */
 #include "nextbox_pic.h"          /* after the pragmas: NB_PIC_RGB in this bank */
 
 #define LP_HOME   73              /* the page of slot 7 while bank 36 runs: its second half */
@@ -257,7 +258,7 @@ void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct)
         lpic_hide();
         LP_NR(0x15, 0x08);        /* the tilemap over Layer 2, the sprites off */
         lpic_ok = (uint8_t)(lpic_present() && lpic_pages_ok(LV.page, LAUNCH_REL) && lpic_pages_ok(&app_page, 1) &&
-                            lpic_pages_ok(&app_list_page, 1));
+                            lpic_pages_ok(&app_list_page, 1) && lpic_pages_ok(mb_bulk, 2));
         lpic_last = LPIC_OFF;
         lpic_off = 0;
         lpic_seed = 1;

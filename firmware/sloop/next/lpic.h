@@ -68,7 +68,8 @@ uint8_t lpic_present(void);
 /* The install screen (lscreen.c lscreen_frame), a frame while it shows, with LV.ui, LV.step and LV.pct. Its first
  * frame (LV.shown 0; it sets it) sets the display up: Layer 2 off and the copper stopped (lpic_hide), the tilemap
  * over Layer 2 and the sprites off (NR 0x15 = 0x08), and whether the picture may use the install buffer: it is in
- * the build and no page of the launch (LV.page), the mailbox (app_page) or the OPEN list (app_list_page) is in it.
+ * the build and no page of the launch (LV.page), the mailbox (app_page), the OPEN list (app_list_page) or the bulk
+ * area (mailbox.h mb_bulk) is in it.
  * The lead-in phase (lpic_phase) entered from another (the first frame of a launch, or a retry after a failure):
  * the buffer cleared to the darkest colour and Layer 2 shown from it, when the picture may use it. Then up to 8
  * lines copied towards those due: lpic_due(pct) in NBB_S_SEND, all of them from NBB_S_SAVE on, none more after a

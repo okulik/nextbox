@@ -36,6 +36,7 @@ volatile uint16_t kbd_ticks;
 al_t app_link;
 uint8_t app_page = 77;
 uint8_t app_list_page = 78;
+uint8_t mb_bulk[2] = { 60, 61 };      /* mailbox.c: the two bulk pages of mb_open */
 uint16_t app_launch_ms;
 uint8_t pg_banks[PG_NEX_BANKS];
 const uint8_t *mb_nex_banks;
@@ -243,6 +244,8 @@ static void fresh(void)
     host_mb[NBNX_OFF_FLAGS] = NBNX_FLAG_DEV;   /* as mb_open leaves it */
     app_page = 77;
     app_list_page = 78;
+    mb_bulk[0] = 60;
+    mb_bulk[1] = 61;
     clear();
     pic_fresh();
 }
@@ -875,7 +878,7 @@ static void test_enter_after_break_retries_once(void)
 }
 
 /* The question (row 244): both versions in capitals, cut at 24 characters, and the reason, in a panel of 4 rows; the
- * key line names both versions when it fits the 64 cells of the panel, else THIS FILE for the one of this file */
+ * key line as one row when it fits the 64 cells of the panel, else on two rows (ENTER, then BREAK) in a panel of 5 */
 static void test_ask_texts(void)
 {
     static const char *dl = "v0.6.0-12-gabcdef1-dirty-and-on";   /* 31 characters: cut at 24 */
@@ -900,7 +903,7 @@ static void test_ask_texts(void)
     CHECK(!strcmp(pline(4, 3), "ENTER INSTALL V0.6.0-12-GABCDEF1-DIRTY   BREAK KEEP V0.7.1"));
     CHECK(ppal(4, 0) == PAL_WHITE && ppal(4, 1) == PAL_WHITE && ppal(4, 2) == PAL_G4 && ppal(4, 3) == PAL_G4);
 
-    fresh();                                            /* both LV_VER long: the key line whole in 64 cells */
+    fresh();                                            /* both LV_VER long: the keys on two rows, whole */
     choose_ret = NBB_M_ASK;
     memcpy(dl_ver, dl, strlen(dl));
     memcpy(inst_ver, "v0.7.1-99-g1234567-dirty", LV_VER);
@@ -909,10 +912,26 @@ static void test_ask_texts(void)
     pages(2);
     CHECK(launch_choose() == LAUNCH_ASK);
     iframe();
-    CHECK(panel_ok(4) && !strcmp(pline(4, 0), "C:/NEXTBOX/NEXTBOX.NEX HAS V0.7.1-99-G1234567-DIRTY"));
-    CHECK(!strcmp(pline(4, 1), "THIS FILE IS V0.6.0-12-GABCDEF1-DIRTY"));
-    CHECK(!strcmp(pline(4, 3), "ENTER INSTALL THIS FILE   BREAK KEEP V0.7.1-99-G1234567-DIRTY"));
-    CHECK(strlen(pline(4, 3)) <= LS_W);
+    CHECK(panel_ok(5) && !strcmp(pline(5, 0), "C:/NEXTBOX/NEXTBOX.NEX HAS V0.7.1-99-G1234567-DIRTY"));
+    CHECK(!strcmp(pline(5, 1), "THIS FILE IS V0.6.0-12-GABCDEF1-DIRTY") && !strcmp(pline(5, 2), "IT IS OLDER"));
+    CHECK(!strcmp(pline(5, 3), "ENTER INSTALL V0.6.0-12-GABCDEF1-DIRTY"));
+    CHECK(!strcmp(pline(5, 4), "BREAK KEEP V0.7.1-99-G1234567-DIRTY"));
+    CHECK(ppal(5, 3) == PAL_G4 && ppal(5, 4) == PAL_G4);
+    keys(1, KC_ENTER);                                  /* the install: the panel of 5 rows shrinks to 3 */
+    CHECK(iframe() == LAUNCH_BUSY && panel_ok(3) && !strcmp(pline(3, 0), VLINE));
+
+    fresh();                                            /* the same, then BREAK: NOTHING CHANGED in 2 rows */
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, dl, strlen(dl));
+    memcpy(inst_ver, "v0.7.1-99-g1234567-dirty", LV_VER);
+    ask_why = NBV_LOWER;
+    launch_mode(3);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+    CHECK(panel_ok(5));
+    keys(1, KC_BREAK);
+    CHECK(iframe() == LAUNCH_BUSY && panel_ok(2));
 
     fresh();
     choose_ret = NBB_M_ASK;
@@ -926,6 +945,7 @@ static void test_ask_texts(void)
     CHECK(shows("C:/NEXTBOX/NEXTBOX.NEX HAS 8FDEF97-DIRTY") && shows("THIS FILE IS V0.6.0"));
     CHECK(shows("THEIR ORDER IS UNKNOWN") && !has("OLDER"));
     CHECK(shows("ENTER INSTALL V0.6.0   BREAK KEEP 8FDEF97-DIRTY"));
+    CHECK(panel_ok(4) && !strcmp(pline(4, 3), "ENTER INSTALL V0.6.0   BREAK KEEP 8FDEF97-DIRTY"));   /* one row */
 
     /* the installed file is no release (its header copy all zeros) */
     fresh();
@@ -1303,23 +1323,26 @@ static void test_install_copy_keeps_the_picture(void)
     CHECK(l2_lines(LPIC_LINES) && shows("COPYING TO C:/NEXTBOX/NEXTBOX.NEX 0 %"));
 }
 
-/* A page of the launch (LV.page), the mailbox page (app_page) or the OPEN list page (app_list_page) in banks 9 to 11
- * (pages 18 to 23): no Layer 2 at all, the install buffer never written; the stripes and the texts as usual */
+/* A page of the launch (LV.page), the mailbox page (app_page), the OPEN list page (app_list_page) or a bulk page
+ * (mb_bulk) in banks 9 to 11 (pages 18 to 23): no Layer 2 at all, the install buffer never written; the stripes and
+ * the texts as usual */
 static void test_install_no_picture_over_a_page(void)
 {
     static const uint8_t P[] = { 18, 20, 23 };
     unsigned k, w;
     int i, ok;
 
-    for (w = 0; w < 3; w++)
+    for (w = 0; w < 5; w++)
         for (k = 0; k < sizeof P; k++) {
             CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
             if (w == 0)
                 LV.page[1] = P[k];
             else if (w == 1)
                 app_page = P[k];
-            else
+            else if (w == 2)
                 app_list_page = P[k];
+            else
+                mb_bulk[w - 3] = P[k];
             ok = 1;
             iframe();
             ok &= host_reg[0x69] == 0 && cop_colours(LPIC_C_RED, LPIC_C_CYAN);
@@ -1341,6 +1364,8 @@ static void test_install_no_picture_over_a_page(void)
     LV.page[0] = 17;
     LV.page[2] = 24;
     LV.page[3] = 0xFF;
+    mb_bulk[0] = 0xFF;
+    mb_bulk[1] = 24;
     iframe();
     CHECK(host_reg[0x69] == 0x80 && l2_lines(0));
 }

@@ -27,7 +27,8 @@
 #define LS_X      8               /* the panel: cells LS_X to LS_X + LS_W - 1, over the picture */
 #define LS_W      64
 #define LS_BOT    28              /* the row under the panel (the picture ends on row 27) */
-#define LS_NMAX   5               /* the rows of the panel at most (INSTALLED with the lines of NB-E10) */
+#define LS_NMAX   5               /* the rows of the panel at most (INSTALLED with the lines of NB-E10, the question
+                                     with its keys on two rows) */
 #define LS_TCLEAR ((uint8_t)255)  /* the transparent tile, defined on the first draw */
 #define CH_0      48
 #define CH_LA     97              /* a */
@@ -207,8 +208,8 @@ void lscreen_draw(void)
 {
     char b[SCR_W + 1], k[SCR_W + 1];
     const ls_fail_t *f;
-    char *d;
-    uint8_t y;
+    char *d, *e;
+    uint8_t y, two;
 
     if (LV.ui != LV_ASK && LV.ui != LV_KEPT && LV.ui != LV_INSTALL)
         return;
@@ -222,7 +223,11 @@ void lscreen_draw(void)
         return;
     LV.dirty = 0;
     if (LV.ui == LV_ASK) {            /* the question (row 244): before anything is written */
-        y = ls_panel(4);
+        e = ls_ver(ls_cat(k, "ENTER INSTALL "), LV.dl);
+        d = ls_cat(e, "   BREAK KEEP ");
+        d = LV.inst[0] ? ls_ver(d, LV.inst) : ls_cat(d, "IT");
+        two = (uint8_t)(d > k + LS_W);   /* the keys wider than the panel: ENTER and BREAK on a row each */
+        y = ls_panel(two ? 5 : 4);
         if (LV.inst[0])
             ls_ver(ls_cat(b, NB_INSTALL_NEX " HAS "), LV.inst);
         else
@@ -231,11 +236,14 @@ void lscreen_draw(void)
         ls_ver(ls_cat(b, "THIS FILE IS "), LV.dl);
         ls_line(y++, b, PAL_WHITE);
         ls_line(y++, LV.ask == NBV_LOWER ? "IT IS OLDER" : "THEIR ORDER IS UNKNOWN", PAL_G4);
-        d = ls_cat(ls_ver(ls_cat(k, "ENTER INSTALL "), LV.dl), "   BREAK KEEP ");
-        d = LV.inst[0] ? ls_ver(d, LV.inst) : ls_cat(d, "IT");
-        if (d > k + LS_W)             /* both versions long: THIS FILE, as the line above names its version */
-            ls_ver(ls_cat(k, "ENTER INSTALL THIS FILE   BREAK KEEP "), LV.inst);
-        ls_line(y, k, PAL_G4);
+        if (two) {
+            *e = 0;                   /* k: ENTER INSTALL and the version; after the three spaces, BREAK KEEP */
+            ls_line(y++, k, PAL_G4);
+            e += 3;
+        } else {
+            e = k;
+        }
+        ls_line(y, e, PAL_G4);
         return;
     }
     if (LV.ui == LV_KEPT) {
