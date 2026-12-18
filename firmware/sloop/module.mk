@@ -48,7 +48,7 @@ endef
 
 # gen: SLOOP's generated tables, in $(BUILD)/gen.
 SLOOP_HEADERS := $(addprefix $(GEN)/,felucca_tables.h felucca_samples.h felucca_drumkits.h felucca_fm6.h)
-gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h
+gen: $(SLOOP_HEADERS) $(GEN)/sloop_bank.h $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h $(GEN)/nextbox_pic.h
 
 $(GEN)/felucca_tables.h:    $(SLOOP)/tools/gen_tables.py
 $(GEN)/felucca_samples.h:   $(SLOOP)/tools/gen_samples.py
@@ -390,6 +390,16 @@ GEN_LOGO := $(SLOOP_MOD)/tools/gen_logo.py
 $(GEN)/nextbox_logo.h: $(GEN_LOGO) docs/logo/nextbox-96x48.txt
 	@mkdir -p $(GEN)
 	python3 $(GEN_LOGO) docs/logo/nextbox-96x48.txt $@
+
+# The header picture of the Next app (the installer, the splash): docs/images/nextbox-hero-256x192.png (made from the
+# hero image by tools/hero_next.py, run by hand) as the three 16 KB Layer 2 banks and its palette (tools/gen_pic.py).
+# One pattern rule (the stem is nextbox) makes all four files in one run.
+GEN_PIC := $(SLOOP_MOD)/tools/gen_pic.py
+NB_PIC_GEN := $(GEN)/nextbox_pic.h $(GEN)/nextbox_pic0.bin $(GEN)/nextbox_pic1.bin $(GEN)/nextbox_pic2.bin
+$(GEN)/%_pic.h $(GEN)/%_pic0.bin $(GEN)/%_pic1.bin $(GEN)/%_pic2.bin: \
+		$(GEN_PIC) docs/images/nextbox-hero-256x192.png
+	@mkdir -p $(GEN)
+	python3 $(GEN_PIC) docs/images/nextbox-hero-256x192.png $(GEN)
 
 # The Next app, nextbox (z88dk in Docker: `make nextbox`, `make run-next APP=nextbox`), and fm1-next-test, the host
 # tests of its portable C (no Docker): next/app.mk.
