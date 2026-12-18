@@ -25,10 +25,16 @@ compare the hash it prints with the one in `nextbox-installer.nex.sha256`.
 
 Copy `nextbox-installer.nex` to the Next's SD card, into any folder, for example `C:/DOWNLOAD/`.
 
-Start it from the Next's Browser. Its screen shows the Nextbox logo, NEXTBOX in large letters, and the version under
-it. Below that it says `INSTALLING` and the step it is on.
+Start it from the Next's Browser. The border stripes red and cyan, as when a tape loads, while the installer waits for
+the Pi and checks it. The screen is black, with the version (`NEXTBOX V0.6.4`) and the step it is on at the bottom.
 
 ![The install screen, installing: checking the Pi](images/install.png)
+
+When nextboxd goes to the Pi, the border stripes blue and yellow, and the Nextbox picture builds up line by line, as a
+48K Spectrum screen loads from tape. The picture is whole when the transfer is done. If NextZXOS has given the app
+the memory the picture is drawn in, the install shows no picture, only the stripes and the messages.
+
+![The install screen, installing: sending nextboxd](images/install-sending.png)
 
 The steps, in order:
 
@@ -47,7 +53,8 @@ The install takes about 18 seconds with the Pi already running, and about 23 sec
 on, while it waits for the Pi to start. Do not switch off while it runs. If you do, start `nextbox-installer.nex`
 again.
 
-At the end the screen says `INSTALLED` and `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`. Press `ENTER` (`ENTER GO ON`),
+At the end the border is black, and the screen says `INSTALLED` and
+`FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`. Press `ENTER` (`ENTER GO ON`),
 and Nextbox opens on TRACKS, its home screen.
 
 ![The install screen, installed](images/installed.png)
@@ -58,6 +65,12 @@ You can delete the download after the install, or keep it.
 
 From then on, start `C:/NEXTBOX/NEXTBOX.NEX` from the Browser. The screen comes up at once, and the app connects to
 the Pi in the background.
+
+The Nextbox picture shows for 2 seconds first. Press any key, or click the mouse, to skip it at once: the key does
+nothing else. A key you already hold when the app starts, such as the `ENTER` that started it, does not skip it.
+Right after an install there is no picture: the app opens on TRACKS.
+
+![The picture at the start](images/splash.png)
 
 Until it is connected, the bottom line of the screen says what it is doing, in place of the key hints:
 

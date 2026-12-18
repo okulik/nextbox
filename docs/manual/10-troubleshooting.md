@@ -27,7 +27,6 @@ you:
 
 | Step | What happens |
 |:-----------------------------|:------------------------------------------|
-| `INSTALLING` | the install runs; the line under it is the step |
 | `WAITING FOR THE PI 12 S` | the Pi is still starting up; it waits up to two minutes |
 | `CHECKING THE PI` | it checks the Pi's system |
 | `SENDING NEXTBOXD 45 %` | nextboxd goes to the Pi |

@@ -50,7 +50,9 @@ The Z80 sees 64 KB through eight 8 KB MMU slots (NR 0x50-0x57). The app sets the
   ROM's handler would need the system variables the app overwrites).
 - **The mailbox is in slot 1**: every app file builds with `-DMB_SLOT=1` (`next/app.mk`). `mailbox.h` defaults to
   slot 3 (0x6000), which bank 5 needs here for the tile definitions.
-- **The NEX** holds banks 2 and 24 to 36 (229,888 bytes). `nxdev push` refuses a NEX with a bank over the dev page.
+- **The NEX** holds banks 2 and 24 to 36 (229,888 bytes), and in a build with the picture (`PICTURE=1`: a release, or
+  `LAUNCH_DEVFILE` set) banks 37 to 39 as well (49,152 bytes more).
+  `nxdev push` refuses a NEX with a bank over the dev page.
 - **The pages from NextZXOS.** `mb_open` takes the mailbox page (published in NR 0x7F), the two bulk pages
   (`mb_bulk[2]`, 8 slots of 2 KB) and the three NBNX v5 file pages (`mb_file[3]`, `NBNX_FILE_PAGES`). Main then takes
   a release launch's five pages into `LV.page` and the OPEN list page (`app_list_page`, 0 when there is none: OPEN
@@ -97,14 +99,14 @@ NR values the app leaves set:
 
 ## The resident area
 
-Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBE62, **158 bytes free** under the 0xBF00 limit.
+Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBE8A, **118 bytes free** under the 0xBF00 limit.
 What lives there is what maps the banks (`screens.c`, `screentab.c`), the main loop (`main.c`), the keyboard and
 mouse, the drawing primitives (`scr.c`), `esx_call`, the keys and dials, the hold (`hold.c`) and the bulk copy
 (`bulk.c`), and all C data and BSS: zsdcc places data only in the resident sections (no `bssseg` pragma). A
 variable that one bank alone uses is reserved in an assembly file in that bank's section instead (the `*_ram.asm`
 files below), so it costs the bank, not the resident area.
 
-`__z_fd_nex` (`main.c`) is in the map at 0xB683: appmake writes its address into the NEX header (bytes 140-141),
+`__z_fd_nex` (`main.c`) is in the map at 0xB6AB: appmake writes its address into the NEX header (bytes 140-141),
 and the NEX loader writes the handle of the open file there. `mapcheck` fails when the map has no such symbol.
 
 ## The screen window and the banks
@@ -132,7 +134,8 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,805 | 1,763 |
 | 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,744 | 8,616 |
 | 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 8,004 | 188 |
-| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens with the logo; limit 8,192 | 5,309 | 2,883 |
+| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens; `lpic.c` and `lpic_ram.asm`: Layer 2, the copper, the picture; limit 8,192 | 6,462 | 1,730 |
+| 37-39 | 74-79 | | the header picture (`lpic_data.asm`), 16,384 bytes each, in a build with `PICTURE=1` only | 16,384 | 0 |
 | 56 | 56 | `PAGE_56` | `names.c`, `shared.c`, `vals.c`, `applink.c`: 0x0000-0x0FE7, limit 0x1000 | | 25 |
 
 Banks 34 and 36 hold the version text (ABOUT, the install screens), so they move by a byte per character of VERSION:
@@ -140,6 +143,20 @@ the figures are for an 18-character VERSION, `v0.6.1-NN-gHHHHHHH`, the default o
 (`git describe`).
 
 The tight parts are the resident area, the shared page, and banks 24, 26, 30, 31 and 35.
+
+**Banks 9 to 11** (pages 18 to 23) are the install buffer: the install screen copies the picture into them line by
+line and Layer 2 shows them (NR 0x12 = 9). The NEX holds no byte of them (`mapcheck` fails if the map does), and the
+app does not own them while a NextZXOS page is there: `lpic_frame` shows no picture when the mailbox page, the OPEN
+list page, the bulk pages, the file pages or a release launch's pages lie in pages 18 to 23 (`lpic_pages_ok`, the page
+guard). The stripes and the messages show then.
+
+**Layer 2 and the copper.** The install screen and the splash turn Layer 2 on (NR 0x69 bit 7, 256 x 192 in NR 0x70 = 0,
+the Layer 2 palette from `nextbox_pic.h`) and program the copper with a list built each frame, `lpic_cop`, at 0xE000
+in page 73 (`lpic_ram.asm`; the copy of a line maps other pages into slot 7 and puts page 73 back). The list sets the
+fallback colour (NR 0x4A) per line for the border stripes. NR 0x15 = 0x08 while the install screen is up (the tilemap
+over Layer 2, the sprites off); `lpic_end` sets 0x03 again. Layer 2 and the copper are off outside the install screen
+and the splash (`lpic_hide`). The splash shows banks 37 to 39 themselves (NR 0x12 = 37) with NR 0x6B = 0, nothing
+copied.
 
 **The limits:**
 
@@ -227,7 +244,7 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
   | page screens (`pages.h` `PG_T*`) | 163 the G3 box, 169 the G2 box, 175 the white frame, 181 the transport, 183 the levels (8), 191 the keys (2), 196-255 the tall glyph pairs (30) |
   | HOME (`home.h` `HM_T*`) | 163 the knob bar and the quarter cells (up to 15), 179 the medium glyphs of the tab line (20 pairs) to 218 |
   | ABOUT (`home.h`) | 164-187 NEXTBOX at 2 x (`HM_TNAME`, 6 kinds of 4), 219-255 the logo (`HM_TLOGO` = 256 - `NB_LOGO_NT`) |
-  | the install screens (`lscreen.c`) | 164-187 the letters of NEXTBOX at 2 x (`LS_TNAME`, 6 kinds of 4), 219-255 the logo (`LS_TLOGO` = 256 - `NB_LOGO_NT`, 37 tiles of 5 colours) |
+  | the install screens (`lscreen.c`) | 255 the transparent tile (`LS_TCLEAR`, every pixel index 15): the cells outside the message panel |
 
   A switch between HOME and ABOUT is a full draw: the rows first with the shared cells as spaces, then the tiles, then
   the rows again. Build guards keep the tiles under 256: `ab_tiles_fit` (`home.c`), `ls_tiles_fit` (`lscreen.c`),
@@ -267,8 +284,9 @@ index 0 its background and index 1 its ink. The table (`SCR_STYLES_M2`, loaded b
   theme, `PAL_G4` on step 4, `PAL_REC` as `TH_S2` and `PAL_HELP`, `PAL_MSG` on step 0, and `theme_styles` writes the
   theme's greys over indices 5-8. A later `scr_styles` writes the plain greys again, and a themed screen loads
   `scr_styles_m2` in its `leave` when the next screen has no theme.
-- The install screens put the logo's colours in the style `PAL_MSG` (`LV.logo`); the default styles come back when
-  they are gone. ABOUT writes the logo's colours into indices 0-4 of `PAL_RED`, which nothing on it uses.
+- The install screens use the default styles. `LV.shown` is 1 from the first frame of the screen to `lpic_end`, which
+  puts the display back as the app has it. ABOUT writes the logo's colours into indices 0-4 of `PAL_RED`, which
+  nothing on it uses.
 - **Dials**: a 270-degree ring in 16 tiles per dial (6 x 3 cells but the two at the bottom middle). Each ring pixel
   gets a pseudo-angle once (the diamond angle, no trigonometry), sorted, so a value change recolours only the pixels
   between the old and the new value; the pointer stops at radius 24, inside the ring (28), and is redrawn in black to

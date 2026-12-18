@@ -87,9 +87,13 @@ The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`), `next/lscre
   the installed version, or when either version is not `vX.Y.Z` (with `-N-gHASH` or `-dirty` at most), or when the installed
   file is another firmware's or not a release.
 
-**The install screen** (blocking; no notes play). Its header is the one of ABOUT: the Nextbox logo at the top left,
-`NEXTBOX` in letters twice the size beside it, and `VERSION` with the running file's version under that, then a rule
-on row 8. From row 10 it shows `INSTALLING` and the step, and the keys on row 30:
+**The install screen** (blocking; no notes play). The header picture of the release (256 x 192, 256 colours) is on
+Layer 2, black at first. The border stripes red and cyan while the console waits and the link is checked, blue and
+yellow from the transfer on (a copper list, `lpic.c`); it is black on INSTALLED, the question, NOTHING CHANGED and
+failures. The picture builds up line by line in the 48K screen order as nextboxd is sent. The messages are in a black
+panel at the bottom: `NEXTBOX` and the version of the running file while installing, then the step, and the keys on
+row 30. Without the memory for the picture (the banks 9 to 11 belong to NextZXOS) the screen shows the stripes and the
+messages only. Details: `next-memory.md`.
 
 | Step | Text |
 |---|---|
@@ -101,6 +105,11 @@ on row 8. From row 10 it shows `INSTALLING` and the step, and the keys on row 30
 | the attach (up to 10 s) | `WAITING FOR NEXTBOXD` |
 | the copy to the card, then its read back | `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %` |
 | done | `INSTALLED`, `FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`; `ENTER GO ON` goes to TRACKS |
+
+**The splash.** At every start (a start of the installed file, not right after an install, not in the dev loop) with
+the picture in the NEX, the app shows it for 2 s (100 frames) on Layer 2 with the tilemap off, then TRACKS. Any key or
+a mouse click ends it at once and does nothing else (no note); a key already down at the start does not end it. The
+start of nextboxd goes on meanwhile.
 
 A failure shows its two lines (the first in red; the table in the manual, `docs/manual/10-troubleshooting.md`,
 "When a step fails") and `ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`: ENTER starts again from the console step; BREAK goes to TRACKS
