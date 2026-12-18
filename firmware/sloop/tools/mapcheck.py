@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Check the memory budget of the SLOOP Next app from its z88dk map (docs/next-memory.md).
 
-    mapcheck.py MAP [--limit BANK=BYTES]
+    mapcheck.py MAP [--limit BANK=BYTES] [--picture]
     mapcheck.py --symbols MAP
 
 - Resident (code, rodata, data, BSS from 0x8000): __BSS_END_tail must not be over 0xBF00, which keeps 256 bytes
@@ -17,7 +17,8 @@
   files step of the launch) at most 15,872, up to the buffer of the files step at 0xFE00 in its second page
   (lfiles_ram.asm). --limit BANK=BYTES sets another limit for one of those seven, up to 16,384.
 - The banks of the header picture, BANK_37..BANK_39 (lpic_data.asm, 16,384 bytes each), hold bytes in a build with
-  the picture only (next/app.mk PICTURE): all three or none, and each exactly 16,384 when there. Banks 9 to 11 are
+  the picture only (next/app.mk PICTURE): all three or none, and each exactly 16,384 when there; with --picture (the
+  build has the picture: app.mk passes it) all three, a map without them fails. Banks 9 to 11 are
   the install buffer (Layer 2, lpic.c lpic_copy), which the app fills at run time: a byte in one of them fails. z88dk
   lists every bank in the map, the empty ones at 0 bytes.
 - __z_fd_nex (main.c _z_fd_nex) is in the map: appmake writes its address into the NEX header (bytes 140-141) only
@@ -71,8 +72,8 @@ def symbols(text):
     return sorted(out)
 
 
-def check(syms, limits=None):
-    """Return (report lines, error lines). limits: {bank: bytes} over LIMITS."""
+def check(syms, limits=None, picture=False):
+    """Return (report lines, error lines). limits: {bank: bytes} over LIMITS; picture: banks 37 to 39 must be there."""
     out, err = [], []
 
     def need(name):
@@ -96,7 +97,7 @@ def check(syms, limits=None):
         if size > limit:
             err.append(f"BANK_{b}: {size} bytes is over {limit}")
     pic = [syms.get(f"__BANK_{b}_size", 0) for b in PIC_BANKS]
-    if any(pic):
+    if picture or any(pic):
         for b, size in zip(PIC_BANKS, pic, strict=True):
             out.append(f"BANK_{b}: {size} bytes, {BANK_SIZE - size} free (the picture)")
             if size != BANK_SIZE:
@@ -129,20 +130,24 @@ def main(argv):
             for line in symbols(f.read()):
                 print(line)
         return 0
-    limits = {}
+    limits, picture = {}, False
     args = argv[2:]
-    while len(args) >= 2 and args[0] == "--limit":
-        m = re.fullmatch(r"(\d+)=(\d+)", args[1])
+    while args:
+        if args[0] == "--picture" and not picture:
+            picture = True
+            args = args[1:]
+            continue
+        m = re.fullmatch(r"(\d+)=(\d+)", args[1]) if len(args) >= 2 and args[0] == "--limit" else None
         if not m or int(m.group(1)) not in LIMITS or int(m.group(2)) > BANK_SIZE:
             break
         limits[int(m.group(1))] = int(m.group(2))
         args = args[2:]
     if len(argv) < 2 or args:
-        print("usage: mapcheck.py MAP [--limit BANK=BYTES] | --symbols MAP (BANK one of "
+        print("usage: mapcheck.py MAP [--limit BANK=BYTES] [--picture] | --symbols MAP (BANK one of "
               + ", ".join(map(str, LIMITS)) + f", BYTES up to {BANK_SIZE})", file=sys.stderr)
         return 2
     with open(argv[1]) as f:
-        out, err = check(parse(f.read()), limits)
+        out, err = check(parse(f.read()), limits, picture)
     for line in out:
         print(f"mapcheck: {line}")
     for line in err:

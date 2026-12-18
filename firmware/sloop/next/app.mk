@@ -52,7 +52,8 @@ COMMON_DEP := $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PN
 # release is built with it empty (module.mk NB_RELEASE_MAKEFLAGS).
 # The header picture ($(GEN)/nextbox_pic0.bin to 2.bin, module.mk NB_PIC_GEN) goes into the NEX as banks 37 to 39
 # (lpic_data.asm, LPIC_PICTURE: lpic_present) when PICTURE=1, which a release sets (module.mk NB_RELEASE_MAKEFLAGS),
-# or LAUNCH_DEVFILE is set (an install test); a plain `make nextbox` leaves the 48 KB out. PICTURE joins the stamp.
+# or LAUNCH_DEVFILE is set (an install test); a plain `make nextbox` leaves the 48 KB out. PICTURE joins the stamp. A
+# build with the picture passes --picture to mapcheck: the three banks must be in its map.
 # Each object is built again when its source changes, or any header or .inc of the app, a generated header (but
 # nb_release.h: only its includers, below), the flags (nextbox.canned) or the image. The `#pragma output` lines of the
 # app are in zpragma.inc, given to the link.
@@ -92,6 +93,7 @@ ifneq ($(filter 1,$(PICTURE))$(LAUNCH_DEVFILE),)
 nextbox_SRC += lpic_data.asm
 nextbox_FLAGS += -DLPIC_PICTURE -Ca-I$(ZGEN)
 nextbox_DEP += $(NB_PIC_GEN)
+nextbox_CHECK += --picture
 endif
 # nb_release.h carries the version, which changes with every commit: only the sources that include it (found here)
 # depend on it, so a new version compiles those and links. A file of nextbox_DEP that included it would hide it

@@ -92,8 +92,9 @@ Layer 2, black at first. The border stripes red and cyan while the console waits
 yellow from the transfer on (a copper list, `lpic.c`); it is black on INSTALLED, the question, NOTHING CHANGED and
 failures. The picture builds up line by line in the 48K screen order as nextboxd is sent. The messages are in a black
 panel at the bottom: `NEXTBOX` and the version of the running file while installing, then the step, and the keys on
-row 30. Without the memory for the picture (the banks 9 to 11 belong to NextZXOS) the screen shows the stripes and the
-messages only. Details: `next-memory.md`.
+the panel's last row (row 27). NextZXOS keeps the 16 KB banks 9 to 11 for its Layer 2 screen; the app checks every
+page it takes from NextZXOS against them (the page guard) and shows no picture if one is there: the picture window is
+black, the stripes show in the border and the messages as usual. Details: `next-memory.md`.
 
 | Step | Text |
 |---|---|

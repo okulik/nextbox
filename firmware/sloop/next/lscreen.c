@@ -5,7 +5,10 @@
  * picture on Layer 2 (256 x 192, under the tilemap cells 8 to 71 of rows 4 to 27) loads line by line, the border
  * stripes (lpic.c lpic_frame); the tilemap shows the messages in a black panel at the bottom of the picture, rows
  * LS_BOT - n to LS_BOT - 1 for n lines (3, up to 5), cells LS_X to LS_X + LS_W - 1, in the app font and the default
- * styles. Every other cell is the tile LS_TCLEAR, all the transparent index, so Layer 2 and the border show through.
+ * styles. Every other cell is the tile LS_TCLEAR, all the transparent index, so Layer 2 and the border show through;
+ * when the picture may not show (lpic_allowed 0: not in the build, or the page guard), the window of the picture, rows
+ * LS_TOP to LS_BOT - 1, cells LS_X to LS_X + LS_W - 1, is black spaces in the style of the panel, so the stripes show
+ * in the border only.
  * Once the screen is gone lpic_end restores the display (lscreen_frame).
  *
  * zsdcc: the table of this bank is reached through a function and its strings go straight to the calls (a banked
@@ -26,10 +29,12 @@
 
 #define LS_X      8               /* the panel: cells LS_X to LS_X + LS_W - 1, over the picture */
 #define LS_W      64
+#define LS_TOP    4               /* the first row of the picture (rows 4 to 27) */
 #define LS_BOT    28              /* the row under the panel (the picture ends on row 27) */
 #define LS_NMAX   5               /* the rows of the panel at most (INSTALLED with the lines of NB-E10, the question
                                      with its keys on two rows) */
 #define LS_TCLEAR ((uint8_t)255)  /* the transparent tile, defined on the first draw */
+#define LS_TBLACK ((uint8_t)0)    /* the space: black in PAL_WHITE, the window without the picture */
 #define CH_0      48
 #define CH_LA     97              /* a */
 #define CH_LZ     122             /* z */
@@ -193,14 +198,14 @@ static void ls_line(uint8_t y, const char *s, uint8_t pal)
     scr_text(LS_X, y, b, pal);
 }
 
-/* The first row of a panel of n rows; the rows above it, up to LS_NMAX rows from the bottom, transparent again (the
- * panel of the last state may have been higher) */
+/* The first row of a panel of n rows; the rows above it, up to LS_NMAX rows from the bottom, transparent again, or
+ * black without the picture (the panel of the last state may have been higher) */
 static uint8_t ls_panel(uint8_t n)
 {
-    uint8_t y;
+    uint8_t y, t = lpic_allowed() ? LS_TCLEAR : LS_TBLACK;
 
     for (y = LS_BOT - LS_NMAX; y < (uint8_t)(LS_BOT - n); y++)
-        scr_tfill(LS_X, y, LS_W, 1, LS_TCLEAR, PAL_WHITE);
+        scr_tfill(LS_X, y, LS_W, 1, t, PAL_WHITE);
     return (uint8_t)(LS_BOT - n);
 }
 
@@ -216,6 +221,8 @@ void lscreen_draw(void)
     if (LV.full) {                    /* every cell transparent: tile LS_TCLEAR all ART_TRANSPARENT (index 15) */
         memset(scr_tiledef(LS_TCLEAR), 0xFF, 32);
         scr_tfill(0, 0, SCR_W, SCR_H, LS_TCLEAR, PAL_WHITE);
+        if (!lpic_allowed())          /* no picture: its window black, the stripes in the border only */
+            scr_tfill(LS_X, LS_TOP, LS_W, LS_BOT - LS_TOP, LS_TBLACK, PAL_WHITE);
         LV.full = 0;
         LV.dirty = 1;
     }

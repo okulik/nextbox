@@ -208,6 +208,31 @@ class MapcheckTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("BANK_37: 16383 bytes, not 16384", err)
 
+    def test_picture_option(self):
+        """--picture (a build with the picture: next/app.mk PICTURE) needs banks 37 to 39 all there, 16,384 bytes
+        each: a map without them, or with one empty or short, fails."""
+        lines = ["__BANK_%d_size                  = $4000 ; const, public, def, , BANK_%d,\n" % (b, b)
+                 for b in (37, 38, 39)]
+        rc, out, err = run(MAP + "".join(lines), "--picture")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_39: 16384 bytes, 0 free (the picture)", out)
+        rc, _, err = run(MAP, "--picture")
+        self.assertEqual(rc, 1)
+        for b in (37, 38, 39):
+            self.assertIn("BANK_%d: 0 bytes, not 16384" % b, err)
+        rc, _, err = run(MAP + "".join(line.replace("$4000", "$0000") for line in lines), "--picture")
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_37: 0 bytes, not 16384", err)
+        rc, _, err = run(MAP + lines[0] + lines[1] + lines[2].replace("$4000", "$3000"), "--picture")
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_39: 12288 bytes, not 16384", err)
+        size = "__BANK_33_size                  = "
+        rc, out, err = run(MAP.replace(size + "$1800", size + "$2000") + "".join(lines), "--limit", "33=8192",
+                           "--picture")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("BANK_33: 8192 bytes, 0 free", out)
+        self.assertEqual(run(MAP, "--picture", "--picture")[0], 2)
+
     def test_install_buffer_banks(self):
         """Banks 9, 10 and 11 are the buffer of the install screen (Layer 2, lpic_copy): nothing of the NEX goes
         there. z88dk lists every bank: at 0 bytes it is empty."""

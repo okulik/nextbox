@@ -54,6 +54,7 @@ uint16_t host_l2pal[256];
 uint16_t host_cop[LPIC_COP_MAX];
 uint32_t host_cop_starts;
 uint8_t host_cop_start_ok;
+uint8_t host_l2clip[4];
 /* 16-byte aligned: left to itself the compiler asks 32 KB for each, more than the macOS linker gives a section, and
  * it warns */
 uint8_t host_l2[LPIC_LINES][256] __attribute__((aligned(16)));
@@ -67,9 +68,16 @@ void host_nr(uint8_t reg, uint8_t val)
     static uint16_t since;        /* the bytes written since the copper stopped */
     static uint16_t last;         /* the byte index of the last byte written */
     static uint8_t mode;          /* NR 0x62 bits 7..6 */
+    static uint8_t clip;          /* the index of the Layer 2 clip window */
 
     host_reg[reg] = val;
-    if (reg == 0x43) {
+    if (reg == 0x18) {
+        host_l2clip[clip] = val;
+        clip = (uint8_t)((clip + 1) & 3);
+    } else if (reg == 0x1C) {
+        if (val & 1)
+            clip = 0;
+    } else if (reg == 0x43) {
         ctrl = val;
         half = 0;
     } else if (reg == 0x40) {

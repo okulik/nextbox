@@ -281,6 +281,7 @@ static uint8_t release(uint8_t m)
 #define LS_TCLEAR 255
 #define LS_X      8
 #define LS_W      64
+#define LS_TOP    4               /* the picture window: rows LS_TOP to LS_BOT - 1 */
 #define LS_BOT    28
 #define LS_NMAX   5
 #define VLINE     "NEXTBOX " NB_VERSION_UC   /* the first line while it installs */
@@ -338,6 +339,28 @@ static int panel_ok(int n)
     if (!ok)
         for (y = LS_BOT - LS_NMAX; y < LS_BOT; y++)
             printf("  panel %d, row %d: %s\n", n, y, rowtext((uint8_t)y));
+    return ok;
+}
+
+/* 1 when the screen is the panel of n rows in a black picture window (no picture: the page guard failed): the
+ * window, rows LS_TOP to LS_BOT - 1, cells LS_X to LS_X + LS_W - 1, glyphs only, every cell of it above the panel a
+ * space in the style of the panel (black), every cell outside it LS_TCLEAR; the stripes show in the border only */
+static int black_window_ok(int n)
+{
+    int ok = 1, y, x;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            if (y < LS_TOP || y >= LS_BOT || x < LS_X || x >= LS_X + LS_W)
+                ok &= host_ch[y][x] == LS_TCLEAR;
+            else if (y < LS_BOT - n)
+                ok &= host_ch[y][x] == 0 && host_pal[y][x] == PAL_WHITE;
+            else
+                ok &= host_ch[y][x] < TL_FIRST;
+        }
+    if (!ok)
+        for (y = LS_TOP; y < LS_BOT; y++)
+            printf("  black window %d, row %d: %s\n", n, y, rowtext((uint8_t)y));
     return ok;
 }
 
@@ -1330,7 +1353,7 @@ static void test_install_copy_keeps_the_picture(void)
 
 /* A page of the launch (LV.page), the mailbox page (app_page), the OPEN list page (app_list_page), a bulk page
  * (mb_bulk) or a file page (mb_file) in banks 9 to 11 (pages 18 to 23): no Layer 2 at all, the install buffer never
- * written; the stripes and the texts as usual */
+ * written; the picture window black from the first frame, the stripes in the border only, and the texts as usual */
 static void test_install_no_picture_over_a_page(void)
 {
     static const uint8_t P[] = { 18, 20, 23 };
@@ -1352,7 +1375,7 @@ static void test_install_no_picture_over_a_page(void)
                 mb_file[w - 5] = P[k];
             ok = 1;
             iframe();
-            ok &= host_reg[0x69] == 0 && cop_colours(LPIC_C_RED, LPIC_C_CYAN);
+            ok &= host_reg[0x69] == 0 && cop_colours(LPIC_C_RED, LPIC_C_CYAN) && black_window_ok(3);
             nbb.step = NBB_S_SEND;
             nbb.pct = 50;
             for (i = 0; i < 20; i++) {
@@ -1365,8 +1388,21 @@ static void test_install_no_picture_over_a_page(void)
                 iframe();
             ok &= host_reg[0x69] == 0;
             CHECK(ok && l2_untouched());
-            CHECK(panel_ok(3) && !strcmp(pline(3, 0), VLINE) && !strcmp(pline(3, 1), "SAVING ON THE PI CARD"));
+            CHECK(black_window_ok(3) && !strcmp(pline(3, 0), VLINE) && !strcmp(pline(3, 1), "SAVING ON THE PI CARD"));
         }
+    fresh();                                            /* the question, then the install: the window stays black */
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, "v0.6.0", 6);
+    memcpy(inst_ver, "v0.7.0", 6);
+    ask_why = NBV_LOWER;
+    launch_mode(3);
+    pages(2);
+    app_page = 19;
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+    CHECK(black_window_ok(4) && !strcmp(pline(4, 2), "IT IS OLDER") && host_reg[0x69] == 0);
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_BUSY && black_window_ok(3) && !strcmp(pline(3, 0), VLINE));
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* 17 and 24, and none (0xFF): the picture shows */
     LV.page[0] = 17;
     LV.page[2] = 24;

@@ -2,7 +2,9 @@
 /* lpic: see lpic.h. Bank 36 (SB_LSCREEN), with the colours of the picture (nextbox_pic.h), the line buffer of the
  * copy (lpic_buf, lpic_ram.asm: 256 bytes in the section of the bank, so in its first page, slot 6) and lpic_run (1
  * while the copper runs a list of lpic_copper; lpic_hide clears it, the bank image starts it at 0). The hardware
- * part writes the registers with nr_write, which is resident; the copy maps the pages of the picture and of the
+ * part writes the registers with the NEXTREG instruction, as scr.c does (ZXN_NEXTREG with a constant, ZXN_NEXTREGA
+ * with a value in a register): nr_write holds interrupts off around each write, and a CTC tick that comes then is
+ * lost (kbd.h), where the palette and copper loops write hundreds. The copy maps the pages of the picture and of the
  * install buffer into MMU slot 7 in turn, which the IM2 handler leaves alone, so interrupts stay on, and puts page 73,
  * the second half of the bank, back after it. On the host the same code writes host_nr and reads host_page
  * (tests/scr_host.c).
@@ -29,7 +31,7 @@
 #include "lpic.h"
 #include "mailbox.h"              /* mb_bulk, mb_file */
 #include "nextbox_pic.h"          /* after the pragmas: NB_PIC_RGB in this bank */
-#include "kbd.h"                  /* nr_write; the splash: kbd_flags, kbd_st, kbd_ui_pop */
+#include "kbd.h"                  /* the splash: kbd_flags, kbd_st, kbd_ui_pop */
 #include "scr.h"                  /* TM_ON_80X32 */
 
 #define LP_HOME   73              /* the page of slot 7 while bank 36 runs: its second half */
@@ -40,7 +42,9 @@
 
 extern uint8_t app_page, app_list_page;   /* main.c (resident): the mailbox page, the OPEN list page */
 #ifdef __SDCC
-#define LP_NR(r, v) nr_write(r, v)
+#include <arch/zxn.h>
+#define LP_NR(r, v)  ZXN_NEXTREG(r, v)
+#define LP_NRA(r, v) ZXN_NEXTREGA(r, v)
 __sfr __banked __at 0xFADF LP_MOUSE_B;    /* the mouse buttons (mouse.h), active low */
 extern uint8_t lpic_buf[256], lpic_run;
 extern uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
@@ -50,13 +54,14 @@ extern uint16_t lpic_cop[LPIC_COP_MAX];
 
 static uint8_t *lp_map(uint8_t page)      /* page in MMU slot 7 (0xE000) */
 {
-    nr_write(0x57, page);
+    LP_NRA(0x57, page);
     return (uint8_t *)0xE000;
 }
 #else
 void host_nr(uint8_t reg, uint8_t val);
 uint8_t *host_page(uint8_t page);
-#define LP_NR(r, v) host_nr(r, v)
+#define LP_NR(r, v)  host_nr(r, v)
+#define LP_NRA(r, v) host_nr(r, v)
 extern uint8_t host_mouse_b;
 #define LP_MOUSE_B host_mouse_b
 static uint8_t lpic_buf[256], lpic_run;
@@ -176,12 +181,20 @@ void lpic_show(uint8_t bank)
     uint16_t i;
 
     LP_NR(0x70, 0x00);            /* 256 x 192, palette offset 0 */
-    LP_NR(0x12, bank);
+    LP_NR(0x16, 0x00);            /* no scroll: x, y, and the high bit of x of the wider modes */
+    LP_NR(0x17, 0x00);
+    LP_NR(0x71, 0x00);
+    LP_NR(0x1C, 0x01);            /* the clip window index to x1, then the whole 256 x 192: x1, x2, y1, y2 */
+    LP_NR(0x18, 0);
+    LP_NR(0x18, 255);
+    LP_NR(0x18, 0);
+    LP_NR(0x18, 191);
+    LP_NRA(0x12, bank);
     LP_NR(0x43, 0x10);            /* the first Layer 2 palette, auto-increment */
     LP_NR(0x40, 0);
     for (i = 0; i < NB_PIC_NCOL; i++, c++) {
-        LP_NR(0x44, (uint8_t)(*c >> 1));          /* RRRGGGBB, then the low blue bit (priority bit 7 clear) */
-        LP_NR(0x44, (uint8_t)(*c & 1));
+        LP_NRA(0x44, (uint8_t)(*c >> 1));         /* RRRGGGBB, then the low blue bit (priority bit 7 clear) */
+        LP_NRA(0x44, (uint8_t)(*c & 1));
     }
     LP_NR(0x43, 0x30);            /* the first tilemap palette again, as scr.c leaves it (PAL_CTRL_TM1) */
     LP_NR(0x69, 0x80);            /* Layer 2 on */
@@ -238,10 +251,10 @@ void lpic_copper(const uint16_t *cop, uint16_t n)
     /* index 0. Running: the same mode 11 sets the index only, it does not restart the copper. Not yet: the copper
      * stopped, whatever ran before, so it never starts on a list half written. */
     LP_NR(0x61, 0x00);
-    LP_NR(0x62, lpic_run ? 0xC0 : 0x00);
+    LP_NRA(0x62, lpic_run ? 0xC0 : 0x00);
     for (; n; n--, cop++) {
-        LP_NR(0x60, (uint8_t)(*cop >> 8));
-        LP_NR(0x60, (uint8_t)*cop);
+        LP_NRA(0x60, (uint8_t)(*cop >> 8));
+        LP_NRA(0x60, (uint8_t)*cop);
     }
     if (!lpic_run) {
         LP_NR(0x61, 0x00);
@@ -259,6 +272,12 @@ uint8_t lpic_present(void)
 #endif
 }
 
+uint8_t lpic_allowed(void)
+{
+    return (uint8_t)(lpic_present() && lpic_pages_ok(LV.page, LAUNCH_REL) && lpic_pages_ok(&app_page, 1) &&
+                     lpic_pages_ok(&app_list_page, 1) && lpic_pages_ok(mb_bulk, 2) && lpic_pages_ok(mb_file, 3));
+}
+
 void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct)
 {
     uint8_t ph = lpic_phase(ui, step), due, k;
@@ -266,9 +285,7 @@ void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct)
     if (!LV.shown) {              /* the first frame: from a display as the app leaves it */
         lpic_hide();
         LP_NR(0x15, 0x08);        /* the tilemap over Layer 2, the sprites off */
-        lpic_ok = (uint8_t)(lpic_present() && lpic_pages_ok(LV.page, LAUNCH_REL) && lpic_pages_ok(&app_page, 1) &&
-                            lpic_pages_ok(&app_list_page, 1) && lpic_pages_ok(mb_bulk, 2) &&
-                            lpic_pages_ok(mb_file, 3));
+        lpic_ok = lpic_allowed();
         lpic_last = LPIC_OFF;
         lpic_n = 0;
         lpic_off = 0;

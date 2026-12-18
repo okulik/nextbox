@@ -145,10 +145,11 @@ the figures are for an 18-character VERSION, `v0.6.1-NN-gHHHHHHH`, the default o
 The tight parts are the resident area, the shared page, and banks 24, 26, 30, 31 and 35.
 
 **Banks 9 to 11** (pages 18 to 23) are the install buffer: the install screen copies the picture into them line by
-line and Layer 2 shows them (NR 0x12 = 9). The NEX holds no byte of them (`mapcheck` fails if the map does), and the
-app does not own them while a NextZXOS page is there: `lpic_frame` shows no picture when the mailbox page, the OPEN
-list page, the bulk pages, the file pages or a release launch's pages lie in pages 18 to 23 (`lpic_pages_ok`, the page
-guard). The stripes and the messages show then.
+line and Layer 2 shows them (NR 0x12 = 9). The NEX holds no byte of them (`mapcheck` fails if the map does).
+NextZXOS keeps these 16 KB banks for its Layer 2 screen. The app checks every page it takes from NextZXOS against
+them, the mailbox page, the OPEN list page, the bulk pages, the file pages and a release launch's pages
+(`lpic_allowed`, `lpic_pages_ok`: the page guard), and shows no picture if one is in pages 18 to 23. The picture
+window is black then (`lscreen.c`): the stripes show in the border, and the messages as usual.
 
 **Layer 2 and the copper.** The install screen and the splash turn Layer 2 on (NR 0x69 bit 7, 256 x 192 in NR 0x70 = 0,
 the Layer 2 palette from `nextbox_pic.h`) and program the copper with a list built each frame, `lpic_cop`, at 0xE000
@@ -173,7 +174,9 @@ copied.
   0xF500 (the image `pages_img`, the image drawn (`pages_old`), the line, the graph columns, the tall glyph cache) and at 0xFC00
   (HOME's image and line). `pg_fetch` (`applink.c`, assembly) copies the page image from the second bulk page, which
   it maps into slot 6 for the copy, so nothing else maps slot 7 while those screens run.
-- Bank 36 calls only `scr_fill`, `scr_text`, `scr_tfill` and the other resident `scr_*`, `nr_write16` and the library `memset`.
+- Bank 36 calls only the resident `scr_*` (`scr_text`, `scr_tfill`, `scr_tiledef`) and `kbd_ui_pop`. It writes the
+  registers with the NEXTREG instruction (`lpic.c`: `ZXN_NEXTREG`, `ZXN_NEXTREGA`), not `nr_write16`, and zsdcc
+  inlines its `memset` and `memcpy`.
 - Bank 25 holds `cards.c` (the SAVE pages) and `lfiles.c` (the files step, with the platform `nbfiles.c` and
   `nbfiles_next.c`), which never call each other: main maps it for a SAVE page call or for `lfiles_frame`. The files
   step calls only `esx_call` (zsdcc inlines its copies and its 32-bit shifts).
@@ -244,11 +247,11 @@ A tile is 8 x 8 pixels at 4 bits, 32 bytes. Tile numbers 0-255 index the definit
   | page screens (`pages.h` `PG_T*`) | 163 the G3 box, 169 the G2 box, 175 the white frame, 181 the transport, 183 the levels (8), 191 the keys (2), 196-255 the tall glyph pairs (30) |
   | HOME (`home.h` `HM_T*`) | 163 the knob bar and the quarter cells (up to 15), 179 the medium glyphs of the tab line (20 pairs) to 218 |
   | ABOUT (`home.h`) | 164-187 NEXTBOX at 2 x (`HM_TNAME`, 6 kinds of 4), 219-255 the logo (`HM_TLOGO` = 256 - `NB_LOGO_NT`) |
-  | the install screens (`lscreen.c`) | 255 the transparent tile (`LS_TCLEAR`, every pixel index 15): the cells outside the message panel |
+  | the install screens (`lscreen.c`) | 255 the transparent tile (`LS_TCLEAR`, every pixel index 15): the cells outside the message panel (without the picture: outside the picture window) |
 
   A switch between HOME and ABOUT is a full draw: the rows first with the shared cells as spaces, then the tiles, then
-  the rows again. Build guards keep the tiles under 256: `ab_tiles_fit` (`home.c`), `ls_tiles_fit` (`lscreen.c`),
-  `NT_END` (`notes.h`) and `SCR_GLYPHS_FIT` (`scr.h`).
+  the rows again. Build guards keep the tiles under 256: `ab_tiles_fit` (`home.c`), `NT_END` (`notes.h`) and
+  `SCR_GLYPHS_FIT` (`scr.h`).
 
   The tiles of the dial rings are placed only after their rings are drawn, so a screen that defined those numbers
   before shows no stray glyphs. The logo is `$(GEN)/nextbox_logo.h` (`tools/gen_logo.py` from

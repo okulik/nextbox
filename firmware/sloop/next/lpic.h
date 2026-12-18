@@ -48,8 +48,9 @@ uint16_t lpic_bands_max(uint8_t phase, uint8_t offset, uint16_t *seed, uint16_t 
 /* 0 when a page is in 18 to 23 (banks 9 to 11, which the picture cannot use), else 1. */
 uint8_t lpic_pages_ok(const uint8_t *pages, uint8_t n);
 
-/* Layer 2 on at 256 x 192 from 16 KB bank bank (NR 0x70, NR 0x12, NR 0x69), its first palette the colours of the
- * picture (nextbox_pic.h NB_PIC_RGB). */
+/* Layer 2 on at 256 x 192 from 16 KB bank bank (NR 0x70, NR 0x12, NR 0x69), not scrolled (NR 0x16, NR 0x17 and NR
+ * 0x71 0) and its clip window the whole picture (NR 0x18: 0, 255, 0, 191, from x1: NR 0x1C bit 0), its first palette
+ * the colours of the picture (nextbox_pic.h NB_PIC_RGB). */
 void lpic_show(uint8_t bank);
 /* Layer 2 off, the copper stopped, the fallback colour black. */
 void lpic_hide(void);
@@ -66,12 +67,16 @@ void lpic_copy(uint8_t y);
 void lpic_copper(const uint16_t *cop, uint16_t n);
 /* 1 when the picture is in the build (LPIC_PICTURE: banks 37 to 39 in the NEX), else 0. */
 uint8_t lpic_present(void);
+/* 1 when the picture may use the install buffer: it is in the build (lpic_present) and no page the app took from
+ * NextZXOS is in it (lpic_pages_ok, the page guard): the launch (LV.page), the mailbox (app_page), the OPEN list
+ * (app_list_page), the bulk and file areas (mailbox.h mb_bulk, mb_file). Else 0: the install screen shows no picture,
+ * its window black (lscreen.c). */
+uint8_t lpic_allowed(void);
 
 /* The install screen (lscreen.c lscreen_frame), a frame while it shows, with LV.ui, LV.step and LV.pct. Its first
  * frame (LV.shown 0; it sets it) sets the display up: Layer 2 off and the copper stopped (lpic_hide), the tilemap
  * over Layer 2 and the sprites off (NR 0x15 = 0x08), no line shown, and whether the picture may use the install
- * buffer: it is in the build and no page the app took from NextZXOS is in it: the launch (LV.page), the mailbox
- * (app_page), the OPEN list (app_list_page), the bulk and file areas (mailbox.h mb_bulk, mb_file).
+ * buffer (lpic_allowed).
  * The lead-in phase (lpic_phase) entered from another (the first frame of a launch, or a retry after a failure):
  * the buffer cleared to the darkest colour and Layer 2 shown from it, when the picture may use it. Then up to 8
  * lines copied towards those due: lpic_due(pct) in NBB_S_SEND, all of them from NBB_S_SAVE on, none more after a
@@ -91,7 +96,8 @@ void lpic_end(void);
  * down from the Browser does not skip, nor its press), or at a mouse button (port 0xFADF bit 0 or 1 low); every code
  * of the ring is dropped. Then the screen is black (lpic_hide), and the splash stays while a key is down (kbd_st,
  * rows 0 to 9) for LPIC_SPLASH_WAIT frames at most, the frame of the end the first of them, the ring drained each
- * frame: the key that skipped does nothing else. Last kbd_flags as it was, the tilemap on again (TM_ON_80X32) and 0. */
+ * frame: the key that skipped does nothing else. Last kbd_flags as it was, the tilemap on again (TM_ON_80X32) and 0.
+ * A key still held after those LPIC_SPLASH_WAIT frames (1 s) reaches TRACKS, the screen after the splash. */
 uint8_t lpic_splash_begin(uint8_t choose);
 uint8_t lpic_splash_frame(void);
 

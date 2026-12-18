@@ -38,6 +38,9 @@ extern uint16_t host_cop[LPIC_COP_MAX];
  * instruction a HALT. */
 extern uint32_t host_cop_starts;
 extern uint8_t host_cop_start_ok;
+/* The Layer 2 clip window: the four values of NR 0x18 (x1, x2, y1, y2) at the index each write takes, which moves on
+ * after it (from 3 back to 0) and NR 0x1C bit 0 sets to 0 */
+extern uint8_t host_l2clip[4];
 /* Layer 2 at 256 x 192, one byte a pixel: host_l2 stands for banks 9 to 11 (pages 18 to 23, the install buffer,
  * LPIC_L2BANK), host_pic for banks 37 to 39 (pages 74 to 79, the picture, LPIC_BANK), filled by a test or by
  * shot_draw. host_page(p) is the 8 KB of page p of these as MMU slot 7 would show it, 0 for another page. */

@@ -293,6 +293,23 @@ static void test_show_hide(void)
     CHECK(lpic_present() == 1);
 }
 
+/* Layer 2 from its first pixel: no scroll (NR 0x16, NR 0x17, NR 0x71 all 0) and the clip window the whole 256 x 192
+ * (NR 0x18 x1 0, x2 255, y1 0, y2 191, from its first value: the index reset through NR 0x1C bit 0) */
+static void test_show_scroll_clip(void)
+{
+    static const uint8_t whole[4] = { 0, 255, 0, 191 };
+    uint8_t b;
+
+    for (b = 0; b < 2; b++) {
+        host_reg[0x16] = host_reg[0x17] = host_reg[0x71] = 0x55;
+        host_nr(0x18, 0x11);                 /* the clip index at 1, as something before may leave it */
+        memset(host_l2clip, 0x77, sizeof host_l2clip);
+        lpic_show(b ? LPIC_L2BANK : LPIC_BANK);
+        CHECK(host_reg[0x16] == 0 && host_reg[0x17] == 0 && host_reg[0x71] == 0);
+        CHECK(memcmp(host_l2clip, whole, sizeof whole) == 0);
+    }
+}
+
 static void test_dark(void)
 {
     uint8_t d = lpic_dark();
@@ -582,6 +599,7 @@ int main(void)
     RUN(test_bands_cap);
     RUN(test_pages_ok);
     RUN(test_show_hide);
+    RUN(test_show_scroll_clip);
     RUN(test_dark);
     RUN(test_clear_copy);
     RUN(test_copper);
