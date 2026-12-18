@@ -6,7 +6,7 @@
 
 Run by hand when the hero image changes; make never runs it (it needs Pillow). OUT is docs/images/
 nextbox-hero-256x192.png, which tools/gen_pic.py turns into the Layer 2 banks of the app. IN is scaled to 256 pixels
-wide (LANCZOS) and pasted, centred, on a 256 x 192 frame filled with the vertical gradient of the image itself (from
+wide (LANCZOS) and pasted at (0, 1), on a 256 x 192 frame filled with the vertical gradient of the image itself (from
 rgb(12,13,15) at the top to rgb(29,30,32) at the bottom). Each channel is cut to 3 bits (the 9-bit colours of the
 Next), the picture is quantised to 256 colours with Floyd-Steinberg dithering, and each palette entry is snapped to
 the exact 8-bit expansion of its RGB333 colour; an entry that comes out as 0xE3 (RRRGGGBB, the transparent colour of
@@ -52,7 +52,7 @@ def convert(src):
     for y in range(H):
         c = 12 + round(17 * y / (H - 1))
         d.line([(0, y), (W - 1, y)], fill=(c, c + 1, c + 3))
-    frame.paste(pic, (0, (H - pic.height) // 2))
+    frame.paste(pic, (0, 1))
     cut = frame.point(lambda v: (v >> 5) * 255 // 7)
     q = cut.quantize(256, dither=Image.Dither.FLOYDSTEINBERG)
     flat = (q.getpalette() + [0] * 768)[:768]
