@@ -33,6 +33,7 @@
 uint8_t host_mb[8192];
 uint8_t kbd_flags = KBD_F_NOTES;
 volatile uint16_t kbd_ticks;
+volatile uint8_t kbd_st[2 * KBD_ROWS];
 al_t app_link;
 uint8_t app_page = 77;
 uint8_t app_list_page = 78;

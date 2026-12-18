@@ -42,7 +42,6 @@
 
 #define PAL_CTRL_TM1    0x30      /* write the first tilemap palette, auto-increment; all layers on their first */
 #define ULA_OFF         0x80      /* NR 0x68 bit 7 */
-#define TM_ON_80X32     0xC0      /* NR 0x6B: on, 80 x 32, attributes, first palette, 4-bit tiles, 256 tiles */
 #define TM_BASE_OFF     0x00      /* tilemap at bank 5 + 0x0000 (0x4000) */
 #define TM_DEFS_OFF     0x20      /* definitions at bank 5 + 0x2000 (0x6000) */
 

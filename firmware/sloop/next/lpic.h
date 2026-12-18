@@ -15,6 +15,8 @@
 #define LPIC_L2BANK      9        /* the install buffer: banks 9 to 11 (pages 18 to 23), where the lines are copied */
 #define LPIC_FRAME_LINES 312      /* the copper lines of a frame: the bands cover 0 to 311 */
 #define LPIC_COP_MAX     512      /* the instructions of a copper list, the HALT included */
+#define LPIC_SPLASH_FRAMES 100    /* the frames (2 s) the splash shows the picture */
+#define LPIC_SPLASH_WAIT   50     /* the frames at most it stays black after, while a key is down */
 
 #define LPIC_C_BLACK  0x00        /* the fallback colour (NR 0x4A), RRRGGGBB */
 #define LPIC_C_RED    0xC0
@@ -67,16 +69,29 @@ uint8_t lpic_present(void);
 
 /* The install screen (lscreen.c lscreen_frame), a frame while it shows, with LV.ui, LV.step and LV.pct. Its first
  * frame (LV.shown 0; it sets it) sets the display up: Layer 2 off and the copper stopped (lpic_hide), the tilemap
- * over Layer 2 and the sprites off (NR 0x15 = 0x08), and whether the picture may use the install buffer: it is in
- * the build and no page the app took from NextZXOS is in it: the launch (LV.page), the mailbox (app_page), the
- * OPEN list (app_list_page), the bulk and file areas (mailbox.h mb_bulk, mb_file).
+ * over Layer 2 and the sprites off (NR 0x15 = 0x08), no line shown, and whether the picture may use the install
+ * buffer: it is in the build and no page the app took from NextZXOS is in it: the launch (LV.page), the mailbox
+ * (app_page), the OPEN list (app_list_page), the bulk and file areas (mailbox.h mb_bulk, mb_file).
  * The lead-in phase (lpic_phase) entered from another (the first frame of a launch, or a retry after a failure):
  * the buffer cleared to the darkest colour and Layer 2 shown from it, when the picture may use it. Then up to 8
  * lines copied towards those due: lpic_due(pct) in NBB_S_SEND, all of them from NBB_S_SAVE on, none more after a
- * failure. The question and NOTHING CHANGED show no Layer 2. Last the copper list of the phase (black when still). */
+ * failure. The question and NOTHING CHANGED show no Layer 2: it is off on each of their frames. Last the copper list
+ * of the phase (black when still). */
 void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct);
 /* Once the install screen is gone: lpic_hide, the layers as the app has them (NR 0x15 = 0x03), LV.shown 0. The
  * tile of the transparent cells stays: the next screen draws over every cell. */
 void lpic_end(void);
+
+/* The splash, at a release start (main.c, after launch_choose; bank 36 mapped). lpic_splash_begin: for choose
+ * LAUNCH_START and the picture in the build (lpic_present) the splash up and 1: the tilemap off (NR 0x6B = 0), the
+ * border black and the copper stopped (lpic_hide), Layer 2 on from the picture banks (lpic_show(LPIC_BANK)), the notes
+ * of the keys off (KBD_F_NOTES cleared, kbd_flags kept to restore); else 0 and nothing changed.
+ * lpic_splash_frame, once a frame after it: 1 while the splash stays. The picture ends after LPIC_SPLASH_FRAMES calls,
+ * at the first key press in the UI ring, or at a mouse button (port 0xFADF bit 0 or 1 low); every code of the ring is
+ * dropped. Then the screen is black (lpic_hide), and the splash stays while a key is down (kbd_st, rows 0 to 9) for
+ * LPIC_SPLASH_WAIT frames at most, the frame of the end the first of them, the ring drained each frame: the key
+ * that skipped does nothing else. Last kbd_flags as it was, the tilemap on again (TM_ON_80X32) and 0. */
+uint8_t lpic_splash_begin(uint8_t choose);
+uint8_t lpic_splash_frame(void);
 
 #endif

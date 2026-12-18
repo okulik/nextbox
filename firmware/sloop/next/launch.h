@@ -27,7 +27,9 @@
  *   with mb_alloc_page into LV.page (before kbd_start; resident: IDE_BANK pages RAM 7 into slot 6 while it runs, so
  *   no bank code may call it) -> kbd_start ... files_start -> launch_choose:
  *     LAUNCH_NONE    dev: nothing more; ENTER is REC, the status bar NO PI as before;
- *     LAUNCH_START   TRACKS at once;
+ *     LAUNCH_START   the splash (lpic.h: the picture for 2 s, black while the key that skipped it is down; bank 36,
+ *                    with an lframe each frame, so the start runs behind it), then TRACKS; with no picture in the
+ *                    build, TRACKS at once;
  *     LAUNCH_INSTALL, LAUNCH_ASK  the install screen, which blocks until launch_frame returns another value than
  *                    LAUNCH_SHOWN; then TRACKS.
  *   Each frame (the install screen, then the main loop): launch_frame (bank 35), then lscreen_frame (bank 36) with

@@ -10,7 +10,9 @@
  * The install screen (lpic_frame, lpic_end) keeps its state in lpic_ram.asm too: the lines shown (lpic_n), the phase
  * of the last frame (lpic_last), the place of the lead-in pattern (lpic_off, 0 to 27), the xorshift of the data bands
  * (lpic_seed) and whether the picture may use the install buffer (lpic_ok); the copper list of a frame is built in
- * lpic_cop, 1 KB at a fixed address in page 73 (lpic_ram.asm), not on the small stack.
+ * lpic_cop, 1 KB at a fixed address in page 73 (lpic_ram.asm), not on the small stack. The splash (lpic_splash_begin,
+ * lpic_splash_frame) keeps its own there: the frames counted (lpic_sp_n), whether the picture ended (lpic_sp_end) and
+ * kbd_flags as it was (lpic_sp_flags). It reads the mouse buttons port itself (host_mouse_b on the host).
  *
  * zsdcc: the table of the colours is walked by a pointer (a banked address split into bytes is refused by z80asm,
  * docs/next-memory.md); no division or modulo (library code would go resident). No apostrophes in this file (z88dk
@@ -26,6 +28,8 @@
 #include "lpic.h"
 #include "mailbox.h"              /* mb_bulk, mb_file */
 #include "nextbox_pic.h"          /* after the pragmas: NB_PIC_RGB in this bank */
+#include "kbd.h"                  /* nr_write; the splash: kbd_flags, kbd_st, kbd_ui_pop */
+#include "scr.h"                  /* TM_ON_80X32 */
 
 #define LP_HOME   73              /* the page of slot 7 while bank 36 runs: its second half */
 #define LP_PAGE_N 6               /* the 8 KB pages of a picture: 3 banks, 32 lines a page */
@@ -35,10 +39,11 @@
 
 extern uint8_t app_page, app_list_page;   /* main.c (resident): the mailbox page, the OPEN list page */
 #ifdef __SDCC
-#include "kbd.h"                  /* nr_write */
 #define LP_NR(r, v) nr_write(r, v)
+__sfr __banked __at 0xFADF LP_MOUSE_B;    /* the mouse buttons (mouse.h), active low */
 extern uint8_t lpic_buf[256], lpic_run;
 extern uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
+extern uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags;
 extern uint16_t lpic_seed;
 extern uint16_t lpic_cop[LPIC_COP_MAX];
 
@@ -51,8 +56,11 @@ static uint8_t *lp_map(uint8_t page)      /* page in MMU slot 7 (0xE000) */
 void host_nr(uint8_t reg, uint8_t val);
 uint8_t *host_page(uint8_t page);
 #define LP_NR(r, v) host_nr(r, v)
+extern uint8_t host_mouse_b;
+#define LP_MOUSE_B host_mouse_b
 static uint8_t lpic_buf[256], lpic_run;
 static uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
+static uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags;
 static uint16_t lpic_seed;
 static uint16_t lpic_cop[LPIC_COP_MAX];
 
@@ -261,10 +269,13 @@ void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct)
                             lpic_pages_ok(&app_list_page, 1) && lpic_pages_ok(mb_bulk, 2) &&
                             lpic_pages_ok(mb_file, 3));
         lpic_last = LPIC_OFF;
+        lpic_n = 0;
         lpic_off = 0;
         lpic_seed = 1;
         LV.shown = 1;
     }
+    if (ui == LV_ASK || ui == LV_KEPT)
+        LP_NR(0x69, 0x00);        /* the question and NOTHING CHANGED: no Layer 2, whatever came before */
     if (ph == LPIC_LEADIN && lpic_last != LPIC_LEADIN) {   /* the first frame of a launch, or a retry */
         lpic_n = 0;
         if (lpic_ok) {
@@ -296,4 +307,45 @@ void lpic_end(void)
     lpic_hide();
     LP_NR(0x15, 0x03);            /* the layers as the app sets them: sprites on, over the border */
     LV.shown = 0;
+}
+
+uint8_t lpic_splash_begin(uint8_t choose)
+{
+    if (choose != LAUNCH_START || !lpic_present())
+        return 0;
+    LP_NR(0x6B, 0x00);            /* the tilemap off: the picture alone */
+    lpic_hide();                  /* the border black, the copper stopped */
+    lpic_show(LPIC_BANK);         /* the picture banks themselves: nothing copied */
+    lpic_sp_flags = kbd_flags;
+    kbd_flags &= (uint8_t)~KBD_F_NOTES;     /* a key that skips sends no note */
+    lpic_sp_n = 0;
+    lpic_sp_end = 0;
+    return 1;
+}
+
+uint8_t lpic_splash_frame(void)
+{
+    uint8_t c, r;
+
+    if (!lpic_sp_end) {
+        c = 0;
+        while ((r = kbd_ui_pop()) != 0xFF)
+            if (!(r & 0x80))
+                c = 1;            /* a press; a release (of a key held from before) is no skip */
+        if (!c && (LP_MOUSE_B & 3) == 3 && ++lpic_sp_n < LPIC_SPLASH_FRAMES)
+            return 1;
+        lpic_hide();              /* the end: black */
+        lpic_sp_end = 1;
+        lpic_sp_n = 0;
+    }
+    for (r = 0; r < KBD_ROWS; r++)          /* the rows first, then the ring: an up row has its release there */
+        if (kbd_held(r))
+            break;
+    while (kbd_ui_pop() != 0xFF)
+        ;
+    if (r < KBD_ROWS && lpic_sp_n++ < LPIC_SPLASH_WAIT)
+        return 1;
+    kbd_flags = lpic_sp_flags;
+    LP_NR(0x6B, TM_ON_80X32);
+    return 0;
 }

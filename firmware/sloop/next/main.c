@@ -102,6 +102,7 @@
 #include "pages.h"               /* pages_go, pages_follow, pages_hit, pages_point: the page screens */
 #include "home.h"                /* home_open, HOME_KL: S+BREAK HOME */
 #include "launch.h"              /* the launch of a release: banks 25, 35 and 36 */
+#include "lpic.h"                /* the splash at a release start: bank 36 */
 #include "nb_release.h"          /* NB_FWID: the firmware id of mb_open */
 
 /* The stack, the heaps and the org of the shared page: the pragma output lines of zpragma.inc (the link) */
@@ -624,10 +625,20 @@ int main(void)
     screen_bank(SB_FILES);
     files_start();               /* the temp files recovered, SETTINGS.CFG read (files.h) */
     screen_bank(SB_LAUNCH);
-    if (launch_choose() >= LAUNCH_INSTALL)
+    n = launch_choose();
+    if (n >= LAUNCH_INSTALL)
         do                       /* the install screen: it blocks */
             frame_wait();
         while (lframe(0) == LAUNCH_SHOWN);
+    else {                       /* a start (lpic_splash_begin takes no other) */
+        screen_bank(SB_LSCREEN);
+        if (lpic_splash_begin(n))
+            do {                 /* the splash (lpic.h): the start runs behind it */
+                frame_wait();
+                lframe(0);
+                screen_bank(SB_LSCREEN);
+            } while (lpic_splash_frame());
+    }
     mouse_init();                /* the pointer hidden until the mouse moves (mouse.h) */
     draw(0, 1);
 

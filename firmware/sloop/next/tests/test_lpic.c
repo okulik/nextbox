@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "t.h"
+#include "kbd.h"
 #include "nbboot.h"
 #include "../launch.h"
 #include "../lpic.h"
@@ -16,6 +17,26 @@
 lv_t launch_lv;
 uint8_t app_page, app_list_page;
 uint8_t mb_bulk[2], mb_file[3];
+
+/* What the splash reads (kbd.asm owns them on the Next): the flags, the debounced rows, the UI key ring */
+uint8_t kbd_flags;
+volatile uint8_t kbd_st[2 * KBD_ROWS];
+static uint8_t ring[64];
+static unsigned ring_in, ring_out;
+
+uint8_t kbd_ui_pop(void)
+{
+    return ring_out == ring_in ? 0xFF : ring[ring_out++ % sizeof ring];
+}
+
+static void push(uint8_t code)            /* a key change as the interrupt makes it: its code, then its row bit */
+{
+    ring[ring_in++ % sizeof ring] = code;
+    if (code & 0x80)
+        kbd_st[2 * ((code & 0x7F) >> 3) + 1] &= (uint8_t)~(1 << (code & 7));
+    else
+        kbd_st[2 * (code >> 3) + 1] |= (uint8_t)(1 << (code & 7));
+}
 
 static void test_line_is_permutation(void)
 {
@@ -349,6 +370,166 @@ static void test_copper(void)
     lpic_hide();
 }
 
+
+/* The first frame of the install screen counts the lines shown from 0, whatever an earlier screen left */
+static void test_frame_first_counts_from_zero(void)
+{
+    int y, x, i;
+
+    for (y = 0; y < LPIC_LINES; y++)
+        for (x = 0; x < 256; x++)
+            host_pic[y][x] = (uint8_t)(x ^ y);
+    memset(&launch_lv, 0, sizeof launch_lv);
+    lpic_frame(LV_INSTALL, NBB_S_IDLE, 0);
+    for (i = 0; i < 3; i++)
+        lpic_frame(LV_INSTALL, NBB_S_SAVE, 0);         /* 24 lines shown */
+    lpic_end();
+    memset(host_l2, 0xAB, sizeof host_l2);
+    lpic_frame(LV_INSTALL, NBB_S_SAVE, 0);             /* a first frame that is no lead-in */
+    CHECK(memcmp(host_l2[lpic_line(0)], host_pic[lpic_line(0)], 256) == 0);
+    CHECK(memcmp(host_l2[lpic_line(7)], host_pic[lpic_line(7)], 256) == 0);
+    CHECK(host_l2[lpic_line(8)][0] == 0xAB && host_l2[lpic_line(24)][0] == 0xAB);
+    lpic_end();
+}
+
+/* The question and NOTHING CHANGED show no Layer 2, on any frame */
+static void test_frame_question_no_layer2(void)
+{
+    memset(&launch_lv, 0, sizeof launch_lv);
+    lpic_frame(LV_INSTALL, NBB_S_IDLE, 0);
+    CHECK(host_reg[0x69] == 0x80);
+    lpic_frame(LV_ASK, NBB_S_IDLE, 0);                  /* not a first frame */
+    CHECK(host_reg[0x69] == 0);
+    host_reg[0x69] = 0x80;
+    lpic_frame(LV_KEPT, NBB_S_IDLE, 0);
+    CHECK(host_reg[0x69] == 0);
+    host_reg[0x69] = 0x80;
+    lpic_frame(LV_ASK, NBB_S_IDLE, 0);
+    CHECK(host_reg[0x69] == 0);
+    lpic_end();
+}
+
+static void splash_fresh(void)
+{
+    ring_in = ring_out = 0;
+    memset((void *)kbd_st, 0, sizeof kbd_st);
+    host_mouse_b = 0xFF;
+    kbd_flags = KBD_F_NOTES | KBD_F_CLICK;
+    host_reg[0x6B] = 0xC0;                              /* the display as scr_init and TRACKS have it */
+    host_reg[0x69] = 0;
+    host_reg[0x12] = 8;
+    host_reg[0x4A] = 0x55;
+    host_reg[0x62] = 0xC0;
+}
+
+/* No splash but at a release start: nothing changed */
+static void test_splash_only_at_a_start(void)
+{
+    static const uint8_t C[] = { LAUNCH_NONE, LAUNCH_INSTALL, LAUNCH_ASK, 4, 0xFF };
+    uint8_t before[256];
+    unsigned i;
+
+    for (i = 0; i < sizeof C; i++) {
+        splash_fresh();
+        memcpy(before, host_reg, sizeof before);
+        CHECK(lpic_splash_begin(C[i]) == 0);
+        CHECK(memcmp(before, host_reg, sizeof before) == 0);
+        CHECK(kbd_flags == (KBD_F_NOTES | KBD_F_CLICK));
+    }
+}
+
+/* At a start: the picture alone (no tilemap) from its banks, the border black, no notes; 2 s (100 frames), then the
+ * tilemap and the notes back, Layer 2 off */
+static void test_splash_two_seconds(void)
+{
+    int f, ok = 1;
+
+    splash_fresh();
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    CHECK(host_reg[0x6B] == 0 && host_reg[0x12] == LPIC_BANK && host_reg[0x69] == 0x80);
+    CHECK(host_reg[0x4A] == 0 && host_reg[0x62] == 0);
+    CHECK(memcmp(host_l2pal, NB_PIC_RGB, NB_PIC_NCOL * sizeof NB_PIC_RGB[0]) == 0);
+    CHECK(kbd_flags == KBD_F_CLICK);
+    for (f = 1; f < LPIC_SPLASH_FRAMES; f++)
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0x80 && host_reg[0x6B] == 0;
+    CHECK(ok && kbd_flags == KBD_F_CLICK);
+    CHECK(lpic_splash_frame() == 0);
+    CHECK(host_reg[0x6B] == TM_ON_80X32 && host_reg[0x6B] == 0xC0 && host_reg[0x69] == 0 && host_reg[0x62] == 0);
+    CHECK(kbd_flags == (KBD_F_NOTES | KBD_F_CLICK));
+    CHECK(LPIC_SPLASH_FRAMES == 100);
+}
+
+/* A key ends the picture at once and does nothing else: the screen stays black while it is down, its codes are
+ * dropped, the notes come back once it is up */
+static void test_splash_key_skips(void)
+{
+    int f, ok = 1;
+
+    splash_fresh();
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    push(0x83);                                         /* a release (a key held from before): not a skip */
+    for (f = 1; f < 10; f++)
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0x80;
+    CHECK(ok);
+    push(1 << 3 | 0);                                   /* A down (row 1, bit 0) */
+    CHECK(lpic_splash_frame() == 1);
+    CHECK(host_reg[0x69] == 0 && host_reg[0x6B] == 0 && host_reg[0x4A] == 0 && kbd_flags == KBD_F_CLICK);
+    for (f = 0; f < 20; f++)
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0 && kbd_flags == KBD_F_CLICK;
+    CHECK(ok && kbd_ui_pop() == 0xFF);
+    push(0x80 | 1 << 3 | 0);                            /* A up */
+    CHECK(lpic_splash_frame() == 0);
+    CHECK(kbd_ui_pop() == 0xFF);
+    CHECK(kbd_flags == (KBD_F_NOTES | KBD_F_CLICK) && host_reg[0x6B] == 0xC0 && host_reg[0x69] == 0);
+}
+
+/* A key that stays down (or a row that reads held): black for 50 frames at most, then on */
+static void test_splash_stuck_key(void)
+{
+    int f, ok = 1;
+
+    splash_fresh();
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    CHECK(lpic_splash_frame() == 1);
+    push(KBD_ROW_B1 << 3 | 4);                         /* a key of NR 0xB1 */
+    CHECK(lpic_splash_frame() == 1 && host_reg[0x69] == 0);
+    for (f = 1; f < LPIC_SPLASH_WAIT; f++) {
+        if (f == 20)
+            push(5 << 3 | 2);                          /* another key: dropped */
+        ok &= lpic_splash_frame() == 1;
+    }
+    CHECK(ok && kbd_flags == KBD_F_CLICK);
+    CHECK(lpic_splash_frame() == 0);
+    CHECK(kbd_ui_pop() == 0xFF);
+    CHECK(kbd_flags == (KBD_F_NOTES | KBD_F_CLICK) && host_reg[0x6B] == 0xC0 && host_reg[0x69] == 0);
+    CHECK(LPIC_SPLASH_WAIT == 50);
+}
+
+/* A mouse button ends the picture: bit 0 or 1 of port 0xFADF low; 0xFF (nothing there) and 0x0F (a KS3 without a
+ * mouse) are none, nor is the wheel */
+static void test_splash_mouse(void)
+{
+    static const uint8_t NONE[] = { 0xFF, 0x0F, 0x3F, 0xA3 }, BTN[] = { 0xFE, 0xFD, 0x0E, 0x0D, 0xFC };
+    unsigned i;
+    int ok = 1;
+
+    splash_fresh();
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    for (i = 0; i < sizeof NONE; i++) {
+        host_mouse_b = NONE[i];
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0x80;
+    }
+    CHECK(ok);
+    for (i = 0; i < sizeof BTN; i++) {
+        splash_fresh();
+        CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+        CHECK(lpic_splash_frame() == 1);
+        host_mouse_b = BTN[i];
+        CHECK(lpic_splash_frame() == 0);              /* no key down: on at once */
+        CHECK(host_reg[0x69] == 0 && host_reg[0x6B] == 0xC0 && kbd_flags == (KBD_F_NOTES | KBD_F_CLICK));
+    }
+}
+
 int main(void)
 {
     RUN(test_line_is_permutation);
@@ -363,5 +544,12 @@ int main(void)
     RUN(test_dark);
     RUN(test_clear_copy);
     RUN(test_copper);
+    RUN(test_frame_first_counts_from_zero);
+    RUN(test_frame_question_no_layer2);
+    RUN(test_splash_only_at_a_start);
+    RUN(test_splash_two_seconds);
+    RUN(test_splash_key_skips);
+    RUN(test_splash_stuck_key);
+    RUN(test_splash_mouse);
     T_DONE();
 }

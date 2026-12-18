@@ -20,6 +20,8 @@
 
 #define SCR_W 80
 #define SCR_H 32
+#define TM_ON_80X32 0xC0      /* NR 0x6B as scr_init sets it: on, 80 x 32, attributes, first palette, 4-bit tiles,
+                                 256 tiles (the splash of lpic.c turns the tilemap off and back on) */
 
 /* Character codes for the drawing calls (z88dk sources hold no character literals: no apostrophes) */
 #define CH_SPACE 32

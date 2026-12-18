@@ -54,6 +54,7 @@ uint32_t host_cop_starts;
 uint8_t host_cop_start_ok;
 uint8_t host_l2[LPIC_LINES][256];
 uint8_t host_pic[LPIC_LINES][256];
+uint8_t host_mouse_b = 0xFF;
 
 void host_nr(uint8_t reg, uint8_t val)
 {
