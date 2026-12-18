@@ -6,7 +6,8 @@
  *   - SB_LAUNCH (bank 35, launch.c): the state machine of nbboot.c, with uart.c, nbboot_next.c and proto/nbver.c
  *     included at the end of launch.c; at most 8 KB (mapcheck), as MMU slot 7 is the window of nbboot_next.c onto the
  *     boot and ring pages;
- *   - SB_LSCREEN (bank 36, lscreen.c): the texts of spec 7 and the install screen, drawn through scr.h; at most 8 KB;
+ *   - SB_LSCREEN (bank 36, lscreen.c, lpic.c): the texts of spec 7 and the install screen, drawn through scr.h, its
+ *     picture and border stripes through lpic.c; at most 8 KB;
  *   - and after the launch the files step, SB_LFILES (bank 25, lfiles.c, below).
  * They meet in the launch block LV (lv_t below), at a fixed address in bank 5 (LV_ADDR, 0x5400, under the IM2 jump at
  * 0x5757, docs/next-memory.md), which no bank swap hides: bank 35 copies the few bytes of nbb a screen shows into it,
@@ -109,12 +110,12 @@
  * with those names, in its order (launch.c copies them as one). */
 typedef struct {
     uint8_t ui;               /* LV_* */
-    uint8_t full;             /* the install screen is drawn whole next (the header too) */
+    uint8_t full;             /* the install screen is drawn whole next (every cell) */
     uint8_t dirty;            /* something shown changed: the install screen draws its lines again */
     uint8_t tag;              /* launch_bg: 2..254, a new value at each change of the status text */
     uint8_t hold;             /* LV_LINKED: frames the warning of NB-E10 stays in the status bar */
-    uint8_t logo;             /* the colours of the logo are in the style PAL_MSG (lscreen.c): the default styles
-                                 come back once the install screen is gone */
+    uint8_t shown;            /* the install screen set the display up (lpic.c lpic_frame): lpic_end restores it
+                                 once the screen is gone */
     uint8_t files;            /* the files step (lfiles.c): LV_F_* */
     uint8_t page[LAUNCH_REL]; /* the pages main took (mb_alloc_page, 0xFF none): page[LAUNCH_REL - 1] the boot page,
                                  the others the ring */
@@ -178,8 +179,8 @@ uint8_t lfiles_frame(uint8_t filebusy) __z88dk_fastcall;
 
 /* ---- bank 36 (lscreen.c) ---- */
 
-/* A frame, from main, with what launch_frame returned: lscreen_draw while the install screen shows, else
- * lscreen_status(r) */
+/* A frame, from main, with what launch_frame returned: lscreen_draw and lpic_frame while the install screen shows,
+ * else lpic_end once if it showed, and lscreen_status(r) */
 void lscreen_frame(uint8_t r) __z88dk_fastcall;
 
 /* The status text for tag (launch_bg): 0 none; 1 NO PI; else the text of the launch (spec 7, the status bar

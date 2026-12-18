@@ -7,6 +7,11 @@
  * the second half of the bank, back after it. On the host the same code writes host_nr and reads host_page
  * (tests/scr_host.c).
  *
+ * The install screen (lpic_frame, lpic_end) keeps its state in lpic_ram.asm too: the lines shown (lpic_n), the phase
+ * of the last frame (lpic_last), the place of the lead-in pattern (lpic_off, 0 to 27), the xorshift of the data bands
+ * (lpic_seed) and whether the picture may use the install buffer (lpic_ok); the copper list of a frame is built in
+ * lpic_cop, 1 KB at a fixed address in page 73 (lpic_ram.asm), not on the small stack.
+ *
  * zsdcc: the table of the colours is walked by a pointer (a banked address split into bytes is refused by z80asm,
  * docs/next-memory.md); no division or modulo (library code would go resident). No apostrophes in this file (z88dk
  * pragma pre-pass). */
@@ -23,10 +28,18 @@
 
 #define LP_HOME   73              /* the page of slot 7 while bank 36 runs: its second half */
 #define LP_PAGE_N 6               /* the 8 KB pages of a picture: 3 banks, 32 lines a page */
+#define LP_OFF_STEP 5             /* the lead-in moves 5 lines a frame, its pattern 28 lines long */
+#define LP_OFF_LEN  28
+#define LP_COPY_MAX 8             /* the lines copied in a frame at most */
+
+extern uint8_t app_page, app_list_page;   /* main.c (resident): the mailbox page, the OPEN list page */
 #ifdef __SDCC
 #include "kbd.h"                  /* nr_write */
 #define LP_NR(r, v) nr_write(r, v)
 extern uint8_t lpic_buf[256], lpic_run;
+extern uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
+extern uint16_t lpic_seed;
+extern uint16_t lpic_cop[LPIC_COP_MAX];
 
 static uint8_t *lp_map(uint8_t page)      /* page in MMU slot 7 (0xE000) */
 {
@@ -38,6 +51,9 @@ void host_nr(uint8_t reg, uint8_t val);
 uint8_t *host_page(uint8_t page);
 #define LP_NR(r, v) host_nr(r, v)
 static uint8_t lpic_buf[256], lpic_run;
+static uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
+static uint16_t lpic_seed;
+static uint16_t lpic_cop[LPIC_COP_MAX];
 
 static uint8_t *lp_map(uint8_t page)
 {
@@ -231,4 +247,51 @@ uint8_t lpic_present(void)
 #else
     return 0;
 #endif
+}
+
+void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct)
+{
+    uint8_t ph = lpic_phase(ui, step), due, k;
+
+    if (!LV.shown) {              /* the first frame: from a display as the app leaves it */
+        lpic_hide();
+        LP_NR(0x15, 0x08);        /* the tilemap over Layer 2, the sprites off */
+        lpic_ok = (uint8_t)(lpic_present() && lpic_pages_ok(LV.page, LAUNCH_REL) && lpic_pages_ok(&app_page, 1) &&
+                            lpic_pages_ok(&app_list_page, 1));
+        lpic_last = LPIC_OFF;
+        lpic_off = 0;
+        lpic_seed = 1;
+        LV.shown = 1;
+    }
+    if (ph == LPIC_LEADIN && lpic_last != LPIC_LEADIN) {   /* the first frame of a launch, or a retry */
+        lpic_n = 0;
+        if (lpic_ok) {
+            lpic_clear();
+            lpic_show(LPIC_L2BANK);
+        }
+    }
+    if (lpic_ok && ui == LV_INSTALL) {
+        if (step == NBB_S_SEND)
+            due = lpic_due(pct);
+        else if (step >= NBB_S_SAVE && step != NBB_S_FAIL)
+            due = LPIC_LINES;     /* whole: COPY counts its own percentage from 0 */
+        else
+            due = lpic_n;         /* the lead-in (0), a failure (as far as it got) */
+        for (k = 0; k < LP_COPY_MAX && lpic_n < due; k++)
+            lpic_copy(lpic_line(lpic_n++));
+    }
+    lpic_copper(lpic_cop, lpic_bands(ph, lpic_off, &lpic_seed, lpic_cop));
+    if (ph == LPIC_LEADIN) {
+        lpic_off += LP_OFF_STEP;
+        if (lpic_off >= LP_OFF_LEN)
+            lpic_off -= LP_OFF_LEN;
+    }
+    lpic_last = ph;
+}
+
+void lpic_end(void)
+{
+    lpic_hide();
+    LP_NR(0x15, 0x03);            /* the layers as the app sets them: sprites on, over the border */
+    LV.shown = 0;
 }

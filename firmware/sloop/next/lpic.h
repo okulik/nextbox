@@ -65,4 +65,17 @@ void lpic_copper(const uint16_t *cop, uint16_t n);
 /* 1 when the picture is in the build (LPIC_PICTURE: banks 37 to 39 in the NEX), else 0. */
 uint8_t lpic_present(void);
 
+/* The install screen (lscreen.c lscreen_frame), a frame while it shows, with LV.ui, LV.step and LV.pct. Its first
+ * frame (LV.shown 0; it sets it) sets the display up: Layer 2 off and the copper stopped (lpic_hide), the tilemap
+ * over Layer 2 and the sprites off (NR 0x15 = 0x08), and whether the picture may use the install buffer: it is in
+ * the build and no page of the launch (LV.page), the mailbox (app_page) or the OPEN list (app_list_page) is in it.
+ * The lead-in phase (lpic_phase) entered from another (the first frame of a launch, or a retry after a failure):
+ * the buffer cleared to the darkest colour and Layer 2 shown from it, when the picture may use it. Then up to 8
+ * lines copied towards those due: lpic_due(pct) in NBB_S_SEND, all of them from NBB_S_SAVE on, none more after a
+ * failure. The question and NOTHING CHANGED show no Layer 2. Last the copper list of the phase (black when still). */
+void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct);
+/* Once the install screen is gone: lpic_hide, the layers as the app has them (NR 0x15 = 0x03), LV.shown 0. The
+ * tile of the transparent cells stays: the next screen draws over every cell. */
+void lpic_end(void);
+
 #endif

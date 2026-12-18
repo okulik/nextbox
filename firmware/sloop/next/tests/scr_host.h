@@ -17,11 +17,11 @@ extern const scr_style_t *host_styles;   /* the table of the last scr_styles (sc
 extern uint16_t host_art[4];             /* the greys of the art tiles, ART_G1 .. ART_G4, as loaded last: those of
                                           * today by scr_styles, a theme its own after it (theme.h) */
 extern uint8_t host_tdef[256][32];       /* the tile definitions: the art of scr_init, those a screen writes */
-/* The tilemap palette as written outside scr_styles (the logo of ABOUT and of the install screen): host_nr takes the
- * palette writes of the Next, NR 0x43 (bits 6..4 011: the first tilemap palette, scr.c PAL_CTRL_TM1), NR 0x40 the
- * index (style << 4 | colour), NR 0x44 a colour in two bytes (RRRGGGBB, then the low blue bit), the index moving on
- * after the second; other palettes change nothing there. host_palx[i] is the colour of index i where
- * host_palx_on[i]; scr_styles clears both, as it writes the whole palette on the Next. */
+/* The tilemap palette as written outside scr_styles (the logo of ABOUT): host_nr takes the palette writes of the
+ * Next, NR 0x43 (bits 6..4 011: the first tilemap palette, scr.c PAL_CTRL_TM1), NR 0x40 the index (style << 4 |
+ * colour), NR 0x44 a colour in two bytes (RRRGGGBB, then the low blue bit), the index moving on after the second;
+ * other palettes change nothing there. host_palx[i] is the colour of index i where host_palx_on[i]; scr_styles clears
+ * both, as it writes the whole palette on the Next. */
 extern uint16_t host_palx[256];
 extern uint8_t host_palx_on[256];
 void host_nr(uint8_t reg, uint8_t val);

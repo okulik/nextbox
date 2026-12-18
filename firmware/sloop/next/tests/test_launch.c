@@ -20,7 +20,7 @@
 #include "mailbox.h"
 #include "pages.h"
 #include "nb_release.h"
-#include "nextbox_logo.h"
+#include "nextbox_pic.h"
 #include "../../../../platform/proto/nbnx.h"
 #include "../../../../platform/proto/nbver.h"
 #include "../../proto/sloop_cmd.h"
@@ -35,6 +35,7 @@ uint8_t kbd_flags = KBD_F_NOTES;
 volatile uint16_t kbd_ticks;
 al_t app_link;
 uint8_t app_page = 77;
+uint8_t app_list_page = 78;
 uint16_t app_launch_ms;
 uint8_t pg_banks[PG_NEX_BANKS];
 const uint8_t *mb_nex_banks;
@@ -193,6 +194,23 @@ static void clear(void)
     host_cells = 0;
 }
 
+/* The registers and Layer 2 of lpic.c (scr_host.c): the registers 0, the copper list empty, the install buffer all
+ * L2_MARK (no line copied yet, nor cleared), the picture a pattern in which no line is one colour */
+#define L2_MARK 0x5A
+
+static void pic_fresh(void)
+{
+    int y, x;
+
+    memset(host_reg, 0, sizeof host_reg);
+    memset(host_cop, 0, sizeof host_cop);
+    host_cop_starts = 0;
+    memset(host_l2, L2_MARK, sizeof host_l2);
+    for (y = 0; y < LPIC_LINES; y++)
+        for (x = 0; x < 256; x++)
+            host_pic[y][x] = (uint8_t)(y + 3 * x + 1);
+}
+
 static void fresh(void)
 {
     memset(&nbb, 0xA5, sizeof nbb);                 /* bank 5 as the NEX loader left it: launch_mode clears both */
@@ -223,7 +241,10 @@ static void fresh(void)
     nr7f_n = 0;
     ring_n = ring_i = 0;
     host_mb[NBNX_OFF_FLAGS] = NBNX_FLAG_DEV;   /* as mb_open leaves it */
+    app_page = 77;
+    app_list_page = 78;
     clear();
+    pic_fresh();
 }
 
 /* The pages main takes after launch_mode, n of them (the others 0xFF: NextZXOS had none), as main.c does: the
@@ -246,7 +267,18 @@ static uint8_t release(uint8_t m)
     return launch_choose();
 }
 
-/* The text of row y from x, the trailing spaces cut */
+/* The install screen (lscreen.c; its places are not in launch.h): every cell the transparent tile LS_TCLEAR but the
+ * panel, rows LS_BOT - n to LS_BOT - 1 for a panel of n rows, cells LS_X to LS_X + LS_W - 1 (over the picture), the
+ * lines from LS_X; at most LS_NMAX rows */
+#define LS_TCLEAR 255
+#define LS_X      8
+#define LS_W      64
+#define LS_BOT    28
+#define LS_NMAX   5
+#define VLINE     "NEXTBOX " NB_VERSION_UC   /* the first line while it installs */
+#define NR(r, v)  ((uint16_t)((v) << 8 | (r)))
+
+/* The text of row y from x, the transparent cells as spaces, the trailing spaces cut */
 static const char *rowtext(uint8_t y)
 {
     static char b[SCR_W + 1];
@@ -254,17 +286,51 @@ static const char *rowtext(uint8_t y)
 
     memcpy(b, host_row(y), SCR_W);
     b[SCR_W] = 0;
+    for (n = 0; n < SCR_W; n++)
+        if (host_ch[y][n] == LS_TCLEAR)
+            b[n] = ' ';
     for (n = SCR_W; n > 0 && b[n - 1] == ' '; n--)
         b[n - 1] = 0;
     return b;
 }
 
-/* The text of row y from column 2, where the lines of the install screen start ("" for a blank row) */
+/* The text of row y from column LS_X, where the lines of the install screen start ("" for a blank row) */
 static const char *line(uint8_t y)
 {
     const char *r = rowtext(y);
 
-    return strlen(r) > 2 ? r + 2 : "";
+    return strlen(r) > LS_X ? r + LS_X : "";
+}
+
+/* Line i of a panel of n rows */
+static const char *pline(int n, int i)
+{
+    return line((uint8_t)(LS_BOT - n + i));
+}
+
+/* The style of line i of a panel of n rows (its first cell) */
+static uint8_t ppal(int n, int i)
+{
+    return host_pal[LS_BOT - n + i][LS_X];
+}
+
+/* 1 when the screen is the panel of n rows and nothing else: tile LS_TCLEAR defined all transparent (index 15 in
+ * every pixel), in every cell outside the panel; in the panel, glyphs only (the font on the style background) */
+static int panel_ok(int n)
+{
+    int ok = 1, y, x, in;
+
+    for (x = 0; x < 32; x++)
+        ok &= host_tdef[LS_TCLEAR][x] == 0xFF;
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++) {
+            in = y >= LS_BOT - n && y < LS_BOT && x >= LS_X && x < LS_X + LS_W;
+            ok &= in ? host_ch[y][x] < TL_FIRST : host_ch[y][x] == LS_TCLEAR;
+        }
+    if (!ok)
+        for (y = LS_BOT - LS_NMAX; y < LS_BOT; y++)
+            printf("  panel %d, row %d: %s\n", n, y, rowtext((uint8_t)y));
+    return ok;
 }
 
 /* 1 when some row of the screen reads s (from its first non-space cell) */
@@ -317,93 +383,6 @@ static uint8_t iframe(void)
 static const char *bg(uint8_t filebusy)
 {
     return lframe(filebusy) ? LV.status : 0;
-}
-
-/* The header of the install screens (lscreen.c, as ABOUT): the logo, NEXTBOX at 2 x, the version, the rule. Its
- * places and tiles as lscreen.c has them (they are not in launch.h) */
-#define LS_LOGO_X 2
-#define LS_LOGO_Y 1
-#define LS_NAME_X 16
-#define LS_NAME_Y 1
-#define LS_VER_X  16
-#define LS_VER_Y  4
-#define LS_RULE_Y 8
-#define LS_Y0     10
-#define LS_Y1     12
-#define LS_Y2     14
-#define LS_Y3     15
-#define LS_KEYS_Y 30
-#define LS_TNAME  164
-#define LS_TLOGO  (256 - NB_LOGO_NT)
-#define NR(r, v)  ((uint16_t)((v) << 8 | (r)))
-
-/* "VERSION " and the version, cut at 40 characters */
-static const char *ver_line(void)
-{
-    static char b[64];
-
-    snprintf(b, sizeof b, "%.40s", "VERSION " NB_VERSION_UC);
-    return b;
-}
-
-/* 1 when the screen shows the header: the logo (its tiles defined), NEXTBOX at 2 x, the version on row 4, the rule
- * on row 8, and nothing else above row 10 */
-static int header_ok(void)
-{
-    static const char NAME[] = "NEXTBOX", KINDS[] = "NEXTBO";
-    int ok = 1, r, i, x, j, k;
-    uint8_t want;
-
-    for (r = 0; r < NB_LOGO_H; r++)
-        for (i = 0; i < NB_LOGO_W; i++)
-            ok &= host_ch[LS_LOGO_Y + r][LS_LOGO_X + i] == LS_TLOGO + NB_LOGO_MAP[NB_LOGO_W * r + i] &&
-                  host_pal[LS_LOGO_Y + r][LS_LOGO_X + i] == PAL_MSG;
-    for (i = 0; i < NB_LOGO_NT; i++)
-        ok &= !memcmp(host_tdef[LS_TLOGO + i], NB_LOGO_TILES + 32 * i, 32);
-    for (k = 0; k < 6; k++)
-        ok &= host_glyph[LS_TNAME + 4 * k] == (uint8_t)KINDS[k];
-    for (r = 0; r < 2; r++)
-        for (i = 0; i < 7; i++) {
-            for (j = 0; NAME[j] != NAME[i]; j++)
-                ;
-            want = (uint8_t)(LS_TNAME + 4 * j + 2 * r);   /* the second X: the tiles of the first */
-            x = LS_NAME_X + 2 * i;
-            ok &= host_ch[LS_NAME_Y + r][x] == want && host_ch[LS_NAME_Y + r][x + 1] == want + 1;
-            ok &= host_pal[LS_NAME_Y + r][x] == PAL_WHITE && host_pal[LS_NAME_Y + r][x + 1] == PAL_WHITE;
-        }
-    ok &= !strcmp(rowtext(LS_VER_Y) + LS_VER_X, ver_line()) && host_pal[LS_VER_Y][LS_VER_X] == PAL_G4;
-    for (x = 0; x < SCR_W; x++)
-        ok &= host_ch[LS_RULE_Y][x] == TL_RULE && host_pal[LS_RULE_Y][x] == PAL_WHITE;
-    for (r = 0; r < LS_Y0; r++)                         /* nothing else */
-        for (x = 0; x < SCR_W; x++) {
-            if (r == LS_RULE_Y || (r == LS_VER_Y && x >= LS_VER_X && x < LS_VER_X + (int)strlen(ver_line())))
-                continue;
-            if (r >= LS_LOGO_Y && r < LS_LOGO_Y + NB_LOGO_H && x >= LS_LOGO_X && x < LS_LOGO_X + NB_LOGO_W)
-                continue;
-            if (r >= LS_NAME_Y && r < LS_NAME_Y + 2 && x >= LS_NAME_X && x < LS_NAME_X + 14)
-                continue;
-            ok &= host_ch[r][x] == 0;
-        }
-    if (!ok)
-        printf("  header: %s\n", rowtext(LS_VER_Y));
-    return ok;
-}
-
-/* Every cell above the lines (row LS_Y0) set to 0xFF, no tile drawn there; header_untouched: none written since */
-static void mark_header(void)
-{
-    memset(host_ch, 0xFF, (size_t)LS_Y0 * SCR_W);
-}
-
-static int header_untouched(void)
-{
-    const uint8_t *p = &host_ch[0][0];
-    int i;
-
-    for (i = 0; i < LS_Y0 * SCR_W; i++)
-        if (p[i] != 0xFF)
-            return 0;
-    return 1;
 }
 
 /* ---- the tests ---- */
@@ -664,8 +643,8 @@ static void test_enter_is_rec_when_connected(void)
     CHECK(launch_enter() == 0 && recs == 1);
 }
 
-/* The install screen while it runs: the header, INSTALLING and the step on rows 10 and 12; the RO line (row 14)
- * only in the RO overlay mode during STATE 7; the notes off while it shows */
+/* The install screen while it runs: a panel of 3 rows, NEXTBOX and the version, the step, then the RO line only in
+ * the RO overlay mode during STATE 7 (else blank); the notes off while it shows */
 static void test_install_step_texts(void)
 {
     static const struct { uint8_t step, pct, secs; const char *s; } S[] = {
@@ -683,14 +662,15 @@ static void test_install_step_texts(void)
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
     CHECK(begins == 1 && !(kbd_flags & KBD_F_NOTES));
     CHECK(iframe() == LAUNCH_BUSY && frames == 1 && frame_fb == 0);
-    CHECK(header_ok());
-    CHECK(!strcmp(rowtext(LS_Y0), "  INSTALLING") && !strcmp(rowtext(LS_Y1), "  WAITING FOR THE PI 0 S"));
+    CHECK(panel_ok(3));
+    CHECK(!strcmp(pline(3, 0), VLINE) && !strcmp(pline(3, 1), "WAITING FOR THE PI 0 S") && !strcmp(pline(3, 2), ""));
+    CHECK(ppal(3, 0) == PAL_WHITE && ppal(3, 1) == PAL_G4);
     for (i = 0; i < sizeof S / sizeof S[0]; i++) {
         nbb.step = S[i].step;
         nbb.pct = S[i].pct;
         nbb.secs = S[i].secs;
         CHECK(iframe() == LAUNCH_BUSY);
-        CHECK(shows("INSTALLING") && shows(S[i].s));
+        CHECK(panel_ok(3) && !strcmp(pline(3, 0), VLINE) && !strcmp(pline(3, 1), S[i].s));
         if (!shows(S[i].s))
             printf("  step %u: %s\n", S[i].step, S[i].s);
         CHECK(!has("ALPINENEXT SAVES"));
@@ -700,7 +680,8 @@ static void test_install_step_texts(void)
     nbb.ro = 1;                                         /* the Pi in RO overlay mode, STATE 7 */
     iframe();
     CHECK(shows("SAVING ON THE PI CARD"));
-    CHECK(!strcmp(rowtext(LS_Y2), "  ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD"));
+    CHECK(panel_ok(3) && !strcmp(pline(3, 2), "ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD"));
+    CHECK(ppal(3, 2) == PAL_G4);
     nbb.step = NBB_S_START;                             /* past STATE 7: the line goes */
     iframe();
     CHECK(!has("ALPINENEXT SAVES"));
@@ -710,7 +691,8 @@ static void test_install_step_texts(void)
     CHECK(!(kbd_flags & KBD_F_NOTES));
 }
 
-/* A failure on the install screen: both lines of spec 7 for each code, and ENTER TRY AGAIN, BREAK GO ON */
+/* A failure on the install screen: both lines of spec 7 for each code, and ENTER TRY AGAIN, BREAK GO ON, in a panel
+ * of 3 rows; every code shows its lines whole within the 64 cells of the panel */
 static void test_install_failure_texts(void)
 {
     static const struct { uint8_t code; const char *a, *b; } F[] = {
@@ -730,23 +712,35 @@ static void test_install_failure_texts(void)
         { NBB_E_START, "NEXTBOXD DID NOT START", "ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI" },
         { NBB_E_WRITE, "THE PI CANNOT WRITE ITS CARD", 0 },
         { NBB_E_FORMAT, "THE PI LOADER DOES NOT KNOW THIS FILE", 0 },
+        { NBB_E_PERSIST, "ALPINENEXT COULD NOT SAVE TO ITS CARD", "NEXTBOXD RUNS UNTIL THE PI RESTARTS" },
         { 42, "THE PI LOADER FAILED (E42)", 0 },
         { 200, "THE PI LOADER FAILED (E200)", 0 },
     };
-    unsigned i;
+    char a[64];
+    const char *wa, *wb;
+    unsigned i, c;
 
-    for (i = 0; i < sizeof F / sizeof F[0]; i++) {
+    for (c = 1; c < 256; c++) {                         /* every code: those of the table, the others E<n> */
+        snprintf(a, sizeof a, "THE PI LOADER FAILED (E%u)", c);
+        wa = a;
+        wb = "";
+        for (i = 0; i < sizeof F / sizeof F[0]; i++)
+            if (F[i].code == c) {
+                wa = F[i].a;
+                wb = F[i].b ? F[i].b : "";
+            }
+        CHECK(strlen(wa) <= LS_W && strlen(wb) <= LS_W);
         CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
         iframe();
         nbb.step = NBB_S_FAIL;
-        nbb.err = F[i].code;
+        nbb.err = (uint8_t)c;
         CHECK(iframe() == LAUNCH_BUSY);
-        CHECK(!strcmp(line(LS_Y0), F[i].a) && !strcmp(line(LS_Y1), F[i].b ? F[i].b : ""));
-        CHECK(host_pal[LS_Y0][2] == PAL_RED && !strcmp(line(LS_KEYS_Y), "ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
-        if (!shows(F[i].a))
-            printf("  code %u: %s\n", F[i].code, F[i].a);
-        CHECK(shows("ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
-        CHECK(!has("INSTALLING") && !has("WAITING FOR"));
+        CHECK(panel_ok(3) && !strcmp(pline(3, 0), wa) && !strcmp(pline(3, 1), wb));
+        CHECK(ppal(3, 0) == PAL_RED && ppal(3, 1) == PAL_G4 && ppal(3, 2) == PAL_G4);
+        CHECK(!strcmp(pline(3, 2), "ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI"));
+        if (strcmp(pline(3, 0), wa))
+            printf("  code %u: %s\n", c, wa);
+        CHECK(!shows(VLINE) && !has("WAITING FOR"));
         CHECK(frames == 1);                             /* failed: no more steps */
     }
     /* no boot page from NextZXOS: NOT ENOUGH MEMORY before any step, again on ENTER */
@@ -831,7 +825,7 @@ static void test_install_break_then_enter_retries(void)
     iframe();
     keys(1, KC_ENTER);
     CHECK(iframe() == LAUNCH_BUSY && begins == 2 && nbb.step == NBB_S_WAIT);
-    CHECK(shows("INSTALLING") && !has("TRY AGAIN"));
+    CHECK(shows(VLINE) && !has("TRY AGAIN"));
     nbb.step = NBB_S_FAIL;
     nbb.err = NBB_E_NOATTACH;
     iframe();
@@ -880,7 +874,8 @@ static void test_enter_after_break_retries_once(void)
     CHECK(LV.ui == LV_OFF && launch_enter() == 0 && recs == 1);
 }
 
-/* The question (row 244): both versions in capitals, cut at 24 characters, and the reason */
+/* The question (row 244): both versions in capitals, cut at 24 characters, and the reason, in a panel of 4 rows; the
+ * key line names both versions when it fits the 64 cells of the panel, else THIS FILE for the one of this file */
 static void test_ask_texts(void)
 {
     static const char *dl = "v0.6.0-12-gabcdef1-dirty-and-on";   /* 31 characters: cut at 24 */
@@ -899,7 +894,25 @@ static void test_ask_texts(void)
     CHECK(shows("THIS FILE IS V0.6.0-12-GABCDEF1-DIRTY"));
     CHECK(shows("IT IS OLDER") && !has("ORDER"));
     CHECK(shows("ENTER INSTALL V0.6.0-12-GABCDEF1-DIRTY   BREAK KEEP V0.7.1"));
-    CHECK(!has("INSTALLING"));
+    CHECK(!shows(VLINE));
+    CHECK(panel_ok(4) && !strcmp(pline(4, 0), "C:/NEXTBOX/NEXTBOX.NEX HAS V0.7.1"));
+    CHECK(!strcmp(pline(4, 1), "THIS FILE IS V0.6.0-12-GABCDEF1-DIRTY") && !strcmp(pline(4, 2), "IT IS OLDER"));
+    CHECK(!strcmp(pline(4, 3), "ENTER INSTALL V0.6.0-12-GABCDEF1-DIRTY   BREAK KEEP V0.7.1"));
+    CHECK(ppal(4, 0) == PAL_WHITE && ppal(4, 1) == PAL_WHITE && ppal(4, 2) == PAL_G4 && ppal(4, 3) == PAL_G4);
+
+    fresh();                                            /* both LV_VER long: the key line whole in 64 cells */
+    choose_ret = NBB_M_ASK;
+    memcpy(dl_ver, dl, strlen(dl));
+    memcpy(inst_ver, "v0.7.1-99-g1234567-dirty", LV_VER);
+    ask_why = NBV_LOWER;
+    launch_mode(3);
+    pages(2);
+    CHECK(launch_choose() == LAUNCH_ASK);
+    iframe();
+    CHECK(panel_ok(4) && !strcmp(pline(4, 0), "C:/NEXTBOX/NEXTBOX.NEX HAS V0.7.1-99-G1234567-DIRTY"));
+    CHECK(!strcmp(pline(4, 1), "THIS FILE IS V0.6.0-12-GABCDEF1-DIRTY"));
+    CHECK(!strcmp(pline(4, 3), "ENTER INSTALL THIS FILE   BREAK KEEP V0.7.1-99-G1234567-DIRTY"));
+    CHECK(strlen(pline(4, 3)) <= LS_W);
 
     fresh();
     choose_ret = NBB_M_ASK;
@@ -949,7 +962,8 @@ static void test_ask_enter_installs(void)
     keys(1, KC_ENTER);
     CHECK(iframe() == LAUNCH_BUSY);
     CHECK(answer == 1 && nbb.mode == NBB_M_INSTALL && begins == 1);
-    CHECK(shows("INSTALLING") && shows("WAITING FOR THE PI 0 S") && !has("OLDER"));
+    CHECK(shows(VLINE) && shows("WAITING FOR THE PI 0 S") && !has("OLDER"));
+    CHECK(panel_ok(3));                                 /* the panel of 4 rows shrinks to 3 */
     CHECK(iframe() == LAUNCH_BUSY && frames >= 1);
 }
 
@@ -960,12 +974,14 @@ static void test_ask_break_writes_nothing(void)
     int n;
 
     ask();
-    n = nr_n;                                           /* the colours of the logo, on the first frame */
+    n = nr_n;
     keys(1, KC_BREAK);
     CHECK(iframe() == LAUNCH_BUSY);
     CHECK(answer == 0 && nbb.mode == NBB_M_KEEP && begins == 0 && frames == 0);
     CHECK(shows("NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX") && shows("ANY KEY RESTARTS THE NEXT"));
     CHECK(!has("ENTER INSTALL") && !has("OLDER"));
+    CHECK(panel_ok(2) && !strcmp(pline(2, 0), "NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX"));
+    CHECK(!strcmp(pline(2, 1), "ANY KEY RESTARTS THE NEXT") && ppal(2, 0) == PAL_WHITE && ppal(2, 1) == PAL_G4);
     keys(1, KC_BREAK | KC_REL);
     CHECK(iframe() == LAUNCH_BUSY && nr_n == n);       /* no reset */
     CHECK(iframe() == LAUNCH_BUSY && frames == 0);
@@ -1057,51 +1073,105 @@ static void test_nr7f_published_when_decided(void)
     CHECK(lframe(0) == 1 && launch_enter() == 0 && recs == 1 && begins == 0);   /* NO PI, ENTER is REC */
 }
 
-/* The first frame of an install draws the header, as ABOUT: the logo of 12 x 6 tiles (its 37 tiles defined), NEXTBOX
- * at 2 x (six kinds of letter), VERSION and the version, the rule on row 8; no SLOOP */
-static void test_install_header(void)
+/* The first frame of an install: tile LS_TCLEAR defined all transparent, every cell but the panel of 3 rows that tile
+ * (Layer 2 and the border show through), NEXTBOX and the version first; no header, no SLOOP; no tilemap palette
+ * written (lpic.c writes its registers apart: host_reg) */
+static void test_install_panel(void)
 {
-    memset(host_tdef, 0, sizeof host_tdef);
-    memset(host_glyph, 0, sizeof host_glyph);
+    memset(host_tdef[LS_TCLEAR], 0, 32);
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
     CHECK(iframe() == LAUNCH_BUSY);
-    CHECK(header_ok());
-    CHECK(host_glyph[LS_TNAME + 4 * 6] == 0);          /* no seventh letter */
-    CHECK(!strcmp(rowtext(0), "") && !strcmp(rowtext(9), ""));
-    CHECK(!has("SLOOP"));
+    CHECK(panel_ok(3) && !strcmp(pline(3, 0), VLINE) && !strcmp(pline(3, 1), "WAITING FOR THE PI 0 S"));
+    CHECK(!has("VERSION") && !has("SLOOP"));
+    CHECK(nr_n == 0);
 }
 
-/* The colours of the logo go into the style it is drawn in (PAL_MSG), once, on the first frame */
-static void test_logo_palette_written(void)
+/* The copper list of the last frame (host_cop, to its HALT): 1 when every MOVE writes NR 0x4A with a or b, every
+ * other instruction is a WAIT, and both colours are there (a == b: one colour) */
+static int cop_colours(uint8_t a, uint8_t b)
+{
+    int i, sa = 0, sb = 0;
+    uint16_t c;
+
+    for (i = 0; i < LPIC_COP_MAX && host_cop[i] != LPIC_HALT; i++) {
+        c = host_cop[i];
+        if (c & 0x8000)
+            continue;
+        if (c == LPIC_MOVE(a))
+            sa = 1;
+        else if (c == LPIC_MOVE(b))
+            sb = 1;
+        else
+            return 0;
+    }
+    return i < LPIC_COP_MAX && sa && (sb || a == b);
+}
+
+/* 1 when the install buffer holds the first n lines of the 48K order (lpic_line) as the picture has them and every
+ * other line all in the darkest colour of the picture */
+static int l2_lines(int n)
+{
+    uint8_t d = lpic_dark(), y;
+    int i, x, ok = 1;
+
+    for (i = 0; i < LPIC_LINES; i++) {
+        y = lpic_line((uint8_t)i);
+        if (i < n) {
+            ok &= !memcmp(host_l2[y], host_pic[y], 256);
+        } else {
+            for (x = 0; x < 256; x++)
+                ok &= host_l2[y][x] == d;
+        }
+    }
+    return ok;
+}
+
+/* 1 when no byte of the install buffer was written (pic_fresh: all L2_MARK) */
+static int l2_untouched(void)
+{
+    const uint8_t *p = &host_l2[0][0];
+    size_t i;
+
+    for (i = 0; i < sizeof host_l2; i++)
+        if (p[i] != L2_MARK)
+            return 0;
+    return 1;
+}
+
+/* The display while the install screen shows: the tilemap over Layer 2 and no sprites (NR 0x15 = 0x08), Layer 2 on
+ * from the install buffer (banks 9 to 11) with the colours of the picture, the buffer dark from the first frame; the
+ * lead-in stripes (red and cyan) in the copper, started once, on a whole list */
+static void test_install_display(void)
 {
     int i;
 
-    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL && nr_n == 0 && LV.logo == 0);
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL && LV.shown == 0);
     iframe();
-    CHECK(nr_n == 2 + 2 * NB_LOGO_NCOL);
-    CHECK(nr_log[0] == NR(0x43, 0x30) && nr_log[1] == NR(0x40, PAL_MSG << 4));
-    for (i = 0; i < NB_LOGO_NCOL; i++)
-        CHECK(nr_log[2 + 2 * i] == NR(0x44, (NB_LOGO_RGB[i] >> 1) & 0xFF) &&
-              nr_log[3 + 2 * i] == NR(0x44, NB_LOGO_RGB[i] & 1));
-    CHECK(LV.logo == 1);
-    nbb.step = NBB_S_SEND;                              /* a line draw: no more writes */
-    iframe();
-    CHECK(nr_n == 2 + 2 * NB_LOGO_NCOL && LV.logo == 1);
+    CHECK(LV.shown == 1);
+    CHECK(host_reg[0x15] == 0x08 && host_reg[0x69] == 0x80 && host_reg[0x12] == LPIC_L2BANK);
+    for (i = 0; i < NB_PIC_NCOL; i++)
+        CHECK(host_l2pal[i] == NB_PIC_RGB[i]);
+    CHECK(l2_lines(0));
+    CHECK(host_cop_starts == 1 && host_cop_start_ok && host_reg[0x62] == 0xC0);
+    CHECK(cop_colours(LPIC_C_RED, LPIC_C_CYAN));
+    for (i = 0; i < 10; i++)
+        iframe();
+    CHECK(host_cop_starts == 1 && cop_colours(LPIC_C_RED, LPIC_C_CYAN) && l2_lines(0));
 }
 
-/* Every install screen is under the header: the question (both reasons), NOTHING CHANGED, a failure, INSTALLED; a
- * line draw (LV.dirty) writes no cell above row 10 */
-static void test_header_on_every_install_screen(void)
+/* The panel of each state, and nothing outside it: the question (4 rows), NOTHING CHANGED (2), the install (3), a
+ * failure (3), INSTALLED (3, or 5 with the lines of NB-E10); the rows above a panel that shrinks go back to
+ * LS_TCLEAR. The question and NOTHING CHANGED show no Layer 2 and a black border. */
+static void test_panel_on_every_install_screen(void)
 {
     ask();                                              /* IT IS OLDER */
-    CHECK(header_ok() && shows("IT IS OLDER"));
-    mark_header();
-    LV.dirty = 1;
-    lscreen_draw();
-    CHECK(header_untouched() && shows("IT IS OLDER"));
+    CHECK(panel_ok(4) && !strcmp(pline(4, 2), "IT IS OLDER"));
+    CHECK(host_reg[0x15] == 0x08 && host_reg[0x69] == 0 && cop_colours(LPIC_C_BLACK, LPIC_C_BLACK));
+    CHECK(l2_untouched());
     keys(1, KC_BREAK);                                  /* NOTHING CHANGED */
-    CHECK(iframe() == LAUNCH_BUSY && header_untouched());
-    CHECK(!strcmp(line(LS_Y0), "NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX"));
+    CHECK(iframe() == LAUNCH_BUSY && panel_ok(2));
+    CHECK(!strcmp(pline(2, 0), "NOTHING CHANGED. START C:/NEXTBOX/NEXTBOX.NEX"));
+    CHECK(host_reg[0x69] == 0 && cop_colours(LPIC_C_BLACK, LPIC_C_BLACK) && l2_untouched());
 
     fresh();                                            /* THEIR ORDER IS UNKNOWN */
     choose_ret = NBB_M_ASK;
@@ -1111,19 +1181,17 @@ static void test_header_on_every_install_screen(void)
     pages(2);
     CHECK(launch_choose() == LAUNCH_ASK);
     iframe();
-    CHECK(header_ok() && !strcmp(line(LS_Y2), "THEIR ORDER IS UNKNOWN"));
-    mark_header();
+    CHECK(panel_ok(4) && !strcmp(pline(4, 2), "THEIR ORDER IS UNKNOWN"));
     keys(1, KC_ENTER);                                  /* the install on the same screen */
-    CHECK(iframe() == LAUNCH_BUSY && header_untouched() && !strcmp(line(LS_Y0), "INSTALLING"));
+    CHECK(iframe() == LAUNCH_BUSY && panel_ok(3) && !strcmp(pline(3, 0), VLINE));
 
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* a failure */
     iframe();
-    CHECK(header_ok());
-    mark_header();
     nbb.step = NBB_S_FAIL;
     nbb.err = NBB_E_NOATTACH;
     iframe();
-    CHECK(header_untouched() && !strcmp(line(LS_Y0), "NEXTBOXD DOES NOT ANSWER"));
+    CHECK(panel_ok(3) && !strcmp(pline(3, 0), "NEXTBOXD DOES NOT ANSWER"));
+    CHECK(!strcmp(pline(3, 1), "ITS LOG: /TMP/NEXTBOXD.LOG ON THE PI"));
 
     fresh();                                            /* a failure first: its own NEX unreadable */
     probe_ret = NBB_E_FILE;
@@ -1131,19 +1199,150 @@ static void test_header_on_every_install_screen(void)
     pages(LAUNCH_REL);
     CHECK(launch_choose() == LAUNCH_INSTALL);
     iframe();
-    CHECK(header_ok() && !strcmp(line(LS_Y0), "CANNOT READ OR WRITE THE .NEX FILE"));
+    CHECK(panel_ok(3) && !strcmp(pline(3, 0), "CANNOT READ OR WRITE THE .NEX FILE"));
+    CHECK(!strcmp(pline(3, 2), "BREAK GO ON WITHOUT THE PI"));
 
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* INSTALLED */
     iframe();
-    mark_header();
+    nbb.step = NBB_S_DONE;
+    iframe();
+    CHECK(panel_ok(3) && !strcmp(pline(3, 0), "INSTALLED"));
+    CHECK(!strcmp(pline(3, 1), "FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX") && !strcmp(pline(3, 2), "ENTER GO ON"));
+    CHECK(ppal(3, 0) == PAL_WHITE && ppal(3, 1) == PAL_G4 && ppal(3, 2) == PAL_G4);
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* INSTALLED after NB-E10 */
+    iframe();
     nbb.step = NBB_S_DONE;
     nbb.warn = NBB_E_PERSIST;
     iframe();
-    CHECK(header_untouched() && !strcmp(line(LS_Y0), "INSTALLED"));
-    CHECK(!strcmp(line(LS_Y1), "FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX"));
-    CHECK(!strcmp(line(LS_Y2), "ALPINENEXT COULD NOT SAVE TO ITS CARD"));
-    CHECK(!strcmp(line(LS_Y3), "NEXTBOXD RUNS UNTIL THE PI RESTARTS"));
-    CHECK(!strcmp(line(LS_KEYS_Y), "ENTER GO ON"));
+    CHECK(panel_ok(5) && !strcmp(pline(5, 0), "INSTALLED"));
+    CHECK(!strcmp(pline(5, 1), "FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX"));
+    CHECK(!strcmp(pline(5, 2), "ALPINENEXT COULD NOT SAVE TO ITS CARD"));
+    CHECK(!strcmp(pline(5, 3), "NEXTBOXD RUNS UNTIL THE PI RESTARTS"));
+    CHECK(!strcmp(pline(5, 4), "ENTER GO ON"));
+    CHECK(ppal(5, 2) == PAL_G4 && ppal(5, 3) == PAL_G4);
+}
+
+/* The picture loads in the 48K order with the transfer: nothing while the Pi is checked (red and cyan stripes), the
+ * lines due at the percentage of SENDING NEXTBOXD (blue and yellow stripes), at most 8 a frame, all of them from
+ * SAVING on; INSTALLED keeps them, the border black */
+static void test_install_reveal(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    nbb.step = NBB_S_CHECK;
+    iframe();
+    iframe();
+    CHECK(l2_lines(0) && cop_colours(LPIC_C_RED, LPIC_C_CYAN));
+    nbb.step = NBB_S_SEND;
+    nbb.pct = 0;
+    iframe();
+    CHECK(l2_lines(0) && cop_colours(LPIC_C_BLUE, LPIC_C_YELLOW));
+    nbb.pct = 50;
+    iframe();
+    CHECK(l2_lines(8));                                 /* 8 a frame */
+    iframe();
+    CHECK(l2_lines(16));
+    for (i = 0; i < 20; i++)
+        iframe();
+    CHECK(l2_lines(lpic_due(50)) && lpic_due(50) == 96);
+    CHECK(cop_colours(LPIC_C_BLUE, LPIC_C_YELLOW));
+    nbb.step = NBB_S_SAVE;
+    for (i = 0; i < 12; i++)
+        iframe();
+    CHECK(l2_lines(LPIC_LINES) && cop_colours(LPIC_C_BLUE, LPIC_C_YELLOW));
+    nbb.step = NBB_S_DONE;
+    iframe();
+    CHECK(l2_lines(LPIC_LINES) && cop_colours(LPIC_C_BLACK, LPIC_C_BLACK) && host_reg[0x69] == 0x80);
+}
+
+/* A failure keeps what was loaded, the border black; ENTER (the retry, from the console step) clears the picture
+ * and loads it from its first line again */
+static void test_install_retry_starts_dark(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    nbb.step = NBB_S_SEND;
+    nbb.pct = 30;
+    for (i = 0; i < 20; i++)
+        iframe();
+    CHECK(l2_lines(lpic_due(30)));
+    nbb.step = NBB_S_FAIL;
+    nbb.err = NBB_E_NOREPLY;
+    for (i = 0; i < 5; i++)
+        iframe();
+    CHECK(l2_lines(lpic_due(30)) && cop_colours(LPIC_C_BLACK, LPIC_C_BLACK) && host_reg[0x69] == 0x80);
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_BUSY && nbb.step == NBB_S_WAIT && begins == 2);
+    CHECK(l2_lines(0) && cop_colours(LPIC_C_RED, LPIC_C_CYAN));
+    nbb.step = NBB_S_SEND;
+    nbb.pct = 10;
+    for (i = 0; i < 5; i++)
+        iframe();
+    CHECK(l2_lines(lpic_due(10)));                      /* from the first line: the count began at 0 again */
+}
+
+/* COPYING TO the card counts its own percentage from 0: the picture stays whole */
+static void test_install_copy_keeps_the_picture(void)
+{
+    int i;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    iframe();
+    nbb.step = NBB_S_SAVE;
+    for (i = 0; i < 30; i++)
+        iframe();
+    CHECK(l2_lines(LPIC_LINES));
+    nbb.step = NBB_S_COPY;
+    nbb.pct = 0;
+    for (i = 0; i < 5; i++)
+        iframe();
+    CHECK(l2_lines(LPIC_LINES) && shows("COPYING TO C:/NEXTBOX/NEXTBOX.NEX 0 %"));
+}
+
+/* A page of the launch (LV.page), the mailbox page (app_page) or the OPEN list page (app_list_page) in banks 9 to 11
+ * (pages 18 to 23): no Layer 2 at all, the install buffer never written; the stripes and the texts as usual */
+static void test_install_no_picture_over_a_page(void)
+{
+    static const uint8_t P[] = { 18, 20, 23 };
+    unsigned k, w;
+    int i, ok;
+
+    for (w = 0; w < 3; w++)
+        for (k = 0; k < sizeof P; k++) {
+            CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+            if (w == 0)
+                LV.page[1] = P[k];
+            else if (w == 1)
+                app_page = P[k];
+            else
+                app_list_page = P[k];
+            ok = 1;
+            iframe();
+            ok &= host_reg[0x69] == 0 && cop_colours(LPIC_C_RED, LPIC_C_CYAN);
+            nbb.step = NBB_S_SEND;
+            nbb.pct = 50;
+            for (i = 0; i < 20; i++) {
+                iframe();
+                ok &= host_reg[0x69] == 0;
+            }
+            ok &= cop_colours(LPIC_C_BLUE, LPIC_C_YELLOW);
+            nbb.step = NBB_S_SAVE;
+            for (i = 0; i < 30; i++)
+                iframe();
+            ok &= host_reg[0x69] == 0;
+            CHECK(ok && l2_untouched());
+            CHECK(panel_ok(3) && !strcmp(pline(3, 0), VLINE) && !strcmp(pline(3, 1), "SAVING ON THE PI CARD"));
+        }
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);    /* 17 and 24, and none (0xFF): the picture shows */
+    LV.page[0] = 17;
+    LV.page[2] = 24;
+    LV.page[3] = 0xFF;
+    iframe();
+    CHECK(host_reg[0x69] == 0x80 && l2_lines(0));
 }
 
 /* No SLOOP on any install screen: each step (and the RO line), each failure code, the question, NOTHING CHANGED,
@@ -1183,25 +1382,32 @@ static void test_no_sloop_on_any_install_screen(void)
     CHECK(shows("ANY KEY RESTARTS THE NEXT") && !has("SLOOP"));
 }
 
-/* ENTER on INSTALLED: the frame that ends the screen loads the default styles again (the logo colours were in
- * PAL_MSG), once */
-static void test_styles_restored_after_install_done(void)
+/* The registers the install screen set, as the app has them without it: Layer 2 off, the copper stopped, the fallback
+ * colour black, the layers as before (NR 0x15 = 0x03: sprites on and over the border) */
+static int display_restored(void)
+{
+    return host_reg[0x69] == 0 && host_reg[0x62] == 0 && host_reg[0x4A] == 0 && host_reg[0x15] == 0x03 &&
+           LV.shown == 0;
+}
+
+/* ENTER on INSTALLED: the frame that ends the screen restores the display, once; TRACKS then draws in full */
+static void test_display_restored_after_install_done(void)
 {
     CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
     iframe();
     nbb.step = NBB_S_DONE;
     iframe();
-    host_styles = 0;
+    host_reg[0x4A] = 0x55;                              /* as the copper leaves it */
     keys(1, KC_ENTER);
     CHECK(iframe() == LAUNCH_DONE);
-    CHECK(host_styles == scr_styles_m2 && LV.logo == 0);
-    host_styles = 0;
+    CHECK(display_restored());
+    host_reg[0x15] = 0x77;
     lframe(0);
-    CHECK(host_styles == 0);                            /* once */
+    CHECK(host_reg[0x15] == 0x77);                      /* once */
 }
 
-/* BREAK on a failure: the same; a start (no install screen) and dev never write the logo palette */
-static void test_styles_restored_after_go_on(void)
+/* BREAK on a failure: the same; a start (no install screen) and dev never touch the display */
+static void test_display_restored_after_go_on(void)
 {
     int i;
 
@@ -1210,24 +1416,26 @@ static void test_styles_restored_after_go_on(void)
     nbb.step = NBB_S_FAIL;
     nbb.err = NBB_E_NOUART;
     iframe();
-    host_styles = 0;
+    host_reg[0x4A] = 0x55;
+    CHECK(host_reg[0x69] == 0x80 && host_reg[0x62] == 0xC0 && host_reg[0x15] == 0x08);
     keys(1, KC_BREAK);
-    CHECK(iframe() == LAUNCH_GO_ON);
-    CHECK(host_styles == scr_styles_m2 && LV.logo == 0);
+    CHECK(iframe() == LAUNCH_GO_ON && LV.ui == LV_BREAK);
+    CHECK(display_restored());
+    host_reg[0x15] = 0x77;
+    lframe(0);
+    CHECK(host_reg[0x15] == 0x77);
 
     CHECK(release(NBB_M_START) == LAUNCH_START);
-    host_styles = 0;
     for (i = 0; i < 5; i++)
         lframe(0);
     nbb.step = NBB_S_FAIL;
     nbb.err = NBB_E_NOUART;
     lframe(0);
-    CHECK(nr_n == 0 && host_styles == 0 && LV.logo == 0);
+    CHECK(nr_n == 0 && host_reg[0x15] == 0 && host_cop_starts == 0 && LV.shown == 0);
     fresh();
     CHECK(launch_mode(0xFF) == LAUNCH_DEV && launch_choose() == LAUNCH_NONE);
-    host_styles = 0;
     lframe(0);
-    CHECK(nr_n == 0 && host_styles == 0 && LV.logo == 0);
+    CHECK(nr_n == 0 && host_reg[0x15] == 0 && host_cop_starts == 0 && LV.shown == 0);
 }
 
 /* ---- the files step (lfiles.c) ---- */
@@ -1459,12 +1667,16 @@ int main(void)
     RUN(test_ask_enter_installs);
     RUN(test_ask_break_writes_nothing);
     RUN(test_nr7f_published_when_decided);
-    RUN(test_install_header);
-    RUN(test_logo_palette_written);
-    RUN(test_header_on_every_install_screen);
+    RUN(test_install_panel);
+    RUN(test_install_display);
+    RUN(test_panel_on_every_install_screen);
+    RUN(test_install_reveal);
+    RUN(test_install_retry_starts_dark);
+    RUN(test_install_copy_keeps_the_picture);
+    RUN(test_install_no_picture_over_a_page);
     RUN(test_no_sloop_on_any_install_screen);
-    RUN(test_styles_restored_after_install_done);
-    RUN(test_styles_restored_after_go_on);
+    RUN(test_display_restored_after_install_done);
+    RUN(test_display_restored_after_go_on);
     RUN(test_launch_runs_files_on_install);
     RUN(test_launch_runs_files_on_start);
     RUN(test_launch_no_files_on_keep);

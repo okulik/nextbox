@@ -12,6 +12,10 @@
 #include "scr_host.h"
 #include "nextbox_pic.h"
 
+/* What lpic_frame reads (launch.c and main.c own them on the Next); test_launch.c tests lpic_frame and lpic_end */
+lv_t launch_lv;
+uint8_t app_page, app_list_page;
+
 static void test_line_is_permutation(void)
 {
     uint8_t seen[LPIC_LINES];
