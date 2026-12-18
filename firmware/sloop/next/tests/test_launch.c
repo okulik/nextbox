@@ -37,6 +37,7 @@ al_t app_link;
 uint8_t app_page = 77;
 uint8_t app_list_page = 78;
 uint8_t mb_bulk[2] = { 60, 61 };      /* mailbox.c: the two bulk pages of mb_open */
+uint8_t mb_file[3] = { 62, 63, 64 };  /* and its three file pages */
 uint16_t app_launch_ms;
 uint8_t pg_banks[PG_NEX_BANKS];
 const uint8_t *mb_nex_banks;
@@ -246,6 +247,9 @@ static void fresh(void)
     app_list_page = 78;
     mb_bulk[0] = 60;
     mb_bulk[1] = 61;
+    mb_file[0] = 62;
+    mb_file[1] = 63;
+    mb_file[2] = 64;
     clear();
     pic_fresh();
 }
@@ -1323,16 +1327,16 @@ static void test_install_copy_keeps_the_picture(void)
     CHECK(l2_lines(LPIC_LINES) && shows("COPYING TO C:/NEXTBOX/NEXTBOX.NEX 0 %"));
 }
 
-/* A page of the launch (LV.page), the mailbox page (app_page), the OPEN list page (app_list_page) or a bulk page
- * (mb_bulk) in banks 9 to 11 (pages 18 to 23): no Layer 2 at all, the install buffer never written; the stripes and
- * the texts as usual */
+/* A page of the launch (LV.page), the mailbox page (app_page), the OPEN list page (app_list_page), a bulk page
+ * (mb_bulk) or a file page (mb_file) in banks 9 to 11 (pages 18 to 23): no Layer 2 at all, the install buffer never
+ * written; the stripes and the texts as usual */
 static void test_install_no_picture_over_a_page(void)
 {
     static const uint8_t P[] = { 18, 20, 23 };
     unsigned k, w;
     int i, ok;
 
-    for (w = 0; w < 5; w++)
+    for (w = 0; w < 8; w++)
         for (k = 0; k < sizeof P; k++) {
             CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
             if (w == 0)
@@ -1341,8 +1345,10 @@ static void test_install_no_picture_over_a_page(void)
                 app_page = P[k];
             else if (w == 2)
                 app_list_page = P[k];
-            else
+            else if (w < 5)
                 mb_bulk[w - 3] = P[k];
+            else
+                mb_file[w - 5] = P[k];
             ok = 1;
             iframe();
             ok &= host_reg[0x69] == 0 && cop_colours(LPIC_C_RED, LPIC_C_CYAN);
@@ -1366,6 +1372,8 @@ static void test_install_no_picture_over_a_page(void)
     LV.page[3] = 0xFF;
     mb_bulk[0] = 0xFF;
     mb_bulk[1] = 24;
+    mb_file[0] = 0xFF;
+    mb_file[2] = 17;
     iframe();
     CHECK(host_reg[0x69] == 0x80 && l2_lines(0));
 }

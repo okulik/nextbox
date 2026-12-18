@@ -15,7 +15,7 @@
 /* What lpic_frame reads (launch.c and main.c own them on the Next); test_launch.c tests lpic_frame and lpic_end */
 lv_t launch_lv;
 uint8_t app_page, app_list_page;
-uint8_t mb_bulk[2];
+uint8_t mb_bulk[2], mb_file[3];
 
 static void test_line_is_permutation(void)
 {
