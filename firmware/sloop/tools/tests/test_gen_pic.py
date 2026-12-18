@@ -12,6 +12,8 @@ TOOLS = os.path.join(HERE, "..")
 TOOL = os.path.join(TOOLS, "gen_pic.py")
 HERO = os.path.join(TOOLS, "hero_next.py")
 PICTURE = os.path.join(HERE, "..", "..", "..", "..", "docs", "images", "nextbox-hero-256x192.png")
+LOGO = os.path.join(HERE, "..", "..", "..", "..", "docs", "logo", "nextbox-96x48.txt")
+FONT = os.path.join(TOOLS, "fonts", "unscii-8-ascii.hex")
 W, H = 256, 192
 
 
@@ -141,16 +143,22 @@ class GenPicTest(unittest.TestCase):
         except ImportError:
             self.skipTest("Pillow is not installed")
         with tempfile.TemporaryDirectory() as d:
-            jpg, out = os.path.join(d, "h.jpg"), os.path.join(d, "o.png")
+            jpg, shot, out = os.path.join(d, "h.jpg"), os.path.join(d, "s.png"), os.path.join(d, "o.png")
             img = Image.new("RGB", (160, 104))
             img.putdata([(x * 255 // 159, y * 255 // 103, (x + y) & 255) for y in range(104) for x in range(160)])
             img.save(jpg, quality=90)
-            r = subprocess.run([sys.executable, HERO, jpg, out], capture_output=True, text=True)
+            Image.new("RGB", (640, 256), (40, 200, 90)).save(shot)
+            r = subprocess.run([sys.executable, HERO, jpg, LOGO, shot, FONT, out], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             with open(out, "rb") as f:
                 rc, files = run(f.read())
             self.assertEqual(rc, 0)
             self.assertEqual(len(files["nextbox_pic2.bin"]), 16384)
+            # the text in its own three colours, the last entries of the palette: white, grey, orange
+            top = files["nextbox_pic0.bin"]
+            for k in (253, 254, 255):
+                self.assertIn(k, top)
+            self.assertIn(b"0x1FF, 0x1B6, 0x1E2", files["nextbox_pic.h"])
 
 
 if __name__ == "__main__":
