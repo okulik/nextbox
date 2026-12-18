@@ -11,8 +11,9 @@
  * of the last frame (lpic_last), the place of the lead-in pattern (lpic_off, 0 to 27), the xorshift of the data bands
  * (lpic_seed) and whether the picture may use the install buffer (lpic_ok); the copper list of a frame is built in
  * lpic_cop, 1 KB at a fixed address in page 73 (lpic_ram.asm), not on the small stack. The splash (lpic_splash_begin,
- * lpic_splash_frame) keeps its own there: the frames counted (lpic_sp_n), whether the picture ended (lpic_sp_end) and
- * kbd_flags as it was (lpic_sp_flags). It reads the mouse buttons port itself (host_mouse_b on the host).
+ * lpic_splash_frame) keeps its own there: the frames counted (lpic_sp_n), whether the picture ended (lpic_sp_end),
+ * kbd_flags as it was (lpic_sp_flags) and whether a key press may skip it yet (lpic_sp_arm). It reads the mouse
+ * buttons port itself (host_mouse_b on the host).
  *
  * zsdcc: the table of the colours is walked by a pointer (a banked address split into bytes is refused by z80asm,
  * docs/next-memory.md); no division or modulo (library code would go resident). No apostrophes in this file (z88dk
@@ -43,7 +44,7 @@ extern uint8_t app_page, app_list_page;   /* main.c (resident): the mailbox page
 __sfr __banked __at 0xFADF LP_MOUSE_B;    /* the mouse buttons (mouse.h), active low */
 extern uint8_t lpic_buf[256], lpic_run;
 extern uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
-extern uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags;
+extern uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags, lpic_sp_arm;
 extern uint16_t lpic_seed;
 extern uint16_t lpic_cop[LPIC_COP_MAX];
 
@@ -60,7 +61,7 @@ extern uint8_t host_mouse_b;
 #define LP_MOUSE_B host_mouse_b
 static uint8_t lpic_buf[256], lpic_run;
 static uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
-static uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags;
+static uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags, lpic_sp_arm;
 static uint16_t lpic_seed;
 static uint16_t lpic_cop[LPIC_COP_MAX];
 
@@ -309,6 +310,16 @@ void lpic_end(void)
     LV.shown = 0;
 }
 
+static uint8_t lp_keys_up(void)          /* 1 when no key is down: rows 0 to 9 of kbd_st all clear */
+{
+    uint8_t r;
+
+    for (r = 0; r < KBD_ROWS; r++)
+        if (kbd_held(r))
+            return 0;
+    return 1;
+}
+
 uint8_t lpic_splash_begin(uint8_t choose)
 {
     if (choose != LAUNCH_START || !lpic_present())
@@ -320,6 +331,7 @@ uint8_t lpic_splash_begin(uint8_t choose)
     kbd_flags &= (uint8_t)~KBD_F_NOTES;     /* a key that skips sends no note */
     lpic_sp_n = 0;
     lpic_sp_end = 0;
+    lpic_sp_arm = lp_keys_up();             /* a key still down from the Browser (ENTER) does not skip */
     return 1;
 }
 
@@ -330,20 +342,20 @@ uint8_t lpic_splash_frame(void)
     if (!lpic_sp_end) {
         c = 0;
         while ((r = kbd_ui_pop()) != 0xFF)
-            if (!(r & 0x80))
-                c = 1;            /* a press; a release (of a key held from before) is no skip */
+            if (!(r & 0x80) && lpic_sp_arm)
+                c = 1;            /* a press once every key was up; a release, or a press before, is no skip */
+        if (lp_keys_up())
+            lpic_sp_arm = 1;
         if (!c && (LP_MOUSE_B & 3) == 3 && ++lpic_sp_n < LPIC_SPLASH_FRAMES)
             return 1;
         lpic_hide();              /* the end: black */
         lpic_sp_end = 1;
         lpic_sp_n = 0;
     }
-    for (r = 0; r < KBD_ROWS; r++)          /* the rows first, then the ring: an up row has its release there */
-        if (kbd_held(r))
-            break;
+    c = lp_keys_up();             /* the rows first, then the ring: an up row has its release there */
     while (kbd_ui_pop() != 0xFF)
         ;
-    if (r < KBD_ROWS && lpic_sp_n++ < LPIC_SPLASH_WAIT)
+    if (!c && lpic_sp_n++ < LPIC_SPLASH_WAIT)
         return 1;
     kbd_flags = lpic_sp_flags;
     LP_NR(0x6B, TM_ON_80X32);

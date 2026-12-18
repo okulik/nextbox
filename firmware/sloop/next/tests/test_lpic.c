@@ -505,6 +505,47 @@ static void test_splash_stuck_key(void)
     CHECK(LPIC_SPLASH_WAIT == 50);
 }
 
+/* A key down at the start (the ENTER that started the app in the Browser, its press in the ring from kbd_start): no
+ * skip while it stays down, all 100 frames if it is never released; released and pressed again, it skips */
+static void test_splash_key_down_at_start(void)
+{
+    int f, ok = 1;
+
+    splash_fresh();
+    push(6 << 3 | 0);                                   /* ENTER down (row 6, bit 0) before the splash */
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    for (f = 1; f < LPIC_SPLASH_FRAMES; f++) {
+        if (f == 30)
+            push(5 << 3 | 1);                          /* another key pressed while it is down: no skip either */
+        if (f == 40)
+            push(0x80 | 5 << 3 | 1);
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0x80;
+    }
+    CHECK(ok);
+    CHECK(lpic_splash_frame() == 1 && host_reg[0x69] == 0);   /* 100 frames, then black while ENTER is down */
+    push(0x80 | 6 << 3 | 0);
+    CHECK(lpic_splash_frame() == 0 && kbd_ui_pop() == 0xFF && kbd_flags == (KBD_F_NOTES | KBD_F_CLICK));
+
+    splash_fresh();
+    push(6 << 3 | 0);
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    for (f = 1; f < 10; f++)
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0x80;
+    push(0x80 | 6 << 3 | 0);                            /* released */
+    for (f = 0; f < 5; f++)
+        ok &= lpic_splash_frame() == 1 && host_reg[0x69] == 0x80;
+    CHECK(ok);
+    push(6 << 3 | 0);                                   /* pressed again: the skip */
+    CHECK(lpic_splash_frame() == 1 && host_reg[0x69] == 0);
+    push(0x80 | 6 << 3 | 0);
+    CHECK(lpic_splash_frame() == 0 && kbd_ui_pop() == 0xFF && kbd_flags == (KBD_F_NOTES | KBD_F_CLICK));
+
+    splash_fresh();                                     /* every key up at the start: the first press skips */
+    CHECK(lpic_splash_begin(LAUNCH_START) == 1);
+    push(2 << 3 | 0);
+    CHECK(lpic_splash_frame() == 1 && host_reg[0x69] == 0);
+}
+
 /* A mouse button ends the picture: bit 0 or 1 of port 0xFADF low; 0xFF (nothing there) and 0x0F (a KS3 without a
  * mouse) are none, nor is the wheel */
 static void test_splash_mouse(void)
@@ -550,6 +591,7 @@ int main(void)
     RUN(test_splash_two_seconds);
     RUN(test_splash_key_skips);
     RUN(test_splash_stuck_key);
+    RUN(test_splash_key_down_at_start);
     RUN(test_splash_mouse);
     T_DONE();
 }

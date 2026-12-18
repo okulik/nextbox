@@ -14,7 +14,8 @@
 ; may use the install buffer. lpic_frame sets them all on the first frame of the screen.
 ;
 ; The state of the splash (lpic_splash_begin sets it): lpic_sp_n, the frames counted; lpic_sp_end, 1 once the picture
-; ended; lpic_sp_flags, kbd_flags as it was, restored at the end.
+; ended; lpic_sp_flags, kbd_flags as it was, restored at the end; lpic_sp_arm, 1 once every key was seen up (a press
+; may skip from then on).
 ;
 ; lpic_cop, the copper list lpic_frame builds each frame (LPIC_COP_MAX instructions, 1,024 bytes), is at a fixed
 ; address in the second page of the bank (page 73, slot 7), past the section, which mapcheck keeps under 8,192 bytes:
@@ -34,6 +35,7 @@
     PUBLIC _lpic_sp_n
     PUBLIC _lpic_sp_end
     PUBLIC _lpic_sp_flags
+    PUBLIC _lpic_sp_arm
     PUBLIC _lpic_cop
 
 _lpic_buf:
@@ -55,6 +57,8 @@ _lpic_sp_n:
 _lpic_sp_end:
     defs 1
 _lpic_sp_flags:
+    defs 1
+_lpic_sp_arm:
     defs 1
 
     defc _lpic_cop = 0xE000

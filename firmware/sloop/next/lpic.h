@@ -87,10 +87,11 @@ void lpic_end(void);
  * border black and the copper stopped (lpic_hide), Layer 2 on from the picture banks (lpic_show(LPIC_BANK)), the notes
  * of the keys off (KBD_F_NOTES cleared, kbd_flags kept to restore); else 0 and nothing changed.
  * lpic_splash_frame, once a frame after it: 1 while the splash stays. The picture ends after LPIC_SPLASH_FRAMES calls,
- * at the first key press in the UI ring, or at a mouse button (port 0xFADF bit 0 or 1 low); every code of the ring is
- * dropped. Then the screen is black (lpic_hide), and the splash stays while a key is down (kbd_st, rows 0 to 9) for
- * LPIC_SPLASH_WAIT frames at most, the frame of the end the first of them, the ring drained each frame: the key
- * that skipped does nothing else. Last kbd_flags as it was, the tilemap on again (TM_ON_80X32) and 0. */
+ * at the first key press in the UI ring once every key was seen up (at lpic_splash_begin or in a frame: a key still
+ * down from the Browser does not skip, nor its press), or at a mouse button (port 0xFADF bit 0 or 1 low); every code
+ * of the ring is dropped. Then the screen is black (lpic_hide), and the splash stays while a key is down (kbd_st,
+ * rows 0 to 9) for LPIC_SPLASH_WAIT frames at most, the frame of the end the first of them, the ring drained each
+ * frame: the key that skipped does nothing else. Last kbd_flags as it was, the tilemap on again (TM_ON_80X32) and 0. */
 uint8_t lpic_splash_begin(uint8_t choose);
 uint8_t lpic_splash_frame(void);
 
