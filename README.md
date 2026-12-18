@@ -39,7 +39,8 @@ An upgrade is the same three steps with the newer release. The manual's [Install
 has the whole of it: the checksum on Windows, each step of the install screen, upgrades, the messages when a step
 fails, and what is written where.
 
-Nextbox is free. If you enjoy it [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/orestk)
+Nextbox is free. If you enjoy it <a href="https://ko-fi.com/orestk"><img src="https://ko-fi.com/img/githubbutton_sm.svg"
+alt="Support me on Ko-fi" align="absmiddle"></a>
 
 ## Using it
 
