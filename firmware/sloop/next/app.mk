@@ -150,7 +150,7 @@ SN_TESTS := model:model.c scr:tests/scr_host.c raster:$(SN_SHOTS)/raster.c,tests
   saveas:saveas.c,open.c,$(SN_SCR),tests/esx_fake.c lpunch:lpunch.c,$(SN_SONG) lmix:lmix.c,lpunch.c,$(SN_SONG) \
   lroll:lroll.c,keybed.c,lpunch.c,$(SN_SONG) lkey:lkey.c,keybed.c,lpunch.c,$(SN_SONG) fm1_pages:pages.c,$(SN_BULK) \
   theme:tests/scr_host.c home:home.c,keys.c,shared.c,applink.c,hold.c,tests/scr_host.c,$(PNC)/bulk.c \
-  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c shots:$(subst $(nb_space),$(nb_comma),$(strip $(SN_SHOT_SRC)))
+  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c lpic:lpic.c,tests/scr_host.c shots:$(subst $(nb_space),$(nb_comma),$(strip $(SN_SHOT_SRC)))
 SN_TESTS_DIR := $(SN)
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 SN_HOSTCC    := $(NB_HOSTCC) -O2 $(NB_WARN) -I$(NB_PLATFORM)/pi/tests -I$(SN)/tests
