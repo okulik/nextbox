@@ -134,7 +134,7 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,805 | 1,763 |
 | 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,744 | 8,616 |
 | 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 8,004 | 188 |
-| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens; `lpic.c` and `lpic_ram.asm`: Layer 2, the copper, the picture; limit 8,192 | 6,462 | 1,730 |
+| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens; `lpic.c` and `lpic_ram.asm`: Layer 2, the copper, the picture; limit 8,192 | 6,657 | 1,535 |
 | 37-39 | 74-79 | | the header picture (`lpic_data.asm`), 16,384 bytes each, in a build with `PICTURE=1` only | 16,384 | 0 |
 | 56 | 56 | `PAGE_56` | `names.c`, `shared.c`, `vals.c`, `applink.c`: 0x0000-0x0FE7, limit 0x1000 | | 25 |
 
@@ -156,8 +156,9 @@ the Layer 2 palette from `nextbox_pic.h`) and program the copper with a list bui
 in page 73 (`lpic_ram.asm`; the copy of a line maps other pages into slot 7 and puts page 73 back). The list sets the
 fallback colour (NR 0x4A) per line for the border stripes. NR 0x15 = 0x08 while the install screen is up (the tilemap
 over Layer 2, the sprites off); `lpic_end` sets 0x03 again. Layer 2 and the copper are off outside the install screen
-and the splash (`lpic_hide`). The splash shows banks 37 to 39 themselves (NR 0x12 = 37) with NR 0x6B = 0, nothing
-copied.
+and the splash (`lpic_hide`). The tape sound of the install screen uses AY 1 (Turbosound, port 0xFFFD with 0xFF),
+tone A only (R7 = 0x3E, volume 12); `lpic_hide` silences it (R8 = 0, R7 = 0x3F). The splash shows banks 37 to 39
+themselves (NR 0x12 = 37) with NR 0x6B = 0, nothing copied.
 
 **The limits:**
 

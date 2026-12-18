@@ -49,6 +49,8 @@ extern uint8_t host_pic[LPIC_LINES][256];
 uint8_t *host_page(uint8_t page);
 /* What the mouse buttons port (0xFADF) reads for lpic.c: 0xFF at the start, as with nothing behind it */
 extern uint8_t host_mouse_b;
+/* The AY registers (of AY 1) as lpic.c writes them */
+extern uint8_t host_ay[16];
 /* The art tiles of scr.c (its def_art, SCR_HOST_ART): tiles TL_FIRST..255 of defs as scr_init defines them on the
  * Next, the art up to TL_COUNT and the rest 0; tiles 0..95 of defs are left as they are. */
 void scr_art_defs(uint8_t defs[256][32]);

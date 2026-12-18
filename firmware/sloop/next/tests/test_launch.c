@@ -1305,6 +1305,36 @@ static void test_install_reveal(void)
     CHECK(l2_lines(LPIC_LINES) && cop_colours(LPIC_C_BLACK, LPIC_C_BLACK) && host_reg[0x69] == 0x80);
 }
 
+/* The tape sound follows the stripes on AY 1, tone A: the leader tone (period LPIC_AY_LEAD) with the red and cyan
+ * bands, the data warble (LPIC_AY_ONE or LPIC_AY_ZERO, both heard) with the blue and yellow ones, silence with the
+ * black border; the end of the screen leaves it silent */
+static void test_install_sound(void)
+{
+    int i, one = 0, zero = 0;
+
+    CHECK(release(NBB_M_INSTALL) == LAUNCH_INSTALL);
+    nbb.step = NBB_S_CHECK;
+    iframe();
+    CHECK(host_ay[8] == LPIC_AY_VOL && host_ay[7] == 0x3E && host_ay[0] == LPIC_AY_LEAD && host_ay[1] == 0);
+    nbb.step = NBB_S_SEND;
+    nbb.pct = 30;
+    for (i = 0; i < 40; i++) {
+        iframe();
+        CHECK(host_ay[8] == LPIC_AY_VOL && host_ay[1] == 0);
+        CHECK(host_ay[0] == LPIC_AY_ONE || host_ay[0] == LPIC_AY_ZERO);
+        one += host_ay[0] == LPIC_AY_ONE;
+        zero += host_ay[0] == LPIC_AY_ZERO;
+    }
+    CHECK(one && zero);
+    nbb.step = NBB_S_DONE;
+    iframe();
+    CHECK(host_ay[8] == 0);
+    host_ay[8] = 0x55;
+    keys(1, KC_ENTER);
+    CHECK(iframe() == LAUNCH_DONE);
+    CHECK(host_ay[8] == 0 && host_ay[7] == 0x3F);
+}
+
 /* A failure keeps what was loaded, the border black; ENTER (the retry, from the console step) clears the picture
  * and loads it from its first line again */
 static void test_install_retry_starts_dark(void)
@@ -1741,6 +1771,7 @@ int main(void)
     RUN(test_install_display);
     RUN(test_panel_on_every_install_screen);
     RUN(test_install_reveal);
+    RUN(test_install_sound);
     RUN(test_install_retry_starts_dark);
     RUN(test_install_copy_keeps_the_picture);
     RUN(test_install_no_picture_over_a_page);

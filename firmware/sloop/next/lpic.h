@@ -15,6 +15,13 @@
 #define LPIC_L2BANK      9        /* the install buffer: banks 9 to 11 (pages 18 to 23), where the lines are copied */
 #define LPIC_FRAME_LINES 312      /* the copper lines of a frame: the bands cover 0 to 311 */
 #define LPIC_COP_MAX     512      /* the instructions of a copper list, the HALT included */
+/* The tape sound, AY 1 tone A (the AY clock 1.75 MHz: f = 109,375 / period): the leader tone of a 48K tape, 807 Hz,
+ * with the red and cyan bands; the data, its two pitches 1023 and 2047 Hz, one at random each frame, with the blue
+ * and yellow ones; silence with the black border and once the screen ends */
+#define LPIC_AY_LEAD 136          /* 804 Hz */
+#define LPIC_AY_ONE  107          /* 1022 Hz */
+#define LPIC_AY_ZERO 53           /* 2064 Hz */
+#define LPIC_AY_VOL  12           /* of 15 */
 #define LPIC_SPLASH_FRAMES 100    /* the frames (2 s) the splash shows the picture */
 #define LPIC_SPLASH_WAIT   50     /* the frames at most it stays black after, while a key is down */
 

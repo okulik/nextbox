@@ -60,6 +60,7 @@ uint8_t host_l2clip[4];
 uint8_t host_l2[LPIC_LINES][256] __attribute__((aligned(16)));
 uint8_t host_pic[LPIC_LINES][256] __attribute__((aligned(16)));
 uint8_t host_mouse_b = 0xFF;
+uint8_t host_ay[16];
 
 void host_nr(uint8_t reg, uint8_t val)
 {

@@ -26,15 +26,16 @@ compare the hash it prints with the one in `nextbox-installer.nex.sha256`.
 Copy `nextbox-installer.nex` to the Next's SD card, into any folder, for example `C:/DOWNLOAD/`.
 
 Start it from the Next's Browser. The border stripes red and cyan, as when a tape loads, while the installer waits for
-the Pi and checks it. The screen is black, with the version (`NEXTBOX V0.6.4`) and the step it is on at the bottom.
+the Pi and checks it, and the Next plays the steady leader tone of a tape. The screen is black, with the version
+(`NEXTBOX V0.6.4`) and the step it is on at the bottom.
 
 ![The install screen, installing: checking the Pi](images/install.png)
 
-When nextboxd goes to the Pi, the border stripes blue and yellow, and stays so until the app is copied to the Next's
-card (`SENDING NEXTBOXD` to the end of `COPYING`). The Nextbox picture builds up line by line, as a 48K Spectrum
-screen loads from tape. The picture is whole when the transfer is done. If NextZXOS has given the app the memory the
-picture is drawn in, the install shows no picture: the screen stays black, with the stripes in the border and the
-messages.
+When nextboxd goes to the Pi, the border stripes blue and yellow, and the tone turns into the warble of the data,
+until the app is copied to the Next's card (`SENDING NEXTBOXD` to the end of `COPYING`). The Nextbox picture builds up
+line by line, as a 48K Spectrum screen loads from tape, and is whole when the transfer is done. The sound stops with
+the stripes. If NextZXOS has given the app the memory the picture is drawn in, the install shows no picture: the
+screen stays black, with the stripes in the border and the messages.
 
 ![The install screen, installing: sending nextboxd](images/install-sending.png)
 

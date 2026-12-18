@@ -90,11 +90,13 @@ The code: `next/launch.c` (bank 35, with the platform's `nbboot.c`), `next/lscre
 **The install screen** (blocking; no notes play). The header picture of the release (256 x 192, 256 colours) is on
 Layer 2, black at first. The border stripes red and cyan while the console waits and the link is checked, blue and
 yellow from the transfer on (a copper list, `lpic.c`); it is black on INSTALLED, the question, NOTHING CHANGED and
-failures. The picture builds up line by line in the 48K screen order as nextboxd is sent. The messages are in a black
-panel at the bottom: `NEXTBOX` and the version of the running file while installing, then the step, and the keys on
-the panel's last row (row 27). NextZXOS keeps the 16 KB banks 9 to 11 for its Layer 2 screen; the app checks every
-page it takes from NextZXOS against them (the page guard) and shows no picture if one is there: the picture window is
-black, the stripes show in the border and the messages as usual. Details: `next-memory.md`.
+failures. The tape sound follows the stripes on AY 1: the leader tone (807 Hz) with red and cyan, the data (1023 or
+2047 Hz, one at random each frame) with blue and yellow, silence with black. The picture builds up line by line in the
+48K screen order as nextboxd is sent. The messages are in a black panel at the bottom: `NEXTBOX` and the version of the
+running file while installing, then the step, and the keys on the panel's last row (row 27). NextZXOS keeps the 16 KB
+banks 9 to 11 for its Layer 2 screen; the app checks every page it takes from NextZXOS against them (the page guard) and
+shows no picture if one is there: the picture window is black, the stripes show in the border and the messages as usual.
+Details: `next-memory.md`.
 
 | Step | Text |
 |---|---|

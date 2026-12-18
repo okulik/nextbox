@@ -46,6 +46,10 @@ extern uint8_t app_page, app_list_page;   /* main.c (resident): the mailbox page
 #define LP_NR(r, v)  ZXN_NEXTREG(r, v)
 #define LP_NRA(r, v) ZXN_NEXTREGA(r, v)
 __sfr __banked __at 0xFADF LP_MOUSE_B;    /* the mouse buttons (mouse.h), active low */
+__sfr __banked __at 0xFFFD LP_AY_REG;     /* the AY: the register, or with 0xFF AY 1 (Turbosound), both sides on */
+__sfr __banked __at 0xBFFD LP_AY_DAT;
+#define LP_AY(r, v) do { LP_AY_REG = (r); LP_AY_DAT = (v); } while (0)
+#define LP_AY1()    (LP_AY_REG = 0xFF)
 extern uint8_t lpic_buf[256], lpic_run;
 extern uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
 extern uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags, lpic_sp_arm;
@@ -62,8 +66,10 @@ void host_nr(uint8_t reg, uint8_t val);
 uint8_t *host_page(uint8_t page);
 #define LP_NR(r, v)  host_nr(r, v)
 #define LP_NRA(r, v) host_nr(r, v)
-extern uint8_t host_mouse_b;
+extern uint8_t host_mouse_b, host_ay[16];
 #define LP_MOUSE_B host_mouse_b
+#define LP_AY(r, v) host_ay[(r) & 15] = (v)
+#define LP_AY1()    ((void)0)
 static uint8_t lpic_buf[256], lpic_run;
 static uint8_t lpic_n, lpic_last, lpic_off, lpic_ok;
 static uint8_t lpic_sp_n, lpic_sp_end, lpic_sp_flags, lpic_sp_arm;
@@ -206,6 +212,29 @@ void lpic_hide(void)
     LP_NR(0x62, 0x00);            /* the copper stopped */
     lpic_run = 0;
     LP_NR(0x4A, 0x00);            /* the fallback colour black, as the stripes may have left it */
+    LP_AY1();
+    LP_AY(8, 0);                  /* the tape sound off: tone A silent, every tone and noise off */
+    LP_AY(7, 0x3F);
+}
+
+static void lp_sound(uint8_t ph)  /* the tape sound of a frame of phase ph (lpic.h LPIC_AY_*) */
+{
+    uint8_t p;
+
+    if (ph == LPIC_LEADIN)
+        p = LPIC_AY_LEAD;
+    else if (ph == LPIC_DATA)
+        p = (lpic_seed & 1) ? LPIC_AY_ONE : LPIC_AY_ZERO;
+    else {
+        LP_AY1();
+        LP_AY(8, 0);
+        return;
+    }
+    LP_AY1();
+    LP_AY(0, p);
+    LP_AY(1, 0);
+    LP_AY(7, 0x3E);               /* tone A only */
+    LP_AY(8, LPIC_AY_VOL);
 }
 
 uint8_t lpic_dark(void)
@@ -312,6 +341,7 @@ void lpic_frame(uint8_t ui, uint8_t step, uint8_t pct)
             lpic_copy(lpic_line(lpic_n++));
     }
     lpic_copper(lpic_cop, lpic_bands(ph, lpic_off, &lpic_seed, lpic_cop));
+    lp_sound(ph);
     if (ph == LPIC_LEADIN) {
         lpic_off += LP_OFF_STEP;
         if (lpic_off >= LP_OFF_LEN)
