@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host test of lpic.c (bank 36: the 48K line order, the stripes and the copper list of the install screen). */
+/* Host test of lpic.c (bank 36: the 48K line order, the stripes and the copper list of the install screen, and the
+ * hardware part through the host doubles of scr_host.c: the registers, the Layer 2 palette, the copper, the banks of
+ * the picture and of the install buffer). Built with LPIC_PICTURE (app.mk T_FLAGS_lpic). */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +9,8 @@
 #include "nbboot.h"
 #include "../launch.h"
 #include "../lpic.h"
+#include "scr_host.h"
+#include "nextbox_pic.h"
 
 static void test_line_is_permutation(void)
 {
@@ -220,6 +224,113 @@ static void test_pages_ok(void)
     CHECK(lpic_pages_ok(a, 0) == 1);
 }
 
+static uint8_t dark_of(void)       /* the first index of the smallest r + g + b, worked out here on its own */
+{
+    int i, best = 0, low = 99;
+
+    for (i = 0; i < NB_PIC_NCOL; i++) {
+        int c = NB_PIC_RGB[i], sum = (c >> 6 & 7) + (c >> 3 & 7) + (c & 7);
+
+        if (sum < low) {
+            low = sum;
+            best = i;
+        }
+    }
+    return (uint8_t)best;
+}
+
+static void test_show_hide(void)
+{
+    memset(host_l2pal, 0, sizeof host_l2pal);
+    memset(host_palx_on, 0, sizeof host_palx_on);
+    host_reg[0x70] = 0xFF;
+    lpic_show(LPIC_BANK);
+    CHECK(host_reg[0x12] == LPIC_BANK);
+    CHECK(host_reg[0x69] == 0x80);
+    CHECK(host_reg[0x70] == 0);
+    CHECK(memcmp(host_l2pal, NB_PIC_RGB, sizeof host_l2pal) == 0);
+    {
+        int i, on = 0;
+
+        for (i = 0; i < 256; i++)
+            on += host_palx_on[i];
+        CHECK(on == 0);                  /* the tilemap palette is not touched */
+    }
+    lpic_show(LPIC_L2BANK);
+    CHECK(host_reg[0x12] == LPIC_L2BANK);
+    host_reg[0x4A] = 0x55;
+    lpic_hide();
+    CHECK(host_reg[0x69] == 0);
+    CHECK(host_reg[0x62] == 0);
+    CHECK(host_reg[0x4A] == 0);
+    CHECK(lpic_present() == 1);
+}
+
+static void test_dark(void)
+{
+    uint8_t d = lpic_dark();
+
+    CHECK(d == dark_of());
+}
+
+static void test_clear_copy(void)
+{
+    uint8_t done[LPIC_LINES], d = lpic_dark();
+    int i, y, x;
+
+    for (y = 0; y < LPIC_LINES; y++)
+        for (x = 0; x < 256; x++)
+            host_pic[y][x] = (uint8_t)(x + 3 * y + 1);
+    memset(host_l2, (uint8_t)(d + 1), sizeof host_l2);
+    host_reg[0x57] = 0;
+    lpic_clear();
+    CHECK(host_reg[0x57] == 73);
+    memset(done, 0, sizeof done);
+    for (i = 0; i < 96; i++) {
+        host_reg[0x57] = 0;
+        lpic_copy(lpic_line((uint8_t)i));
+        CHECK(host_reg[0x57] == 73);
+        done[lpic_line((uint8_t)i)] = 1;
+    }
+    for (y = 0; y < LPIC_LINES; y++) {
+        if (done[y]) {
+            CHECK(memcmp(host_l2[y], host_pic[y], 256) == 0);
+        } else {
+            int bad = 0;
+
+            for (x = 0; x < 256; x++)
+                bad += host_l2[y][x] != d;
+            CHECK(bad == 0);
+        }
+    }
+    /* the first third whole, then the top four lines of each character row of the second */
+    CHECK(done[0] && done[63] && done[64] && done[67] && done[123] && !done[68] && !done[127] && !done[128]);
+    for (i = 96; i < LPIC_LINES; i++)
+        lpic_copy(lpic_line((uint8_t)i));
+    CHECK(memcmp(host_l2, host_pic, sizeof host_l2) == 0);
+}
+
+static void test_copper(void)
+{
+    uint16_t cop[LPIC_COP_MAX], seed = 0x4321, n;
+
+    memset(host_cop, 0, sizeof host_cop);
+    lpic_hide();
+    n = lpic_bands(LPIC_DATA, 0, &seed, cop);
+    lpic_copper(cop, n);
+    CHECK(host_reg[0x62] == 0xC0);
+    CHECK(memcmp(host_cop, cop, n * sizeof cop[0]) == 0);
+    n = lpic_bands(LPIC_LEADIN, 9, &seed, cop);     /* running: the next list from the start */
+    lpic_copper(cop, n);
+    CHECK(host_reg[0x62] == 0xC0);
+    CHECK(memcmp(host_cop, cop, n * sizeof cop[0]) == 0);
+    n = lpic_bands(LPIC_STILL, 0, &seed, cop);
+    lpic_copper(cop, n);
+    CHECK(host_cop[0] == LPIC_MOVE(LPIC_C_BLACK) && host_cop[1] == LPIC_HALT);
+    lpic_hide();
+    CHECK(host_reg[0x62] == 0);
+}
+
 int main(void)
 {
     RUN(test_line_is_permutation);
@@ -230,5 +341,9 @@ int main(void)
     RUN(test_bands_black);
     RUN(test_bands_cap);
     RUN(test_pages_ok);
+    RUN(test_show_hide);
+    RUN(test_dark);
+    RUN(test_clear_copy);
+    RUN(test_copper);
     T_DONE();
 }

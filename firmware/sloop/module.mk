@@ -490,12 +490,12 @@ $(DIST)/nextbox-manual.html: $(MANUAL_BUILD)/stage.stamp $(NB_PLATFORM)/docker/p
 # The release (platform/mk/release.mk): `make release` packs nextbox with nextboxd-fm1 as
 # dist/nextbox-installer.nex, the installer, which installs the app on the Next card as NB_INSTALL_NEX (each
 # module names its own). A release is built with every dev hook off: its checks cannot see one in the app
-# bytes, so these flags are the guard. nb_release.h (platform/mk/release.mk: the version, NB_INSTALL_NEX, NB_FWID) is
-# one of the app's generated headers.
+# bytes, so these flags are the guard; and with the header picture (banks 37 to 39, next/app.mk PICTURE).
+# nb_release.h (platform/mk/release.mk: the version, NB_INSTALL_NEX, NB_FWID) is one of the app's generated headers.
 NB_RELEASE_APP       := nextbox
 NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
-NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE=
+NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE= PICTURE=1
 # The songs the payload carries (the files part, platform/proto/nbpl.h): the app copies each into NB_RELEASE_FILES_DIR
 # on the Next card after its launch, when no file of that name is there (next/lfiles.c). House One is the demo song.
 NB_RELEASE_FILES     = $(SLOOP_SONGS)

@@ -16,6 +16,10 @@
   copy, so slot 7 stays the bank while the screen runs (plan 5b tasks 5 and 6); BANK_25 (the SAVE pages and the
   files step of the launch) at most 15,872, up to the buffer of the files step at 0xFE00 in its second page
   (lfiles_ram.asm). --limit BANK=BYTES sets another limit for one of those seven, up to 16,384.
+- The banks of the header picture, BANK_37..BANK_39 (lpic_data.asm, 16,384 bytes each), hold bytes in a build with
+  the picture only (next/app.mk PICTURE): each at most 16,384 then. Banks 9 to 11 are the install buffer (Layer 2,
+  lpic.c lpic_copy), which the app fills at run time: a byte in one of them fails. z88dk lists every bank in the map,
+  the empty ones at 0 bytes.
 - __z_fd_nex (main.c _z_fd_nex) is in the map: appmake writes its address into the NEX header (bytes 140-141) only
   then, and the NEX loader writes the handle of the open file there (spec row 208).
 - The shared page PAGE_56 (MMU slot 0): org 0x0000, and its code and rodata end at 0x1000 at the latest, where the
@@ -35,6 +39,8 @@ RESIDENT_START = 0x8000
 RESIDENT_END = 0xBF00
 BANKS = (24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36)
 BANK_SIZE = 16384
+PIC_BANKS = (37, 38, 39)        # bytes in a build with the picture only
+L2_BANKS = (9, 10, 11)          # the install buffer: never a byte in the NEX
 LIMITS = {25: 0xFE00 - 0xC000, 31: 8192, 32: 8192, 33: 0xF500 - 0xC000, 34: 0xFC00 - 0xC000, 35: 8192,
           36: 8192}   # the others BANK_SIZE
 PAGE = 56
@@ -89,6 +95,16 @@ def check(syms, limits=None):
         out.append(f"BANK_{b}: {size} bytes, {limit - size} free")
         if size > limit:
             err.append(f"BANK_{b}: {size} bytes is over {limit}")
+    for b in PIC_BANKS:
+        size = syms.get(f"__BANK_{b}_size", 0)
+        if not size:
+            continue
+        out.append(f"BANK_{b}: {size} bytes, {BANK_SIZE - size} free (the picture)")
+        if size > BANK_SIZE:
+            err.append(f"BANK_{b}: {size} bytes is over {BANK_SIZE}")
+    for b in L2_BANKS:
+        if syms.get(f"__BANK_{b}_size", 0):
+            err.append(f"BANK_{b}: the install buffer (banks 9 to 11) is in the map")
     fd = need("__z_fd_nex")
     if fd is not None:
         out.append(f"__z_fd_nex at 0x{fd:04X} (the NEX header names it at bytes 140-141)")

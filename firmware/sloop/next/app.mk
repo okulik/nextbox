@@ -40,15 +40,19 @@ COMMON_DEP := $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PN
 # CANNED=FX,ENVLFO,EDIT,GLO puts another first (the screens and their order, gen_canned.py --screens), to time each full
 # draw on the KS3. That build never copies from the Pi.
 # The launch of a release (launch.h): launch.c to bank 35, with the platform nbboot.c, uart.c, nbboot_next.c and
-# proto/nbver.c, which it includes; lscreen.c (the texts and the install screen) to bank 36; both at most 8 KB
-# (mapcheck); their state nbb and the launch block in bank 5 under the IM2 jump (launch.h). The files step of the launch,
-# lfiles.c, goes to bank 25 with cards.c, with the platform nbfiles.c and nbfiles_next.c, which it includes, and its
-# buffer (lfiles_ram.asm); its state nbf in bank 5 after nbb (launch.h NBF_ADDR). The version on ABOUT and the
-# installed file come from $(GEN)/nb_release.h (platform/mk/release.mk). LAUNCH_DEVFILE=<path> (empty: off) builds the
+# proto/nbver.c, which it includes; lscreen.c (the texts and the install screen) and lpic.c (Layer 2, the copper and the
+# copy of the picture, with its line buffer, lpic_ram.asm) to bank 36; both banks at most 8 KB (mapcheck); their state
+# nbb and the launch block in bank 5 under the IM2 jump (launch.h). The files step of the launch, lfiles.c, goes to
+# bank 25 with cards.c, with the platform nbfiles.c and nbfiles_next.c, which it includes, and its buffer
+# (lfiles_ram.asm); its state nbf in bank 5 after nbb (launch.h NBF_ADDR). The version on ABOUT and the installed file
+# come from $(GEN)/nb_release.h (platform/mk/release.mk). LAUNCH_DEVFILE=<path> (empty: off) builds the
 # dev hook: a pushed app (no NEX handle) opens that file on the card and takes it as its own, so `make run-next
 # APP=nextbox LAUNCH_DEVFILE=C:/DEV/nextbox.nex` runs an install, and LAUNCH_DEVFILE=C:/NEXTBOX/NEXTBOX.NEX a start. It
 # joins the stamp of PAGES_CANNED (a change builds the app again) and reaches launch.c as $(GEN)/sloop_launch.h. A
 # release is built with it empty (module.mk NB_RELEASE_MAKEFLAGS).
+# The header picture ($(GEN)/nextbox_pic0.bin to 2.bin, module.mk NB_PIC_GEN) goes into the NEX as banks 37 to 39
+# (lpic_data.asm, LPIC_PICTURE: lpic_present) when PICTURE=1, which a release sets (module.mk NB_RELEASE_MAKEFLAGS),
+# or LAUNCH_DEVFILE is set (an install test); a plain `make nextbox` leaves the 48 KB out. PICTURE joins the stamp.
 # Each object is built again when its source changes, or any header or .inc of the app, a generated header (but
 # nb_release.h: only its includers, below), the flags (nextbox.canned) or the image. The `#pragma output` lines of the
 # app are in zpragma.inc, given to the link.
@@ -57,15 +61,15 @@ nextbox_DIR     := $(SN)
 nextbox_SRC     := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm \
   rec.c steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c \
   song.c song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c \
-  lmap.c pages.c pages_ram.asm home.c home_ram.asm launch.c lscreen.c lfiles.c lfiles_ram.asm $(PNC)/bulk.c \
-  $(PNC)/esx.asm $(COMMON_SRC)
+  lmap.c pages.c pages_ram.asm home.c home_ram.asm launch.c lscreen.c lpic.c lpic_ram.asm lfiles.c lfiles_ram.asm \
+  $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
 nextbox_DEP     := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h notes.h \
   drums.h erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h lpunch.h \
   lroll.h lkey.h lmix.h keybed.h pages.h home.h theme.h tiletext.h $(GEN)/nextbox_logo.h $(PNC)/bulk.h \
   $(PNC)/esx.h $(PNC)/farea.c $(PNC)/farea.h $(PPROTO)/crc32.h \
   ../proto/sloop_cmd.h ../proto/sloop_state.h ../proto/sloop_pattern.h ../proto/sloop_page.h $(GEN)/sloop_bank.h \
   $(GEN)/sloop_ids.h $(GEN)/sloop_font8.h $(NEXTDIR)/nextbox.canned \
-  launch.h $(GEN)/sloop_launch.h $(PNC)/nbboot.c $(PNC)/nbboot.h $(PNC)/nbboot_next.c \
+  launch.h lpic.h $(GEN)/nextbox_pic.h $(GEN)/sloop_launch.h $(PNC)/nbboot.c $(PNC)/nbboot.h $(PNC)/nbboot_next.c \
   $(PNC)/uart.c $(PNC)/uart.h $(PPROTO)/nbver.c $(PPROTO)/nbver.h $(PPROTO)/nbpl.h $(PNC)/nbfiles.c $(PNC)/nbfiles.h \
   $(PNC)/nbfiles_next.c $(COMMON_DEP)
 nextbox_PRAGMA  := zpragma.inc
@@ -83,6 +87,12 @@ ifeq ($(PAGES_CANNED),1)
 nextbox_FLAGS += -DPAGES_CANNED
 nextbox_DEP += $(GEN)/sloop_canned.h
 endif
+PICTURE ?= 0
+ifneq ($(filter 1,$(PICTURE))$(LAUNCH_DEVFILE),)
+nextbox_SRC += lpic_data.asm
+nextbox_FLAGS += -DLPIC_PICTURE -Ca-I$(ZGEN)
+nextbox_DEP += $(NB_PIC_GEN)
+endif
 # nb_release.h carries the version, which changes with every commit: only the sources that include it (found here)
 # depend on it, so a new version compiles those and links. A file of nextbox_DEP that included it would hide it
 # from its includers: the build stops instead.
@@ -96,7 +106,7 @@ $(foreach s,$(NEXTBOX_REL),$(eval nextbox_DEP_$(s) := $(NB_RELEASE_H)))
 # (nb_flags_check, platform/mk/defs.mk; `make release` right after a dev build), for a run that builds the app: the
 # goal nextbox, or run-next APP=nextbox. Another goal that needs the NEX finds a new nextbox.canned (its rule writes
 # it when the flags differ), so the objects are older than it.
-NEXTBOX_FLAGS := $(strip $(PAGES_CANNED) $(CANNED) $(LAUNCH_DEVFILE))
+NEXTBOX_FLAGS := $(strip $(PAGES_CANNED) $(CANNED) $(PICTURE) $(LAUNCH_DEVFILE))
 ifneq ($(filter nextbox,$(MAKECMDGOALS) $(if $(filter run-next,$(MAKECMDGOALS)),$(APP))),)
 $(call nb_flags_check,$(NEXTDIR)/nextbox.canned,$(NEXTBOX_FLAGS),$(NEXTDIR)/nextbox.obj/*.o $(NEXTDIR)/nextbox.nex \
   $(GEN)/sloop_launch.h $(GEN)/sloop_canned.h)
@@ -150,14 +160,15 @@ SN_TESTS := model:model.c scr:tests/scr_host.c raster:$(SN_SHOTS)/raster.c,tests
   saveas:saveas.c,open.c,$(SN_SCR),tests/esx_fake.c lpunch:lpunch.c,$(SN_SONG) lmix:lmix.c,lpunch.c,$(SN_SONG) \
   lroll:lroll.c,keybed.c,lpunch.c,$(SN_SONG) lkey:lkey.c,keybed.c,lpunch.c,$(SN_SONG) fm1_pages:pages.c,$(SN_BULK) \
   theme:tests/scr_host.c home:home.c,keys.c,shared.c,applink.c,hold.c,tests/scr_host.c,$(PNC)/bulk.c \
-  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c lpic:lpic.c,tests/scr_host.c shots:$(subst $(nb_space),$(nb_comma),$(strip $(SN_SHOT_SRC)))
+  launch:launch.c,lscreen.c,lfiles.c,tests/scr_host.c lpic:lpic.c,tests/scr_host.c \
+  shots:$(subst $(nb_space),$(nb_comma),$(strip $(SN_SHOT_SRC)))
 SN_TESTS_DIR := $(SN)
 # keys.c and dials.c include kbd.h and the generated headers; kbd.h names a z88dk calling convention.
 SN_HOSTCC    := $(NB_HOSTCC) -O2 $(NB_WARN) -I$(NB_PLATFORM)/pi/tests -I$(SN)/tests
 SN_TESTS_CC  := $(SN_HOSTCC) -I$(NB_PLATFORM)/next/common -I$(GEN) -D__z88dk_fastcall=
 SN_TESTS_DEP := $(wildcard $(addsuffix /*.[ch],$(SN) $(SN)/tests $(SLOOP_MOD)/proto $(NB_PLATFORM)/next/common \
   $(NB_PLATFORM)/proto $(NB_PLATFORM)/pi/tests $(SLOOP_MOD)/tools/shots)) $(GEN)/sloop_font8.h $(GEN)/nextbox_logo.h \
-  $(NB_RELEASE_H) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h
+  $(NB_RELEASE_H) $(GEN)/sloop_ids.h $(GEN)/sloop_bank.h $(GEN)/nextbox_pic.h
 T_CC_model         := $(SN_HOSTCC)
 T_CC_scr           := $(SN_HOSTCC) -I$(GEN)
 T_CC_fname         := $(SN_HOSTCC)
@@ -166,6 +177,7 @@ T_FLAGS_files      := -I$(NB_PLATFORM)/proto
 T_SRC_fm1_pages    := pages
 T_FLAGS_fm1_pages  := -DBK_TEST
 T_FLAGS_launch     := -DMB=host_mb
+T_FLAGS_lpic       := -DLPIC_PICTURE
 T_MAIN_raster      := $(SN_SHOTS)/test_raster.c
 T_MAIN_shots       := $(SN_SHOTS)/test_shots.c
 $(call nb_host_tests,SN_TESTS)

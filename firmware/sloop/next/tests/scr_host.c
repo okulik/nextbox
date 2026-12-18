@@ -47,26 +47,61 @@ uint16_t host_art[4];
 uint16_t host_palx[256];
 uint8_t host_palx_on[256];
 
+uint8_t host_reg[256];
+uint16_t host_l2pal[256];
+uint16_t host_cop[LPIC_COP_MAX];
+uint8_t host_l2[LPIC_LINES][256];
+uint8_t host_pic[LPIC_LINES][256];
+
 void host_nr(uint8_t reg, uint8_t val)
 {
     static uint8_t ctrl, idx, half, first;
+    static uint16_t cop;          /* the byte index of the copper */
 
+    host_reg[reg] = val;
     if (reg == 0x43) {
         ctrl = val;
         half = 0;
     } else if (reg == 0x40) {
         idx = val;
         half = 0;
-    } else if (reg == 0x44 && (ctrl & 0x70) == 0x30) {
+    } else if (reg == 0x44 && ((ctrl & 0x70) == 0x30 || (ctrl & 0x70) == 0x10)) {
+        uint16_t c;
+
         if (!half) {
             first = val;
             half = 1;
             return;
         }
-        host_palx[idx] = (uint16_t)(first << 1 | (val & 1));
-        host_palx_on[idx++] = 1;
+        c = (uint16_t)(first << 1 | (val & 1));
+        if ((ctrl & 0x70) == 0x10) {
+            host_l2pal[idx++] = c;
+        } else {
+            host_palx[idx] = c;
+            host_palx_on[idx++] = 1;
+        }
         half = 0;
+    } else if (reg == 0x61) {
+        cop = (uint16_t)((cop & 0x700) | val);
+    } else if (reg == 0x62) {
+        cop = (uint16_t)((cop & 0xFF) | (val & 7) << 8);
+    } else if (reg == 0x60) {
+        if ((cop >> 1) < LPIC_COP_MAX) {
+            uint16_t *w = &host_cop[cop >> 1];
+
+            *w = (cop & 1) ? (uint16_t)((*w & 0xFF00) | val) : (uint16_t)((*w & 0x00FF) | val << 8);
+        }
+        cop = (uint16_t)((cop + 1) & 0x7FF);
     }
+}
+
+uint8_t *host_page(uint8_t page)
+{
+    if (page >= 2 * LPIC_L2BANK && page < 2 * LPIC_L2BANK + 6)
+        return &host_l2[0][0] + (size_t)(page - 2 * LPIC_L2BANK) * 8192;
+    if (page >= 2 * LPIC_BANK && page < 2 * LPIC_BANK + 6)
+        return &host_pic[0][0] + (size_t)(page - 2 * LPIC_BANK) * 8192;
+    return 0;
 }
 
 void scr_styles(const scr_style_t *t)

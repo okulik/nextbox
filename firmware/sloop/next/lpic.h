@@ -1,13 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* lpic: the picture of the install screen and the stripes of the tape-load border. The portable part (lpic.c, bank
- * 36): the order of the lines in which the picture is shown (the ZX Spectrum 48K screen order), how many lines are
- * due at a percentage, the phase of the screen, and the copper list of the stripes of one frame. The hardware part
- * (Layer 2, the copper) is not here. No apostrophes in this file (z88dk pragma pre-pass). */
+/* lpic: the picture of the install screen and the stripes of the tape-load border (lpic.c, bank 36). The portable
+ * part: the order of the lines in which the picture is shown (the ZX Spectrum 48K screen order), how many lines are
+ * due at a percentage, the phase of the screen, and the copper list of the stripes of one frame. The hardware part:
+ * Layer 2 and its palette, the copy of the picture line by line into the install buffer, the copper. On the host the
+ * hardware part writes the doubles of tests/scr_host.c (host_nr, host_page). The picture is in banks 37 to 39 of the
+ * NEX (lpic_data.asm) in a build with LPIC_PICTURE only (app.mk PICTURE). No apostrophes in this file (z88dk pragma
+ * pre-pass). */
 #ifndef LPIC_H
 #define LPIC_H
 #include <stdint.h>
 
 #define LPIC_LINES       192      /* the lines of the picture */
+#define LPIC_BANK        37       /* the picture: banks 37, 38, 39 (lpic_data.asm), 64 lines a bank */
+#define LPIC_L2BANK      9        /* the install buffer: banks 9 to 11 (pages 18 to 23), where the lines are copied */
 #define LPIC_FRAME_LINES 312      /* the copper lines of a frame: the bands cover 0 to 311 */
 #define LPIC_COP_MAX     512      /* the instructions of a copper list, the HALT included */
 
@@ -40,5 +45,23 @@ uint16_t lpic_bands(uint8_t phase, uint8_t offset, uint16_t *seed, uint16_t *cop
 uint16_t lpic_bands_max(uint8_t phase, uint8_t offset, uint16_t *seed, uint16_t *cop, uint16_t max);
 /* 0 when a page is in 18 to 23 (banks 9 to 11, which the picture cannot use), else 1. */
 uint8_t lpic_pages_ok(const uint8_t *pages, uint8_t n);
+
+/* Layer 2 on at 256 x 192 from 16 KB bank bank (NR 0x70, NR 0x12, NR 0x69), its first palette the colours of the
+ * picture (nextbox_pic.h NB_PIC_RGB). */
+void lpic_show(uint8_t bank);
+/* Layer 2 off, the copper stopped, the fallback colour black. */
+void lpic_hide(void);
+/* The index of the darkest colour of the picture: the smallest r + g + b, the first on a tie. */
+uint8_t lpic_dark(void);
+/* The install buffer (banks 9 to 11) all lpic_dark. */
+void lpic_clear(void);
+/* Line y (below 192) of the picture into the same line of the install buffer, through MMU slot 7; slot 7 is page 73
+ * (the second half of bank 36) after it, as it is after lpic_clear. */
+void lpic_copy(uint8_t y);
+/* The copper list cop of n instructions (n at most 1,024) loaded from index 0 and the copper running in mode 11: from
+ * the list start at each frame. */
+void lpic_copper(const uint16_t *cop, uint16_t n);
+/* 1 when the picture is in the build (LPIC_PICTURE: banks 37 to 39 in the NEX), else 0. */
+uint8_t lpic_present(void);
 
 #endif

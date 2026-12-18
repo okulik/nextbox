@@ -174,6 +174,38 @@ class MapcheckTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("__BANK_%d_size is not in the map" % b, err)
 
+    def test_picture_banks(self):
+        """Banks 37, 38 and 39 (the header picture, lpic_data.asm) are in the map of a build with the picture only,
+        each a full bank: 16,384 bytes at most. A map without them passes."""
+        pic = "".join("__BANK_%d_size                  = $%04X ; const, public, def, , BANK_%d,\n" % (b, 0x4000, b)
+                      for b in (37, 38, 39))
+        rc, out, err = run(MAP + pic)
+        self.assertEqual(rc, 0, err)
+        for b in (37, 38, 39):
+            self.assertIn("BANK_%d: 16384 bytes, 0 free" % b, out)
+        rc, out, err = run(MAP)
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("BANK_37", out)
+        rc, out, err = run(MAP + pic.replace("$4000", "$0000"))          # z88dk lists every bank, empty ones at 0
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("BANK_37", out)
+        rc, _, err = run(MAP + pic.replace("$4000 ; const, public, def, , BANK_38", "$4001 ; const, public, def, , "
+                                           "BANK_38"))
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_38: 16385 bytes is over 16384", err)
+
+    def test_install_buffer_banks(self):
+        """Banks 9, 10 and 11 are the buffer of the install screen (Layer 2, lpic_copy): nothing of the NEX goes
+        there. z88dk lists every bank: at 0 bytes it is empty."""
+        for b in (9, 10, 11):
+            line = "__BANK_%d_size                  = $0000 ; const, public, def, , BANK_%d,\n" % (b, b)
+            rc, _, err = run(MAP + line)
+            self.assertEqual(rc, 0, err)
+            line = "__BANK_%d_size                  = $0010 ; const, public, def, , BANK_%d,\n" % (b, b)
+            rc, _, err = run(MAP + line)
+            self.assertEqual(rc, 1)
+            self.assertIn("BANK_%d: the install buffer (banks 9 to 11) is in the map" % b, err)
+
     def test_fd_nex(self):
         """__z_fd_nex (main.c _z_fd_nex) must be in the map: appmake writes its address into the NEX header (bytes
         140-141) only then, and the NEX loader writes the handle of the open file there (spec row 208)."""

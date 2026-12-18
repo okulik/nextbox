@@ -9,6 +9,7 @@
 #define SLOOP_SCR_HOST_H
 #include <stdint.h>
 #include "../scr.h"
+#include "../lpic.h"
 
 extern uint8_t host_ch[SCR_H][SCR_W];
 extern uint8_t host_pal[SCR_H][SCR_W];
@@ -19,11 +20,24 @@ extern uint8_t host_tdef[256][32];       /* the tile definitions: the art of scr
 /* The tilemap palette as written outside scr_styles (the logo of ABOUT and of the install screen): host_nr takes the
  * palette writes of the Next, NR 0x43 (bits 6..4 011: the first tilemap palette, scr.c PAL_CTRL_TM1), NR 0x40 the
  * index (style << 4 | colour), NR 0x44 a colour in two bytes (RRRGGGBB, then the low blue bit), the index moving on
- * after the second; other registers and palettes change nothing. host_palx[i] is the colour of index i where
+ * after the second; other palettes change nothing there. host_palx[i] is the colour of index i where
  * host_palx_on[i]; scr_styles clears both, as it writes the whole palette on the Next. */
 extern uint16_t host_palx[256];
 extern uint8_t host_palx_on[256];
 void host_nr(uint8_t reg, uint8_t val);
+/* The rest of what host_nr keeps for lpic.c: host_reg[r] is the last value written to NR r (the tests read 0x12, 0x15,
+ * 0x4A, 0x57, 0x62, 0x69, 0x6B and 0x70); host_l2pal the first Layer 2 palette as RRRGGGBBB (NR 0x43 bits 6..4 001,
+ * then NR 0x40 and NR 0x44 as above); host_cop the copper list as instructions, from the byte index of NR 0x61 and NR
+ * 0x62 bits 2..0 and the bytes of NR 0x60, high byte first (the list past LPIC_COP_MAX is not kept). */
+extern uint8_t host_reg[256];
+extern uint16_t host_l2pal[256];
+extern uint16_t host_cop[LPIC_COP_MAX];
+/* Layer 2 at 256 x 192, one byte a pixel: host_l2 stands for banks 9 to 11 (pages 18 to 23, the install buffer,
+ * LPIC_L2BANK), host_pic for banks 37 to 39 (pages 74 to 79, the picture, LPIC_BANK), filled by a test or by
+ * shot_draw. host_page(p) is the 8 KB of page p of these as MMU slot 7 would show it, 0 for another page. */
+extern uint8_t host_l2[LPIC_LINES][256];
+extern uint8_t host_pic[LPIC_LINES][256];
+uint8_t *host_page(uint8_t page);
 /* The art tiles of scr.c (its def_art, SCR_HOST_ART): tiles TL_FIRST..255 of defs as scr_init defines them on the
  * Next, the art up to TL_COUNT and the rest 0; tiles 0..95 of defs are left as they are. */
 void scr_art_defs(uint8_t defs[256][32]);

@@ -1,16 +1,49 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* lpic: see lpic.h. Bank 36 (SB_LSCREEN), the portable part: no hardware, no state of its own.
+/* lpic: see lpic.h. Bank 36 (SB_LSCREEN), with the colours of the picture (nextbox_pic.h) and the line buffer of
+ * the copy (lpic_buf, lpic_ram.asm: 256 bytes in the section of the bank, so in its first page, slot 6). The hardware
+ * part writes the registers with nr_write, which is resident; the copy maps the pages of the picture and of the
+ * install buffer into MMU slot 7 in turn, which the IM2 handler leaves alone, so interrupts stay on, and puts page 73,
+ * the second half of the bank, back after it. On the host the same code writes host_nr and reads host_page
+ * (tests/scr_host.c). No other state.
  *
- * zsdcc: no division or modulo (library code would go resident). No apostrophes in this file (z88dk pragma
- * pre-pass). */
+ * zsdcc: the table of the colours is walked by a pointer (a banked address split into bytes is refused by z80asm,
+ * docs/next-memory.md); no division or modulo (library code would go resident). No apostrophes in this file (z88dk
+ * pragma pre-pass). */
 #ifdef __SDCC
 #pragma codeseg BANK_36
 #pragma constseg BANK_36
 #endif
 #include <stdint.h>
+#include <string.h>
 #include "launch.h"
 #include "nbboot.h"               /* NBB_S_* */
 #include "lpic.h"
+#include "nextbox_pic.h"          /* after the pragmas: NB_PIC_RGB in this bank */
+
+#define LP_HOME   73              /* the page of slot 7 while bank 36 runs: its second half */
+#define LP_PAGE_N 6               /* the 8 KB pages of a picture: 3 banks, 32 lines a page */
+#ifdef __SDCC
+#include "kbd.h"                  /* nr_write */
+#define LP_NR(r, v) nr_write(r, v)
+extern uint8_t lpic_buf[256];
+
+static uint8_t *lp_map(uint8_t page)      /* page in MMU slot 7 (0xE000) */
+{
+    nr_write(0x57, page);
+    return (uint8_t *)0xE000;
+}
+#else
+void host_nr(uint8_t reg, uint8_t val);
+uint8_t *host_page(uint8_t page);
+#define LP_NR(r, v) host_nr(r, v)
+static uint8_t lpic_buf[256];
+
+static uint8_t *lp_map(uint8_t page)
+{
+    host_nr(0x57, page);
+    return host_page(page);
+}
+#endif
 
 uint8_t lpic_line(uint8_t i)
 {
@@ -108,4 +141,86 @@ uint8_t lpic_pages_ok(const uint8_t *pages, uint8_t n)
         if (pages[i] >= 18 && pages[i] <= 23)
             return 0;
     return 1;
+}
+
+void lpic_show(uint8_t bank)
+{
+    const uint16_t *c = NB_PIC_RGB;
+    uint16_t i;
+
+    LP_NR(0x70, 0x00);            /* 256 x 192, palette offset 0 */
+    LP_NR(0x12, bank);
+    LP_NR(0x43, 0x10);            /* the first Layer 2 palette, auto-increment */
+    LP_NR(0x40, 0);
+    for (i = 0; i < NB_PIC_NCOL; i++, c++) {
+        LP_NR(0x44, (uint8_t)(*c >> 1));          /* RRRGGGBB, then the low blue bit (priority bit 7 clear) */
+        LP_NR(0x44, (uint8_t)(*c & 1));
+    }
+    LP_NR(0x69, 0x80);            /* Layer 2 on */
+}
+
+void lpic_hide(void)
+{
+    LP_NR(0x69, 0x00);
+    LP_NR(0x62, 0x00);            /* the copper stopped */
+    LP_NR(0x4A, 0x00);            /* the fallback colour black, as the stripes may have left it */
+}
+
+uint8_t lpic_dark(void)
+{
+    const uint16_t *c = NB_PIC_RGB;
+    uint16_t i;
+    uint8_t best = 0, low = 0xFF;
+
+    for (i = 0; i < NB_PIC_NCOL; i++, c++) {
+        uint8_t sum = (uint8_t)((uint8_t)(*c >> 6 & 7) + (uint8_t)(*c >> 3 & 7) + (uint8_t)(*c & 7));
+
+        if (sum < low) {
+            low = sum;
+            best = (uint8_t)i;
+        }
+    }
+    return best;
+}
+
+void lpic_clear(void)
+{
+    uint8_t d = lpic_dark(), p;
+
+    for (p = 2 * LPIC_L2BANK; p < 2 * LPIC_L2BANK + LP_PAGE_N; p++)
+        memset(lp_map(p), d, 8192);
+    LP_NR(0x57, LP_HOME);
+}
+
+void lpic_copy(uint8_t y)
+{
+    uint8_t page = (uint8_t)(y >> 5);
+    uint16_t off = (uint16_t)(y & 31) << 8;
+
+    if (y >= LPIC_LINES)
+        return;
+    memcpy(lpic_buf, lp_map((uint8_t)(2 * LPIC_BANK + page)) + off, 256);
+    memcpy(lp_map((uint8_t)(2 * LPIC_L2BANK + page)) + off, lpic_buf, 256);
+    LP_NR(0x57, LP_HOME);
+}
+
+void lpic_copper(const uint16_t *cop, uint16_t n)
+{
+    LP_NR(0x61, 0x00);
+    /* mode 11 and index 0: a stopped copper starts; on one running in mode 11 the same mode sets the index only, it
+     * does not restart the copper */
+    LP_NR(0x62, 0xC0);
+    for (; n; n--, cop++) {
+        LP_NR(0x60, (uint8_t)(*cop >> 8));
+        LP_NR(0x60, (uint8_t)*cop);
+    }
+}
+
+uint8_t lpic_present(void)
+{
+#ifdef LPIC_PICTURE
+    return 1;
+#else
+    return 0;
+#endif
 }
