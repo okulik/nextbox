@@ -59,7 +59,8 @@ void lpic_clear(void);
  * (the second half of bank 36) after it, as it is after lpic_clear. */
 void lpic_copy(uint8_t y);
 /* The copper list cop of n instructions (n at most 1,024) loaded from index 0 and the copper running in mode 11: from
- * the list start at each frame. */
+ * the list start at each frame. The first list after lpic_hide is written whole with the copper stopped, then it
+ * starts; a later one is written over the running list. */
 void lpic_copper(const uint16_t *cop, uint16_t n);
 /* 1 when the picture is in the build (LPIC_PICTURE: banks 37 to 39 in the NEX), else 0. */
 uint8_t lpic_present(void);

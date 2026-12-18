@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* lpic: see lpic.h. Bank 36 (SB_LSCREEN), with the colours of the picture (nextbox_pic.h) and the line buffer of
- * the copy (lpic_buf, lpic_ram.asm: 256 bytes in the section of the bank, so in its first page, slot 6). The hardware
+/* lpic: see lpic.h. Bank 36 (SB_LSCREEN), with the colours of the picture (nextbox_pic.h), the line buffer of the
+ * copy (lpic_buf, lpic_ram.asm: 256 bytes in the section of the bank, so in its first page, slot 6) and lpic_run (1
+ * while the copper runs a list of lpic_copper; lpic_hide clears it, the bank image starts it at 0). The hardware
  * part writes the registers with nr_write, which is resident; the copy maps the pages of the picture and of the
  * install buffer into MMU slot 7 in turn, which the IM2 handler leaves alone, so interrupts stay on, and puts page 73,
  * the second half of the bank, back after it. On the host the same code writes host_nr and reads host_page
- * (tests/scr_host.c). No other state.
+ * (tests/scr_host.c).
  *
  * zsdcc: the table of the colours is walked by a pointer (a banked address split into bytes is refused by z80asm,
  * docs/next-memory.md); no division or modulo (library code would go resident). No apostrophes in this file (z88dk
@@ -25,7 +26,7 @@
 #ifdef __SDCC
 #include "kbd.h"                  /* nr_write */
 #define LP_NR(r, v) nr_write(r, v)
-extern uint8_t lpic_buf[256];
+extern uint8_t lpic_buf[256], lpic_run;
 
 static uint8_t *lp_map(uint8_t page)      /* page in MMU slot 7 (0xE000) */
 {
@@ -36,7 +37,7 @@ static uint8_t *lp_map(uint8_t page)      /* page in MMU slot 7 (0xE000) */
 void host_nr(uint8_t reg, uint8_t val);
 uint8_t *host_page(uint8_t page);
 #define LP_NR(r, v) host_nr(r, v)
-static uint8_t lpic_buf[256];
+static uint8_t lpic_buf[256], lpic_run;
 
 static uint8_t *lp_map(uint8_t page)
 {
@@ -156,6 +157,7 @@ void lpic_show(uint8_t bank)
         LP_NR(0x44, (uint8_t)(*c >> 1));          /* RRRGGGBB, then the low blue bit (priority bit 7 clear) */
         LP_NR(0x44, (uint8_t)(*c & 1));
     }
+    LP_NR(0x43, 0x30);            /* the first tilemap palette again, as scr.c leaves it (PAL_CTRL_TM1) */
     LP_NR(0x69, 0x80);            /* Layer 2 on */
 }
 
@@ -163,6 +165,7 @@ void lpic_hide(void)
 {
     LP_NR(0x69, 0x00);
     LP_NR(0x62, 0x00);            /* the copper stopped */
+    lpic_run = 0;
     LP_NR(0x4A, 0x00);            /* the fallback colour black, as the stripes may have left it */
 }
 
@@ -206,13 +209,18 @@ void lpic_copy(uint8_t y)
 
 void lpic_copper(const uint16_t *cop, uint16_t n)
 {
+    /* index 0. Running: the same mode 11 sets the index only, it does not restart the copper. Not yet: the copper
+     * stopped, whatever ran before, so it never starts on a list half written. */
     LP_NR(0x61, 0x00);
-    /* mode 11 and index 0: a stopped copper starts; on one running in mode 11 the same mode sets the index only, it
-     * does not restart the copper */
-    LP_NR(0x62, 0xC0);
+    LP_NR(0x62, lpic_run ? 0xC0 : 0x00);
     for (; n; n--, cop++) {
         LP_NR(0x60, (uint8_t)(*cop >> 8));
         LP_NR(0x60, (uint8_t)*cop);
+    }
+    if (!lpic_run) {
+        LP_NR(0x61, 0x00);
+        LP_NR(0x62, 0xC0);        /* mode 11 from index 0: the list from its start at each frame */
+        lpic_run = 1;
     }
 }
 

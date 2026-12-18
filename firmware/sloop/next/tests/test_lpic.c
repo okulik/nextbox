@@ -248,7 +248,8 @@ static void test_show_hide(void)
     CHECK(host_reg[0x12] == LPIC_BANK);
     CHECK(host_reg[0x69] == 0x80);
     CHECK(host_reg[0x70] == 0);
-    CHECK(memcmp(host_l2pal, NB_PIC_RGB, sizeof host_l2pal) == 0);
+    CHECK(memcmp(host_l2pal, NB_PIC_RGB, NB_PIC_NCOL * sizeof NB_PIC_RGB[0]) == 0);
+    CHECK(host_reg[0x43] == 0x30);       /* the first tilemap palette again, as scr.c leaves it */
     {
         int i, on = 0;
 
@@ -314,21 +315,33 @@ static void test_copper(void)
 {
     uint16_t cop[LPIC_COP_MAX], seed = 0x4321, n;
 
+    uint32_t starts;
+
     memset(host_cop, 0, sizeof host_cop);
+    host_nr(0x62, 0xC0);                 /* a copper left running: the first upload stops it first */
     lpic_hide();
+    starts = host_cop_starts;
     n = lpic_bands(LPIC_DATA, 0, &seed, cop);
     lpic_copper(cop, n);
     CHECK(host_reg[0x62] == 0xC0);
     CHECK(memcmp(host_cop, cop, n * sizeof cop[0]) == 0);
-    n = lpic_bands(LPIC_LEADIN, 9, &seed, cop);     /* running: the next list from the start */
+    CHECK(host_cop_starts == starts + 1);
+    CHECK(host_cop_start_ok);            /* the whole list was written before the copper started */
+    n = lpic_bands(LPIC_LEADIN, 9, &seed, cop);     /* running: the next list from the start, no stop */
     lpic_copper(cop, n);
     CHECK(host_reg[0x62] == 0xC0);
     CHECK(memcmp(host_cop, cop, n * sizeof cop[0]) == 0);
+    CHECK(host_cop_starts == starts + 1);
     n = lpic_bands(LPIC_STILL, 0, &seed, cop);
     lpic_copper(cop, n);
     CHECK(host_cop[0] == LPIC_MOVE(LPIC_C_BLACK) && host_cop[1] == LPIC_HALT);
     lpic_hide();
     CHECK(host_reg[0x62] == 0);
+    n = lpic_bands(LPIC_LEADIN, 0, &seed, cop);     /* after lpic_hide: written, then started again */
+    lpic_copper(cop, n);
+    CHECK(host_cop_starts == starts + 2 && host_cop_start_ok);
+    CHECK(memcmp(host_cop, cop, n * sizeof cop[0]) == 0);
+    lpic_hide();
 }
 
 int main(void)

@@ -192,7 +192,21 @@ class MapcheckTest(unittest.TestCase):
         rc, _, err = run(MAP + pic.replace("$4000 ; const, public, def, , BANK_38", "$4001 ; const, public, def, , "
                                            "BANK_38"))
         self.assertEqual(rc, 1)
-        self.assertIn("BANK_38: 16385 bytes is over 16384", err)
+        self.assertIn("BANK_38: 16385 bytes, not 16384", err)
+
+    def test_picture_banks_all_or_none(self):
+        """The picture is the three banks whole: one of them empty, missing or short fails."""
+        lines = ["__BANK_%d_size                  = $4000 ; const, public, def, , BANK_%d,\n" % (b, b)
+                 for b in (37, 38, 39)]
+        rc, _, err = run(MAP + lines[0] + lines[1])                    # BANK_39 not in the map
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_39: 0 bytes, not 16384", err)
+        rc, _, err = run(MAP + lines[0] + lines[1].replace("$4000", "$0000") + lines[2])
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_38: 0 bytes, not 16384", err)
+        rc, _, err = run(MAP + lines[0].replace("$4000", "$3FFF") + lines[1] + lines[2])
+        self.assertEqual(rc, 1)
+        self.assertIn("BANK_37: 16383 bytes, not 16384", err)
 
     def test_install_buffer_banks(self):
         """Banks 9, 10 and 11 are the buffer of the install screen (Layer 2, lpic_copy): nothing of the NEX goes

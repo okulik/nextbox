@@ -32,6 +32,11 @@ void host_nr(uint8_t reg, uint8_t val);
 extern uint8_t host_reg[256];
 extern uint16_t host_l2pal[256];
 extern uint16_t host_cop[LPIC_COP_MAX];
+/* host_cop_starts counts the starts of a stopped copper (NR 0x62 bits 7..6 from 00 to another mode); host_cop_start_ok
+ * is 1 when at the last start a whole list had been written since the stop: an even number of bytes, the last
+ * instruction a HALT. */
+extern uint32_t host_cop_starts;
+extern uint8_t host_cop_start_ok;
 /* Layer 2 at 256 x 192, one byte a pixel: host_l2 stands for banks 9 to 11 (pages 18 to 23, the install buffer,
  * LPIC_L2BANK), host_pic for banks 37 to 39 (pages 74 to 79, the picture, LPIC_BANK), filled by a test or by
  * shot_draw. host_page(p) is the 8 KB of page p of these as MMU slot 7 would show it, 0 for another page. */

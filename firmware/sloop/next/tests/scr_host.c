@@ -50,6 +50,8 @@ uint8_t host_palx_on[256];
 uint8_t host_reg[256];
 uint16_t host_l2pal[256];
 uint16_t host_cop[LPIC_COP_MAX];
+uint32_t host_cop_starts;
+uint8_t host_cop_start_ok;
 uint8_t host_l2[LPIC_LINES][256];
 uint8_t host_pic[LPIC_LINES][256];
 
@@ -57,6 +59,9 @@ void host_nr(uint8_t reg, uint8_t val)
 {
     static uint8_t ctrl, idx, half, first;
     static uint16_t cop;          /* the byte index of the copper */
+    static uint16_t since;        /* the bytes written since the copper stopped */
+    static uint16_t last;         /* the byte index of the last byte written */
+    static uint8_t mode;          /* NR 0x62 bits 7..6 */
 
     host_reg[reg] = val;
     if (reg == 0x43) {
@@ -85,13 +90,23 @@ void host_nr(uint8_t reg, uint8_t val)
         cop = (uint16_t)((cop & 0x700) | val);
     } else if (reg == 0x62) {
         cop = (uint16_t)((cop & 0xFF) | (val & 7) << 8);
+        if (!(val & 0xC0)) {
+            since = 0;
+        } else if (!mode) {
+            host_cop_starts++;
+            host_cop_start_ok = (uint8_t)(since && !(since & 1) && (last & 1) && (last >> 1) < LPIC_COP_MAX &&
+                                          host_cop[last >> 1] == LPIC_HALT);
+        }
+        mode = val & 0xC0;
     } else if (reg == 0x60) {
         if ((cop >> 1) < LPIC_COP_MAX) {
             uint16_t *w = &host_cop[cop >> 1];
 
             *w = (cop & 1) ? (uint16_t)((*w & 0xFF00) | val) : (uint16_t)((*w & 0x00FF) | val << 8);
         }
+        last = cop;
         cop = (uint16_t)((cop + 1) & 0x7FF);
+        since++;
     }
 }
 
