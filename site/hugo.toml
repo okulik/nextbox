@@ -38,6 +38,8 @@ target = "layouts"
 version = ""
 preview = false
 releases = ""
+# where people can support Nextbox: the footer and the downloads link it
+kofi = "https://ko-fi.com/orestk"
 
 # The manual's sidebar, in order: every manual page but /manual/ is in one group.
 [[params.manual.groups]]

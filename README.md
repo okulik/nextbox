@@ -39,6 +39,8 @@ An upgrade is the same three steps with the newer release. The manual's [Install
 has the whole of it: the checksum on Windows, each step of the install screen, upgrades, the messages when a step
 fails, and what is written where.
 
+Nextbox is free. If you enjoy it [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/orestk)
+
 ## Using it
 
 - **Four tracks:** three synth tracks, each playing one of SLOOP's twelve engines (virtual analogue, FM, phase

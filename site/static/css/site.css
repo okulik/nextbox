@@ -678,6 +678,32 @@ body.home main {
   text-decoration-color: #181d16;
 }
 
+/* Ko-fi's blue with the light mode's ink in both modes (6.8:1; white on it would be 2.5:1), a cup drawn here (the
+   site loads nothing from elsewhere) */
+.button.kofi {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-color: #72a4f2;
+  background: #72a4f2;
+  color: #181d16;
+}
+
+.button.kofi:hover {
+  background: #72a4f2;
+  color: #181d16;
+  text-decoration: underline;
+}
+
+.support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-top: 32px;
+}
+
 .needs {
   font-size: 0.9rem;
 }

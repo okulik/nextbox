@@ -259,6 +259,11 @@ case_home() {
     why="/download/: the .sha256's size is not '$n bytes'"
   elif grep -Eq '[0-9] KB<' "$out/download/index.html"; then
     why="/download/: a size in KB, not kB"
+  elif ! grep -Eq 'class="?button kofi"? href="?https://ko-fi\.com/orestk"?>' "$out/download/index.html" \
+    || ! grep -qF 'Support me on Ko-fi</a>' "$out/download/index.html"; then
+    why="/download/: no Ko-fi button"
+  elif ! grep -Eq 'href="?https://ko-fi\.com/orestk"?>Support on Ko-fi<' "$out/manual/keys/index.html"; then
+    why="/manual/keys/: no 'Support on Ko-fi' in the footer"
   elif ! grep -qF 'What this release is tested on' "$out/supported/index.html"; then
     why="/supported/: no 'What this release is tested on'"
   elif ! grep -Eq "href=\"?$release/nextbox-installer\\.nex\"?>" "$out/index.html"; then
