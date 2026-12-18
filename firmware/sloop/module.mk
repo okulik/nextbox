@@ -417,7 +417,7 @@ MODULE_TESTS += fm1-next-test
 # card show it. The install screens and the splash show the picture as a release has it (LPIC_PICTURE): shot_draw
 # reads the three banks of NB_PIC_GEN (SHOT_PIC0 to 2) into the host picture banks. test_shots (next/app.mk) checks
 # the list and the TRACKS shot.
-SHOT_VERSION   := v0.6.4
+SHOT_VERSION   := v0.6.5
 SHOT_LIST      := $(SHOTS_DIR)/shots.tsv
 SHOT_IMAGES    := docs/manual/images
 SHOT_RAW        = $(BUILD)/shots/raw
