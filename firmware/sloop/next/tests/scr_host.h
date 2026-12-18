@@ -26,7 +26,8 @@ extern uint16_t host_palx[256];
 extern uint8_t host_palx_on[256];
 void host_nr(uint8_t reg, uint8_t val);
 /* The rest of what host_nr keeps for lpic.c: host_reg[r] is the last value written to NR r (the tests read 0x12, 0x15,
- * 0x4A, 0x57, 0x62, 0x69, 0x6B and 0x70); host_l2pal the first Layer 2 palette as RRRGGGBBB (NR 0x43 bits 6..4 001,
+ * 0x4A, 0x57, 0x62, 0x69, 0x6B and 0x70; scr_init writes NR 0x4A 0 and NR 0x6B TM_ON_80X32, as scr.c does, and
+ * tools/shots/raster.c draws from them); host_l2pal the first Layer 2 palette as RRRGGGBBB (NR 0x43 bits 6..4 001,
  * then NR 0x40 and NR 0x44 as above); host_cop the copper list as instructions, from the byte index of NR 0x61 and NR
  * 0x62 bits 2..0 and the bytes of NR 0x60, high byte first (the list past LPIC_COP_MAX is not kept). */
 extern uint8_t host_reg[256];

@@ -24,10 +24,15 @@
  *   @frames:N   N frames (1..9999);
  *   @enter:S    the entry of screen S that main calls on its key (where no key reaches S on the host): cards,
  *               steps, notes, drums, erase, save, song, open, saveas, punch, roll, key, mix, home;
- *   @launch:L   first in a script: the app starts as a release (launch.h) whose Pi loader (a double of nbboot.h)
- *               installs (install: the step CHECKING THE PI), has installed (installed), fails (failed: the Pi does
- *               not answer, NBB_E_NOUART), or starts and has the files step running (start, its copy never ends);
- *               without it the app starts as a dev build, connected. */
+ *   @launch:L   first in a script: the app starts as a release (launch.h, the picture in: LPIC_PICTURE) whose Pi
+ *               loader (a double of nbboot.h) installs (install: the step CHECKING THE PI), sends nextboxd
+ *               (sending: SENDING NEXTBOXD at 60 percent), has installed (installed), fails (failed: the Pi does not
+ *               answer, NBB_E_NOUART), or starts and has the files step running (start, its copy never ends; splash:
+ *               the same behind the splash, lpic.h lpic_splash_begin, which still shows); without it the app starts
+ *               as a dev build, connected. An install checks the Pi in its first frame (the lead-in of the picture)
+ *               and is at its step from the second; its script runs after 30 frames (not SHOT_SETTLE), so the lines
+ *               due are shown (8 a frame). The frames of a shot are the same at each run, and lpic_frame starts the
+ *               lead-in and the data bands afresh (LV.shown 0): the stripes are the same at each run. */
 #ifndef SHOTS_SHOT_DRAW_H
 #define SHOTS_SHOT_DRAW_H
 #include <stdint.h>
@@ -52,7 +57,8 @@ int shot_load(const char *path, shot_t *s, int max);
  * step is one */
 const char *shot_check(const char *script);
 
-/* The dump at dump into the mailbox to be, and the core started (core --serve nxb blocks): 0, or -1 with a message */
+/* The dump at dump into the mailbox to be, the picture (SHOT_PIC0 to 2) into host_pic, and the core started (core
+ * --serve nxb blocks): 0, or -1 with a message */
 int shot_begin(const char *dump, const char *core, const char *nxb, const char *blocks);
 
 /* Shot s in this process (once a process: the app keeps its state in statics), the host screen drawn; 0, or -1 with

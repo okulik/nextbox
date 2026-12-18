@@ -414,7 +414,9 @@ MODULE_TESTS += fm1-next-test
 # $(BUILD)/shots/raw and fails on any image that is not what the app draws now (pixels, not bytes). ABOUT and the
 # install screens show SHOT_VERSION: shot_draw takes its own release header (SHOT_GEN/nb_release.h), so the images do
 # not change with each commit. SLOOP_SONG_NAME: the song the release copies to the card, as OPEN, SAVE AS and the FILE
-# card show it. test_shots (next/app.mk) checks the list and the TRACKS shot.
+# card show it. The install screens and the splash show the picture as a release has it (LPIC_PICTURE): shot_draw
+# reads the three banks of NB_PIC_GEN (SHOT_PIC0 to 2) into the host picture banks. test_shots (next/app.mk) checks
+# the list and the TRACKS shot.
 SHOT_VERSION   := v0.6.4
 SHOT_LIST      := $(SHOTS_DIR)/shots.tsv
 SHOT_IMAGES    := docs/manual/images
@@ -422,16 +424,17 @@ SHOT_RAW        = $(BUILD)/shots/raw
 SHOT_GEN        = $(BUILD)/shots/gen
 SHOT_DRAW_ARGS  = $(SHOT_DUMP) $(SHOT_LIST) $(SHOT_RAW) $(HOSTDIR)/shot_core $(SLOOP_SONGS) $(SHOT_BLOCKS)
 SHOT_DRAW_SRC   = $(addprefix $(SLOOP_MOD)/next/,$(SN_SHOT_SRC))
-SHOT_DRAW_FLAGS = -DMB=host_mb -DSHOT_SONG_NAME='"$(SLOOP_SONG_NAME)"'
+SHOT_DRAW_FLAGS = -DMB=host_mb -DSHOT_SONG_NAME='"$(SLOOP_SONG_NAME)"' -DLPIC_PICTURE \
+  $(foreach i,0 1 2,-DSHOT_PIC$(i)='"$(abspath $(GEN))/nextbox_pic$(i).bin"')
 T_FLAGS_shots   = -DSHOT_DRAW_NO_MAIN $(SHOT_DRAW_FLAGS) -DSHOTS_TSV='"$(abspath $(SHOT_LIST))"' \
   -DSHOT_DUMP_FILE='"$(abspath $(SHOT_DUMP))"' -DSHOT_CORE_BIN='"$(abspath $(HOSTDIR))/shot_core"' \
   -DSONG_NXB='"$(abspath $(SLOOP_SONGS))"' -DSHOT_BLOCKS=$(SHOT_BLOCKS)
-$(HOSTDIR)/test_shots: $(SHOT_DUMP) $(HOSTDIR)/shot_core $(SHOT_LIST) $(SLOOP_MOD)/module.mk
+$(HOSTDIR)/test_shots: $(SHOT_DUMP) $(HOSTDIR)/shot_core $(SHOT_LIST) $(NB_PIC_GEN) $(SLOOP_MOD)/module.mk
 $(SHOT_GEN)/nb_release.h: $(SLOOP_MOD)/module.mk $(NB_PLATFORM)/mk/release.mk
 	@mkdir -p $(@D)
 	@$(call nb_release_h,$(SHOT_VERSION)) > $@
 # -iquote: the release header of the screenshots before that of the build ("nb_release.h", found before any -I dir)
-$(HOSTDIR)/shot_draw: $(SHOT_DRAW_SRC) $(SHOT_GEN)/nb_release.h $(SN_TESTS_DEP) $(SLOOP_MOD)/module.mk
+$(HOSTDIR)/shot_draw: $(SHOT_DRAW_SRC) $(SHOT_GEN)/nb_release.h $(SN_TESTS_DEP) $(NB_PIC_GEN) $(SLOOP_MOD)/module.mk
 	@mkdir -p $(@D)
 	$(SN_TESTS_CC) -iquote $(SHOT_GEN) $(SHOT_DRAW_FLAGS) -o $@ $(SHOT_DRAW_SRC)
 .PHONY: screenshots screenshots-check shot-raw

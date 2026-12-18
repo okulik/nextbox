@@ -64,12 +64,13 @@
 #include "../../next/pages.h"
 #include "../../next/home.h"
 #include "../../next/launch.h"
+#include "../../next/lpic.h"
 #include "raster.h"
 #include "shot_core.h"
 #include "shot_draw.h"
 
-#ifndef SHOT_SONG_NAME
-#error "SHOT_SONG_NAME: the name of the release's song on the card (module.mk)"
+#if !defined(SHOT_SONG_NAME) || !defined(SHOT_PIC0) || !defined(SHOT_PIC1) || !defined(SHOT_PIC2)
+#error "SHOT_SONG_NAME (the release's song on the card), SHOT_PIC0 to 2 (the picture banks 37 to 39): module.mk"
 #endif
 
 static const char SONG_NAME[] = SHOT_SONG_NAME;
@@ -179,7 +180,7 @@ static void isr_key(uint8_t code, uint8_t down)
     evr_push(isr_sent[i][0], isr_sent[i][1], kbd_ev_d2 | isr_hb, (uint8_t)kbd_ticks);
 }
 
-/* The tilemap palette (lscreen.c writes the colours of the logo this way) */
+/* nr_write (kbd.h) as host_nr takes it (launch.c: the soft reset, which no shot reaches) */
 void nr_write16(uint16_t reg_val)
 {
     host_nr((uint8_t)reg_val, (uint8_t)(reg_val >> 8));
@@ -210,9 +211,14 @@ uint8_t files_host_list[OL_PAGE];
 #define L_INSTALLED 2
 #define L_FAILED    3             /* NBB_E_NOUART */
 #define L_START     4             /* a start, the files step running */
-static const char *const L_NAMES[] = { "", "install", "installed", "failed", "start" };
-#define L_N 5
+#define L_SENDING   5             /* installing: SENDING NEXTBOXD at L_PCT */
+#define L_SPLASH    6             /* a start, as L_START, behind the splash */
+static const char *const L_NAMES[] = { "", "install", "installed", "failed", "start", "sending", "splash" };
+#define L_N 7
+#define L_PCT 60
+#define L_SETTLE 30               /* the frames before the script of an install shot: the lines due copied, 8 a frame */
 static uint8_t g_launch;
+static uint8_t g_lframe;          /* the frames of the Pi loader so far (nbb_frame) */
 
 nbb_t nbb;
 
@@ -227,7 +233,7 @@ uint8_t nbb_probe(uint8_t fd, const char *fwid, uint8_t *banks)
 uint8_t nbb_choose(const char *installed)
 {
     (void)installed;
-    nbb.mode = g_launch == L_START ? NBB_M_START : NBB_M_INSTALL;
+    nbb.mode = g_launch == L_START || g_launch == L_SPLASH ? NBB_M_START : NBB_M_INSTALL;
     return nbb.mode;
 }
 
@@ -247,17 +253,24 @@ void nbb_hw_nr7f(uint8_t page)
     (void)page;
 }
 
+/* An install checks the Pi on its first frame (the lead-in of lpic.c: Layer 2 shown, the buffer cleared), then is
+ * at the step of the shot from the second on */
 uint8_t nbb_frame(uint8_t filebusy)
 {
     (void)filebusy;
-    if (g_launch == L_INSTALL) {
+    if (g_launch == L_INSTALL || (nbb.mode == NBB_M_INSTALL && !g_lframe)) {
         nbb.step = NBB_S_CHECK;
+    } else if (g_launch == L_SENDING) {
+        nbb.step = NBB_S_SEND;
+        nbb.pct = L_PCT;
     } else if (g_launch == L_FAILED) {
         nbb.step = NBB_S_FAIL;
         nbb.err = NBB_E_NOUART;
     } else {
         nbb.step = NBB_S_DONE;
     }
+    if (g_lframe < 0xFF)
+        g_lframe++;
     return nbb.step == NBB_S_DONE ? NBB_OK : nbb.step == NBB_S_FAIL ? NBB_FAIL : NBB_BUSY;
 }
 
@@ -297,6 +310,7 @@ static const char DRUMTRK[] = "DRUM TRACK";
 uint8_t app_draw_ms, app_draw_max, app_full_ms;
 static const char *g_shot;        /* the shot running, for the messages */
 static uint8_t g_install;         /* the install screen shows (main.c: the loop before the main one) */
+static uint8_t g_splash;          /* the splash shows (main.c: the loop of the splash) */
 static void frame_wait(void);
 
 /* files.c: no file job runs in a shot (files_start is not run either: its settled names are set by shot_run) */
@@ -890,15 +904,23 @@ static void frame_wait(void)
     app_frames++;
 }
 
-/* A frame of main.c: of its loop, or of the install screen before it (main.c main: frame_wait, then lframe(0)) */
+/* A frame of main.c: of its loop, or of the install screen or the splash before it (main.c main: frame_wait, then
+ * lframe(0); for the splash lpic_splash_frame after it) */
 static void frame(void)
 {
-    if (!g_install) {
+    if (!g_install && !g_splash) {
         main_frame();
         return;
     }
     frame_wait();
-    if (lframe(0) != LAUNCH_SHOWN) {
+    if (g_splash) {
+        lframe(0);
+        screen_bank(SB_LSCREEN);
+        if (!lpic_splash_frame()) {
+            fprintf(stderr, "shot_draw: %s: the splash ended\n", g_shot);
+            exit(1);
+        }
+    } else if (lframe(0) != LAUNCH_SHOWN) {
         fprintf(stderr, "shot_draw: %s: the install screen ended\n", g_shot);
         exit(1);
     }
@@ -1119,6 +1141,27 @@ fail:
 
 /* ---- a shot ---- */
 
+/* The picture into host_pic (banks 37 to 39, 64 lines a bank, as lpic_data.asm puts them in the NEX): 0, or -1 */
+static int picture(void)
+{
+    static const char *const bin[3] = { SHOT_PIC0, SHOT_PIC1, SHOT_PIC2 };
+    FILE *f;
+    size_t n;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        f = fopen(bin[i], "rb");
+        n = f ? fread(host_pic[64 * i], 1, 64 * 256, f) : 0;
+        if (f)
+            fclose(f);
+        if (n != 64 * 256) {
+            fprintf(stderr, "shot_draw: %s is no picture bank\n", bin[i]);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 int shot_begin(const char *dump, const char *core, const char *nxb, const char *blocks)
 {
     FILE *f = fopen(dump, "rb");
@@ -1132,6 +1175,8 @@ int shot_begin(const char *dump, const char *core, const char *nxb, const char *
         fprintf(stderr, "shot_draw: %s is no dump\n", dump);
         return -1;
     }
+    if (picture() < 0)
+        return -1;
     if (pipe(in) != 0 || pipe(out) != 0)
         return -1;
     fflush(stdout);
@@ -1246,10 +1291,23 @@ int shot_run(const shot_t *s)
     screen_bank(SB_TRACKS);
     tracks_prep();
     screen_bank(SB_LAUNCH);
-    g_install = launch_choose() >= LAUNCH_INSTALL;
-    if (!g_install)
+    m = launch_choose();
+    g_install = m >= LAUNCH_INSTALL;
+    /* the stripes the same at each run: the Pi loader double from its first frame, lpic_frame from its first (LV.shown
+     * 0: the lead-in at offset 0, the seed of the data bands 1, no line shown), and a fixed count of frames */
+    g_lframe = 0;
+    LV.shown = 0;
+    if (g_launch == L_SPLASH) {
+        screen_bank(SB_LSCREEN);
+        g_splash = lpic_splash_begin(m);
+        if (!g_splash) {
+            fprintf(stderr, "shot_draw: %s: no splash\n", s->name);
+            return -1;
+        }
+    } else if (!g_install) {
         draw(0, 1);
-    for (i = 0; i < SHOT_SETTLE; i++)
+    }
+    for (i = 0; i < (g_install ? L_SETTLE : SHOT_SETTLE); i++)
         frame();                  /* connected (the Pi heartbeat moves), the first state in: then the keys */
     /* the script */
     while ((r = next_step(s->script, &at, &st, &t, &n)) == 1) {

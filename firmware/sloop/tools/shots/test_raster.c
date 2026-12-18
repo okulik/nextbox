@@ -135,9 +135,9 @@ static void test_inverse_track(void)
     CHECK(is(1, 5, 0, 0, C_T1) && is(1, 5, 3, 0, C_BLACK));    /* 1: row 0 is 0x18 */
 }
 
-/* The palette writes of a screen outside scr_styles (the logo of ABOUT and of the install screen: NR 0x43 the first
- * tilemap palette, NR 0x40 the index, NR 0x44 two bytes a colour, the index moving on) colour the cells of that style;
- * the next scr_styles writes the whole palette again */
+/* The palette writes of a screen outside scr_styles (the logo of ABOUT: NR 0x43 the first tilemap palette, NR 0x40 the
+ * index, NR 0x44 two bytes a colour, the index moving on) colour the cells of that style; the next scr_styles writes
+ * the whole palette again */
 static void test_palette_writes(void)
 {
     static const uint8_t solid[32] = { 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
@@ -203,6 +203,100 @@ static void test_screen_tiles(void)
     CHECK(big);
 }
 
+/* The 9-bit colour of an 8-bit RRRGGGBB one: the low blue bit set when either blue bit is (NR 0x4A, the copper) */
+static uint16_t c9(uint8_t c)
+{
+    return (uint16_t)(c << 1 | ((c & 3) ? 1 : 0));
+}
+
+/* Pixel (x, y) of the frame is the 9-bit colour c */
+static int px(uint16_t x, uint16_t y, uint16_t c)
+{
+    const uint8_t *p = rgb[y][x];
+
+    return p[0] == ch8(c >> 6) && p[1] == ch8(c >> 3) && p[2] == ch8(c);
+}
+
+/* The copper list n instructions of cop, written as lpic.c writes it (NR 0x61, 0x62, the bytes to NR 0x60), and run */
+static void copper(const uint16_t *cop, uint8_t n)
+{
+    host_nr(0x61, 0);
+    host_nr(0x62, 0);
+    for (; n; n--, cop++) {
+        host_nr(0x60, (uint8_t)(*cop >> 8));
+        host_nr(0x60, (uint8_t)*cop);
+    }
+    host_nr(0x61, 0);
+    host_nr(0x62, 0xC0);
+}
+
+/* The install screen as the Next composes it: the tilemap over Layer 2 (256 x 192 in the window x 64..575, y 32..223,
+ * each pixel doubled across) where a cell colour is not index 15, the copper colour of the line (copper line 0 on
+ * frame line 32; above it the last band) where neither shows; with the copper stopped NR 0x4A; the tilemap off shows
+ * no cell; bank 37 is the picture */
+static void test_layer2_and_border(void)
+{
+    static const uint16_t cop[4] = { LPIC_MOVE(LPIC_C_RED), LPIC_WAIT(8), LPIC_MOVE(LPIC_C_CYAN), LPIC_HALT };
+    const uint8_t *g = scr_font8(CH_A);
+    uint16_t x, y, i;
+    int ok = 1, win = 1;
+
+    scr_init();
+    memset(scr_tiledef(255), 0xFF, 32);           /* index 15 throughout: transparent */
+    scr_tfill(0, 0, SCR_W, SCR_H, 255, PAL_WHITE);
+    scr_fill(8, 26, 64, 1, CH_SPACE, PAL_WHITE);   /* a panel row over the picture */
+    scr_text(8, 26, "A", PAL_WHITE);
+    for (y = 0; y < LPIC_LINES; y++)
+        for (x = 0; x < 256; x++) {
+            host_l2[y][x] = (uint8_t)(x + 3 * y);
+            host_pic[y][x] = (uint8_t)(x ^ y);
+        }
+    for (i = 0; i < 256; i++)
+        host_l2pal[i] = (uint16_t)((i * 37 + 5) & 0x1FF);
+    host_nr(0x12, LPIC_L2BANK);
+    host_nr(0x69, 0x80);
+    copper(cop, 4);
+    shot_raster(rgb);
+    CHECK(px(64, 32, host_l2pal[host_l2[0][0]]) && px(65, 32, host_l2pal[host_l2[0][0]]));
+    CHECK(px(66, 32, host_l2pal[host_l2[0][1]]));
+    CHECK(px(575, 223, host_l2pal[host_l2[191][255]]) && px(301, 100, host_l2pal[host_l2[68][118]]));
+    CHECK(px(0, 40, c9(LPIC_C_CYAN)) && px(639, 40, c9(LPIC_C_CYAN)));     /* copper line 8 */
+    CHECK(px(0, 39, c9(LPIC_C_RED)) && px(63, 32, c9(LPIC_C_RED)));        /* lines 7 and 0 */
+    CHECK(px(0, 0, c9(LPIC_C_CYAN)) && px(320, 31, c9(LPIC_C_CYAN)));      /* above: the last band */
+    CHECK(px(320, 224, c9(LPIC_C_CYAN)) && px(576, 100, c9(LPIC_C_CYAN)));
+    for (y = 0; y < 8; y++)                       /* the panel: its text, over the picture */
+        for (x = 0; x < 8; x++)
+            ok &= is(8, 26, (uint8_t)x, (uint8_t)y, ((g[y] << x) & 0x80) ? C_WHITE : C_BLACK);
+    CHECK(ok && cell_all(9, 26, C_BLACK));
+    host_nr(0x12, LPIC_BANK);                     /* the picture banks */
+    shot_raster(rgb);
+    CHECK(px(64, 32, host_l2pal[host_pic[0][0]]) && px(301, 100, host_l2pal[host_pic[68][118]]));
+    host_nr(0x69, 0);                             /* Layer 2 off: the window shows the fallback */
+    shot_raster(rgb);
+    for (x = 64; x < 576; x++)
+        win &= px(x, 32, c9(LPIC_C_RED)) && px(x, 40, c9(LPIC_C_CYAN)) && px(x, 223, c9(LPIC_C_CYAN));
+    CHECK(win);
+    host_nr(0x62, 0);                             /* the copper stopped: NR 0x4A */
+    host_nr(0x4A, LPIC_C_YELLOW);
+    shot_raster(rgb);
+    CHECK(px(0, 0, c9(LPIC_C_YELLOW)) && px(64, 32, c9(LPIC_C_YELLOW)) && px(639, 255, c9(LPIC_C_YELLOW)));
+    CHECK(cell_all(9, 26, C_BLACK));
+    host_nr(0x6B, 0);                             /* the tilemap off: no cell shows */
+    shot_raster(rgb);
+    CHECK(cell_all(9, 26, c9(LPIC_C_YELLOW)) && cell_all(0, 0, c9(LPIC_C_YELLOW)));
+    host_nr(0x4A, 0);
+    host_nr(0x6B, TM_ON_80X32);
+}
+
+/* The app as scr_init leaves it: the tilemap on (NR 0x6B), the fallback black (NR 0x4A) */
+static void test_init_tilemap_on(void)
+{
+    host_nr(0x6B, 0);
+    host_nr(0x4A, LPIC_C_RED);
+    scr_init();
+    CHECK(host_reg[0x6B] == TM_ON_80X32 && host_reg[0x4A] == 0);
+}
+
 /* What a screen reads of the art (cards.c copies the frame) is the art, as on the Next */
 static void test_tiledef_holds_art(void)
 {
@@ -221,5 +315,7 @@ int main(void)
     RUN(test_screen_tiles);
     RUN(test_tiledef_holds_art);
     RUN(test_palette_writes);
+    RUN(test_init_tilemap_on);
+    RUN(test_layer2_and_border);
     T_DONE();
 }

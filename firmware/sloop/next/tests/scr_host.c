@@ -38,6 +38,8 @@ void scr_init(void)
     scr_styles(scr_styles_m2);
     scr_art_defs(host_tdef);
     scr_fill(0, 0, SCR_W, SCR_H, CH_SPACE, PAL_WHITE);
+    host_nr(0x4A, 0x00);          /* the fallback black and the tilemap on, as scr.c scr_init sets them */
+    host_nr(0x6B, TM_ON_80X32);
 }
 
 uint32_t host_styles_cells;
@@ -52,8 +54,10 @@ uint16_t host_l2pal[256];
 uint16_t host_cop[LPIC_COP_MAX];
 uint32_t host_cop_starts;
 uint8_t host_cop_start_ok;
-uint8_t host_l2[LPIC_LINES][256];
-uint8_t host_pic[LPIC_LINES][256];
+/* 16-byte aligned: left to itself the compiler asks 32 KB for each, more than the macOS linker gives a section, and
+ * it warns */
+uint8_t host_l2[LPIC_LINES][256] __attribute__((aligned(16)));
+uint8_t host_pic[LPIC_LINES][256] __attribute__((aligned(16)));
 uint8_t host_mouse_b = 0xFF;
 
 void host_nr(uint8_t reg, uint8_t val)

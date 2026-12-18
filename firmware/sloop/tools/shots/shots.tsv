@@ -30,4 +30,6 @@ about	ABOUT (HOME, the SYSTEM tab, 0 on the ABOUT row)	SS+KC_BREAK KC_QUOTE KC_Q
 install	The install screen, installing: checking the Pi	@launch:install
 installed	The install screen, installed	@launch:installed
 install-failed	The install screen, a failure: the Pi does not answer	@launch:failed
+install-sending	The install screen, sending nextboxd: the picture loading	@launch:sending
 busy	BUSY: a file key pressed while the demo song is copied to the card	@launch:start @frames:3 SS+KC_O KC_A
+splash	The picture at a start	@launch:splash
