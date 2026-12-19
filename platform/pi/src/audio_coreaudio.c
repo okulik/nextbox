@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "audio.h"
+#include "audio_coreaudio.h"
 
 #define MAX_BUFS 16
 
@@ -93,7 +93,15 @@ int audio_write(audio_t *a, const int16_t *lr, unsigned frames)
     while (frames) {
         if (a->cur < 0) {
             pthread_mutex_lock(&a->mu);
-            while (!a->nfree) pthread_cond_wait(&a->cv, &a->mu);
+            /* a device that stops returning buffers is an error, not a wait for good (ALSA reports one too) */
+            struct timespec until;
+            clock_gettime(CLOCK_REALTIME, &until);
+            add_ns(&until, (long long)a->periods * a->period * 1000000000LL / a->rate + 1000000000LL);
+            while (!a->nfree)
+                if (pthread_cond_timedwait(&a->cv, &a->mu, &until) != 0) {
+                    pthread_mutex_unlock(&a->mu);
+                    return -1;
+                }
             a->cur = a->free_stack[--a->nfree];
             pthread_mutex_unlock(&a->mu);
             a->fill = 0;
@@ -132,3 +140,12 @@ void audio_close(audio_t *a)
     }
     free(a);
 }
+
+int audio_coreaudio_format(audio_t *a, AudioStreamBasicDescription *out)
+{
+    UInt32 n = sizeof *out;
+    if (a->null) return -1;
+    return AudioQueueGetProperty(a->q, kAudioQueueProperty_StreamDescription, out, &n) == noErr ? 0 : -1;
+}
+
+int audio_coreaudio_stall(audio_t *a) { return a->null ? -1 : (AudioQueuePause(a->q) == noErr ? 0 : -1); }
