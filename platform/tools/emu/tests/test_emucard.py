@@ -88,6 +88,13 @@ class CardEdits(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertNotIn("rm", [c[1] for c in calls.cmds])
 
+    def test_rename_fails_when_the_listing_fails(self):
+        for tool in (["--hdfmonkey", "hdf"], []):
+            calls = Calls({"ls": (1, ""), "docker": (1, "")}) if tool else Calls({"docker": (1, "")})
+            rc = self.run_cli(tool + ["rename", "card.img", "nextzxos/autoexec.1st", "nextzxos/autoexec.off"], calls)
+            self.assertNotEqual(rc, 0)
+            self.assertNotIn("rm", [c[1] for c in calls.cmds if len(c) > 1])
+
     def test_a_missing_hdfmonkey_falls_back_without_a_traceback(self):
         with contextlib.redirect_stderr(io.StringIO()):
             card = emucard.Card("/nonexistent-dir/card.img", "/nonexistent-dir/hdfmonkey")

@@ -9,7 +9,8 @@ FOLLOW ?= 1
 # The Python unit tests, one directory at a time: each word of PY_TEST_DIRS is DIR (unittest discover -s DIR) or
 # DIR:TOP (-s DIR -t TOP). The platform's are the dev tools' (nxdev, smoke, tune) and the lint tools' (lint.mk); a
 # module adds its directories to MODULE_PY_TESTS.
-PY_TEST_DIRS = $(NB_TOOLS)/nxdev/tests:$(NB_TOOLS)/nxdev $(NB_TOOLS)/emu/tests:$(NB_TOOLS)/emu $(LINT_DIR)/tests:$(LINT_DIR) $(MODULE_PY_TESTS)
+PY_TEST_DIRS = $(NB_TOOLS)/nxdev/tests:$(NB_TOOLS)/nxdev $(NB_TOOLS)/emu/tests:$(NB_TOOLS)/emu \
+  $(LINT_DIR)/tests:$(LINT_DIR) $(MODULE_PY_TESTS)
 
 py-test:
 	@for d in $(PY_TEST_DIRS); do case $$d in *:*) set -- -s "$${d%%:*}" -t "$${d#*:}";; *) set -- -s "$$d";; esac; \

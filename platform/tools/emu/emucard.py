@@ -63,12 +63,16 @@ class Card:
         return "/w/" + os.path.basename(self.img) + "@@" + str(PART_OFFSET)
 
     def listing(self, directory):
-        """The names in a directory of the card (empty when there is none)."""
+        """The names in a directory of the card, or None when the listing failed."""
         if self.hdf:
             res = self.run([self.hdf, "ls", self.img, directory])
-            return [line.split("\t")[-1] for line in res.stdout.splitlines()] if res.returncode == 0 else []
+            if res.returncode != 0:
+                return None
+            return [line.split("\t")[-1] for line in res.stdout.splitlines()]
         res = self.mtools("mdir", "-b", "-i", self.target(), "::/" + directory)
-        return [line.rsplit("/", 1)[-1] for line in res.stdout.splitlines()] if res.returncode == 0 else []
+        if res.returncode != 0:
+            return None
+        return [line.rsplit("/", 1)[-1] for line in res.stdout.splitlines()]
 
     def put(self, src, dest):
         src = os.path.abspath(src)
@@ -80,7 +84,11 @@ class Card:
 
     def rename(self, old, new):
         directory, name = os.path.split(old)
-        if name.lower() not in [n.lower() for n in self.listing(directory or "/")]:
+        names = self.listing(directory or "/")
+        if names is None:
+            print("emucard: cannot list " + (directory or "/") + " on " + self.img, file=sys.stderr)
+            return 1
+        if name.lower() not in [n.lower() for n in names]:
             return 0
         if not self.hdf:
             return self.mtools("mren", "-i", self.target(), "::/" + old, "::/" + new).returncode
