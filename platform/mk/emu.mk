@@ -2,7 +2,7 @@
 # The emulator: CSpect runs the Next app and nextboxd runs on the Mac (rules.mk, after devloop.mk). emu-setup prepares
 # the card once. CSpect is not part of the build: CSPECT= is the folder of the user's own copy (CSpect.exe, its
 # hdfmonkey/ folder), by default the first .tmp/CSpect*/ that holds CSpect.exe.
-.PHONY: emu-setup
+.PHONY: emu-setup emu
 
 EMU_CACHE   ?= $(HOME)/.cache/nextbox-emu
 EMU_VERSION := 26.11a
@@ -30,7 +30,7 @@ EMU_PUT    = $(EMUCARD) --hdfmonkey $(EMU_DIR)/hdfmonkey put $(EMU_CARD) $(1) $(
 EMU_RENAME = $(EMUCARD) --hdfmonkey $(EMU_DIR)/hdfmonkey rename $(EMU_CARD) $(1) $(2)
 
 # The tools emu-setup needs, checked when it is a goal (a rule that needs them would first make the zip).
-ifneq ($(filter emu-setup,$(MAKECMDGOALS)),)
+ifneq ($(filter emu-setup emu,$(MAKECMDGOALS)),)
 $(if $(shell command -v mono),,$(error mono not found: brew install mono))
 $(if $(CSPECT),,$(error CSpect not found: download it from https://mdf200.itch.io/cspect, unpack it and pass \
   CSPECT=/path/to/CSpect, or unpack it in .tmp/))
@@ -69,3 +69,23 @@ $(EMU_READY): $(EMU_CARD) $(NB_TOOLS)/emu/emucard.py
 
 # No recipe: a run that made nothing says so (make: Nothing to be done for 'emu-setup').
 emu-setup: $(EMU_ROMFILES) $(EMU_READY)
+
+# emu APP=nextbox [EMU_ARGS=...]: the app ($(NEXTDIR)/<app>.nex) and the emulator daemon are built, the app is put
+# on the card as <app>.nex with an autoexec that loads it, then emurun.py runs CSpect from $(CSPECT) and, once its
+# DeZog port answers, nextboxd (sockets and locks in $(EMU_DIR)); Ctrl+C stops both. EMU_ARGS go to nextboxd last.
+EMU_PORT        ?= 11000
+EMU_CSPECT_ARGS ?= -w2 -zxnext -nextrom -sound -esc
+EMU_DAEMON_ARGS  = --link dzrp --dzrp 127.0.0.1:$(EMU_PORT) --device default --sock $(EMU_DIR)/nextboxd.sock \
+  --lock $(EMU_DIR)/nextboxd.lock --spilock $(EMU_DIR)/spi.lock
+
+ifneq ($(filter emu,$(MAKECMDGOALS)),)
+$(if $(filter command line environment,$(origin APP)),,$(error emu needs APP=<app>, e.g. make emu APP=nextbox))
+endif
+
+emu: emu-setup $(NEXTDIR)/$(APP).nex $(NB_EMU_DAEMON)
+	$(EMUCARD) autoexec $(APP).nex $(EMU_DIR)/autoexec-$(APP).bas
+	$(call EMU_PUT,$(NEXTDIR)/$(APP).nex,$(APP).nex)
+	$(call EMU_PUT,$(EMU_DIR)/autoexec-$(APP).bas,nextzxos/autoexec.bas)
+	python3 $(NB_TOOLS)/emu/emurun.py --port $(EMU_PORT) --dir $(CSPECT) \
+	  mono CSpect.exe $(EMU_CSPECT_ARGS) -mmc=$(EMU_CARD) -- \
+	  $(NB_EMU_DAEMON) $(EMU_DAEMON_ARGS) $(EMU_ARGS)
