@@ -19,8 +19,8 @@ ifeq ($(CSPECT),)
 CSPECT := $(patsubst %/CSpect.exe,%,$(firstword $(wildcard .tmp/CSpect*/CSpect.exe)))
 endif
 
-# CSpect's own hdfmonkey for this machine, copied next to the card (the zip keeps no execute bit); EMU_HDF is empty
-# when the folder has none, and emucard.py then edits the card with mtools in Docker.
+# CSpect's own hdfmonkey for this machine, copied next to the card (the zip keeps no execute bit). When CSpect's
+# folder has none, $(EMU_DIR)/hdfmonkey is missing and emucard.py falls back to mtools in Docker.
 EMU_HDF_ARCH = $(strip $(if $(filter Darwin,$(shell uname -s)), \
   $(if $(filter arm64,$(shell uname -m)),macos-mn,macos-intel),linux-musl))
 
@@ -40,7 +40,7 @@ endif
 # The zip is made only when the card or a ROM is missing, never because it is newer than the card: the card holds
 # the edits and the apps put on it, so it is unpacked once and kept.
 EMU_ROMFILES := $(addprefix $(CSPECT)/,$(EMU_ROMS))
-EMU_NEED_ZIP := $(if $(and $(wildcard $(EMU_CARD)),$(filter $(EMU_ROMFILES),$(wildcard $(EMU_ROMFILES)))),,$(EMU_ZIP))
+EMU_NEED_ZIP := $(if $(and $(wildcard $(EMU_CARD)),$(filter 2,$(words $(wildcard $(EMU_ROMFILES))))),,$(EMU_ZIP))
 
 $(EMU_ZIP):
 	mkdir -p $(EMU_CACHE)

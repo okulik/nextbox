@@ -131,8 +131,8 @@ kbdtest_PRAGMA := kbdtest/zpragma.inc
 # mode of a dev build, which acts only when NR 0x00 reads 0x08 (CSpect) and is inert on a Next: pages handed out
 # without NextZXOS (common/mailbox.c, pages.h) and a 50 Hz frame tick (common/kbd.asm). A release builds with NB_EMU=0
 # (the module's NB_RELEASE_MAKEFLAGS). The value joins the apps' build stamp, $(NEXTDIR)/next.flags, a prerequisite
-# of every object: a change builds the apps again. A run that builds an app by name (an app goal, next, run-next)
-# also removes the objects and NEXs when the makefile is read (nb_flags_check, defs.mk: make 3.81 compares whole
+# of every object: a change builds the apps again. A run that builds an app by name (an app goal, next, run-next,
+# emu) also removes the objects and NEXs when the makefile is read (nb_flags_check, defs.mk: make 3.81 compares whole
 # seconds).
 NB_EMU ?= 1
 ifneq ($(filter-out 0 1,$(NB_EMU))$(words $(NB_EMU)),1)
@@ -140,7 +140,7 @@ $(error NB_EMU=$(NB_EMU): 0 or 1)
 endif
 NB_NEXT_FLAGS := $(if $(filter 1,$(NB_EMU)),-DNB_EMU -Ca-DNB_EMU)
 NB_NEXT_STAMP := $(NEXTDIR)/next.flags
-ifneq ($(filter $(NB_NEXT_APPS) next,$(MAKECMDGOALS) $(if $(filter run-next,$(MAKECMDGOALS)),$(APP))),)
+ifneq ($(filter $(NB_NEXT_APPS) next,$(MAKECMDGOALS) $(if $(filter run-next emu,$(MAKECMDGOALS)),$(APP))),)
 $(call nb_flags_check,$(NB_NEXT_STAMP),NB_EMU=$(NB_EMU),$(foreach \
   a,$(NB_NEXT_APPS),$(NEXTDIR)/$(a).obj/*.o $(NEXTDIR)/$(a).nex))
 endif
