@@ -99,7 +99,8 @@ int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts
         fprintf(stderr, NB_DAEMON ": --link must be spi, dzrp or loopback\n");
         return 2;
     }
-    if (nb_dzrp_split(o->dzrp, NULL, 0, NULL) != 0) {
+    char dz_host[NB_DZRP_HOST_MAX];
+    if (nb_dzrp_split(o->dzrp, dz_host, sizeof dz_host, NULL) != 0) {
         fprintf(stderr, NB_DAEMON ": --dzrp must be HOST:PORT\n");
         return 2;
     }

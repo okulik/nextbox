@@ -85,6 +85,13 @@ static void test_dzrp_options(void)
     CHECK(!strcmp(g_o.spilock, "/tmp/x"));
     CHECK(parse_cap(STDERR_FILENO, "--dzrp x", &err) == 2);
     CHECK(strstr(err, "--dzrp must be HOST:PORT") != NULL);
+    char longh[96];
+    memset(longh, 'h', 64); strcpy(longh + 64, ":11000");
+    char args[128];
+    snprintf(args, sizeof args, "--dzrp %s", longh);
+    CHECK(parse_cap(STDERR_FILENO, args, &err) == 2);          /* a 64-character host does not fit */
+    snprintf(args, sizeof args, "--dzrp %s", longh + 1);
+    CHECK(parse(args) == 0);                                   /* 63 does */
     CHECK(parse_cap(STDERR_FILENO, "--dzrp h:0", &err) == 2);
     CHECK(parse_cap(STDERR_FILENO, "--dzrp h:70000", &err) == 2);
 }

@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "engine.h"
 
+#define NB_DZRP_HOST_MAX 64    /* the longest HOST of --dzrp, with its end byte */
 #define NB_DAEMON "nextboxd"
 #define NB_STATS_SOCK "/run/" NB_DAEMON ".sock"
 #define NB_LOCK_PATH "/run/" NB_DAEMON ".lock"
@@ -14,8 +15,8 @@
 #define NEXTBOXD_VERSION "unknown"
 #endif
 
-typedef struct { const char *dev, *sock, *link, *lock, *dzrp, *spilock; unsigned period, periods; long seconds; uint32_t spi_hz;
-                 int demo, attach_demo; const engine_t *eng; } nb_opts_t;
+typedef struct { const char *dev, *sock, *link, *lock, *dzrp, *spilock; unsigned period, periods; long seconds;
+                 uint32_t spi_hz; int demo, attach_demo; const engine_t *eng; } nb_opts_t;
 
 /* HOST:PORT into host (cap bytes, may be NULL) and *port (may be NULL); 0 ok, -1 not of that form */
 int nb_dzrp_split(const char *s, char *host, size_t cap, uint16_t *port);
