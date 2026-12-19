@@ -21,7 +21,7 @@ static void print_help(const engine_t *const *engines, const engine_t *eng)
            "  --attach-demo   attach mode with the demo load added (CPU measurements with a real app)\n"
            "  --period N      ALSA period in frames, a multiple of %u (default 64)\n"
            "  --periods N     ALSA periods, at least 2 (default 4)\n"
-           "  --device DEV    ALSA device, or null for none (default hw:0)\n"
+           "  --device DEV    ALSA device (on a Mac: default), or null for none (default " NB_DEVICE_DEFAULT ")\n"
            "  --link L        spi, dzrp (CSpect) or loopback (default spi)\n"
            "  --dzrp HOST:PORT  CSpect's DeZog plugin, for --link dzrp (default 127.0.0.1:11000)\n"
            "  --spilock PATH  SPI bus lock file (default " SPILOCK_DEFAULT_PATH ")\n"
@@ -48,7 +48,7 @@ int nb_dzrp_split(const char *s, char *host, size_t cap, uint16_t *port)
 
 int nb_parse_args(int argc, char **argv, const engine_t *const *engines, nb_opts_t *o)
 {
-    *o = (nb_opts_t){ .dev = "hw:0", .sock = NB_STATS_SOCK, .link = "spi", .lock = NB_LOCK_PATH,
+    *o = (nb_opts_t){ .dev = NB_DEVICE_DEFAULT, .sock = NB_STATS_SOCK, .link = "spi", .lock = NB_LOCK_PATH,
                       .dzrp = "127.0.0.1:11000", .spilock = SPILOCK_DEFAULT_PATH, .period = 64, .periods = 4,
                       .seconds = 0, .spi_hz = 2000000, .demo = 0, .attach_demo = 0, .eng = engines[0] };
     /* --engine first, wherever it is (the last one wins), so the engine's options go to the right engine */

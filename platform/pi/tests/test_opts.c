@@ -33,6 +33,13 @@ static const engine_t halfdemo_engine = {
 };
 static const engine_t *const halfdemo_engines[] = { &halfdemo_engine, NULL };
 
+/* The default output: the Mac's default device on macOS (Core Audio), ALSA's hw:0 elsewhere (the Pi). */
+#ifdef __APPLE__
+#define DEV_DEFAULT "default"
+#else
+#define DEV_DEFAULT "hw:0"
+#endif
+
 static nb_opts_t g_o;
 static int parse(const char *args) { return parse_with(engines, args, &g_o); }
 
@@ -49,7 +56,7 @@ static int parse_cap(int fd, const char *args, const char **text) { return parse
 static void test_defaults(void)
 {
     CHECK(parse("") == 0);
-    CHECK(!strcmp(g_o.dev, "hw:0"));
+    CHECK(!strcmp(g_o.dev, DEV_DEFAULT));
     CHECK(!strcmp(g_o.link, "spi"));
     CHECK(!strcmp(g_o.sock, NB_STATS_SOCK));
     CHECK(!strcmp(g_o.dzrp, "127.0.0.1:11000"));
@@ -227,6 +234,7 @@ static void test_help(void)
     CHECK(parse_cap(STDOUT_FILENO, "--help", &out) == 1);
     CHECK(strstr(out, "--period") != NULL);
     CHECK(strstr(out, "--level") != NULL);
+    CHECK(strstr(out, "(default " DEV_DEFAULT ")") != NULL);
 }
 
 int main(void)

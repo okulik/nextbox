@@ -10,6 +10,12 @@
 #define NB_DAEMON "nextboxd"
 #define NB_STATS_SOCK "/run/" NB_DAEMON ".sock"
 #define NB_LOCK_PATH "/run/" NB_DAEMON ".lock"
+/* The output with no --device: the Mac's default device (Core Audio) on macOS, ALSA's hw:0 (the Pi's I2S) elsewhere. */
+#ifdef __APPLE__
+#define NB_DEVICE_DEFAULT "default"
+#else
+#define NB_DEVICE_DEFAULT "hw:0"
+#endif
 
 #ifndef NEXTBOXD_VERSION
 #define NEXTBOXD_VERSION "unknown"
