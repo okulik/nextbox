@@ -149,8 +149,8 @@ The plugin takes **one client** and pauses the CPU when it connects and again wh
 and detach of nextboxd stops the app for a moment. The plugin leaves interrupts off after connecting, so nextboxd
 turns them on again at every connect: the app's earlier interrupt state is lost, and a connect that lands inside one
 of the app's interrupt-off sections enables them early. DeZog is a client of the same port: to debug with DeZog, run
-CSpect alone, for example `cd <CSpect folder> && mono CSpect.exe -w2 -zxnext -nextrom -esc
--mmc=build/emu/cspect-next-1gb.img`, and stop nextboxd before DeZog connects.
+CSpect alone, for example `card=$PWD/build/emu/cspect-next-1gb.img; cd <CSpect folder> && mono CSpect.exe -w2
+-zxnext -nextrom -esc -mmc=$card` (run from the repository root), and stop nextboxd before DeZog connects.
 
 Two CSpect behaviours (4.5.1) are why a dev build has an emulator mode (`NB_EMU`, on unless `NB_EMU=0`, never in a
 release). It acts only when NextReg 0x00 reads 0x08, which is CSpect; a Next reads other values (a KS3 reads 0x0A),
@@ -162,6 +162,7 @@ so on a Next a dev build behaves as before.
   0x0350 with interrupts off. In the emulator mode the app takes fixed pages from 120 up and never calls it.
   A small program that only calls IDE_BANK returns pages; what makes the app's call stop is not found.
 - **CTC channel 0 interrupts stop** after about 0.6 s (enabling the channel after programming it does not help).
+  The count was read through a DZRP connection, which leaves interrupts off, so the stop may be an effect of that connection.
   In the emulator mode the 50 Hz frame interrupt drives the app's tick, counting 20 per frame instead of 1 per
   millisecond of the CTC.
 
