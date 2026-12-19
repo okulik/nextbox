@@ -1,0 +1,119 @@
+# Contributing to Nextbox
+
+Thank you for looking. Nextbox is a groovebox for the ZX Spectrum Next: the screens run on the Next's Z80, the sound
+engine (SLOOP) runs on the Pi Zero accelerator inside the Next. This page is for people who want to change it: what
+to install, the routine tasks, the rules the code keeps, and how a change gets in.
+
+Most of the work needs no Next at all: the host tests run the app's portable C and the engine on your computer, and
+`make screenshots` draws every screen of the app the way the Next shows it. A KS3 with the Pi is needed only to hear
+the sound and to try a change on the real machine.
+
+## Setting up
+
+Install Docker (or OrbStack), git, make, a C compiler and Python 3. On a Mac the Xcode Command Line Tools bring git,
+make, `cc` and `python3`. The Next and Pi builds, the lint and the manual run in Docker images, which the first build
+fetches. Then:
+
+```sh
+git clone --recursive https://github.com/okulik/nextbox
+cd nextbox
+make help         # every command, grouped
+make test lint    # the host tests and the checks: both should pass before you change anything
+```
+
+`--recursive` brings SLOOP's source, a git submodule in `firmware/sloop/third_party/`. In a clone without it,
+`git submodule update --init` fetches it. The site needs Hugo 0.172.3 (`make site`, `make site-test`).
+
+## Where things are
+
+| Folder | What it holds |
+| --- | --- |
+| `platform/` | the reusable part (MIT): nextboxd, the Next's libraries, the protocol, the build, the dev tools |
+| `firmware/sloop/` | the SLOOP module (GPL-3.0-only): the engine on the Pi (`pi/`), the app's screens (`next/`) |
+| `firmware/sloop/third_party/sloop-fm1/` | SLOOP itself, a git submodule: never edited here |
+| `docs/manual/` | the player's manual and its screenshots |
+| `site/` | the website, built from a release |
+
+[platform/README.md](platform/README.md) and [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md) describe
+the two halves in full.
+
+## Routine tasks
+
+**Changing the app's screens or keys** (`firmware/sloop/next/`):
+
+1. Write or change the host test first: `firmware/sloop/next/tests/test_<name>.c` (the table `SN_TESTS` in
+   `firmware/sloop/next/app.mk` lists them).
+2. `make fm1-next-test` runs them; `make nextbox` builds `build/next/nextbox.nex` with z88dk and checks the memory
+   budget (`mapcheck`: each bank and the resident area have a limit, and the build fails past it).
+3. `make screenshots` redraws the manual's images from the app's own code. Look at the ones that changed: they are
+   what the Next will show. Commit them with the change; CI fails when an image is stale (`make screenshots-check`).
+4. If the player sees the change, update the manual (`docs/manual/`) in the same commit.
+
+**Changing the sound engine side** (`firmware/sloop/pi/`, `platform/pi/`): `make fm1-test` and `make test` run the
+engine and nextboxd on the host; `make pi` cross-builds nextboxd for the Pi. The golden check
+(`make fm1-golden-song`, not part of `make test`) renders SLOOP's reference sounds with the engine as built here and
+compares them with SLOOP's own, so a change that alters the sound shows there.
+
+**Changing the platform** (`platform/`): `make check-standalone` tests and lints the platform on its own, without
+the module. The platform never names the module: `make lint` checks it.
+
+**Changing the manual:** edit `docs/manual/*.md`; `make manual` writes the PDF and HTML into `dist/`, and
+`make site-serve` shows it as the website does at `http://127.0.0.1:1313/`.
+
+**Changing the website:** `site/` (Hugo); `make site-test` builds it with a stand-in release and runs its checks.
+
+**Before you open a pull request**, run what CI runs:
+
+```sh
+make test lint screenshots-check site-test
+```
+
+## Trying it on a Next
+
+You need a KS3 (or another Next with the Pi accelerator) running AlpineNext, and a USB cable from your computer to
+the Next's port labelled **USB**. That cable carries the network link to the Pi, and **its 5 V pin must be taped**:
+see [platform/docs/pi-access.md](platform/docs/pi-access.md#the-link), which sets up the link, before you plug it in.
+Then [platform/docs/devloop.md](platform/docs/devloop.md) has the loop: build, copy and start nextboxd on the Pi
+(`make run-pi`), start the app through the dev launcher (`make run-next APP=nextbox`), and the checks that run on the
+hardware (`make smoke`, `make latency`).
+
+To try a whole release as a player would, `make release` writes `dist/nextbox-installer.nex`: copy it to the Next's
+card and start it from the Browser.
+
+## The rules the code keeps
+
+`make lint` checks most of these; the others come up in review.
+
+- **The boundary.** `platform/` never names `firmware/`, SLOOP or songs. Module code may use the platform.
+- **SLOOP is upstream.** The submodule is never edited here; a fix to SLOOP goes to
+  [isod89/sloop-fm1](https://github.com/isod89/sloop-fm1).
+- **Lines** are at most 120 characters, in code and docs.
+- **The Next's C** (z88dk, `firmware/sloop/next/`, `platform/next/`): no apostrophes anywhere in a source, comments
+  included (z88dk's pragma pre-pass chokes on them); no division or modulo by a non-power of two in banked code (the
+  library routine would land in the resident area); new code goes into a bank, as the resident area has only a few
+  hundred bytes free. [firmware/sloop/docs/next-memory.md](firmware/sloop/docs/next-memory.md) maps the memory.
+- **Tests first.** A change in behaviour comes with the test that shows it, and the test fails without the change.
+- **Docs** say what is, in the present tense, not what changed or when: the history is git's.
+- **Names.** Nothing a player sees is named after SLOOP (the app, its files, its screens); SLOOP is credited in the
+  manual, the licences and ABOUT.
+- **Licences.** Each new source file (C, assembly, Python, shell, makefiles, workflows) starts with its SPDX line:
+  `MIT` under `platform/`, `GPL-3.0-only` elsewhere.
+  [LICENSING.md](LICENSING.md) has the reasons.
+
+## Commits and pull requests
+
+- One commit for one change, with its tests, its docs and its screenshots.
+- A commit message is one line: the area, a colon, and what is true after it, for example
+  `install: the tape sound on the AY, the leader tone and the data with their stripes`.
+- Open the pull request against `main`. CI runs the host tests and the screenshot check, the lint, the platform on
+  its own, the Next build, the site and the release package; all of them must pass.
+- Say in the pull request what you tried on the hardware, if anything. A change that cannot be checked without a Next
+  is welcome; the maintainer tries it on a KS3 before it is released.
+
+By contributing you agree that your change is licensed like the folder it is in: MIT under `platform/`,
+GPL-3.0-only elsewhere.
+
+## Releases
+
+Releases are made by the maintainer: the steps are in [README.md](README.md#developing) and in full in
+[platform/docs/devloop.md](platform/docs/devloop.md#making-a-release).

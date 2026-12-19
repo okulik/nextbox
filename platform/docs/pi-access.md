@@ -13,6 +13,13 @@ Mac: en11 "RNDIS/Ethernet Gadget"  10.55.0.1/24   (MAC 02:5e:00:00:00:01)
 Pi:  usb0                          10.55.0.2/24   (MAC 02:5e:00:00:00:02)
 ```
 
+**Tape the cable's 5 V pin.** The Next powers the Pi; the cable must carry data only. A USB cable also carries the
+computer's 5 V supply, which would feed the Pi's 5 V rail from a second source while the Next's own supply drives it.
+Cover the 5 V contact of the USB-A plug with a narrow strip of Kapton (or other thin insulating) tape. It is pin 1,
+VBUS: one of the two longer contacts at the edges; a USB-A pinout diagram shows which, as it depends on how you hold
+the plug. The two data contacts in the middle and ground at the other edge stay bare. A ready-made "USB data only"
+adapter or a USB power blocker between the plug and the computer does the same.
+
 **Never** plug anything into the Next's other, unlabelled micro-USB port. It is the Pi's power input.
 
 **Cable rule:** plug the cable in **before** powering on the Next, and never unplug it or replug it while the

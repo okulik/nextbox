@@ -12,9 +12,9 @@ SPDX_AREAS   := $(NB_PLATFORM)=MIT
 BOUNDARY_FORBID := --forbid firmware/ --forbid third_party/ --forbid-re '\b(from|import)\s+firmware\.[A-Za-z_]'
 
 # The root's docs, checked by lint-docs (the platform's and the modules' add theirs).
-DOCMETA_FILES := README.md SUPPORTED.md LICENSING.md
-# and the README's relative links and images, checked by lint-links (the modules add their docs).
-LINKCHECK_FILES := README.md
+DOCMETA_FILES := README.md SUPPORTED.md LICENSING.md CONTRIBUTING.md
+# and their relative links and images, checked by lint-links (the modules add their docs).
+LINKCHECK_FILES := README.md CONTRIBUTING.md
 
 include $(wildcard firmware/*/module.mk)
 include site/site.mk

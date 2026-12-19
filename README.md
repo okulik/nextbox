@@ -63,6 +63,8 @@ it, or on the web at <https://nextbox.nisdom.com/manual/>.
 
 ## Developing
 
+[CONTRIBUTING.md](CONTRIBUTING.md) has the routine tasks, the rules the code keeps and how a change gets in.
+
 **What to install.** Docker (or OrbStack), git and make, and a C compiler and Python 3 for the host tests; on a Mac
 the Xcode Command Line Tools bring git, make, `cc` and `python3`. The Pi and Next builds, the lint and the manual run
 in Docker images. To run on the hardware: a KS3 with the Pi, joined to the Mac by a USB cable, so that `ssh nextpi`
