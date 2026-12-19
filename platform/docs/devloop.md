@@ -33,7 +33,7 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 | `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
 | `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. Example: `make sd-put FILE=dist/nextbox-installer.nex DEST=C:/DEV/nextbox-installer.nex`, which a pushed app built with `LAUNCH_DEVFILE=C:/DEV/nextbox-installer.nex` takes as its own file (a test of the install). |
 | `make emu-setup CSPECT=<folder>` | Prepares the emulator once: the System/Next emulator card (downloaded to `EMU_CACHE`, `~/.cache/nextbox-emu` by default) unpacked into `build/emu`, its ROMs copied next to CSpect.exe, the Welcome program stepped aside and an autoexec that loads the app. `<folder>` holds your own copy of CSpect (`CSpect.exe`); without `CSPECT=`, the first `.tmp/CSpect*/` that has one. Needs Mono (`brew install mono`). A run with nothing to do says so. |
-| `make emu APP=<app>` | Builds the app (a dev build) and the macOS nextboxd, puts the app on the card, starts CSpect and, once its DeZog port listens, nextboxd with `--link dzrp`. `EMU_ARGS` adds nextboxd options; `EMU_PORT` (11000) and `EMU_CSPECT_ARGS` change the plugin port and CSpect's command line. Ctrl+C stops both; a watchdog stops both if `make emu` is killed. See "In CSpect". |
+| `make emu APP=<app>` | Builds the app (a dev build) and the macOS nextboxd, puts the app on the card, starts CSpect and, once its DeZog port listens, nextboxd with `--link dzrp`. `EMU_ARGS` adds nextboxd options; `EMU_CSPECT_ARGS` changes CSpect's command line. `EMU_PORT` (11000) is the port `make emu` waits for and nextboxd dials; it does not move CSpect's plugin, which must already listen on that port. Ctrl+C stops both; a watchdog stops both if `make emu` is killed. See "In CSpect". |
 | `make emu-daemon` | Builds nextboxd for the Mac (`build/host/nextboxd-<variant>-emu`, Core Audio output through `--device default`). macOS only. |
 | `make release` | Writes the release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"), then verifies the installer and its `.sha256`; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may also name goals whose outputs the release puts in `dist/` after the installer (`NB_RELEASE_EXTRA`), and files that the install copies into a folder on the Next's card if they are missing (`NB_RELEASE_FILES`, verified in the installer). It may also run extra checks at the end of both (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
 
@@ -143,7 +143,7 @@ runs it on a Mac). The options of the macOS nextboxd that `make emu` starts:
 | `--link dzrp` | The link is DZRP to CSpect, not the SPI bus. |
 | `--dzrp HOST:PORT` | Where the plugin listens, `127.0.0.1:11000` by default. |
 | `--spilock PATH` | The lock file that serialises the link; `make emu` puts it in `build/emu`. |
-| `--device default` | The output goes to the Mac's default device (Core Audio); `null` for none. |
+| `--device default` | The output goes to the Mac's default device (Core Audio), the default on a Mac; `null` for none. Whatever `--period`, the queue holds at least 2048 frames (about 43 ms). |
 
 The plugin takes **one client** and pauses the CPU when it connects and again when it disconnects, so every attach
 and detach of nextboxd stops the app for a moment. The plugin leaves interrupts off after connecting, so nextboxd
@@ -162,11 +162,12 @@ so on a Next a dev build behaves as before.
   0x0350 with interrupts off. In the emulator mode the app takes fixed pages from 120 up and never calls it.
   A small program that only calls IDE_BANK returns pages; what makes the app's call stop is not found.
 - **CTC channel 0 interrupts stop** after about 0.6 s (enabling the channel after programming it does not help).
-  The count was read through a DZRP connection, which leaves interrupts off, so the stop may be an effect of that connection.
+  The count was read through a DZRP connection, which leaves interrupts off, so the stop may be an effect of that
+  connection.
   In the emulator mode the 50 Hz frame interrupt drives the app's tick, counting 20 per frame instead of 1 per
   millisecond of the CTC.
 
-To tell the two apart from a hang, read NextReg 0x00 over DZRP: 0x08 is CSpect.
+To tell CSpect from a Next when the app seems to hang, read NextReg 0x00 over DZRP: 0x08 is CSpect.
 
 ## Making a release
 

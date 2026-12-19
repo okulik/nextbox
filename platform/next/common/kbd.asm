@@ -24,8 +24,9 @@
 ; IX; IY is reserved (sdcc_iy).
 ;
 ; The emulator mode of a dev build (NB_EMU: zcc -DNB_EMU -Ca-DNB_EMU, platform/mk/next.mk), when NR 0x00 reads
-; NB_MACHINE_EMU (nextreg.h: CSpect): CTC 0 interrupts stop there after about 0.6 s, whichever order the channel and
-; NR 0xC5 are set up in, so kbd_start leaves the CTC interrupt off and the ULA frame interrupt on (50 Hz), and the ISR
+; NB_MACHINE_EMU (nextreg.h: CSpect): CTC 0 interrupts were seen to stop there after about 0.6 s, whichever order the
+; channel and NR 0xC5 are set up in, with a DZRP client attached (which leaves interrupts off, so the cause is not
+; established); kbd_start leaves the CTC interrupt off and the ULA frame interrupt on (50 Hz), and the ISR
 ; adds kbd_step = 20 to kbd_ticks: the ticks still count milliseconds, 20 a frame. The debounce counts ISR runs, so it
 ; takes 20 to 40 ms there. On a Next kbd_step is 1 and nothing else changes.
 

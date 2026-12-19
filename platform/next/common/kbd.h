@@ -24,7 +24,8 @@
 extern volatile uint8_t kbd_st[2 * KBD_ROWS];
 #define kbd_held(r) (kbd_st[2 * (r) + 1])
 
-extern volatile uint16_t kbd_ticks;   /* +1 per interrupt (about 1003 Hz) */
+extern volatile uint16_t kbd_ticks;   /* +1 per interrupt (about 1003 Hz); in the emulator mode +20 per 50 Hz frame
+                                         interrupt (kbd.asm) */
 /* When nonzero, the ISR writes kbd_ticks there each tick, low byte then high byte (mb_open points it at the
  * NBNX_OFF_TICK field of the header). */
 extern volatile uint8_t *kbd_tick_out;

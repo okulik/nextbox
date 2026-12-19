@@ -46,8 +46,9 @@ static uint8_t mb_rreg(void) __naked
 }
 
 /* a refused page stays allocated while we ask again, so NextZXOS cannot hand it back; then it is freed. In the
- * emulator mode of a dev build (NB_EMU, NR 0x00 = NB_MACHINE_EMU: CSpect, whose IDE_BANK call never returns) the
- * pages are fixed, from PG_EMU_FIRST upward (pages.h), never freed: the app restarts with the emulator. */
+ * emulator mode of a dev build (NB_EMU, NR 0x00 = NB_MACHINE_EMU: CSpect, where the IDE_BANK call of the app was
+ * seen not to return, with a DZRP client attached; the cause is not established) the pages are fixed, from
+ * PG_EMU_FIRST upward (pages.h), never freed: the app restarts with the emulator. */
 static uint8_t mb_alloc(void)
 {
     uint8_t rej[8];
