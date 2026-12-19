@@ -20,11 +20,17 @@ def term(*_):
     sys.exit(0)
 signal.signal(signal.SIGTERM, term)
 open(log, "a").write("cspect-start %f\n" % time.time())
+open(log, "a").write("cspect-pid %d\n" % os.getpid())
 time.sleep(delay)
-s = socket.socket()
-s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-s.bind(("127.0.0.1", port))
-s.listen(1)
+if "foreign" in sys.argv:        # another process listens, not this one
+    import subprocess
+    subprocess.Popen([sys.executable, "-c", "import socket,time,sys; s=socket.socket(); s.bind(('127.0.0.1', "
+                      "int(sys.argv[1]))); s.listen(1); time.sleep(8)", str(port)])
+else:
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", port))
+    s.listen(1)
 open(log, "a").write("cspect-listen %f\n" % time.time())
 end = time.time() + live if live else None
 while end is None or time.time() < end:
@@ -34,7 +40,7 @@ sys.exit(3)
 
 # The stand-in daemon: logs its start and the time of SIGINT or SIGTERM, then exits.
 FAKE_DAEMON = r"""
-import signal, sys, time
+import os, signal, sys, time
 log = sys.argv[1]
 def got(name):
     def h(*_):
@@ -44,6 +50,7 @@ def got(name):
 signal.signal(signal.SIGINT, got("int"))
 signal.signal(signal.SIGTERM, got("term"))
 open(log, "a").write("daemon-start %f\n" % time.time())
+open(log, "a").write("daemon-pid %d\n" % os.getpid())
 while True:
     time.sleep(0.05)
 """
@@ -132,6 +139,44 @@ class EmuRun(unittest.TestCase):
         self.assertIn("CSpect", err)
         self.assertIn("DeZog", err)
         self.assertEqual(self.events(), {})                 # nothing was started
+
+    def test_port_busy_wildcard(self):
+        with socket.socket() as s:                           # on every address, as a different tool may listen
+            s.bind(("", self.port))
+            s.listen(1)
+            p = self.start()
+            out, err = p.communicate(timeout=10)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn(str(self.port), err)
+        self.assertEqual(self.events(), {})
+
+    def test_port_held_by_another(self):
+        p = self.start(delay=0.3, extra=["foreign"])
+        out, err = p.communicate(timeout=15)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("not by CSpect", err)
+        self.assertNotIn("daemon-start", self.events())
+
+    def test_killed(self):
+        p = self.start(delay=0.3)
+        self.wait_event("daemon-start")
+        self.wait_event("daemon-pid")
+        ev = self.events()
+        pids = [int(ev["cspect-pid"]), int(ev["daemon-pid"])]
+        p.kill()
+        p.wait()
+        end = time.time() + 8
+        while time.time() < end and any(alive(x) for x in pids):
+            time.sleep(0.1)
+        self.assertEqual([x for x in pids if alive(x)], [])
+
+    def test_hangup(self):
+        p = self.start(delay=0.3)
+        self.wait_event("daemon-start")
+        p.send_signal(signal.SIGHUP)
+        p.communicate(timeout=8)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("cspect-term", self.events())
 
     def test_stop(self):
         p = self.start(delay=0.5)
