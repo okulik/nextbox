@@ -4,6 +4,7 @@
 
 /* NextReg numbers and values used by the nextbox Next apps. */
 
+#define NR_MACHINE_ID   0x00  /* the machine ID: 0x0A on a Next, NB_MACHINE_EMU in CSpect */
 #define NR_RESET        0x02  /* write 0x01: soft reset */
 #define NR_MMU3         0x53  /* MMU slot 3 (0x6000-0x7FFF) page */
 #define NR_USER_7F      0x7F  /* mailbox page number (user register) */
@@ -11,6 +12,7 @@
 #define NR_PI_I2S       0xA2  /* Pi I2S audio control */
 
 #define PI_PERIPH_SPI_SLAVE 0x02  /* NR 0xA0 bit 1: enable the Pi SPI slave */
+#define NB_MACHINE_EMU      0x08  /* NR 0x00 in CSpect (its default): the emulator mode of a dev build (NB_EMU) */
 
 /* NR 0xA2 fields (https://wiki.specnext.dev/Pi_I2S_Audio_Control_Register):
  *   7:6 I2S enable (11 = stereo), 4 direction (1 = Pi), 3/2 mute L/R (0),

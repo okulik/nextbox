@@ -14,6 +14,12 @@
  * from). banks is the 112-byte table, or NULL when unknown. */
 uint8_t pg_ok(uint8_t p, uint8_t dev, const uint8_t *banks);
 
+/* The emulator mode of a dev build (NB_EMU, mailbox.c mb_alloc): pages handed out from PG_EMU_FIRST upward,
+ * without NextZXOS. pg_emu_next is the first page p >= from with pg_ok(p, dev, banks), or 0xFF when none is below
+ * 224. Built for the Next only with NB_EMU (the host test always has it). */
+#define PG_EMU_FIRST 120
+uint8_t pg_emu_next(uint8_t from, uint8_t dev, const uint8_t *banks);
+
 #ifdef __SDCC
 /* (pages_next.c) The bank table of the app NEX, from the launcher copy of its header (offset 0x200 of the dev page, which must
  * start with the bytes N e x t); copied to a static buffer. NULL when dev is 0xFF or the header is not there. MMU slot 3 is

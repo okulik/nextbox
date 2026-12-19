@@ -7,7 +7,7 @@
 ; mode the request is held while the Pi has the CPU paused, and every single step enters the ISR (Task 13 report).
 ; The price: a pulse that comes while interrupts are off is lost. Busy-polling nr_read lost about 5 % of them, so
 ; main code must keep its DI windows rare (spike.c waits for a tick between raster reads). The ISR:
-;   - bumps kbd_ticks;
+;   - bumps kbd_ticks (by kbd_step in the emulator mode, below);
 ;   - scans the 8 half-rows of port 0xFE and NR 0xB0/0xB1 into kbd_st (pairs: previous raw scan, debounced);
 ;     a key changes state when two scans in a row agree on the new value (about 2 ms);
 ;   - after a scan that changed a debounced row, calls kbd_decode (see kbd.h): for each changed key the UI key
@@ -22,6 +22,12 @@
 ; caller pushes the arguments right to left, one byte each for uint8_t (ev_push pushes two at a time: HL = tick,
 ; data2, then DE = data1, status), and removes them; the result is in L. It may change AF, BC, DE, HL; it keeps
 ; IX; IY is reserved (sdcc_iy).
+;
+; The emulator mode of a dev build (NB_EMU: zcc -DNB_EMU -Ca-DNB_EMU, platform/mk/next.mk), when NR 0x00 reads
+; NB_MACHINE_EMU (nextreg.h: CSpect): CTC 0 interrupts stop there after about 0.6 s, whichever order the channel and
+; NR 0xC5 are set up in, so kbd_start leaves the CTC interrupt off and the ULA frame interrupt on (50 Hz), and the ISR
+; adds kbd_step = 20 to kbd_ticks: the ticks still count milliseconds, 20 a frame. The debounce counts ISR runs, so it
+; takes 20 to 40 ms there. On a Next kbd_step is 1 and nothing else changes.
 
     SECTION code_user
 
@@ -48,6 +54,8 @@ ENDIF
     defc F_CLICK   = 0x02
     defc F_FIXED   = 0x04
     defc UI_N      = 32             ; UI key ring entries (a power of 2)
+    defc MACHINE_EMU = 0x08         ; nextreg.h NB_MACHINE_EMU
+    defc EMU_STEP  = 20             ; the ms of one 50 Hz ULA frame interrupt
     defc KBD_CLR   = 2 * 10 + 10 + 2 * 40 + 3 + 1   ; kbd_st up to kd_hb, cleared by kbd_start
 
 kbd_isr:
@@ -56,7 +64,12 @@ kbd_isr:
     push de
     push hl
     ld hl, (_kbd_ticks)
+IFDEF NB_EMU
+    ld a, (kbd_step)
+    add hl, a
+ELSE
     inc hl
+ENDIF
     ld (_kbd_ticks), hl
     ld de, (_kbd_tick_out)
     ld a, d
@@ -384,6 +397,20 @@ ks_clear:
     ld i, a
     im 2
     ld bc, 0x243B
+IFDEF NB_EMU
+    xor a                           ; NR 0x00, the machine ID
+    out (c), a
+    inc b
+    in a, (c)
+    dec b
+    ld de, 0x0001                   ; a Next: D = 0 (no ULA interrupt), E = kbd_step 1
+    cp MACHINE_EMU
+    jr nz, ks_step
+    ld de, 0x0100 | EMU_STEP        ; the emulator: the ULA interrupt, a frame of ticks each
+ks_step:
+    ld a, e
+    ld (kbd_step), a
+ENDIF
     ld a, 0xC0                      ; interrupt control: bit 0 = 0, pulse mode (stackless NMI kept)
     out (c), a
     inc b
@@ -396,6 +423,9 @@ ks_clear:
     inc b
     in a, (c)
     and 0xFC
+IFDEF NB_EMU
+    or d                            ; the emulator: the ULA interrupt on
+ENDIF
     out (c), a
     dec b
     ld a, 0x68                      ; ULA control bit 4: extended keys only in NR 0xB0/0xB1
@@ -404,7 +434,13 @@ ks_clear:
     in a, (c)
     or 0x10
     out (c), a
+IFDEF NB_EMU
+    ld a, d
+    xor 0x01
+    nextreg 0xC5, a                 ; INT EN 1: CTC channel 0 only on a Next, none in the emulator
+ELSE
     nextreg 0xC5, 0x01              ; INT EN 1: CTC channel 0 only
+ENDIF
     nextreg 0xC8, 0xFF              ; clear the interrupt status bits
     nextreg 0xC9, 0xFF
     ld bc, CTC0
@@ -540,3 +576,7 @@ kd_key:
     defs 1
 kd_code:
     defs 1
+IFDEF NB_EMU
+kbd_step:
+    defs 1                          ; added to kbd_ticks by the ISR: 1, or EMU_STEP in the emulator (kbd_start)
+ENDIF

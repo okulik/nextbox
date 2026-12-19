@@ -6,8 +6,9 @@
  * (wheel: 4-bit) difference from the last read.
  *
  * The portable part (mouse_move, mouse_drag, mouse_wheel, layout_hit) is built by z88dk for the app and by cc for
- * the host test (tests/test_mouse.c). The Z80 part (mouse_init, mouse_poll) reads the ports and shows the pointer:
- * hardware sprite 0, an 8 x 8 white arrow with a black edge in sprite pattern 0 (sprite RAM, not Z80 memory).
+ * the host test (tests/test_mouse.c). The Z80 part (mouse_init in mouse_init.c, mouse_poll) reads the ports and
+ * shows the pointer: hardware sprite 0, an 8 x 8 white arrow with a black edge in sprite pattern 0 (sprite RAM, not
+ * Z80 memory).
  * No apostrophes in this file (z88dk pragma pre-pass). */
 #ifndef SLOOP_MOUSE_H
 #define SLOOP_MOUSE_H
@@ -60,7 +61,8 @@ int8_t mouse_wheel(mouse_t *m);
 uint8_t layout_hit(uint8_t cx, uint8_t cy);
 
 /* Z80 only. mouse_init: the arrow into sprite pattern 0, every sprite hidden, the sprite layer on over the
- * tilemap and the border (NR 0x15), the sprite clip window the whole display. Call it after scr_init.
+ * tilemap and the border (NR 0x15), the sprite clip window the whole display. Call it after scr_init, with bank 36
+ * mapped (SB_LSCREEN: mouse_init.c is in that bank).
  * mouse_poll: once per frame, reads the three ports, calls mouse_move and puts sprite 0 at the pointer, or hides
  * it while the mouse is not live. */
 void mouse_init(void);

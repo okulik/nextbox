@@ -639,7 +639,8 @@ int main(void)
                 screen_bank(SB_LSCREEN);
             } while (lpic_splash_frame());
     }
-    mouse_init();                /* the pointer hidden until the mouse moves (mouse.h) */
+    screen_bank(SB_LSCREEN);
+    mouse_init();                /* the pointer hidden until the mouse moves (mouse.h, bank 36) */
     draw(0, 1);
 
     for (;;) {

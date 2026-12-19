@@ -68,8 +68,8 @@ define zcc_obj
 	@if grep -nE '^[[:space:]]*#[[:space:]]*pragma[[:space:]]+output' $(filter $(NEXTDIR)/$(2).src/%,$^); then \
 	  echo "error: #pragma output (lines above) is lost in zcc -c: it goes in the pragma file of the link"; \
 	  rm -f $@ $(call zcc_copy,$(2),$(1)); exit 1; fi
-	$(call zcc_run,$(call ZCC,$(call zcc_wd,$(2))) -startup=$(or $($(2)_STARTUP),1) $($(2)_FLAGS) -c $(1) \
-	  -o /src/$(patsubst $(NB_MOUNT)/%,%,$@),$@.log,$(call zcc_copy,$(2),$(1)))
+	$(call zcc_run,$(call ZCC,$(call zcc_wd,$(2))) -startup=$(or $($(2)_STARTUP),1) $($(2)_FLAGS) \
+	  $(NB_NEXT_FLAGS) -c $(1) -o /src/$(patsubst $(NB_MOUNT)/%,%,$@),$@.log,$(call zcc_copy,$(2),$(1)))
 endef
 
 # $(call zcc_link,<app>): the recipe of $(NEXTDIR)/<app>.nex, from the objects of its sources in their order. The
@@ -78,7 +78,7 @@ endef
 define zcc_link
 	@mkdir -p $(NEXTDIR)
 	$(call zcc_run,$(call ZCC,$(call zcc_wd,$(1))) -m -create-app -startup=$(or $($(1)_STARTUP),1) $($(1)_FLAGS) \
-	  $(if $($(1)_PRAGMA),-pragma-include:$($(1)_PRAGMA)) $(patsubst $(NB_MOUNT)/%,/src/%,$(foreach \
+	  $(NB_NEXT_FLAGS) $(if $($(1)_PRAGMA),-pragma-include:$($(1)_PRAGMA)) $(patsubst $(NB_MOUNT)/%,/src/%,$(foreach \
 	  s,$($(1)_SRC),$(call zcc_o,$(s),$(1)))) -o /src/$(patsubst $(NB_MOUNT)/%,%,$(NEXTDIR))/$(1).bin,$(NEXTDIR)/$(1).log)
 	@for f in $(addsuffix .lis,$(call zcc_copy,$(1),$($(1)_SRC))); do cp -p $$f $(NEXTDIR)/$(1).lis.tmp && \
 	  mv -f $(NEXTDIR)/$(1).lis.tmp $(NEXTDIR)/$${f##*/} || exit 1; done
@@ -91,7 +91,7 @@ define nb_next_app
 .PHONY: $(1)
 $(1): $(NEXTDIR)/$(1).nex
 $(call zcc_prune,$(1))
-$(1)_OBJDEP := $(call zcc_copy,$(1),$($(1)_DEP)) $(filter $(BUILD)/%,$($(1)_DEP)) $(Z88DK_IMAGE_FILE)
+$(1)_OBJDEP := $(call zcc_copy,$(1),$($(1)_DEP)) $(filter $(BUILD)/%,$($(1)_DEP)) $(Z88DK_IMAGE_FILE) $(NB_NEXT_STAMP)
 $(call zcc_copies,$(1)): $(NEXTDIR)/$(1).src/%: $(NB_MOUNT)/%
 	@mkdir -p $$(@D)
 	@cp -p $$< $$@
@@ -126,6 +126,27 @@ spike_PRAGMA  := spike/zpragma.inc
 kbdtest_SRC   := kbdtest/kbdtest.c $(NX_RING_SRC)
 kbdtest_DEP   := $(NX_RING_DEP)
 kbdtest_PRAGMA := kbdtest/zpragma.inc
+
+# NB_EMU=1 (the default) builds every Next app with NB_EMU defined for the compiler and the assembler: the emulator
+# mode of a dev build, which acts only when NR 0x00 reads 0x08 (CSpect) and is inert on a Next: pages handed out
+# without NextZXOS (common/mailbox.c, pages.h) and a 50 Hz frame tick (common/kbd.asm). A release builds with NB_EMU=0
+# (the module's NB_RELEASE_MAKEFLAGS). The value joins the apps' build stamp, $(NEXTDIR)/next.flags, a prerequisite
+# of every object: a change builds the apps again. A run that builds an app by name (an app goal, next, run-next)
+# also removes the objects and NEXs when the makefile is read (nb_flags_check, defs.mk: make 3.81 compares whole
+# seconds).
+NB_EMU ?= 1
+ifneq ($(filter-out 0 1,$(NB_EMU))$(words $(NB_EMU)),1)
+$(error NB_EMU=$(NB_EMU): 0 or 1)
+endif
+NB_NEXT_FLAGS := $(if $(filter 1,$(NB_EMU)),-DNB_EMU -Ca-DNB_EMU)
+NB_NEXT_STAMP := $(NEXTDIR)/next.flags
+ifneq ($(filter $(NB_NEXT_APPS) next,$(MAKECMDGOALS) $(if $(filter run-next,$(MAKECMDGOALS)),$(APP))),)
+$(call nb_flags_check,$(NB_NEXT_STAMP),NB_EMU=$(NB_EMU),$(foreach \
+  a,$(NB_NEXT_APPS),$(NEXTDIR)/$(a).obj/*.o $(NEXTDIR)/$(a).nex))
+endif
+$(NB_NEXT_STAMP): FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' 'NB_EMU=$(NB_EMU)' | cmp -s - $@ || printf '%s\n' 'NB_EMU=$(NB_EMU)' > $@
 
 $(foreach a,$(NB_NEXT_APPS),$(eval $(call nb_next_app,$(a)))$(foreach s,$($(a)_SRC),$(eval $(call \
   nb_next_obj,$(a),$(s)))))

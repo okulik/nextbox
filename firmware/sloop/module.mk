@@ -498,7 +498,7 @@ $(DIST)/nextbox-manual.html: $(MANUAL_BUILD)/stage.stamp $(NB_PLATFORM)/docker/p
 NB_RELEASE_APP       := nextbox
 NB_RELEASE_NAME      := nextbox-installer
 NB_INSTALL_NEX       := C:/NEXTBOX/NEXTBOX.NEX
-NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE= PICTURE=1
+NB_RELEASE_MAKEFLAGS := PAGES_CANNED=0 LAUNCH_DEVFILE= PICTURE=1 NB_EMU=0
 # The songs the payload carries (the files part, platform/proto/nbpl.h): the app copies each into NB_RELEASE_FILES_DIR
 # on the Next card after its launch, when no file of that name is there (next/lfiles.c). House One is the demo song.
 NB_RELEASE_FILES     = $(SLOOP_SONGS)

@@ -17,3 +17,15 @@ uint8_t pg_ok(uint8_t p, uint8_t dev, const uint8_t *banks)
         return 0;
     return 1;
 }
+
+#if defined(NB_EMU) || !defined(__SDCC)
+/* pg_ok refuses 224 and up, so the search ends when the page number wraps to 0 */
+uint8_t pg_emu_next(uint8_t from, uint8_t dev, const uint8_t *banks)
+{
+    do {
+        if (pg_ok(from, dev, banks))
+            return from;
+    } while (++from);
+    return 0xFF;
+}
+#endif

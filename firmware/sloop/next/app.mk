@@ -24,7 +24,8 @@ COMMON_DEP := $(PNC)/kbd.h $(PNC)/mailbox.h $(PNC)/pages.h $(PNC)/cmdring.h $(PN
 # lroll.c, lkey.c, lmix.c, and keybed.c) to 30 (with the variables of savel.c and song.c, song_ram.asm), files.c to 31
 # (with its variables, files_ram.asm, and the platform farea.c, which it includes: only the file job uses it), open.c
 # and saveas.c to 32 (with the variables of open.c, open_ram.asm), pages.c to 33 (with its image and variables,
-# pages_ram.asm), home.c to 34 (HOME, ABOUT and the logo, with its image and variables, home_ram.asm); names.c,
+# pages_ram.asm), home.c to 34 (HOME, ABOUT and the logo, with its image and variables, home_ram.asm), the code of
+# mouse_init.c (the pointer set up once, after the launch) to 36 with the launch screens (below); names.c,
 # shared.c, applink.c and vals.c to the shared page (PAGE_56, bank 28), by the codeseg and constseg pragmas of each
 # file. bulk.c (the platform bk_copy), hold.c and esx.asm (esx_call: files.c, open.c and saveas.c call it from two
 # banks) stay resident. The IM2 table moves to 0x5800 in bank 5 (kbd.h KBD_IM2_I: the C flag and the assembler flag
@@ -62,8 +63,8 @@ nextbox_DIR     := $(SN)
 nextbox_SRC     := main.c model.c scr.c keys.c dials.c screens.c screentab.c names.c shared.c tracks.c tracks_ram.asm \
   rec.c steps.c cards.c notes.c drums.c erase.c erase_ram.asm model_ram.asm mouse.c applink.c hold.c vals.c savel.c \
   song.c song_ram.asm files.c files_ram.asm open.c open_ram.asm saveas.c lpunch.c lroll.c lkey.c lmix.c keybed.c \
-  lmap.c pages.c pages_ram.asm home.c home_ram.asm launch.c lscreen.c lpic.c lpic_ram.asm lfiles.c lfiles_ram.asm \
-  $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
+  lmap.c pages.c pages_ram.asm home.c home_ram.asm launch.c lscreen.c lpic.c lpic_ram.asm mouse_init.c lfiles.c \
+  lfiles_ram.asm $(PNC)/bulk.c $(PNC)/esx.asm $(COMMON_SRC)
 nextbox_DEP     := model.h scr.h keys.h dials.h screens.h names.h shared.h tracks.h rec.h steps.h cards.h notes.h \
   drums.h erase.h mouse.h layout.h applink.h hold.h vals.h savel.h song.h files.h fname.h open.h saveas.h lpunch.h \
   lroll.h lkey.h lmix.h keybed.h pages.h home.h theme.h tiletext.h $(GEN)/nextbox_logo.h $(PNC)/bulk.h \

@@ -50,11 +50,25 @@ static void test_null_banks(void)
     CHECK(pg_ok(0, 0xFF, NULL) == 1);
 }
 
+static void test_emu_next(void)
+{
+    uint8_t banks[PG_NEX_BANKS] = {0};
+    banks[60] = 1;                                   /* 16K bank 60 = pages 120, 121 */
+    CHECK(pg_emu_next(PG_EMU_FIRST, 0xFF, NULL) == 120);
+    CHECK(pg_emu_next(PG_EMU_FIRST, 0xFF, banks) == 122);
+    CHECK(pg_emu_next(122, 122, banks) == 123);       /* the dev page is refused */
+    CHECK(pg_emu_next(223, 0xFF, NULL) == 223);
+    CHECK(pg_emu_next(224, 0xFF, NULL) == 0xFF);
+    CHECK(pg_emu_next(30, 0xFF, NULL) == 30);
+    CHECK(pg_emu_next(32, 0xFF, NULL) == 33);         /* pg_ok refuses 32 */
+}
+
 int main(void)
 {
     RUN(test_fixed_reserved);
     RUN(test_dev_page);
     RUN(test_nex_banks);
     RUN(test_null_banks);
+    RUN(test_emu_next);
     T_DONE();
 }

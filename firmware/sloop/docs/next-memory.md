@@ -99,15 +99,17 @@ NR values the app leaves set:
 
 ## The resident area
 
-Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBE8A, **118 bytes free** under the 0xBF00 limit.
-What lives there is what maps the banks (`screens.c`, `screentab.c`), the main loop (`main.c`), the keyboard and
-mouse, the drawing primitives (`scr.c`), `esx_call`, the keys and dials, the hold (`hold.c`) and the bulk copy
-(`bulk.c`), and all C data and BSS: zsdcc places data only in the resident sections (no `bssseg` pragma). A
-variable that one bank alone uses is reserved in an assembly file in that bank's section instead (the `*_ram.asm`
-files below), so it costs the bank, not the resident area.
+Code, rodata, data and BSS run from 0x8000 to `__BSS_END_tail` = 0xBE4E in a dev build, **178 bytes free** under the
+0xBF00 limit, and to 0xBDCB in a release, 309 free: a dev build carries the platform emulator mode (`NB_EMU`,
+`platform/mk/next.mk`), a release does not. What lives there is what maps the banks (`screens.c`, `screentab.c`),
+the main loop (`main.c`), the keyboard and mouse, the drawing primitives (`scr.c`), `esx_call`, the keys and dials,
+the hold (`hold.c`) and the bulk copy (`bulk.c`), and all C data and BSS: zsdcc places data only in the resident
+sections (no `bssseg` pragma). A variable that one bank alone uses is reserved in an assembly file in that bank's
+section instead (the `*_ram.asm` files below), so it costs the bank, not the resident area.
 
-`__z_fd_nex` (`main.c`) is in the map at 0xB6AB: appmake writes its address into the NEX header (bytes 140-141),
-and the NEX loader writes the handle of the open file there. `mapcheck` fails when the map has no such symbol.
+`__z_fd_nex` (`main.c`) is in the map at 0xB66D in a dev build (0xB5EC in a release): appmake writes its address
+into the NEX header (bytes 140-141), and the NEX loader writes the handle of the open file there. `mapcheck` fails
+when the map has no such symbol.
 
 ## The screen window and the banks
 
@@ -134,7 +136,7 @@ The banks, as `mapcheck` prints them (the limit is 16,384 bytes unless noted; fr
 | 33 | 66, 67 | `SB_PAGES` | `pages.c` (`pages_ram.asm`); limit 13,568 (buffers at 0xF500) | 11,805 | 1,763 |
 | 34 | 68, 69 | `SB_HOME` | `home.c` (`home_ram.asm`); limit 15,360 (buffers at 0xFC00) | 6,744 | 8,616 |
 | 35 | 70, 71 | `SB_LAUNCH` | `launch.c` with `uart.c`, `nbboot.c`, `nbboot_next.c`, `proto/nbver.c`; limit 8,192 | 8,004 | 188 |
-| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens; `lpic.c` and `lpic_ram.asm`: Layer 2, the copper, the picture; limit 8,192 | 6,657 | 1,535 |
+| 36 | 72, 73 | `SB_LSCREEN` | `lscreen.c`: the texts of the launch and the install screens; `lpic.c` and `lpic_ram.asm`: Layer 2, the copper, the picture; `mouse_init.c`: the pointer sprite, set up once after the launch (its arrow tables stay resident); limit 8,192 | 6,853 | 1,339 |
 | 37-39 | 74-79 | | the header picture (`lpic_data.asm`), 16,384 bytes each, in a build with `PICTURE=1` only | 16,384 | 0 |
 | 56 | 56 | `PAGE_56` | `names.c`, `shared.c`, `vals.c`, `applink.c`: 0x0000-0x0FE7, limit 0x1000 | | 25 |
 

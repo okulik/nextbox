@@ -21,7 +21,8 @@
  * the NEX the app was loaded from. Returns the page, or 0xFF if NextZXOS has none to give. Call it before kbd_start.
  * The session id (mb_session) is the low bytes of the video line (NR 0x1E/0x1F) mixed with the Z80 R register and
  * the page number, retried while zero. Two more pages, under the same rules, go to BULK0 and BULK1 (mb_bulk; 0xFF
- * if NextZXOS has none: the app still runs); the slot headers in them are cleared. mb_open sets kbd_tick_out. */
+ * if NextZXOS has none: the app still runs); the slot headers in them are cleared. mb_open sets kbd_tick_out. In the
+ * emulator mode of a dev build every page here comes from pg_emu_next (pages.h), not NextZXOS (mailbox.c mb_alloc). */
 uint8_t mb_open(const char *fwid);
 /* One more 8 KB page under the same rules as the mailbox page, 0xFF if none. Only after a successful mb_open and
  * before kbd_start. With MB_SLOT below 2 it maps the ROM back into that slot for the NextZXOS call, then the mailbox

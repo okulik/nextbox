@@ -45,11 +45,23 @@ static uint8_t mb_rreg(void) __naked
     __endasm;
 }
 
-/* a refused page stays allocated while we ask again, so NextZXOS cannot hand it back; then it is freed */
+/* a refused page stays allocated while we ask again, so NextZXOS cannot hand it back; then it is freed. In the
+ * emulator mode of a dev build (NB_EMU, NR 0x00 = NB_MACHINE_EMU: CSpect, whose IDE_BANK call never returns) the
+ * pages are fixed, from PG_EMU_FIRST upward (pages.h), never freed: the app restarts with the emulator. */
 static uint8_t mb_alloc(void)
 {
     uint8_t rej[8];
     uint8_t n = 0, p = 0xFF, i;
+#ifdef NB_EMU
+    static uint8_t emu_next = PG_EMU_FIRST;
+
+    if (nr_read(NR_MACHINE_ID) == NB_MACHINE_EMU) {
+        p = pg_emu_next(emu_next, mb_dev, mb_banks);
+        if (p != 0xFF)
+            emu_next = p + 1;
+        return p;
+    }
+#endif
 
     while (n < sizeof(rej)) {
         p = esx_ide_bank_alloc(ESX_BANKTYPE_RAM);
