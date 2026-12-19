@@ -33,6 +33,10 @@ Dev loop (the Pi and the Next over ssh nextpi)
   make dzrp                    the DeZog bridge on the Pi and its ssh tunnel
   make debug-pi ARGS=...       gdb on the Mac, gdbserver on the Pi (BREAK=fn: one batch run)
   make pi-gdbserver-install    one-time gdbserver install on the Pi
+Without a Next (CSpect and Mono on the Mac)
+  make emu-setup CSPECT=dir    once: the emulator card in build/emu and CSpect's ROMs (dir: your own CSpect folder)
+  make emu APP=<app>           run the app in CSpect with nextboxd on the Mac (EMU_ARGS: nextboxd options)
+  make emu-daemon              build nextboxd for the Mac (Core Audio output)
 Checks on the hardware
   make smoke                   a short loop through the event ring, counters checked
   make latency                 the key-to-sound figures, while you play

@@ -32,6 +32,9 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 | `make welcome` | Gets the Next past the NextZXOS Welcome screen to the launcher (see below). `RESET=1` soft-resets first. |
 | `make install-launcher` | Puts `nbdev.nex` and `hello.nex` on the card in `C:/DEV` through AlpineNext's `.spiserve`. Only needed when the launcher changes. |
 | `make sd-put FILE=<path> DEST=C:/<folder>/<name>` | Puts one file on the Next's card through `.spiserve` (run it on the Next first), reads it back and compares. `QUIT=0` leaves `.spiserve` running for another file. Example: `make sd-put FILE=dist/nextbox-installer.nex DEST=C:/DEV/nextbox-installer.nex`, which a pushed app built with `LAUNCH_DEVFILE=C:/DEV/nextbox-installer.nex` takes as its own file (a test of the install). |
+| `make emu-setup CSPECT=<folder>` | Prepares the emulator once: the System/Next emulator card (downloaded to `EMU_CACHE`, `~/.cache/nextbox-emu` by default) unpacked into `build/emu`, its ROMs copied next to CSpect.exe, the Welcome program stepped aside and an autoexec that loads the app. `<folder>` holds your own copy of CSpect (`CSpect.exe`); without `CSPECT=`, the first `.tmp/CSpect*/` that has one. Needs Mono (`brew install mono`). A run with nothing to do says so. |
+| `make emu APP=<app>` | Builds the app (a dev build) and the macOS nextboxd, puts the app on the card, starts CSpect and, once its DeZog port listens, nextboxd with `--link dzrp`. `EMU_ARGS` adds nextboxd options; `EMU_PORT` (11000) and `EMU_CSPECT_ARGS` change the plugin port and CSpect's command line. Ctrl+C stops both; a watchdog stops both if `make emu` is killed. See "In CSpect". |
+| `make emu-daemon` | Builds nextboxd for the Mac (`build/host/nextboxd-<variant>-emu`, Core Audio output through `--device default`). macOS only. |
 | `make release` | Writes the release in `dist/`: the installer `<name>.nex`, its `.sha256`, `nextbox-<version>-source.tar.gz` and `SUPPORTED.md` (see "Making a release"), then verifies the installer and its `.sha256`; `make release-broken` makes `dist-test/<name>-broken.nex`, whose nextboxd arrives damaged on the Pi (the failure screen). A module may also name goals whose outputs the release puts in `dist/` after the installer (`NB_RELEASE_EXTRA`), and files that the install copies into a folder on the Next's card if they are missing (`NB_RELEASE_FILES`, verified in the installer). It may also run extra checks at the end of both (`NB_RELEASE_CHECKS`), and these name-check every file left in `dist/`: clean `dist/` by hand first. |
 
 **nextboxd's mode** comes from `NEXTBOXD_ARGS` in `/etc/conf.d/nextboxd` on the Pi:
@@ -128,6 +131,41 @@ card. The steps below are read from the Next's FPGA core,
 
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
 16 bits nextboxd renders. That is a limit of the Next's Pi audio input, not of the engines.
+
+## In CSpect
+
+CSpect runs the app and nextboxd runs on the Mac, with no Next and no Pi (CONTRIBUTING.md has the setup). nextboxd
+reaches the app's memory through CSpect's DeZog plugin, which speaks DZRP on 127.0.0.1:11000 (CSpect 4.5.1; Mono
+runs it on a Mac). The options of the macOS nextboxd that `make emu` starts:
+
+| Option | Meaning |
+|---|---|
+| `--link dzrp` | The link is DZRP to CSpect, not the SPI bus. |
+| `--dzrp HOST:PORT` | Where the plugin listens, `127.0.0.1:11000` by default. |
+| `--spilock PATH` | The lock file that serialises the link; `make emu` puts it in `build/emu`. |
+| `--device default` | The output goes to the Mac's default device (Core Audio); `null` for none. |
+
+The plugin takes **one client** and pauses the CPU when it connects and again when it disconnects, so every attach
+and detach of nextboxd stops the app for a moment. The plugin leaves interrupts off after connecting, so nextboxd
+turns them on again at every connect: the app's earlier interrupt state is lost, and a connect that lands inside one
+of the app's interrupt-off sections enables them early. DeZog is a client of the same port: to debug with DeZog, run
+CSpect alone, for example `cd <CSpect folder> && mono CSpect.exe -w2 -zxnext -nextrom -esc
+-mmc=build/emu/cspect-next-1gb.img`, and stop nextboxd before DeZog connects.
+
+Two CSpect behaviours (4.5.1) are why a dev build has an emulator mode (`NB_EMU`, on unless `NB_EMU=0`, never in a
+release). It acts only when NextReg 0x00 reads 0x08, which is CSpect; a Next reads other values (a KS3 reads 0x0A),
+so on a Next a dev build behaves as before.
+
+- **The NextZXOS IDE_BANK call does not return.** The app asks NextZXOS for its RAM pages with IDE_BANK (`RST $08`,
+  `M_P3DOS`, DE = 0x01BD). In CSpect the call never returns: the CPU fetches ROM 1 while NextReg 0x8E says ROM 0
+  (the bytes at 0x034E-0x0356 as the CPU sees them are `36 0d 76 34 0c a1 36 00 29`, ROM 1's) and stops on a HALT at
+  0x0350 with interrupts off. In the emulator mode the app takes fixed pages from 120 up and never calls it.
+  A small program that only calls IDE_BANK returns pages; what makes the app's call stop is not found.
+- **CTC channel 0 interrupts stop** after about 0.6 s (enabling the channel after programming it does not help).
+  In the emulator mode the 50 Hz frame interrupt drives the app's tick, counting 20 per frame instead of 1 per
+  millisecond of the CTC.
+
+To tell the two apart from a hang, read NextReg 0x00 over DZRP: 0x08 is CSpect.
 
 ## Making a release
 

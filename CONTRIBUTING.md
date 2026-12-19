@@ -80,6 +80,40 @@ hardware (`make smoke`, `make latency`).
 To try a whole release as a player would, `make release` writes `dist/nextbox-installer.nex`: copy it to the Next's
 card and start it from the Browser.
 
+## Running without a Next
+
+CSpect runs the app on a Mac, and nextboxd runs next to it on the Mac; the sound plays through the Mac's default
+output. Use it for a quick look at the screens and the keys. It is not the Next: the timing, the Next's own AY
+sound, the installer and the release path are checked on a Next.
+
+You need, once:
+
+1. Mono: `brew install mono`.
+2. CSpect 4.5.1 from <https://mdf200.itch.io/cspect> ("name your own price"). Download it by hand and unpack it
+   into a folder, for example `.tmp/CSpect/`. CSpect may not be redistributed, so nothing here downloads it.
+3. `make emu-setup CSPECT=.tmp/CSpect`. It downloads the System/Next emulator card (about 70 MB, kept in
+   `~/.cache/nextbox-emu`, `EMU_CACHE=` changes the folder), puts its two ROMs next to CSpect.exe and prepares the
+   card in `build/emu`: the Welcome program steps aside and an autoexec loads the app. A second run says there is
+   nothing to do. Without `CSPECT=`, the first `.tmp/CSpect*/` that holds `CSpect.exe` is used.
+
+Then `make emu APP=nextbox` builds the app and the macOS nextboxd (`make emu-daemon` alone builds the daemon), puts
+the app on the card, starts CSpect and, once CSpect's DeZog port answers, nextboxd. `EMU_ARGS="..."` adds options
+for nextboxd. Ctrl+C stops both; if `make emu` itself is killed, a watchdog stops both.
+
+What works: the app starts, the link to nextboxd attaches and the sound plays from the Mac. What does not, or is
+not known:
+
+- The installer and the release path. A release build never has the emulator mode (below); try those on a Next.
+- Timing. CSpect's speed and interrupts are not the Next's.
+- Song files: whether they load and play in CSpect is not known.
+- The Next's own AY sound is off.
+- DeZog and nextboxd do not share CSpect's DeZog port: it takes one client. To use DeZog, run CSpect without
+  nextboxd (the command line is in [platform/docs/devloop.md](platform/docs/devloop.md#in-cspect)). When nextboxd
+  connects, it turns interrupts on again, which loses the app's interrupt state at that moment.
+
+The emulator mode exists only in dev builds: `NB_EMU` is on unless `NB_EMU=0`, a release is built with it off, and
+the mode acts only when NextReg 0x00 reads 0x08 (CSpect), never on a Next.
+
 ## The rules the code keeps
 
 `make lint` checks most of these; the others come up in review.
