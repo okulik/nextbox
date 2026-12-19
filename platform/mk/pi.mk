@@ -8,7 +8,7 @@ PTEST := $(NB_PLATFORM)/pi/tests
 PROTO := $(NB_PLATFORM)/proto
 PI_HOSTFLAGS := $(NB_HOSTBASE) $(NB_WARN) -I$(PSRC)
 
-.PHONY: pi-test pi-image pi-image-tag pi
+.PHONY: pi-test pi-image pi-image-tag pi emu-daemon
 
 # $(call nb_engine_table,<variant>,<engines>): the rule of $(GEN)/nb_engines_<variant>.c, which defines nb_engines[]
 # (engine.h): the engines that variant links, the first one the default. It is rewritten only when its text changes,
@@ -39,6 +39,11 @@ PI_TESTS := stats:src/stats.c pidbg:src/pidbg.c \
 PI_TESTS_DIR := $(NB_PLATFORM)/pi
 PI_TESTS_CC  := $(NB_HOSTCC) $(PI_HOSTFLAGS)
 PI_TESTS_DEP := $(wildcard $(addsuffix /*.[ch],$(PSRC) $(PTEST) $(PROTO)))
+# The Core Audio test is for the Mac; elsewhere it is not built.
+ifeq ($(shell uname -s),Darwin)
+PI_TESTS += audio_coreaudio:src/audio_coreaudio.c
+T_FLAGS_audio_coreaudio := -framework AudioToolbox -framework CoreFoundation
+endif
 T_FLAGS_stats   := -lpthread
 T_FLAGS_mailbox := -DLINK_LOOPBACK_HOOK
 T_FLAGS_link_dzrp := -lpthread
@@ -61,6 +66,24 @@ $(NB_HOST_DAEMON): $(DAEMON_DEP) $(PSRC)/audio_null.c $(NB_ENGINE_SRC) $(HOST_EN
 	@mkdir -p $(@D)
 	$(NB_HOSTCC) $(PI_HOSTFLAGS) $(NB_ENGINE_CFLAGS) -o $@ $(DAEMON_SRC) $(PSRC)/audio_null.c $(NB_ENGINE_SRC) \
 	  $(HOST_ENGINE_OBJ) $(GEN)/nb_engines_$(NB_VARIANT).c -lm -lpthread
+endif
+
+# `make emu-daemon`: nextboxd for the Mac with the Core Audio output (--device default plays through the default
+# output; --device null stays silent), the one that attaches to an app in the emulator (--link dzrp).
+NB_EMU_DAEMON := $(HOSTDIR)/nextboxd-$(NB_VARIANT)-emu
+ifeq ($(shell uname -s),Darwin)
+EMU_ENGINE_SRC := $(if $(filter testeng,$(NB_VARIANT)),$(PTEST)/testeng.c,$(NB_ENGINE_SRC))
+EMU_ENGINE_OBJ := $(if $(filter testeng,$(NB_VARIANT)),,$(HOST_ENGINE_OBJ))
+$(NB_EMU_DAEMON): $(DAEMON_DEP) $(PSRC)/audio_coreaudio.c $(EMU_ENGINE_SRC) $(EMU_ENGINE_OBJ) \
+  $(wildcard $(addsuffix *.h,$(sort $(dir $(EMU_ENGINE_SRC))))) $(GEN)/nb_engines_$(NB_VARIANT).c | $(NB_ENGINE_DEPS)
+	@mkdir -p $(@D)
+	$(NB_HOSTCC) $(PI_HOSTFLAGS) $(NB_ENGINE_CFLAGS) -o $@ $(DAEMON_SRC) $(PSRC)/audio_coreaudio.c \
+	  $(EMU_ENGINE_SRC) $(EMU_ENGINE_OBJ) $(GEN)/nb_engines_$(NB_VARIANT).c -lm -lpthread \
+	  -framework AudioToolbox -framework CoreFoundation
+emu-daemon: $(NB_EMU_DAEMON)
+else
+emu-daemon:
+	$(error emu-daemon needs macOS: the Core Audio output is the Mac's)
 endif
 
 # The platform's tests, then a short host run of nextboxd-testeng; stderr goes to $(HOSTDIR)/*.log and is shown

@@ -72,6 +72,11 @@ static void gov_restore(void)
 }
 static void gov_performance(void)
 {
+#ifdef __APPLE__
+    static int said;
+    if (!said) { said = 1; fprintf(stderr, "cpu: macOS: governor left alone\n"); }
+    return;
+#endif
     FILE *f = fopen(GOV_PATH, "r");
     if (!f || !fgets(g_gov_prev, sizeof g_gov_prev, f)) {
         fprintf(stderr, "cpu: WARNING: cannot read governor, leaving it alone\n");
@@ -95,6 +100,12 @@ static void gov_performance(void)
 
 static int take_player_lock(int quiet)
 {
+#ifdef __APPLE__
+    static int said;                   /* the Mac has no /run and no other player: a descriptor to close later */
+    if (!said) { said = 1; fprintf(stderr, "lock: macOS: no player lock\n"); }
+    (void)quiet;
+    return open("/dev/null", O_RDONLY | O_CLOEXEC);
+#endif
     int fd = open(PLAYER_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (fd < 0) { if (!quiet) fprintf(stderr, NB_DAEMON ": cannot open %s: %s\n", PLAYER_LOCK, strerror(errno)); return -1; }
     if (flock(fd, LOCK_EX | LOCK_NB) < 0) {
@@ -106,6 +117,10 @@ static int take_player_lock(int quiet)
 
 static int go_realtime(void)     /* 0 ok, -1 failed (each failure is reported) */
 {
+#ifdef __APPLE__
+    fprintf(stderr, "rt: macOS: normal priority\n");
+    return 0;
+#endif
     int bad = 0;
     if (mlockall(MCL_CURRENT | MCL_FUTURE) < 0) { fprintf(stderr, "rt: mlockall failed: %s\n", strerror(errno)); bad = 1; }
     struct sched_param sp = { .sched_priority = 80 };
@@ -308,10 +323,12 @@ static void file_handoff(mailbox_t *mb, fhand_t *f, unsigned gen)
 static void *mailbox_thread(void *arg)
 {
     mbt_args_t *a = arg;
+#ifndef __APPLE__                      /* on the Mac go_realtime said it: normal priority */
     struct sched_param sp = { .sched_priority = 70 };
     int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     if (e) fprintf(stderr, "rt: mailbox thread SCHED_FIFO 70 failed: %s%s\n", strerror(e), a->need_rt ? "" : " (ignored)");
     else fprintf(stderr, "rt: mailbox thread SCHED_FIFO 70 ok\n");
+#endif
     mb_event_t ev[64];
     static uint8_t sbuf[STLOCK_MAX];
     uint16_t slen; uint8_t sver;
