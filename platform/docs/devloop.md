@@ -6,8 +6,8 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 
 ## Commands
 
-`make` (or `make help`) prints this list. `make` runs `NB_JOBS` jobs at once, the CPU count by default;
-`NB_JOBS=1 make test` gives serial output.
+`make` (or `make help`) prints this list, in colour on a terminal (`NO_COLOR=1` gives plain text). `make` runs
+`NB_JOBS` jobs at once, the CPU count by default; `NB_JOBS=1 make test` gives serial output.
 
 | Command | What it does |
 |---|---|

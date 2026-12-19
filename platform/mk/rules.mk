@@ -52,13 +52,14 @@ Release
 endef
 export NB_HELP_PLATFORM NB_HELP_RELEASE NB_HELP
 
+# In colour on a terminal (tools/helpcolor.awk), plain when piped or with NO_COLOR set (or TERM=dumb).
 help:
-	@printf '%s\n' "$$NB_HELP_PLATFORM"
-ifdef NB_RELEASE_APP
-	@printf '%s\n' "$$NB_HELP_RELEASE"
-endif
-	@if [ -n "$$NB_HELP" ]; then printf '%s\n' "$$NB_HELP"; fi
-	@echo 'make runs NB_JOBS jobs at once (the CPU count by default); NB_JOBS=1 gives serial output.'
+	@if [ -t 1 ] && [ -z "$$NO_COLOR" ] && [ "$$TERM" != dumb ]; then c=1; else c=0; fi; \
+	{ printf '%s\n' "$$NB_HELP_PLATFORM"; \
+	  $(if $(NB_RELEASE_APP),printf '%s\n' "$$NB_HELP_RELEASE";) \
+	  if [ -n "$$NB_HELP" ]; then printf '%s\n' "$$NB_HELP"; fi; \
+	  echo 'make runs NB_JOBS jobs at once (the CPU count by default); NB_JOBS=1 gives serial output.'; \
+	} | awk -v c=$$c -f $(NB_PLATFORM)/tools/helpcolor.awk
 
 # -j by default (defs.mk), now that the modules have added their goals.
 $(eval MAKEFLAGS += $(NB_JOBS_FLAG))
