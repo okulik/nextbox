@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# The emulator: CSpect runs the Next app and nextboxd runs on the Mac (rules.mk, after devloop.mk). emu-setup prepares
+# the card once. CSpect is not part of the build: CSPECT= is the folder of the user's own copy (CSpect.exe, its
+# hdfmonkey/ folder), by default the first .tmp/CSpect*/ that holds CSpect.exe.
+.PHONY: emu-setup emu-check
+
+EMU_CACHE   ?= $(HOME)/.cache/nextbox-emu
+EMU_VERSION := 26.11a
+EMU_URL     := https://downloads.specnext.com/distro/$(EMU_VERSION)/sn-emulator-$(EMU_VERSION).zip
+EMU_ZIP     := $(EMU_CACHE)/sn-emulator-$(EMU_VERSION).zip
+EMU_DIR     := $(BUILD)/emu
+EMU_CARD    := $(EMU_DIR)/cspect-next-1gb.img
+EMU_READY   := $(EMU_DIR)/card.ready
+EMU_ROMS    := enNextZX.rom enNxtmmc.rom
+EMUCARD     := python3 $(NB_TOOLS)/emu/emucard.py
+
+CSPECT ?=
+ifeq ($(CSPECT),)
+CSPECT := $(patsubst %/CSpect.exe,%,$(firstword $(wildcard .tmp/CSpect*/CSpect.exe)))
+endif
+
+# CSpect's own hdfmonkey for this machine, copied next to the card (the zip keeps no execute bit); EMU_HDF is empty
+# when the folder has none, and emucard.py then edits the card with mtools in Docker.
+EMU_HDF_ARCH = $(if $(filter Darwin,$(shell uname -s)),$(if $(filter arm64,$(shell uname -m)),macos-mn,macos-intel),linux-musl)
+
+# $(call EMU_PUT,<file>,<path on the card>) and $(call EMU_RENAME,<old>,<new>): one edit of the card; the card is
+# $(EMU_CARD), the tool the copy of hdfmonkey in $(EMU_DIR) when it is there.
+EMU_PUT    = $(EMUCARD) --hdfmonkey $(EMU_DIR)/hdfmonkey put $(EMU_CARD) $(1) $(2)
+EMU_RENAME = $(EMUCARD) --hdfmonkey $(EMU_DIR)/hdfmonkey rename $(EMU_CARD) $(1) $(2)
+
+emu-check:
+	@$(if $(shell command -v mono),,$(error mono not found: brew install mono))true
+	@$(if $(CSPECT),,$(error CSpect not found: download it from https://mdf200.itch.io/cspect, unpack it and pass \
+	  CSPECT=/path/to/CSpect, or unpack it in .tmp/))true
+	@$(if $(wildcard $(CSPECT)/CSpect.exe),,$(error $(CSPECT)/CSpect.exe not found: CSPECT= is the folder of CSpect.exe))true
+
+$(EMU_ZIP): | emu-check
+	mkdir -p $(EMU_CACHE)
+	@echo 'emu-setup: downloading $(EMU_URL) (about 70 MB)'
+	curl -fsSL -o $@.part $(EMU_URL)
+	mv $@.part $@
+
+$(EMU_CARD): $(EMU_ZIP)
+	mkdir -p $(EMU_DIR)
+	unzip -p $< cspect-next-1gb.img > $@.part
+	mv $@.part $@
+
+$(addprefix $(CSPECT)/,$(EMU_ROMS)): $(CSPECT)/%: | $(EMU_ZIP)
+	unzip -q -j -o -d $(CSPECT) $(EMU_ZIP) $*
+
+# The card boots into the app: autoexec.1st (the Welcome program) steps aside, autoexec.bas loads /nextbox.nex.
+$(EMU_READY): $(EMU_CARD) $(NB_TOOLS)/emu/emucard.py
+	rm -f $(EMU_DIR)/hdfmonkey
+	if cp $(CSPECT)/hdfmonkey/$(EMU_HDF_ARCH)/hdfmonkey $(EMU_DIR)/hdfmonkey 2>/dev/null; then \
+	  chmod +x $(EMU_DIR)/hdfmonkey; xattr -d com.apple.quarantine $(EMU_DIR)/hdfmonkey 2>/dev/null; true; fi
+	$(EMUCARD) autoexec nextbox.nex $(EMU_DIR)/autoexec.bas
+	$(call EMU_RENAME,nextzxos/autoexec.1st,nextzxos/autoexec.off)
+	$(call EMU_PUT,$(EMU_DIR)/autoexec.bas,nextzxos/autoexec.bas)
+	touch $@
+
+emu-setup: $(addprefix $(CSPECT)/,$(EMU_ROMS)) $(EMU_READY)
+	@echo "emu-setup: the card $(EMU_CARD) and CSpect in $(CSPECT) are ready"
