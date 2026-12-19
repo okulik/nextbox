@@ -9,6 +9,8 @@
 
 #ifdef __APPLE__
 enum { RATE = 48000, PERIOD = 256, PERIODS = 4 };
+/* The most frames the queue may hold: whatever the period, it holds about 2048 frames, never far over 4096. */
+enum { QUEUE_MAX = 4096 };
 
 static double now_s(void)
 {
@@ -16,15 +18,16 @@ static double now_s(void)
     return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-/* Writes half a second of silence in periods; returns the seconds it took, the delay's range in lo/hi. */
-static double play_half_second(audio_t *a, long *lo, long *hi)
+/* Writes two seconds of silence in periods of `period` frames; returns the seconds it took, the delay's range in
+ * lo/hi. */
+static double play_two_seconds(audio_t *a, unsigned period, long *lo, long *hi)
 {
     static int16_t buf[PERIOD * 2];
     memset(buf, 0, sizeof buf);
     *lo = 1 << 30; *hi = -1;
     double t0 = now_s();
-    for (unsigned n = 0; n < RATE / 2 / PERIOD; n++) {
-        CHECK(audio_write(a, buf, PERIOD) == 0);
+    for (unsigned n = 0; n < 2 * RATE / period; n++) {
+        CHECK(audio_write(a, buf, period) == 0);
         long d = audio_delay_frames(a);
         if (d < *lo) *lo = d;
         if (d > *hi) *hi = d;
@@ -32,16 +35,23 @@ static double play_half_second(audio_t *a, long *lo, long *hi)
     return now_s() - t0;
 }
 
-static void test_default_paced(void)
+/* The device plays in real time: two seconds of audio take about two seconds to write. */
+static void check_real_time(unsigned period, unsigned periods)
 {
-    audio_t *a = audio_open("default", RATE, PERIOD, PERIODS);
+    audio_t *a = audio_open("default", RATE, period, periods);
     if (!a) { printf("  skip: no output device\n"); return; }
     long lo, hi;
-    double s = play_half_second(a, &lo, &hi);
-    CHECK(s >= 0.3 && s <= 1.5);
-    CHECK(lo >= 0 && hi <= PERIODS * PERIOD);
+    double s = play_two_seconds(a, period, &lo, &hi);
+    printf("  %u x %u: 2 s of audio written in %.2f s, delay %ld..%ld frames\n", period, periods, s, lo, hi);
+    CHECK(s >= 1.8 && s <= 2.3);
+    CHECK(lo >= 0 && hi <= QUEUE_MAX);
     audio_close(a);
 }
+
+static void test_default_paced(void) { check_real_time(PERIOD, PERIODS); }
+
+/* A queue of a few small periods is smaller than the device's own buffer; the back-end still plays in real time. */
+static void test_default_small_periods_real_time(void) { check_real_time(64, 4); }
 
 static void test_format(void)
 {
@@ -69,7 +79,7 @@ static void test_stalled_device_errors(void)
     CHECK(audio_coreaudio_stall(a) == 0);
     double t0 = now_s();
     int r = 0;
-    for (unsigned n = 0; n < PERIODS + 2 && r == 0; n++) r = audio_write(a, buf, PERIOD);
+    for (unsigned n = 0; n < QUEUE_MAX / PERIOD + 2 && r == 0; n++) r = audio_write(a, buf, PERIOD);
     double s = now_s() - t0;
     CHECK(r < 0);
     CHECK(s < 3.0);
@@ -82,8 +92,8 @@ static void test_null_paced(void)
     CHECK(a != NULL);
     if (!a) return;
     long lo, hi;
-    double s = play_half_second(a, &lo, &hi);
-    CHECK(s >= 0.3 && s <= 1.5);
+    double s = play_two_seconds(a, PERIOD, &lo, &hi);
+    CHECK(s >= 1.8 && s <= 2.3);
     CHECK(lo >= 0 && hi <= PERIODS * PERIOD);
     audio_close(a);
 }
@@ -91,6 +101,7 @@ static void test_null_paced(void)
 int main(void)
 {
     RUN(test_default_paced);
+    RUN(test_default_small_periods_real_time);
     RUN(test_format);
     RUN(test_stalled_device_errors);
     RUN(test_null_paced);

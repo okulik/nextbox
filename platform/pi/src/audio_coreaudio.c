@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
-/* Core Audio back-end for the Mac (audio.h): an AudioQueue of `periods` buffers of one period each, 16-bit stereo
- * at the engine's rate. audio_write copies into the current buffer and enqueues it when full; with every buffer
- * queued it blocks until the device has played one, as ALSA's does. The device "null" is silent and paced. */
+/* Core Audio back-end for the Mac (audio.h): an AudioQueue of `periods` buffers, 16-bit stereo at the engine's rate.
+ * Each buffer holds a whole number of periods, enough that the queue holds at least QUEUE_MIN frames: a queue
+ * smaller than the device's own IO buffer plays at a fraction of real time. audio_write copies into the current
+ * buffer and enqueues it when full; with every buffer queued it blocks until the device has played one, as ALSA's
+ * does. The device "null" is silent and paced by the period alone. */
 #include <AudioToolbox/AudioToolbox.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -10,9 +12,11 @@
 #include "audio_coreaudio.h"
 
 #define MAX_BUFS 16
+#define QUEUE_MIN 2048                   /* frames: about 43 ms at 48 kHz */
 
 struct audio {
     unsigned rate, period, periods;
+    unsigned buf_frames;                  /* frames in one queue buffer: a whole number of periods */
     int null;                             /* silent: paced by the clock only */
     struct timespec next;                 /* null: the time the written frames end */
     AudioQueueRef q;
@@ -47,6 +51,8 @@ audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsi
     audio_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
     a->rate = rate; a->period = period_frames; a->periods = periods; a->cur = -1;
+    unsigned per_buf = (QUEUE_MIN + period_frames * periods - 1) / (period_frames * periods);
+    a->buf_frames = period_frames * (per_buf ? per_buf : 1);
     if (!strcmp(dev, "null")) {
         a->null = 1;
         clock_gettime(CLOCK_MONOTONIC, &a->next);
@@ -63,7 +69,7 @@ audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsi
     pthread_cond_init(&a->cv, NULL);
     if (AudioQueueNewOutput(&f, played, a, NULL, NULL, 0, &a->q) != noErr) { free(a); return NULL; }
     for (unsigned i = 0; i < periods; i++) {
-        if (AudioQueueAllocateBuffer(a->q, period_frames * 4, &a->buf[i]) != noErr) goto fail;
+        if (AudioQueueAllocateBuffer(a->q, a->buf_frames * 4, &a->buf[i]) != noErr) goto fail;
         a->buf[i]->mUserData = (void *)(intptr_t)i;
         a->free_stack[a->nfree++] = (int)i;
     }
@@ -96,7 +102,7 @@ int audio_write(audio_t *a, const int16_t *lr, unsigned frames)
             /* a device that stops returning buffers is an error, not a wait for good (ALSA reports one too) */
             struct timespec until;
             clock_gettime(CLOCK_REALTIME, &until);
-            add_ns(&until, (long long)a->periods * a->period * 1000000000LL / a->rate + 1000000000LL);
+            add_ns(&until, (long long)a->periods * a->buf_frames * 1000000000LL / a->rate + 1000000000LL);
             while (!a->nfree)
                 if (pthread_cond_timedwait(&a->cv, &a->mu, &until) != 0) {
                     pthread_mutex_unlock(&a->mu);
@@ -107,12 +113,12 @@ int audio_write(audio_t *a, const int16_t *lr, unsigned frames)
             a->fill = 0;
         }
         AudioQueueBufferRef b = a->buf[a->cur];
-        unsigned n = a->period - a->fill;
+        unsigned n = a->buf_frames - a->fill;
         if (n > frames) n = frames;
         memcpy((uint8_t *)b->mAudioData + (size_t)a->fill * 4, lr, (size_t)n * 4);
         a->fill += n; lr += n * 2; frames -= n;
-        if (a->fill == a->period) {
-            b->mAudioDataByteSize = a->period * 4;
+        if (a->fill == a->buf_frames) {
+            b->mAudioDataByteSize = a->buf_frames * 4;
             if (AudioQueueEnqueueBuffer(a->q, b, 0, NULL) != noErr) return -1;
             a->cur = -1;
         }
@@ -127,7 +133,7 @@ long audio_delay_frames(audio_t *a)
     pthread_mutex_lock(&a->mu);
     long queued = (long)(a->periods - (unsigned)a->nfree) - (a->cur >= 0);
     pthread_mutex_unlock(&a->mu);
-    return queued * (long)a->period + (a->cur >= 0 ? (long)a->fill : 0);
+    return queued * (long)a->buf_frames + (a->cur >= 0 ? (long)a->fill : 0);
 }
 
 void audio_close(audio_t *a)
