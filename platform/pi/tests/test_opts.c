@@ -52,6 +52,8 @@ static void test_defaults(void)
     CHECK(!strcmp(g_o.dev, "hw:0"));
     CHECK(!strcmp(g_o.link, "spi"));
     CHECK(!strcmp(g_o.sock, NB_STATS_SOCK));
+    CHECK(!strcmp(g_o.dzrp, "127.0.0.1:11000"));
+    CHECK(!strcmp(g_o.spilock, "/run/nextspi.lock"));
     CHECK(g_o.period == 64);
     CHECK(g_o.periods == 4);
     CHECK(g_o.seconds == 0);
@@ -71,6 +73,20 @@ static void test_daemon_options(void)
     CHECK(g_o.seconds == 5);
     CHECK(!strcmp(g_o.link, "loopback"));
     CHECK(g_o.spi_hz == 1000000);
+}
+
+static void test_dzrp_options(void)
+{
+    const char *err;
+    CHECK(parse("--link dzrp") == 0);
+    CHECK(!strcmp(g_o.link, "dzrp"));
+    CHECK(parse("--link dzrp --dzrp 10.0.0.1:12000 --spilock /tmp/x") == 0);
+    CHECK(!strcmp(g_o.dzrp, "10.0.0.1:12000"));
+    CHECK(!strcmp(g_o.spilock, "/tmp/x"));
+    CHECK(parse_cap(STDERR_FILENO, "--dzrp x", &err) == 2);
+    CHECK(strstr(err, "--dzrp must be HOST:PORT") != NULL);
+    CHECK(parse_cap(STDERR_FILENO, "--dzrp h:0", &err) == 2);
+    CHECK(parse_cap(STDERR_FILENO, "--dzrp h:70000", &err) == 2);
 }
 
 static void test_engine_option(void)
@@ -165,7 +181,7 @@ static void test_period_rules(void)
     CHECK(strstr(err, "--period must be a multiple of 32, --periods at least 2") != NULL);
     CHECK(parse_cap(STDERR_FILENO, "--periods 1", &err) == 2);
     CHECK(parse_cap(STDERR_FILENO, "--link usb", &err) == 2);
-    CHECK(strstr(err, "--link must be spi or loopback") != NULL);
+    CHECK(strstr(err, "--link must be spi, dzrp or loopback") != NULL);
     CHECK(parse_cap(STDERR_FILENO, "--spi-hz 0", &err) == 2);
     CHECK(strstr(err, "--spi-hz must be > 0") != NULL);
 }
@@ -210,6 +226,7 @@ int main(void)
 {
     RUN(test_defaults);
     RUN(test_daemon_options);
+    RUN(test_dzrp_options);
     RUN(test_engine_option);
     RUN(test_engine_resolved_first);
     RUN(test_engine_twice_last_wins);

@@ -20,6 +20,7 @@ struct link {
 };
 
 link_t *link_spi_open(const char *dev, uint32_t hz);                               /* NULL on error */
+link_t *link_dzrp_open(const char *host, uint16_t port);   /* CSpect's DeZog plugin; NULL if it cannot connect */
 link_t *link_loopback_open(uint8_t *sram /* 2 MB */, uint8_t *nr /* 256 */, uint8_t *status);
 void    link_loopback_fail(link_t *l, int err);   /* tests: every raw op returns err (<0) until set back to 0 */
 #ifdef LINK_LOOPBACK_HOOK

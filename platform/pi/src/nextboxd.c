@@ -631,8 +631,15 @@ static int run_attach(const nb_opts_t *o)
 {
     static uint8_t lb_nr[256], lb_status;
     link_t *link;
+    spilock_set_path(o->spilock);
     if (!strcmp(o->link, "spi")) link = link_spi_open(SPI_DEV, o->spi_hz);
-    else {                                 /* nothing writes this memory: nextboxd stays idle (host smoke test) */
+    else if (!strcmp(o->link, "dzrp")) {
+        char host[64];
+        uint16_t port;
+        nb_dzrp_split(o->dzrp, host, sizeof host, &port);   /* checked by nb_parse_args */
+        link = link_dzrp_open(host, port);
+        if (!link) fprintf(stderr, NB_DAEMON ": cannot reach CSpect's DeZog plugin at %s\n", o->dzrp);
+    } else {                                 /* nothing writes this memory: nextboxd stays idle (host smoke test) */
         static uint8_t *lb_sram;
         lb_sram = calloc(1, PIDBG_SRAM_SIZE);
         lb_nr[0x7F] = 0xFF;
