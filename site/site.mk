@@ -13,7 +13,7 @@ LINT_SH_FILES   += $(SITE)/build.sh $(SITE)/release-build.sh $(SITE)/tests/run.s
 
 # The local preview: this tree's manual and whatever make release left in $(DIST), search included (npx and the
 # network). site-serve serves it at http://127.0.0.1:1313/ until you stop it.
-.PHONY: site site-serve site-test
+.PHONY: site site-serve site-test site-publish-docs
 
 # The release files are those in $(DIST), and this tree's SUPPORTED.md when $(DIST) has none (the manual links to
 # /supported/).
@@ -37,6 +37,17 @@ site-test:
 	  bash $(SITE)/tests/run.sh --no-search "$$tmp/src" "$$tmp/assets" v9.9.9
 	@bash $(SITE)/tests/release.sh
 
+# site-publish-docs: deploy nextbox.nisdom.com with main's manual and a release's files, a docs fix without a
+# release (the Pages workflow's manual input, site/release-build.sh --manual). TAG defaults to the latest release.
+# Refused unless main is pushed: the workflow takes the manual from GitHub's main.
+site-publish-docs:
+	@git fetch -q origin main && \
+	  if [ "$$(git rev-parse main)" != "$$(git rev-parse origin/main)" ]; then \
+	    echo "site-publish-docs: main is not the same as origin/main: push it first" >&2; exit 1; fi && \
+	  tag=$${TAG:-$$(gh release view --json tagName --jq .tagName)} && [ -n "$$tag" ] && \
+	  echo "site-publish-docs: the site of $$tag with the manual from main ($$(git rev-parse --short origin/main))" && \
+	  gh workflow run pages.yml --ref main -f tag="$$tag" -f manual=main
+
 # The site's lines of `make help`, after the module's (GNU make 3.81 has no define +=).
 define SITE_HELP
 Site (nextbox.nisdom.com)
@@ -44,6 +55,8 @@ Site (nextbox.nisdom.com)
   make site-serve              the same, then serve it at http://127.0.0.1:1313/
   make site-test               build the site from docs/manual with a stand-in release and run its build cases,
                                then the release build's cases
+  make site-publish-docs       deploy the site with main's manual and the latest release's files (TAG=vX.Y.Z for
+                               another release): a docs fix without a release; main must be pushed
 endef
 define SITE_NL
 
