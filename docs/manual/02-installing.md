@@ -23,44 +23,15 @@ compare the hash it prints with the one in `nextbox-installer.nex.sha256`.
 
 ## Installing
 
-Copy `nextbox-installer.nex` to the Next's SD card, into any folder, for example `C:/DOWNLOAD/`.
+Copy `nextbox-installer.nex` to the Next's SD card, into any folder, for example `C:/DOWNLOAD/`, and start it from
+the Next's Browser. It puts nextboxd on the Pi's card and the app on the Next's card, as `C:/NEXTBOX/NEXTBOX.NEX`. The
+bottom of the screen shows the step it is on; [chapter 10](10-troubleshooting.md) lists them.
 
-Start it from the Next's Browser. The border stripes red and cyan, as when a tape loads, while the installer waits for
-the Pi and checks it, and the Next plays the steady leader tone of a tape. The screen is black, with the version
-(`NEXTBOX V0.6.4`) and the step it is on at the bottom.
+![The install screen](images/install-sending.png)
 
-![The install screen, installing: checking the Pi](images/install.png)
+The install takes about 20 seconds. Do not switch off while it runs. If you do, start `nextbox-installer.nex` again.
 
-When nextboxd goes to the Pi, the border stripes blue and yellow, and the tone turns into the warble of the data,
-until the app is copied to the Next's card (`SENDING NEXTBOXD` to the end of `COPYING`). The Nextbox picture builds up
-line by line, as a 48K Spectrum screen loads from tape, and is whole when the transfer is done. The sound stops with
-the stripes. If NextZXOS has given the app the memory the picture is drawn in, the install shows no picture: the
-screen stays black, with the stripes in the border and the messages.
-
-![The install screen, installing: sending nextboxd](images/install-sending.png)
-
-The steps, in order:
-
-- `WAITING FOR THE PI 12 S`, only while the Pi is still starting up, with the seconds waited. It waits up to two
-  minutes.
-- `CHECKING THE PI`.
-- `SENDING NEXTBOXD 45 %`, then `SAVING ON THE PI CARD`, `STARTING NEXTBOXD` and `WAITING FOR NEXTBOXD`: nextboxd goes
-  to the Pi, onto its card, and starts.
-- `COPYING TO C:/NEXTBOX/NEXTBOX.NEX 40 %`: the app goes onto the Next's card.
-
-If AlpineNext runs in its read-only mode, `SAVING ON THE PI CARD` also says
-`ALPINENEXT SAVES ALL ITS PENDING CHANGES TO ITS CARD`. AlpineNext saves nextboxd to its card, and with it any other
-change on the Pi that is not saved yet.
-
-The install takes about 18 seconds with the Pi already running, and about 23 seconds right after you switch the Next
-on, while it waits for the Pi to start. Do not switch off while it runs. If you do, start `nextbox-installer.nex`
-again.
-
-At the end the border is black, and the screen says `INSTALLED` and
-`FROM NOW ON START C:/NEXTBOX/NEXTBOX.NEX`. Press `ENTER` (`ENTER GO ON`),
-and Nextbox opens on TRACKS, its home screen.
-
-![The install screen, installed](images/installed.png)
+When it is done, the screen says `INSTALLED`. Press `ENTER`, and Nextbox opens on TRACKS, its home screen.
 
 You can delete the download after the install, or keep it.
 
@@ -116,8 +87,6 @@ newer: a test build, for example. If the installed file has no version, the firs
 When a step fails, the install screen says what failed in red, with a hint under it. At the bottom it offers
 `ENTER TRY AGAIN   BREAK GO ON WITHOUT THE PI`. Once Nextbox is installed, a start shows the same failures in a
 short form on the bottom line, such as `PI: SPI LINK OFF   ENTER RETRY`; the table gives both.
-
-![The install screen, a failure: the Pi does not answer](images/install-failed.png)
 
 `ENTER` starts again from the first step. `BREAK` goes on to TRACKS without the Pi, and so without sound: the bottom
 line says `NO PI: NEXTBOXD NOT RUNNING`, and `ENTER` on TRACKS tries again in the background (chapter 10). When the
