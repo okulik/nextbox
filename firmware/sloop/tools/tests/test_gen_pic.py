@@ -13,7 +13,7 @@ TOOL = os.path.join(TOOLS, "gen_pic.py")
 HERO = os.path.join(TOOLS, "hero_next.py")
 PICTURE = os.path.join(HERE, "..", "..", "..", "..", "docs", "images", "nextbox-hero-256x192.png")
 LOGO = os.path.join(HERE, "..", "..", "..", "..", "docs", "logo", "nextbox-96x48.txt")
-FONT = os.path.join(TOOLS, "fonts", "unscii-8-ascii.hex")
+FONT = os.path.join(HERE, "..", "..", "..", "..", "site", "static", "fonts", "InterVariable.woff2")
 W, H = 256, 192
 
 

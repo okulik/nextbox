@@ -5,8 +5,8 @@
     hero_next.py PHOTO LOGO SHOT FONT OUT
 
 Run by hand when a part changes; make never runs it (it needs Pillow). OUT is docs/images/nextbox-hero-256x192.png,
-which tools/gen_pic.py turns into the Layer 2 banks of the app. The picture is laid out for the Next's own pixels, so
-its text is drawn in the app font, not scaled down from the header image:
+which tools/gen_pic.py turns into the Layer 2 banks of the app. The picture is laid out for the Next's own pixels, its
+text drawn at them, not scaled down from the header image:
   - the vertical gradient of the header image (rgb(12,13,15) at the top to rgb(29,30,32) at the bottom);
   - PHOTO (docs/images/nextbox-hero-photo.jpg: the header image without its text and screen) from 300/1040 of its
     height down, scaled to 256 x 118 (LANCZOS) at y 49, so it ends at line 166 and the install messages (lines 168
@@ -14,17 +14,20 @@ its text is drawn in the app font, not scaled down from the header image:
   - SHOT (docs/manual/images/tracks.png, TRACKS as the app draws it) scaled to 80 x 64 at (168, 6), in a bezel;
   - LOGO (docs/logo/nextbox-96x48.txt, the logo of ABOUT: its pixels are half as wide as tall, so two columns make
     one square pixel) at 26 x 26 at (6, 6);
-  - in FONT (the app font, unscii-8 as hex lines): NEXTBOX at 2 x at (38, 9) in white, "a groovebox for the" at
-    (6, 38) in grey, "ZX Spectrum Next" at (6, 48) in orange.
-Each channel of the picture is cut to 3 bits (the 9-bit colours of the Next), it is quantised to 253 colours with
-Floyd-Steinberg dithering, each entry snapped to the exact 8-bit expansion of its RGB333 colour (an entry that comes
-out as 0xE3, RRRGGGBB, the transparent colour of the Next, moves to the nearest other colour); the last three entries
-are the three text colours, so the text is drawn after the dithering, pixel for pixel. OUT is an 8-bit indexed PNG.
+  - in FONT (site/static/fonts/InterVariable.woff2, the site's font): NEXTBOX in white from x 38, its baseline at
+    y 26; under the logo, from its left edge (x 6), "a groovebox for the" in grey and "ZX Spectrum Next" in orange,
+    smaller and bolder. The text is drawn 4 times larger and scaled down, so its letters keep the font's spacing.
+Each channel of the picture is cut to 3 bits (the 9-bit colours of the Next), and it is quantised with Floyd-Steinberg
+dithering, each entry snapped to the exact 8-bit expansion of its RGB333 colour (an entry that comes out as 0xE3,
+RRRGGGBB, the transparent colour of the Next, moves to the nearest other colour). The text is drawn after the
+dithering, pixel for pixel: a pixel its letters cover is its colour blended with the picture under it and snapped to
+RGB333, so the letters keep smooth edges without dither. Those colours are the last entries of the palette, the three
+text colours last of all. OUT is an 8-bit indexed PNG.
 """
 import os
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 W, H = 256, 192
 TRANSPARENT = 0xE3
@@ -57,22 +60,14 @@ PHOTO_TOP = 300 / 1040
 PHOTO_AT, PHOTO_SIZE = (0, 49), (W, 118)
 SHOT_AT, SHOT_SIZE = (168, 6), (80, 64)
 LOGO_AT, LOGO_SIZE = (6, 6), 26
-TEXT = [  # the colour, then each line: (x, y, scale, text)
-    ((7, 7, 7), [(38, 9, 2, "NEXTBOX")]),
-    ((6, 6, 6), [(6, 38, 1, "a groovebox for the")]),
-    ((7, 4, 2), [(6, 48, 1, "ZX Spectrum Next")]),
+TEXT = [  # the colour (RGB333), then each line: (x of its first letter's left edge, y of its baseline, size in
+    # pixels, weight, text)
+    ((7, 7, 7), [(38, 26, 22, 600, "NEXTBOX")]),
+    ((6, 6, 6), [(6, 44, 12, 700, "a groovebox for the")]),
+    ((7, 4, 2), [(6, 57, 12, 700, "ZX Spectrum Next")]),
 ]
-
-
-def read_font(path):
-    """The 8 x 8 glyphs of a hex font file: {code: 8 row bytes, the left pixel in bit 7}."""
-    font = {}
-    with open(path) as f:
-        for line in f:
-            if ":" in line:
-                k, v = line.strip().split(":")
-                font[int(k, 16)] = bytes.fromhex(v)
-    return font
+SS = 4  # the text is drawn this many times larger and scaled down, so its letters are spaced as the font has them
+TEXT_MIN = 40  # coverage (of 255) below which a pixel at the edge of a letter keeps the picture under it
 
 
 def read_logo(path):
@@ -113,10 +108,48 @@ def compose(photo, logo, shot):
     return frame
 
 
-def convert(photo, logo, shot, font):
+def text_masks(font_path):
+    """Each text colour and the coverage of its letters (an L image of W x H), drawn at the Next's own pixels."""
+    masks = []
+    for colour, lines in TEXT:
+        mask = Image.new("L", (W * SS, H * SS))
+        d = ImageDraw.Draw(mask)
+        for x, y, size, weight, text in lines:
+            font = ImageFont.truetype(font_path, size * SS)
+            font.set_variation_by_axes([weight])
+            left = font.getbbox(text, anchor="ls")[0]  # the first letter's side bearing: its ink starts at x
+            d.text((x * SS - left, y * SS), text, fill=255, font=font, anchor="ls")
+        masks.append((colour, mask.resize((W, H), Image.BOX)))
+    return masks
+
+
+def snap(c):
+    """An RGB colour (0-255 a channel) as the nearest RGB333 colour, never the transparent one."""
+    c3 = tuple(min(7, round(v * 7 / 255)) for v in c)
+    return nearest(c3, TRANSPARENT) if rrrgggbb(c3) == TRANSPARENT else c3
+
+
+def convert(photo, logo, shot, font_path):
     """The 256 x 192 indexed picture."""
-    n = 256 - len(TEXT)
-    cut = compose(photo, logo, shot).point(lambda v: (v >> 5) * 255 // 7)
+    frame = compose(photo, logo, shot)
+    bg = frame.load()
+    # The text over the picture: each covered pixel blended with the picture under it and snapped to RGB333, without
+    # dithering, so the letters keep their edges; those colours are the last entries of the palette, the three text
+    # colours last of all
+    text = {}
+    for colour, mask in text_masks(font_path):
+        full = tuple(expand(v) for v in colour)
+        m = mask.load()
+        for y in range(H):
+            for x in range(W):
+                a = m[x, y]
+                if a >= TEXT_MIN:
+                    text[x, y] = snap(tuple((f * a + b * (255 - a)) / 255 for f, b in zip(full, bg[x, y], strict=True)))
+    solid = [colour for colour, _ in TEXT]
+    edges = sorted(set(text.values()) - set(solid))
+    extra = edges + solid
+    n = 256 - len(extra)
+    cut = frame.point(lambda v: (v >> 5) * 255 // 7)
     q = cut.quantize(n, dither=Image.Dither.FLOYDSTEINBERG)
     flat = (q.getpalette() + [0] * 768)[:3 * n]
     pal = []
@@ -125,20 +158,13 @@ def convert(photo, logo, shot, font):
         if rrrgggbb(c3) == TRANSPARENT:
             c3 = nearest(c3, TRANSPARENT)
         pal += [expand(v) for v in c3]
-    for colour, _ in TEXT:
-        pal += [expand(v) for v in colour]
+    for c3 in extra:
+        pal += [expand(v) for v in c3]
     q.putpalette(pal)
+    index = {c3: n + i for i, c3 in enumerate(extra)}
     px = q.load()
-    for k, (_, lines) in enumerate(TEXT):
-        for x0, y0, scale, text in lines:
-            for i, ch in enumerate(text):
-                glyph = font.get(ord(ch), font[32])
-                for r in range(8):
-                    for c in range(8):
-                        if glyph[r] >> (7 - c) & 1:
-                            for a in range(scale):
-                                for b in range(scale):
-                                    px[x0 + (i * 8 + c) * scale + b, y0 + r * scale + a] = n + k
+    for (x, y), c3 in text.items():
+        px[x, y] = index[c3]
     return q
 
 
@@ -147,7 +173,7 @@ def main(argv):
         print("usage: hero_next.py PHOTO LOGO SHOT FONT OUT", file=sys.stderr)
         return 2
     photo, logo, shot, font, out = argv[1:]
-    convert(Image.open(photo), read_logo(logo), Image.open(shot), read_font(font)).save(out, optimize=True)
+    convert(Image.open(photo), read_logo(logo), Image.open(shot), font).save(out, optimize=True)
     return 0
 
 
