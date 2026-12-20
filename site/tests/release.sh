@@ -209,6 +209,40 @@ run dead-link STUB_CURL_FAIL=1 -- --out "$tmp/dead-out" "$tag"
 refused dead-link 1 "$url does not answer"
 verdict dead-link
 
+# manual-ref: --manual HEAD takes the manual after the tag (both markers), and says so on its last line
+run manual-ref -- --manual HEAD --out "$tmp/manual-out" "$tag"
+why=""
+if [ "$code" -ne 0 ]; then
+  why="exit $code"
+elif ! grep -rqF "$head_marker" "$tmp/manual-out"; then
+  why="the text after the tag '$head_marker' is not in the site"
+elif ! grep -rqF "$tag_marker" "$tmp/manual-out"; then
+  why="the tag's text '$tag_marker' is not in the site"
+elif ! tail -1 "$tmp/manual-ref.log" | grep -qF "the manual from HEAD"; then
+  why="no 'the manual from HEAD' on the last line"
+fi
+verdict manual-ref
+
+# manual-ref-unknown: a REF that is no commit; one that starts with - is bad usage
+run manual-ref-unknown -- --manual nosuchref --out "$tmp/unknown-out" "$tag"
+refused manual-ref-unknown 1 "--manual nosuchref is no commit"
+if [ -z "$why" ]; then
+  run manual-ref-unknown -- --manual --upload-pack=x --out "$tmp/unknown-out" "$tag"
+  refused manual-ref-unknown 2 "--manual REF must not start with -"
+fi
+verdict manual-ref-unknown
+
+# manual-ref-not-after: a commit that does not contain the tag (one with the same tree and no parent)
+orphan=$(git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit-tree "HEAD^{tree}" -m orphan)
+run manual-ref-not-after -- --manual "$orphan" --out "$tmp/not-after-out" "$tag"
+refused manual-ref-not-after 1 "--manual $orphan does not contain $tag"
+verdict manual-ref-not-after
+
+# manual-ref-differs: with --manual the tag's manual is still checked against the release's source archive
+run manual-ref-differs STUB_ASSETS="$tmp/release-differs" -- --manual HEAD --out "$tmp/ref-differs-out" "$tag"
+refused manual-ref-differs 1 "the manual at $tag differs from the release's source archive"
+verdict manual-ref-differs
+
 # hugo-version: under CI=true another Hugo stops the build, naming both versions
 code=0
 CI=true PATH="$tmp/hugo-bin:$PATH" bash "$here/../build.sh" --src "$repo" --assets "$tmp/release" --version "$tag" \

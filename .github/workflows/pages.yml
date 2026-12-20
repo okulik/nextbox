@@ -4,7 +4,8 @@ name: Pages
 # The site at nextbox.nisdom.com, from a published release: its tag's manual, its files on GitHub
 # (site/release-build.sh). Publishing a release deploys it if it is the latest and not a prerelease (a draft never
 # fires this event). By hand (Actions, Pages, Run workflow): main's site code with TAG's manual, for a rebuild or an
-# older release (the github-pages environment deploys only from main and v* tags).
+# older release (the github-pages environment deploys only from main and v* tags). With MANUAL (a branch or commit
+# that contains TAG, such as main) the manual is that ref's: a docs fix published without a release.
 on:
   release:
     types: [published]
@@ -13,6 +14,10 @@ on:
       tag:
         description: The published release to build the site from, vX.Y.Z
         required: true
+        type: string
+      manual:
+        description: Optional. The branch or commit to take the manual from, such as main (it must contain the tag)
+        required: false
         type: string
 
 permissions:
@@ -30,6 +35,7 @@ jobs:
     timeout-minutes: 15
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      MANUAL: ${{ inputs.manual }}
     steps:
       # The run's ref: the tag on a release, the chosen branch by hand; the full history, so the tag is there
       - uses: actions/checkout@v7
@@ -41,11 +47,13 @@ jobs:
         with:
           node-version: 22
       - run: |
-          latest=()
+          args=()
           if [ "$GITHUB_EVENT_NAME" = release ]; then
-            latest=(--latest)
+            args=(--latest)
+          elif [ -n "$MANUAL" ]; then
+            args=(--manual "$MANUAL")
           fi
-          site/release-build.sh "${latest[@]}" "$TAG"
+          site/release-build.sh "${args[@]}" "$TAG"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

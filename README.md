@@ -119,6 +119,11 @@ make smoke                  # with the app running: a short loop through the eve
    the tag's manual and the release's files and deploys it. To build it again: Actions, Pages, Run workflow with the
    tag, or `gh workflow run pages.yml -f tag=vX.Y.Z`.
 
+**Publishing a docs fix without a release:** commit the manual change on `main` and run
+`gh workflow run pages.yml -f tag=vX.Y.Z -f manual=main`, with the latest release's tag. The site then shows `main`'s
+manual with that release's files. The release's PDF keeps its own manual until the next release, and `main`'s manual
+must not yet describe anything unreleased.
+
 **More:** [platform/docs/devloop.md](platform/docs/devloop.md) has every command, a session on the hardware,
 recovery, making a release in full, and the sound's path from the Pi to the jack;
 [platform/docs/pi-access.md](platform/docs/pi-access.md) has the Pi link, logging in and debugging on the Pi;
