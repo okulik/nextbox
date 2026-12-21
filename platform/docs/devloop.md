@@ -42,7 +42,8 @@ Next. `nextboxd` runs on the Pi Zero inside it and talks to the Next over the SP
 - `--demo`: plays the engine's demo load with no Next app;
 - `--preset ANALOG:17`: attach mode, with that sound on track 0.
 
-The audio defaults are 4 periods x 64 frames. nextboxd is **not** in a runlevel: start and stop it by hand.
+The audio defaults are 4 periods x 64 frames and the device `auto`: a USB sound card when one is present, else
+`hw:0`, the I2S. nextboxd is **not** in a runlevel: start and stop it by hand.
 
 ```sh
 ssh nextpi 'printf "NEXTBOXD_ARGS=\n" > /etc/conf.d/nextboxd; rc-service nextboxd start'
@@ -68,7 +69,8 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
 - **The SPI clock stays at 2 MHz.** At 4 or 8 MHz every read is corrupt on this KS3, and nothing notices: the link
   has no integrity check.
 - **Audio from the Pi** goes into the Next's mixer, so it reaches the 3.5 mm jack, the internal speaker and HDMI,
-  as the Next's own sound does: see "The sound path" below.
+  as the Next's own sound does: see "The sound path" below. A USB sound card on the Pi plays instead, at the full
+  16 bits, through the card's own output.
 - Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without agreeing it first with whoever looks after the Pi.
 
 ## The sound path
@@ -96,7 +98,8 @@ card. The steps below are read from the Next's FPGA core,
 1. **On the Pi.**
    - nextboxd runs the engines on a real-time audio thread. Every 1.45 ms it renders a period of 64 frames as 16-bit
      stereo at 44.1 kHz.
-   - It writes each period to ALSA's `hw:0`, which is the Pi's I2S interface. The device is opened for nextboxd
+   - It writes each period to ALSA's device `auto` (the default; `--device` names one explicitly): the first USB
+     sound card when one is present, else `hw:0`, the Pi's I2S interface. The device is opened for nextboxd
      alone, so the stock players and nextboxd cannot play at the same time.
    - The buffer is 4 periods (5.8 ms) long. This is the main part of the time from a key to its sound.
 2. **The I2S wires.** The Pi sends the samples digitally, and it drives the I2S clocks: the core's register 0xA2
@@ -131,6 +134,15 @@ card. The steps below are read from the Next's FPGA core,
 
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
 16 bits nextboxd renders. That is a limit of the Next's Pi audio input, not of the engines.
+
+**A USB sound card bypasses all of it.** When ALSA sees a USB audio card (its driver loaded, `snd-usb-audio` for
+the usual cards), `auto` opens that card instead of `hw:0`, and the sound leaves the Pi through the card's own
+output at the full 16 bits nextboxd renders: the FPGA, its 10-bit truncation and its DAC are out of the path, and
+so are the Next's jack, speaker and HDMI. The card is found by its driver's name, so it can be any card number. A
+card that will not open at 44.1 kHz 16-bit stereo is skipped with a warning in nextboxd's log and the I2S is used;
+`--device plughw:N` names a card explicitly, with ALSA's conversion. The Pi Zero has one USB port and AlpineNext
+uses it as the Ethernet gadget to the Mac, so the card and the Mac link are never attached at the same time: see
+[pi-access.md](pi-access.md) for the port's role.
 
 ## In CSpect
 

@@ -61,6 +61,18 @@ If `ssh nextpi` times out:
   `[pi0] arm_freq=1000 [all]`: the Pi runs at up to 1 GHz under `ondemand`, and
   nextboxd holds the `performance` governor while it plays. `/boot` is mounted read-only, so remount it with
   `mount -o remount,rw /boot` before editing.
+- **A USB sound card needs this port as a host.** As configured above the port is a peripheral — the Pi is the
+  USB device (the Ethernet gadget) — and a sound card or a hub plugs into a host, so nothing enumerates while
+  `dr_mode=peripheral`; a hub does not change that. The options, and none of them keeps the Mac link while the
+  card is attached:
+  - `dr_mode=otg`: the cable decides the role. The Mac's ordinary cable leaves the Pi a peripheral; a micro-USB
+    OTG adapter (ID pin grounded) with the card on it makes the Pi the host. Swap cables only with the Next
+    powered off — the cable rule above is about exactly this replug. Whether `otg` switches roles cleanly on
+    AlpineNext's kernel is not tested yet.
+  - `dr_mode=host`: the card always works and the Mac link never does — no `ssh nextpi`, no `make run-pi`.
+  With the card attached and its driver loaded (`modprobe snd-usb-audio`; add `snd-usb-audio` to `/etc/modules`
+  to load it at boot), nextboxd finds the card by itself: its output device is `auto` (devloop.md, "The sound
+  path").
 - `/etc/local.d/` (run by the `local` service in the default runlevel): `pstore-save.start` (crash logs, below)
   and `usb0-keepalive.start`, which pings the Mac every 2 s so the USB link never idles (pid file
   `/run/usb0-keepalive.pid`; delete the file to undo).
