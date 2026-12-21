@@ -34,7 +34,8 @@ DAEMON_DEP := $(DAEMON_SRC) $(wildcard $(PSRC)/*.h) $(PROTO)/nbnx.h $(PROTO)/crc
 # main (NB_NO_MAIN), on a loopback link, testeng and null audio.
 PI_TESTS := stats:src/stats.c pidbg:src/pidbg.c \
   mailbox:src/mailbox.c,src/link_loopback.c,src/spilock.c,../proto/crc32.c \
-  link_dzrp:src/link_dzrp.c evq cmdq gov opts:src/nbopts.c,tests/testeng.c onelock:src/onelock.c \
+  link_dzrp:src/link_dzrp.c evq cmdq gov audio_pick:src/audio_pick.c \
+  opts:src/nbopts.c,tests/testeng.c onelock:src/onelock.c \
   attach:$(subst $(nb_space),$(nb_comma),$(abspath $(DAEMON_SRC))),src/audio_null.c,tests/testeng.c
 PI_TESTS_DIR := $(NB_PLATFORM)/pi
 PI_TESTS_CC  := $(NB_HOSTCC) $(PI_HOSTFLAGS)
@@ -111,7 +112,7 @@ pi-image-tag:
 # headers it includes (the compiler's .d file, its top-relative paths made absolute here).
 PIOBJDIR := $(PIDIR)/obj
 PI_ENGINE_SRC := $(if $(filter testeng,$(NB_VARIANT)),$(PTEST)/testeng.c,$(NB_ENGINE_SRC))
-PI_SRC := $(DAEMON_SRC) $(PSRC)/audio_alsa.c $(PI_ENGINE_SRC) $(GEN)/nb_engines_$(NB_VARIANT).c
+PI_SRC := $(DAEMON_SRC) $(PSRC)/audio_alsa.c $(PSRC)/audio_pick.c $(PI_ENGINE_SRC) $(GEN)/nb_engines_$(NB_VARIANT).c
 PI_OBJ := $(foreach s,$(PI_SRC),$(PIOBJDIR)/$(basename $(notdir $(s))).o)
 ifneq ($(words $(PI_OBJ)),$(words $(sort $(PI_OBJ))))
 $(error two sources of the Pi daemon have the same name: $(PI_SRC))

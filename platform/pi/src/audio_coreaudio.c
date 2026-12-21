@@ -58,6 +58,7 @@ audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsi
         clock_gettime(CLOCK_MONOTONIC, &a->next);
         return a;
     }
+    if (!strcmp(dev, AUDIO_DEV_AUTO)) dev = "default";   /* audio.h's preferred output: the Mac's default */
     if (strcmp(dev, "default")) { free(a); return NULL; }   /* only the default output is chosen here */
     AudioStreamBasicDescription f = {
         .mSampleRate = rate, .mFormatID = kAudioFormatLinearPCM,

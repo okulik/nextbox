@@ -21,7 +21,12 @@ static void print_help(const engine_t *const *engines, const engine_t *eng)
            "  --attach-demo   attach mode with the demo load added (CPU measurements with a real app)\n"
            "  --period N      ALSA period in frames, a multiple of %u (default 64)\n"
            "  --periods N     ALSA periods, at least 2 (default 4)\n"
-           "  --device DEV    ALSA device (on a Mac: default), or null for none (default " NB_DEVICE_DEFAULT ")\n"
+#ifdef __APPLE__
+           "  --device DEV    output device: default (the Mac's output) or null for none\n"
+#else
+           "  --device DEV    ALSA device, or null for none (default " NB_DEVICE_DEFAULT ")\n"
+           "                  " NB_DEVICE_DEFAULT ": a USB sound card when one is present, else hw:0 (the I2S)\n"
+#endif
            "  --link L        spi, dzrp (CSpect) or loopback (default spi)\n"
            "  --dzrp HOST:PORT  CSpect's DeZog plugin, for --link dzrp (default 127.0.0.1:11000)\n"
            "  --spilock PATH  SPI bus lock file (default " SPILOCK_DEFAULT_PATH ")\n"

@@ -4,17 +4,19 @@
 #define NBOPTS_H
 #include <stddef.h>
 #include <stdint.h>
+#include "audio.h"
 #include "engine.h"
 
 #define NB_DZRP_HOST_MAX 64    /* the longest HOST of --dzrp, with its end byte */
 #define NB_DAEMON "nextboxd"
 #define NB_STATS_SOCK "/run/" NB_DAEMON ".sock"
 #define NB_LOCK_PATH "/run/" NB_DAEMON ".lock"
-/* The output with no --device: the Mac's default device (Core Audio) on macOS, ALSA's hw:0 (the Pi's I2S) elsewhere. */
+/* The output with no --device: the Mac's default device (Core Audio) on macOS, AUDIO_DEV_AUTO elsewhere (on the
+ * Pi: a USB sound card when one is present, else the I2S, hw:0: audio_pick.h). */
 #ifdef __APPLE__
 #define NB_DEVICE_DEFAULT "default"
 #else
-#define NB_DEVICE_DEFAULT "hw:0"
+#define NB_DEVICE_DEFAULT AUDIO_DEV_AUTO
 #endif
 
 #ifndef NEXTBOXD_VERSION

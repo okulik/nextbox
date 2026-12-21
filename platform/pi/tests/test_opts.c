@@ -6,6 +6,7 @@
 #include "t.h"
 #include "capture.h"
 #include "parse.h"
+#include "../src/audio.h"
 
 extern const engine_t testeng_engine;
 extern const engine_t testdemo_engine;
@@ -33,11 +34,12 @@ static const engine_t halfdemo_engine = {
 };
 static const engine_t *const halfdemo_engines[] = { &halfdemo_engine, NULL };
 
-/* The default output: the Mac's default device on macOS (Core Audio), ALSA's hw:0 elsewhere (the Pi). */
+/* The default output: the Mac's default device on macOS (Core Audio), AUDIO_DEV_AUTO elsewhere (the Pi: a USB
+ * sound card when one is present, else the I2S). */
 #ifdef __APPLE__
 #define DEV_DEFAULT "default"
 #else
-#define DEV_DEFAULT "hw:0"
+#define DEV_DEFAULT AUDIO_DEV_AUTO
 #endif
 
 static nb_opts_t g_o;
@@ -234,7 +236,12 @@ static void test_help(void)
     CHECK(parse_cap(STDOUT_FILENO, "--help", &out) == 1);
     CHECK(strstr(out, "--period") != NULL);
     CHECK(strstr(out, "--level") != NULL);
+#ifdef __APPLE__
+    CHECK(strstr(out, "default (the Mac's output)") != NULL);
+#else
     CHECK(strstr(out, "(default " DEV_DEFAULT ")") != NULL);
+    CHECK(strstr(out, "USB sound card") != NULL);
+#endif
 }
 
 int main(void)

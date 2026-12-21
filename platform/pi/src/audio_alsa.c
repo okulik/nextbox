@@ -1,13 +1,41 @@
 /* SPDX-License-Identifier: MIT */
-/* ALSA back-end: blocking snd_pcm_writei, S16_LE stereo. */
+/* ALSA back-end: blocking snd_pcm_writei, S16_LE stereo.
+ * The device AUDIO_DEV_AUTO (audio.h, the default off a Mac) opens the first USB sound card when one is present
+ * and falls back to the I2S when there is none or it will not open; any other name is opened as given, and a
+ * failure is final. The policy is audio_pick.h's; this file only enumerates the cards and opens the devices. */
 #include <alsa/asoundlib.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "audio.h"
+#include "audio_pick.h"
 
 struct audio { snd_pcm_t *pcm; };
 
-audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsigned periods)
+/* The ALSA card number of the first USB sound card, -1 when there is none: the cards are enumerated and each
+ * one's driver name (the driver field of /proc/asound/cards) tested (audio_pick.h). */
+static int usb_card(void)
+{
+    int card = -1;
+    while (snd_card_next(&card) >= 0 && card >= 0) {
+        char dev[16];
+        snd_ctl_t *ctl = NULL;
+        snprintf(dev, sizeof dev, "hw:%d", card);
+        if (snd_ctl_open(&ctl, dev, 0) < 0) continue;
+        snd_ctl_card_info_t *info;
+        snd_ctl_card_info_alloca(&info);
+        int usb = 0;
+        if (snd_ctl_card_info(ctl, info) == 0) {
+            const char *driver = snd_ctl_card_info_get_driver(info);
+            if (driver) usb = audio_driver_is_usb(driver);
+        }
+        snd_ctl_close(ctl);
+        if (usb) return card;
+    }
+    return -1;
+}
+
+static audio_t *open_dev(const char *dev, unsigned rate, unsigned period_frames, unsigned periods)
 {
     audio_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
@@ -38,6 +66,19 @@ audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsi
     return a;
 fail:
     snd_pcm_close(a->pcm); free(a); return NULL;
+}
+
+audio_t *audio_open(const char *dev, unsigned rate, unsigned period_frames, unsigned periods)
+{
+    char buf[AUDIO_DEV_USB_LEN];
+    int usb = strcmp(dev, AUDIO_DEV_AUTO) ? -1 : usb_card();   /* the cards are read for auto only */
+    const char *first = audio_dev_first(dev, usb, buf, sizeof buf);
+    audio_t *a = open_dev(first, rate, period_frames, periods);
+    if (a) return a;
+    const char *fallback = audio_dev_fallback(dev, first);
+    if (!fallback) return NULL;
+    fprintf(stderr, "audio: WARNING: %s did not open, falling back to %s\n", first, fallback);
+    return open_dev(fallback, rate, period_frames, periods);
 }
 
 int audio_write(audio_t *a, const int16_t *lr, unsigned frames)

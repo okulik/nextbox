@@ -98,6 +98,17 @@ static void test_null_paced(void)
     audio_close(a);
 }
 
+/* AUDIO_DEV_AUTO (audio.h) is the default output on a Mac, as "default" is. */
+static void test_auto_is_default(void)
+{
+    audio_t *a = audio_open(AUDIO_DEV_AUTO, RATE, PERIOD, PERIODS);
+    if (!a) { printf("  skip: no output device\n"); return; }
+    AudioStreamBasicDescription f;
+    CHECK(audio_coreaudio_format(a, &f) == 0);
+    CHECK(f.mSampleRate == RATE && f.mChannelsPerFrame == 2);
+    audio_close(a);
+}
+
 int main(void)
 {
     RUN(test_default_paced);
@@ -105,6 +116,7 @@ int main(void)
     RUN(test_format);
     RUN(test_stalled_device_errors);
     RUN(test_null_paced);
+    RUN(test_auto_is_default);
     T_DONE();
 }
 #else
