@@ -111,9 +111,9 @@ show what Nextbox needs:
 
 ## The sound
 
-The Pi makes all of Nextbox's sound and sends it to the Next as a digital stream. The Next mixes it in where it mixes
-its own sound, and plays it from the 3.5 mm jack, the speaker, and the TV over HDMI. The Next's own sound chips stay
-silent.
+The Pi makes all of Nextbox's sound and sends it to the Next as a digital stream, or to a USB sound card, which
+plays it from its own output. The Next mixes the stream in where it mixes its own sound, and plays it from the
+3.5 mm jack, the speaker, and the TV over HDMI. The Next's own sound chips stay silent.
 
 **No sound at all.** Check, in this order:
 
@@ -129,7 +129,9 @@ silent.
 **The sound is grainy in quiet passages, or has a faint hiss.** The Next takes only the top 10 bits of each of the
 Pi's samples, so the sound reaches the jack and HDMI at about 10 bits, not the 16 that SLOOP makes. This is a limit
 of the Next's input for the Pi, not of Nextbox. A loud mix keeps the most of those 10 bits: set the levels in
-Nextbox high, short of distorting, and turn the amplifier down rather than the mix.
+Nextbox high, short of distorting, and turn the amplifier down rather than the mix. A USB sound card on the Pi
+avoids the limit altogether: Nextbox then plays the full 16 bits through the card's own output
+([chapter 1](01-what-is-nextbox.md#where-the-sound-comes-out)).
 
 **Quieter over HDMI.** The Next sends the mix to the TV well below the loudest a TV can take, so turn the TV up
 further than for other sources.

@@ -79,3 +79,10 @@ The first makes the Pi's boot folder writable, the second adds `arm_freq=1000` f
 
 The Pi sends its sound to the Next, and the Next plays it wherever it plays its own: the 3.5 mm jack, the speaker,
 and the TV over HDMI. The Next's own sound chips stay silent.
+
+**A USB sound card plays instead, at full quality.** The Next keeps only the top 10 bits of each of the Pi's
+samples, so its jack and HDMI carry about 10 bits of the 16 the Pi makes. A USB sound card on the Pi bypasses the
+Next: Nextbox finds the card by itself and plays the full 16 bits through the card's own output, falling back to
+the Next when no card is attached. The Pi Zero has one USB port, which AlpineNext uses as the link to a computer,
+so the card and that link cannot be attached at the same time, and setting the port up for a card is a change to
+the Pi's system rather than to Nextbox.
