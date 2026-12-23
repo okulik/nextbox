@@ -65,11 +65,15 @@ If `ssh nextpi` times out:
   USB device (the Ethernet gadget) — and a sound card or a hub plugs into a host, so nothing enumerates while
   `dr_mode=peripheral`; a hub does not change that. The options, and none of them keeps the Mac link while the
   card is attached:
-  - `dr_mode=otg`: the cable decides the role. The Mac's ordinary cable leaves the Pi a peripheral; a micro-USB
-    OTG adapter (ID pin grounded) with the card on it makes the Pi the host. Swap cables only with the Next
-    powered off — the cable rule above is about exactly this replug. Whether `otg` switches roles cleanly on
-    AlpineNext's kernel is not tested yet.
-  - `dr_mode=host`: the card always works and the Mac link never does — no `ssh nextpi`, no `make run-pi`.
+  - `dr_mode=otg`: should let the cable decide the role — the Mac's ordinary cable leaves the Pi a peripheral,
+    a micro-USB OTG adapter (ID pin grounded) should make it the host — but on the KS3 it does not switch: with
+    the adapter and a card attached the port stays peripheral (the card stays unpowered, the bus stays empty).
+    The ID pin does not seem to reach the Pi through the Next's wiring. Swap cables only with the Next powered
+    off — the cable rule above is about exactly this replug.
+  - `dr_mode=host`: verified on the KS3 with a bus-powered C-Media card — the port sources VBUS (the card's LED
+    lights), the card enumerates as `usb 1-1`, ALSA lists it as a second card with driver `USB-Audio`, and
+    nextboxd's `auto` opens it at 44100 Hz with no fallback. The Mac link is down while this line stays — no
+    `ssh nextpi`, no `make run-pi`; flip back to `peripheral` and reboot to restore it.
   With the card attached and its driver loaded (`modprobe snd-usb-audio`; add `snd-usb-audio` to `/etc/modules`
   to load it at boot), nextboxd finds the card by itself: its output device is `auto` (devloop.md, "The sound
   path").
