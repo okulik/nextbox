@@ -322,25 +322,37 @@ static void pg_card_image(const page_t *pg, const page_t *prev, uint8_t *c)
 
 /* ---------------------------------------------------------------------------------------------------- HOME --- */
 /* HOME (SLOOP's menu, ui_menu.c, held HOME on the FM-1): the rows the Next keeps (spec row 171), one card a tab, as
- * the global constraints lay them out: SCREEN (COLOR), AUDIO (FILTER RESO), SEQ (STEP ADVANCE, DRUM PREVIEW), SYSTEM
- * (ABOUT, an action). Its four settings, SLOOP's defaults at start (MONO, OFF, ON, OFF), kept in SETTINGS.CFG
- * (sloop_files.c, the chunk HOME):
+ * the global constraints lay them out: SCREEN (COLOR), AUDIO (FILTER RESO, VOL), SEQ (STEP ADVANCE, DRUM PREVIEW),
+ * SYSTEM (ABOUT, an action). Its five settings, SLOOP's defaults at start (MONO, OFF, ON, OFF) and VOL 100, kept in
+ * SETTINGS.CFG (sloop_files.c, the chunk HOME):
  *   ed_theme         COLOR, settings.palette (0 GREEN .. 4 MONO): the Next draws with it (SLS_THEME). There is no
  *                    user theme on the Pi (gfx.c theme_valid): the five built-in palettes.
  *   flt_reso         FILTER RESO, fx.c own static (0 OFF .. 10): the track filter (fx.c tflt_reso) reads it.
  *   ed_step_adv_off  STEP ADVANCE, panel.c:100 step_adv_off (1 OFF): the NOTES step entry (sloop_edit.c).
  *   ed_drum_preview  DRUM PREVIEW, panel.c:102 drum_preview (1 ON): DRUMS and the SEQ layer (sloop_edit.c).
- * sloop_edit.c, included before this file, declares the last two too (tentative definitions of the same statics). */
+ *   ed_vol           VOL, 0 .. 100 in steps of 5: the master level of the mix (fx.c song.master_q12), the FM-1's
+ *                    MASTER knob, which the Next does not have. vol_apply sets it.
+ * sloop_edit.c, included before this file, declares STEP ADVANCE's and DRUM PREVIEW's too (tentative definitions of
+ * the same statics). */
 static uint8_t ed_theme = 4;
 static uint8_t ed_step_adv_off, ed_drum_preview;
+static uint8_t ed_vol = 100;
 
-enum { HM_COLOR, HM_FRESO, HM_ADV, HM_DPREV, HM_ABOUT, HM_N };
+/* VOL as the master level: the square law of SLOOP's MASTER knob (main.c:283, (k10 * k10) >> 8), 4096 at 100 (as
+ * preview.c sets it), 1024 (-12 dB) at 50, 0 at 0. fx.c glides to it over a block. */
+static void vol_apply(void)
+{
+    uint32_t v = ed_vol > 100u ? 100u : ed_vol;
+    song.master_q12 = (v * v * 4096u + 5000u) / 10000u;
+}
+
+enum { HM_COLOR, HM_FRESO, HM_VOL, HM_ADV, HM_DPREV, HM_ABOUT, HM_N };
 #define HM_CARDS 4u
 static const struct {
     uint8_t card, slot;
     const char *name;                                   /* ui_menu.c:15 MI_NAME */
-} HM[HM_N] = {{0, 0, "COLOR"}, {1, 0, "FILTER RESO"}, {2, 0, "STEP ADVANCE"}, {2, 1, "DRUM PREVIEW"},
-              {3, 0, "ABOUT"}};
+} HM[HM_N] = {{0, 0, "COLOR"}, {1, 0, "FILTER RESO"}, {1, 1, "VOL"}, {2, 0, "STEP ADVANCE"},
+              {2, 1, "DRUM PREVIEW"}, {3, 0, "ABOUT"}};
 static const char *const HM_TAB[HM_CARDS] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};   /* ui_menu.c:21 MS_NAME */
 static const char *const HM_PALETTE[5] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"}; /* gfx.c:46 PALETTES names */
 
@@ -363,6 +375,9 @@ static const char *hm_value(uint32_t r, char b[4])
             return "OFF";
         fmt_int(b, flt_reso > 10u ? 10 : flt_reso);
         return b;
+    case HM_VOL:
+        fmt_int(b, ed_vol > 100u ? 100 : ed_vol);
+        return b;
     case HM_ADV: return ed_step_adv_off ? "OFF" : "ON";
     case HM_DPREV: return ed_drum_preview ? "ON" : "OFF";
     default: return "";                                 /* (an action: ABOUT) */
@@ -371,7 +386,8 @@ static const char *hm_value(uint32_t r, char b[4])
 
 /* ported from ui_menu.c:233 mi_set, a knob turned s (SLOOP calls it once a frame with the turn of that frame: the
  * sign moves the value, one value a call). COLOR round both ways over the five palettes (palette_set is the Next
- * drawing with SLS_THEME), FILTER RESO stops at the ends, STEP ADVANCE and DRUM PREVIEW right ON, left OFF. */
+ * drawing with SLS_THEME), FILTER RESO and VOL (5 a step) stop at the ends, STEP ADVANCE and DRUM PREVIEW right ON,
+ * left OFF. */
 static void hm_set(uint32_t r, int32_t s)
 {
     switch (r) {
@@ -383,6 +399,13 @@ static void hm_set(uint32_t r, int32_t s)
             flt_reso++;
         else if (s < 0 && flt_reso > 0u)
             flt_reso--;
+        break;
+    case HM_VOL:
+        if (s > 0 && ed_vol < 100u)
+            ed_vol = (uint8_t)(ed_vol / 5u * 5u + 5u);
+        else if (s < 0 && ed_vol > 0u)
+            ed_vol = (uint8_t)((ed_vol + 4u) / 5u * 5u - 5u);
+        vol_apply();
         break;
     case HM_ADV:
         ed_step_adv_off = (uint8_t)(s > 0 ? 0u : 1u);
@@ -396,7 +419,7 @@ static void hm_set(uint32_t r, int32_t s)
 }
 
 /* the widths of a row (as pg_widths): the widest of the texts hm_value gives it; no unit. COLOR the palette names,
- * FILTER RESO OFF and 1..10, STEP ADVANCE and DRUM PREVIEW ON and OFF; ABOUT none. */
+ * FILTER RESO OFF and 1..10, VOL 0..100, STEP ADVANCE and DRUM PREVIEW ON and OFF; ABOUT none. */
 static uint8_t hm_widths(uint32_t r)
 {
     uint32_t t = 0, i;
@@ -404,7 +427,7 @@ static uint8_t hm_widths(uint32_t r)
         for (i = 0; i < 5u; i++)
             t = strlen(HM_PALETTE[i]) > t ? (uint32_t)strlen(HM_PALETTE[i]) : t;
     else if (r < HM_ABOUT)
-        t = (uint32_t)strlen("OFF");                    /* the widest of OFF and 1..10, of ON and OFF */
+        t = (uint32_t)strlen("OFF");                    /* the widest of OFF and 1..10, of 0..100, of ON and OFF */
     return pg_wbits(t, 0);
 }
 
@@ -432,18 +455,20 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
 static int hm_step(uint8_t idx, int8_t steps)
 {
     uint32_t r = hm_row(idx);
-    uint8_t was[4] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview};
+    uint8_t was[5] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview, ed_vol};
     if (r >= HM_ABOUT)
         return -1;
     hm_set(r, steps);
-    if (was[0] != ed_theme || was[1] != flt_reso || was[2] != ed_step_adv_off || was[3] != ed_drum_preview)
+    if (was[0] != ed_theme || was[1] != flt_reso || was[2] != ed_step_adv_off || was[3] != ed_drum_preview ||
+        was[4] != ed_vol)
         edit_cfg_changed();
     return 0;
 }
 
 uint8_t core_home(uint32_t i)
 {
-    return i == 0 ? ed_theme : i == 1 ? flt_reso : i == 2 ? ed_step_adv_off : i == 3 ? ed_drum_preview : 0;
+    return i == 0 ? ed_theme : i == 1 ? flt_reso : i == 2 ? ed_step_adv_off : i == 3 ? ed_drum_preview :
+           i == 4 ? ed_vol : 0;
 }
 
 uint16_t core_page_image(uint8_t btn, uint8_t *buf, uint16_t max)

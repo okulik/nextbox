@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* HOME on the Pi (sloop_page.c): the four settings the Next keeps (spec row 171: COLOR, FILTER RESO, STEP ADVANCE,
- * DRUM PREVIEW) and ABOUT as HOME's page image, stepped as SLOOP's menu steps them (ui_menu.c:233 mi_set), COLOR in
- * the state block (SLS_THEME), FILTER RESO in the track filter (fx.c tflt_reso), STEP ADVANCE in the NOTES step
- * entry (ui_input.c:747) and DRUM PREVIEW in DRUMS (ui_studio.c drum_hear, audition_step). Through sloop_command,
- * sloop_state and the key path, on the host core. Each test runs in a fresh process: SLOOP keeps global state. */
+/* HOME on the Pi (sloop_page.c): the five settings the Next keeps (spec row 171: COLOR, FILTER RESO, STEP ADVANCE,
+ * DRUM PREVIEW; and VOL) and ABOUT as HOME's page image, stepped as SLOOP's menu steps them (ui_menu.c:233 mi_set),
+ * COLOR in the state block (SLS_THEME), FILTER RESO in the track filter (fx.c tflt_reso), VOL in the master level
+ * (fx.c song.master_q12), STEP ADVANCE in the NOTES step entry (ui_input.c:747) and DRUM PREVIEW in DRUMS
+ * (ui_studio.c drum_hear, audition_step). Through sloop_command, sloop_state and the key path, on the host core. Each
+ * test runs in a fresh process: SLOOP keeps global state. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -48,6 +49,7 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 /* HOME's values, card x 4 + place, as the image lays them out (global constraints: SCREEN, AUDIO, SEQ, SYSTEM) */
 #define H_COLOR 0
 #define H_FRESO 4
+#define H_VOL   5
 #define H_ADV   8
 #define H_DPREV 9
 #define H_ABOUT 12
@@ -105,7 +107,7 @@ static void play(uint32_t n, uint32_t o)
 static uint64_t home_image_rows_body(void)
 {
     static const char *const TITLE[4] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};
-    static const uint8_t NVALS[4] = {1, 1, 2, 1};
+    static const uint8_t NVALS[4] = {1, 2, 2, 1};
     setup();
     CHECK(image() == SLG_HDR + 4 * SLG_CARD_LEN);
     CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == SLG_B_HOME && img[SLG_H_NCARDS] == 4);
@@ -125,21 +127,22 @@ static uint64_t home_image_rows_body(void)
     /* SLOOP's MI_NAME labels (ui_menu.c:17), mi_value's texts at SLOOP's defaults, no unit */
     CHECK(field_is(value(H_COLOR) + SLG_V_LABEL, "COLOR", SLG_LABEL_LEN) && text_is(H_COLOR, "MONO"));
     CHECK(field_is(value(H_FRESO) + SLG_V_LABEL, "FILTER RESO", SLG_LABEL_LEN) && text_is(H_FRESO, "OFF"));
+    CHECK(field_is(value(H_VOL) + SLG_V_LABEL, "VOL", SLG_LABEL_LEN) && text_is(H_VOL, "100"));
     CHECK(field_is(value(H_ADV) + SLG_V_LABEL, "STEP ADVANCE", SLG_LABEL_LEN) && text_is(H_ADV, "ON"));
     CHECK(field_is(value(H_DPREV) + SLG_V_LABEL, "DRUM PREVIEW", SLG_LABEL_LEN) && text_is(H_DPREV, "OFF"));
-    static const uint8_t ROW[4] = {H_COLOR, H_FRESO, H_ADV, H_DPREV};
-    static const uint8_t TMAX[4] = {5, 3, 3, 3};       /* the widest: GREEN AMBER; OFF (10); OFF; OFF (no unit) */
-    for (uint32_t r = 0; r < 4; r++)
+    static const uint8_t ROW[5] = {H_COLOR, H_FRESO, H_VOL, H_ADV, H_DPREV};
+    static const uint8_t TMAX[5] = {5, 3, 3, 3, 3};    /* the widest: GREEN AMBER; OFF (10); 100; OFF; OFF (no unit) */
+    for (uint32_t r = 0; r < 5; r++)
         CHECK(value(ROW[r])[SLG_V_FLAGS] == TMAX[r] << SLG_VF_TMAX_SHIFT &&
               field_is(value(ROW[r]) + SLG_V_UNIT, "", SLG_UNIT_LEN));
     CHECK(field_is(value(H_ABOUT) + SLG_V_LABEL, "ABOUT", SLG_LABEL_LEN) && text_is(H_ABOUT, ""));
     CHECK(value(H_ABOUT)[SLG_V_FLAGS] == SLG_VF_ACTION && field_is(value(H_ABOUT) + SLG_V_UNIT, "", SLG_UNIT_LEN));
-    CHECK(core_home(0) == 4 && core_home(1) == 0 && core_home(2) == 0 && core_home(3) == 0);
+    CHECK(core_home(0) == 4 && core_home(1) == 0 && core_home(2) == 0 && core_home(3) == 0 && core_home(4) == 100);
     CHECK(SEL(3) == OK && image() == SLG_HDR + 4 * SLG_CARD_LEN);   /* the same on the drum track */
     CHECK(img[SLG_H_TRACK] == 3 && img[SLG_H_FLAGS] == SLG_HF_DRUM && img[SLG_H_NCARDS] == 4);
     for (uint32_t k = 0; k < 12; k++) {               /* stepped both ways over every value: the same widths */
-        for (uint32_t r = 0; r < 4; r++) CHECK(HOME(ROW[r], k < 6 ? 1 : -1) == OK);
-        for (uint32_t r = 0; r < 4; r++) CHECK(value(ROW[r])[SLG_V_FLAGS] == TMAX[r] << SLG_VF_TMAX_SHIFT);
+        for (uint32_t r = 0; r < 5; r++) CHECK(HOME(ROW[r], k < 6 ? 1 : -1) == OK);
+        for (uint32_t r = 0; r < 5; r++) CHECK(value(ROW[r])[SLG_V_FLAGS] == TMAX[r] << SLG_VF_TMAX_SHIFT);
     }
     return fresh_ok();
 }
@@ -182,6 +185,28 @@ static uint64_t freso_reaches_filter_body(void)
     return fresh_ok();
 }
 static void test_freso_reaches_filter(void) { CHECK_FRESH(freso_reaches_filter_body); }
+
+/* ------------------------------------------------------------------------------------------------- VOL --- */
+/* 0 .. 100 in steps of 5, one step a turn, stops at the ends; the master level (fx.c song.master_q12) is the square
+ * law of SLOOP's MASTER knob (main.c:283): 4096 at 100 (as preview.c sets it), 1024 at 50 */
+static uint64_t vol_reaches_master_body(void)
+{
+    setup();
+    CHECK(core_home(4) == 100 && core_master_q12() == 4096);
+    CHECK(HOME(H_VOL, 1) == OK && text_is(H_VOL, "100") && core_master_q12() == 4096);   /* stops at 100 */
+    CHECK(HOME(H_VOL, -1) == OK && text_is(H_VOL, "95") && core_home(4) == 95 && core_master_q12() == 3697);
+    CHECK(HOME(H_VOL, -127) == OK && core_home(4) == 90);   /* one step a turn */
+    for (int i = 0; i < 8; i++) CHECK(HOME(H_VOL, -1) == OK);
+    CHECK(core_home(4) == 50 && text_is(H_VOL, "50") && core_master_q12() == 1024);
+    for (int i = 0; i < 10; i++) CHECK(HOME(H_VOL, -1) == OK);
+    CHECK(core_home(4) == 0 && text_is(H_VOL, "0") && core_master_q12() == 0);
+    CHECK(HOME(H_VOL, -1) == OK && core_home(4) == 0);      /* stops at 0 */
+    CHECK(HOME(H_VOL, 1) == OK && text_is(H_VOL, "5") && core_master_q12() == 10);
+    core_init();                                         /* a second init keeps the level VOL gives */
+    CHECK(core_home(4) == 5 && core_master_q12() == 10);
+    return fresh_ok();
+}
+static void test_vol_reaches_master(void) { CHECK_FRESH(vol_reaches_master_body); }
 
 /* ----------------------------------------------------------------------------------------- STEP ADVANCE --- */
 /* ui_input.c:747: ON, all let go moves the cursor on; OFF, it stays, and the next notes write the step again */
@@ -262,11 +287,13 @@ static uint64_t home_change_marks_cfg_body(void)
     CHECK(HOME(H_FRESO, 1) == OK && cfg_chg() == cc + 2);
     CHECK(HOME(H_ADV, -1) == OK && cfg_chg() == cc + 3);
     CHECK(HOME(H_DPREV, 1) == OK && cfg_chg() == cc + 4);
+    CHECK(HOME(H_VOL, 1) == OK && cfg_chg() == cc + 4);      /* already 100: nothing changed, not counted */
+    CHECK(HOME(H_VOL, -1) == OK && cfg_chg() == cc + 5);
     CHECK(chg() == c && core_state_digest() == d);     /* the settings, not the song */
     CHECK(!(st()[SLS_SONG] & SLS_G_FRESH));
     CHECK(HOME(H_ADV, -1) == OK && HOME(H_DPREV, 1) == OK);   /* already so: nothing changed, not counted */
     CHECK(HOME(H_FRESO, -1) == OK && HOME(H_FRESO, -1) == OK && core_home(1) == 0);
-    CHECK(HOME(H_FRESO, -1) == OK && cfg_chg() == cc + 5);
+    CHECK(HOME(H_FRESO, -1) == OK && cfg_chg() == cc + 6);
     return fresh_ok();
 }
 static void test_home_change_marks_cfg(void) { CHECK_FRESH(home_change_marks_cfg_body); }
@@ -294,6 +321,7 @@ int main(void)
     RUN(test_home_image_rows);
     RUN(test_color_steps_and_state);
     RUN(test_freso_reaches_filter);
+    RUN(test_vol_reaches_master);
     RUN(test_step_advance_off_keeps_step);
     RUN(test_drum_preview_plays_lane);
     RUN(test_home_change_marks_cfg);

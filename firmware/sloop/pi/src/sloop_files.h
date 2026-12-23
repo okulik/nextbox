@@ -5,8 +5,8 @@
  *   8, 4 zero bytes), SONG (36: SLOOP's arr_config_t), LOOP (3,816: proj_capture of the working loop), SECA..SECD
  *   (3,816 each: proj_slot[s], only the used ones), CRC  (4: CRC-32 of every byte before it).
  *   The settings: NXC1 (16, as NXB1 with mask 0), UPB0 and UPB1 (SLOOP's user-preset banks, upreset.c up_bank_t),
- *   FAVS (32: SLOOP's favourites, ui.c fav[16], u16 LE), HOME (4: HOME's settings, sloop_page.c: COLOR 0..4, FILTER
- *   RESO 0..10, STEP ADVANCE OFF 0..1, DRUM PREVIEW ON 0..1). No CRC  chunk: the Next adds OPTS, NAME and CRC  to it
+ *   FAVS (32: SLOOP's favourites, ui.c fav[16], u16 LE), HOME (5: HOME's settings, sloop_page.c: COLOR 0..4, FILTER
+ *   RESO 0..10, STEP ADVANCE OFF 0..1, DRUM PREVIEW ON 0..1, VOL 0..100; 4 in a file from before VOL). No CRC  chunk: the Next adds OPTS, NAME and CRC  to it
  *   on the card, which cfg_take skips.
  * Built inside sloop_core.c (sloop_files.c); called on the audio thread with the transport stopped (the file job). */
 #ifndef SLOOP_FILES_H
@@ -24,8 +24,9 @@
 #define NXB_MAX      19200          /* the image of a song with all four sections */
 #define NXC_UPB_LEN  3080           /* UPB0, UPB1: up_bank_t */
 #define NXC_FAVS_LEN 32             /* FAVS */
-#define NXC_HOME_LEN 4              /* HOME */
-#define NXC_LEN      6252           /* the Pi's settings image */
+#define NXC_HOME_LEN 5              /* HOME */
+#define NXC_HOME_OLD 4              /* HOME from before VOL: its first four values */
+#define NXC_LEN      6253           /* the Pi's settings image */
 
 /* The song image into buf: its length, or 0 if max is too small (NXB_MAX always holds it). */
 uint16_t nxb_make(uint8_t *buf, uint16_t max);
@@ -38,9 +39,9 @@ int      nxb_take(const uint8_t *buf, uint16_t len);
 /* The settings image into buf: its length (NXC_LEN), or 0 if max is too small. */
 uint16_t cfg_make(uint8_t *buf, uint16_t max);
 /* A settings image: NXC1 first; OPTS, NAME, CRC  and unknown chunks are skipped. A missing UPB0, UPB1 or FAVS, or one
- * not of SLOOP's layout (upreset.c up_bank_check), leaves that empty; a missing HOME, or one not 4 long, gives SLOOP's
- * defaults (MONO, OFF, STEP ADVANCE ON, DRUM PREVIEW OFF), and a value out of its range its default. NXB_OK, or
- * NXB_BAD / NXB_NEWER and nothing changed. */
+ * not of SLOOP's layout (upreset.c up_bank_check), leaves that empty; a missing HOME, or one neither 5 nor 4 long,
+ * gives the defaults (SLOOP's MONO, OFF, STEP ADVANCE ON, DRUM PREVIEW OFF, and VOL 100), one 4 long (from before
+ * VOL) VOL 100, and a value out of its range its default. NXB_OK, or NXB_BAD / NXB_NEWER and nothing changed. */
 int      cfg_take(const uint8_t *buf, uint16_t len);
 /* FNV-1a over the bytes nxb_make would write, without the header's appver and the CRC  chunk (which covers it): the
  * song, the same whatever SLOOP on the Next made it. For tests. */

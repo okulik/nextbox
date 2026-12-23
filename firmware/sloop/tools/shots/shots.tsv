@@ -26,6 +26,7 @@ home-green	HOME with COLOR GREEN (RIGHT once)	SS+KC_BREAK KC_RIGHT
 home-amber	HOME with COLOR AMBER (RIGHT twice)	SS+KC_BREAK KC_RIGHT KC_RIGHT
 home-cyan	HOME with COLOR CYAN (RIGHT three times)	SS+KC_BREAK KC_RIGHT KC_RIGHT KC_RIGHT
 home-red	HOME with COLOR RED (RIGHT four times)	SS+KC_BREAK KC_RIGHT KC_RIGHT KC_RIGHT KC_RIGHT
+home-audio	HOME, the AUDIO tab: FILTER RESO, and VOL framed (" once, DOWN)	SS+KC_BREAK KC_QUOTE KC_DOWN
 about	ABOUT (HOME, the SYSTEM tab, 0 on the ABOUT row)	SS+KC_BREAK KC_QUOTE KC_QUOTE KC_QUOTE KC_DOWN KC_0
 install	The install screen, installing: checking the Pi	@launch:install
 installed	The install screen, installed	@launch:installed

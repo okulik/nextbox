@@ -451,24 +451,27 @@ static uint64_t cfg_body(void)
 }
 static void test_cfg_round_trip(void) { CHECK_FRESH(cfg_body); }
 
-/* HOME's four settings (sloop_page.c), the chunk HOME: COLOR, FILTER RESO, STEP ADVANCE OFF, DRUM PREVIEW */
-static int home_is(uint8_t theme, uint8_t reso, uint8_t adv_off, uint8_t dprev)
+/* HOME's five settings (sloop_page.c), the chunk HOME: COLOR, FILTER RESO, STEP ADVANCE OFF, DRUM PREVIEW, VOL */
+static int home_is(uint8_t theme, uint8_t reso, uint8_t adv_off, uint8_t dprev, uint8_t vol)
 {
-    int ok = core_home(0) == theme && core_home(1) == reso && core_home(2) == adv_off && core_home(3) == dprev;
-    if (!ok) printf("  home: %u %u %u %u, expected %u %u %u %u\n", core_home(0), core_home(1), core_home(2),
-                    core_home(3), theme, reso, adv_off, dprev);
+    int ok = core_home(0) == theme && core_home(1) == reso && core_home(2) == adv_off && core_home(3) == dprev &&
+             core_home(4) == vol && core_master_q12() == ((uint32_t)vol * vol * 4096u + 5000u) / 10000u;
+    if (!ok) printf("  home: %u %u %u %u %u (master %u), expected %u %u %u %u %u\n", core_home(0), core_home(1),
+                    core_home(2), core_home(3), core_home(4), (unsigned)core_master_q12(), theme, reso, adv_off,
+                    dprev, vol);
     return ok;
 }
-static void home_off_defaults(void)                 /* RED, 3, OFF, ON (SLC_PAGE on HOME, as the Next steps them) */
+static void home_off_defaults(void)                 /* RED, 3, OFF, ON, 85 (SLC_PAGE on HOME, as the Next steps them) */
 {
-    CHECK(home_is(4, 0, 0, 0));                      /* SLOOP's defaults: MONO, OFF, ON, OFF */
+    CHECK(home_is(4, 0, 0, 0, 100));                 /* SLOOP's defaults: MONO, OFF, ON, OFF; VOL 100 */
     CHECK(core_page_step(SLG_B_HOME, 0, -1) == 0);
     for (int i = 0; i < 3; i++) CHECK(core_page_step(SLG_B_HOME, 4, 1) == 0);
+    for (int i = 0; i < 3; i++) CHECK(core_page_step(SLG_B_HOME, 5, -1) == 0);
     CHECK(core_page_step(SLG_B_HOME, 8, -1) == 0 && core_page_step(SLG_B_HOME, 9, 1) == 0);
-    CHECK(home_is(3, 3, 1, 1));
+    CHECK(home_is(3, 3, 1, 1, 85));
 }
 /* the settings image made in a fresh process (render_fresh carries its bytes back) */
-static int16_t home_img[NXC_LEN / 2];
+static int16_t home_img[(NXC_LEN + 1) / 2];       /* (the bytes in samples: NXC_LEN rounded up) */
 static void home_make(int16_t *out, size_t n)
 {
     fresh_song();
@@ -481,16 +484,16 @@ static uint64_t cfg_home_take_body(void)
     long at = chunk_at(h, NXC_LEN, "HOME");
     fresh_song();
     CHECK(at == NXC_LEN - 8 - NXC_HOME_LEN && rd32(h + at + 4) == NXC_HOME_LEN);
-    CHECK(at >= 0 && h[at + 8] == 3 && h[at + 9] == 3 && h[at + 10] == 1 && h[at + 11] == 1);
-    CHECK(home_is(4, 0, 0, 0) && core_tflt_reso() == 40);
+    CHECK(at >= 0 && h[at + 8] == 3 && h[at + 9] == 3 && h[at + 10] == 1 && h[at + 11] == 1 && h[at + 12] == 85);
+    CHECK(home_is(4, 0, 0, 0, 100) && core_tflt_reso() == 40);
     CHECK(cfg_take(h, NXC_LEN) == NXB_OK);
-    CHECK(home_is(3, 3, 1, 1) && core_tflt_reso() == 40 + 3 * 7);
+    CHECK(home_is(3, 3, 1, 1, 85) && core_tflt_reso() == 40 + 3 * 7);
     CHECK(cfg_make(img, sizeof img) == NXC_LEN && !memcmp(img, h, NXC_LEN));
     return fresh_ok();
 }
 static void test_cfg_home_round_trip(void)
 {
-    CHECK(render_fresh(home_make, home_img, NXC_LEN / 2) == 0);
+    CHECK(render_fresh(home_make, home_img, (NXC_LEN + 1) / 2) == 0);
     CHECK_FRESH(cfg_home_take_body);
 }
 
@@ -508,38 +511,41 @@ static uint64_t cfg_without_home_body(void)
     wr32(c4, crc_of(img, m));
     m += put_chunk(img + m, "CRC ", c4, 4);
     CHECK(cfg_take(img, (uint16_t)m) == NXB_OK);
-    CHECK(home_is(4, 0, 0, 0) && core_fav(0) == 3);
+    CHECK(home_is(4, 0, 0, 0, 100) && core_fav(0) == 3);
     home_off_defaults();
-    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 0, 0, 0));
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 0, 0, 0, 100));
     return fresh_ok();
 }
 static void test_cfg_without_home_defaults(void) { CHECK_FRESH(cfg_without_home_body); }
 
-/* each value out of its range gives its default, the others are taken; a chunk of another length, all defaults; a
- * second HOME chunk, a bad image (nothing changes) */
+/* each value out of its range gives its default, the others are taken; HOME of 4 bytes (a file from before VOL):
+ * VOL 100; a chunk of another length, all defaults; a second HOME chunk, a bad image (nothing changes) */
 static uint64_t cfg_home_out_of_range_body(void)
 {
-    static const uint8_t BAD4[4] = {5, 11, 2, 2}, MIX[4] = {9, 7, 1, 255}, EDGE[4] = {0, 10, 1, 1};
+    static const uint8_t BAD5[5] = {5, 11, 2, 2, 101}, MIX[5] = {9, 7, 1, 255, 40}, EDGE[5] = {0, 10, 1, 1, 0};
     fresh_song();
     home_off_defaults();
     uint32_t n = cfg_make(img, sizeof img);
     long at = chunk_at(img, n, "HOME");
     CHECK(at >= 0);
     if (at < 0) return fresh_ok();
-    memcpy(img + at + 8, BAD4, 4);
-    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 0, 0, 0));
-    memcpy(img + at + 8, MIX, 4);
-    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 7, 1, 0));
-    memcpy(img + at + 8, EDGE, 4);                   /* the ends of the ranges are taken */
-    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(0, 10, 1, 1));
-    uint32_t m = (uint32_t)at;                       /* HOME of 5 bytes */
-    m += put_chunk(img + m, "HOME", "\x01\x02\x01\x01\x00", 5);
-    CHECK(cfg_take(img, (uint16_t)m) == NXB_OK && home_is(4, 0, 0, 0));
+    memcpy(img + at + 8, BAD5, 5);
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 0, 0, 0, 100));
+    memcpy(img + at + 8, MIX, 5);
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(4, 7, 1, 0, 40));
+    memcpy(img + at + 8, EDGE, 5);                   /* the ends of the ranges are taken */
+    CHECK(cfg_take(img, (uint16_t)n) == NXB_OK && home_is(0, 10, 1, 1, 0));
+    uint32_t m = (uint32_t)at;                       /* HOME of 4 bytes, from before VOL: VOL 100 */
+    m += put_chunk(img + m, "HOME", "\x01\x02\x01\x01", 4);
+    CHECK(cfg_take(img, (uint16_t)m) == NXB_OK && home_is(1, 2, 1, 1, 100));
+    m = (uint32_t)at;                                /* HOME of 6 bytes: all defaults */
+    m += put_chunk(img + m, "HOME", "\x01\x02\x01\x01\x32\x00", 6);
+    CHECK(cfg_take(img, (uint16_t)m) == NXB_OK && home_is(4, 0, 0, 0, 100));
     home_off_defaults();
     m = (uint32_t)at;                                /* two HOME chunks */
-    m += put_chunk(img + m, "HOME", EDGE, 4);
-    m += put_chunk(img + m, "HOME", EDGE, 4);
-    CHECK(cfg_take(img, (uint16_t)m) == NXB_BAD && home_is(3, 3, 1, 1));
+    m += put_chunk(img + m, "HOME", EDGE, 5);
+    m += put_chunk(img + m, "HOME", EDGE, 5);
+    CHECK(cfg_take(img, (uint16_t)m) == NXB_BAD && home_is(3, 3, 1, 1, 85));
     return fresh_ok();
 }
 static void test_cfg_home_out_of_range_defaults(void) { CHECK_FRESH(cfg_home_out_of_range_body); }

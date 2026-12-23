@@ -24,6 +24,7 @@ HOME has four tabs, SCREEN, AUDIO, SEQ and SYSTEM, each with one or two rows:
 |:-------|:--------------|:----------------------------|:--------|
 | SCREEN | COLOR | MONO, GREEN, AMBER, CYAN, RED | MONO |
 | AUDIO | FILTER RESO | OFF, 1 to 10 | OFF |
+| AUDIO | VOL | 0 to 100, in steps of 5 | 100 |
 | SEQ | STEP ADVANCE | ON, OFF | ON |
 | SEQ | DRUM PREVIEW | ON, OFF | OFF |
 | SYSTEM | ABOUT | opens ABOUT | |
@@ -74,6 +75,18 @@ It does not change the filter of the whole mix, PUNCH's FILTER, nor the FILTER c
 own RES.
 
 FILTER RESO stops at OFF and at 10.
+
+## VOL
+
+VOL sets the level of the whole mix: the three synth tracks, the drums and the texture together, after the effects.
+100 is full level, the level the tracks' LVL values are set against. Each step down makes the mix quieter, and the
+steps get larger the lower it goes: 50 is a quarter of the level (12 dB down), and 0 is silence. The change is
+smooth, without a click, so you can turn it down while the song plays.
+
+![HOME, the AUDIO tab: FILTER RESO, and VOL framed](images/home-audio.png)
+
+VOL is a setting of the Next, not of the song: it stays when you open another song, and a song sounds as loud on
+another Next as its LVL values make it. It stops at 0 and at 100.
 
 ## STEP ADVANCE
 

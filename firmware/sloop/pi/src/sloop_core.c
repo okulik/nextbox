@@ -40,6 +40,7 @@ _Static_assert(CORE_RATE == FS, "CORE_RATE must equal SLOOP FS");
 void core_init(void)
 {
     preview_init();
+    vol_apply();                                   /* the master level HOME's VOL gives, not preview.c's 4096 */
     arr_defaults(&arrangement);                    /* project.c:788 persist_boot: the song order SLOOP boots with */
     keys_init();                                   /* the layer and hold key bits of the key path (sloop_keys.c) */
 }
@@ -341,6 +342,7 @@ uint32_t core_arp_notes(uint32_t k, uint32_t list[65])
 }
 uint32_t core_midi_drum_lane(uint32_t note) { return midi_drum_lane(note); }
 int32_t core_tflt_reso(void) { return tflt_reso(); }
+uint32_t core_master_q12(void) { return song.master_q12; }
 uint32_t core_hits(uint8_t note[4])
 {
     uint32_t h = vis_hit;

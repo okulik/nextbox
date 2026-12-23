@@ -92,7 +92,8 @@ uint32_t core_page_digest(uint8_t btn);
  * the selected track, steps 0 or -128. */
 int      core_page_step(uint8_t btn, uint8_t idx, int8_t steps);
 /* HOME's settings (sloop_page.c), i: 0 COLOR (0 GREEN, 1 AMBER, 2 CYAN, 3 RED, 4 MONO: SLS_THEME), 1 FILTER RESO
- * 0..10 (0 OFF), 2 STEP ADVANCE (1 OFF), 3 DRUM PREVIEW (1 ON); 0 for another i. SLOOP's defaults: 4, 0, 0, 0. */
+ * 0..10 (0 OFF), 2 STEP ADVANCE (1 OFF), 3 DRUM PREVIEW (1 ON), 4 VOL 0..100; 0 for another i. The defaults: 4, 0,
+ * 0, 0 (SLOOP's) and 100. */
 uint8_t  core_home(uint32_t i);
 
 /* Song mode (SLOOP's FELUCCA_ARRANGER): sections A..D are 0..3 (s is taken modulo 4). Called on the audio thread,
@@ -127,6 +128,7 @@ void     core_rec(uint32_t k);                 /* arm recording on track k (the 
 uint32_t core_panic_req(void);
 uint32_t core_midi_drum_lane(uint32_t note);
 int32_t  core_tflt_reso(void);                 /* fx.c tflt_reso: the track filter resonance FILTER RESO gives */
+uint32_t core_master_q12(void);                /* fx.c song.master_q12: the master level VOL gives, 4096 at 100 */
 /* SLOOP's page table (params.c PAGES) as it is, for the tests of the page image: page i's title ("" out of range),
  * family (FAM_*, 0xFF out of range), param id of slot 0..3 (0xFF: an empty slot, or out of range), page_shown and
  * page_for_drum on the selected track (0 out of range). core_pg_value: page_desc of the slot on the selected track

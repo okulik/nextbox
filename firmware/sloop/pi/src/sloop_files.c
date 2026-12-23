@@ -186,7 +186,7 @@ uint16_t cfg_make(uint8_t *buf, uint16_t max)
     }
     off += f_chunk(buf + off, "FAVS", fav, sizeof fav);
     {
-        const uint8_t home[NXC_HOME_LEN] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview};
+        const uint8_t home[NXC_HOME_LEN] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview, ed_vol};
         off += f_chunk(buf + off, "HOME", home, sizeof home);
     }
     return (uint16_t)off;
@@ -227,11 +227,14 @@ int cfg_take(const uint8_t *buf, uint16_t len)
     }
     if (favs && favs_n == sizeof fav) memcpy(fav, favs, sizeof fav);
     else for (b = 0; b < FAV_N; b++) fav[b] = FAV_NONE;
-    if (home_n != NXC_HOME_LEN) home = 0;               /* HOME's settings, each in its range, else SLOOP's default */
+    if (home_n != NXC_HOME_LEN && home_n != NXC_HOME_OLD)
+        home = 0;                                       /* HOME's settings, each in its range, else its default */
     ed_theme = home && home[0] <= 4u ? home[0] : 4u;
     flt_reso = home && home[1] <= 10u ? home[1] : 0u;
     ed_step_adv_off = home && home[2] <= 1u ? home[2] : 0u;
     ed_drum_preview = home && home[3] <= 1u ? home[3] : 0u;
+    ed_vol = home && home_n == NXC_HOME_LEN && home[4] <= 100u ? home[4] : 100u;
+    vol_apply();
     return NXB_OK;
 }
 
