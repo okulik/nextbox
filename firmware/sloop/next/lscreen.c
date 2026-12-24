@@ -25,7 +25,8 @@
 #include "nbboot.h"               /* NBB_S_*, and through it nbpl.h: NBB_E_* */
 #include "nb_release.h"           /* NB_VERSION_UC, NB_INSTALL_NEX */
 #include "lpic.h"
-#include "applink.h"              /* app_link.usb_flip: the bar of the PI USB flip */
+#include "applink.h"              /* app_link.usb_flip: the ring of the PI USB flip */
+#include "hold.h"                 /* HOLD_STEPS, HOLD_CH_FULL, HOLD_CH_TOGO: the ring as DELETE shows it */
 #include "../../../platform/proto/nbver.h"
 
 extern al_t app_link;             /* main.c */
@@ -41,6 +42,7 @@ extern al_t app_link;             /* main.c */
 #define CH_0      48
 #define CH_LA     97              /* a */
 #define CH_LZ     122             /* z */
+#define CH_RB     93              /* ] (no apostrophes in this file: the character as a code) */
 
 /* A failure of spec 7: its code, its text after PI: in the status bar, its lines on the install screen (b 0: none).
  * Code 1 and the codes not here: THE PI LOADER FAILED (E<n>), PI: LOADER FAILED E<n>. NBB_E_PERSIST is no failure
@@ -172,14 +174,17 @@ const char *lscreen_status(uint8_t tag)
     } else if (LV.ui == LV_LINKED && LV.warn) {   /* connected after NB-E10 (launch_bg: for LV_HOLD frames) */
         ls_cat(ls_cat(d, "PI: "), ls_fail(LV.warn)->bar);
     } else if (app_link.usb_flip && LV.ui == LV_LINKED) {
-        /* the PI USB flip (home.c step): the Pi reboots to apply the new port role. launch_bg retags as the wait
-         * goes on (a cell every 1024 frames, the tag 2 + the cells), so this bar fills without precision; the
-         * launch texts take over when an attempt runs (LV_START), and the bar goes when the flip is cleared */
+        /* the PI USB flip (home.c): the Pi reboots to apply the new port role. launch_bg retags as the wait goes
+         * on (a cell every 512 frames, the tag 2 + the cells), so this ring fills as the DELETE ring does
+         * (hold.h hold_text): solid squares in brackets; the launch texts take over when an attempt runs
+         * (LV_START), and the ring goes when the flip is cleared */
         uint8_t i, fill = (uint8_t)(tag - 2);
-        d = ls_cat(d, "PI REBOOTING [");
-        for (i = 0; i < 6; i++)
-            *d++ = i < fill ? '=' : '-';
-        *d++ = ']';
+        if (fill > HOLD_STEPS)
+            fill = HOLD_STEPS;
+        d = ls_cat(d, "PI REBOOTING  [");
+        for (i = 0; i < HOLD_STEPS; i++)
+            *d++ = i < fill ? HOLD_CH_FULL : HOLD_CH_TOGO;
+        *d++ = CH_RB;
         *d = 0;
     } else if (LV.step != NBB_S_FAIL) {
         ls_step(d, 1);

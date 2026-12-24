@@ -20,7 +20,9 @@
 #include "nb_release.h"
 #define HM_TLOGO (256 - NB_LOGO_NT)              /* home.c: the logo ends at tile 255 */
 
-/* What kbd.asm owns on the Next (keys.c: the key modes) */
+/* What kbd.asm owns on the Next (keys.c: the key modes); kbd_st and kbd_ticks feed the PI USB hold (home.c) */
+volatile uint16_t kbd_ticks;
+volatile uint8_t kbd_st[2 * KBD_ROWS];
 uint8_t kbd_track, kbd_base = 48, kbd_flags = KBD_F_NOTES;
 const uint8_t kbd_map[8 * 5] = {
     0xFF, 0, 2, 4, 5,  0xFF, 1, 3, 0xFF, 6,  12, 14, 16, 17, 19,  0xFF, 13, 15, 0xFF, 18,
@@ -366,6 +368,26 @@ static void draw(uint8_t full)
     home_tab_draw(&v, 0, full);
 }
 
+/* The key k held down / let go in kbd_st (kbd.h kbd_held): the PI USB hold polls the step keys (home.c usb_down) */
+static void held(uint8_t k)
+{
+    kbd_st[2 * (k >> 3) + 1] |= (uint8_t)(1 << (k & 7));
+}
+
+static void let_go(uint8_t k)
+{
+    kbd_st[2 * (k >> 3) + 1] &= (uint8_t)~(1 << (k & 7));
+}
+
+/* n frames of 20 ms (the Next at 50 fps) with the keys as kbd_st has them */
+static void frames(int n)
+{
+    for (; n > 0; n--) {
+        kbd_ticks += 20;
+        draw(0);
+    }
+}
+
 /* HOME opened from TRACKS (S+BREAK, as main does it: the switch, then the full draw), its image posted and drawn */
 static void live(void)
 {
@@ -507,49 +529,124 @@ static void live_usb(void)
     sent_n = 0;
 }
 
-/* The PI USB row asks before it sends (home.c usb_ask, the AGAIN questions): the first turn only arms the
- * question and sends nothing; a second turn the same way sends the step and marks the flip (applink.h, launch.c
- * launch_bg). A turn the other way asks that way, any other key cancels (and the next turn asks again, not
- * confirms), the time cancels, and a step that does not go out (the ring full) marks nothing. Any other row marks
- * nothing and asks nothing */
+/* The PI USB row holds to confirm (home.c usb_key, as DELETE clears a track with hold.h): the press starts the
+ * ring over row 0 and sends nothing; 2 s held (HOLD_DONE) sends the step and marks the flip (applink.h, launch.c
+ * launch_bg), once, however long the key stays down; let go earlier cancels, any other key cancels (and does its
+ * own job), a fresh press starts a new hold, a repeat never starts or restarts one. The direction is the step key
+ * still held at 2 s (LEFT back, RIGHT or 0 on). A step that does not go out (the ring full) marks nothing. Any
+ * other row steps at once, marks nothing, shows no ring */
 static void test_usb_row_marks_the_flip(void)
 {
-    int i;
+    act_t a;
 
     live_usb();
     key(ACT_TEMPO, -1);                           /* the SYSTEM tab, on ABOUT */
     CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row, under ABOUT */
     sent_n = 0;
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);   /* the first turn asks */
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));   /* same way confirms */
+    kbd_ticks = 1000;                             /* the press at a known tick */
+    held(KC_RIGHT);                               /* RIGHT held from the press on */
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);   /* the press starts the ring */
+    draw(0);                                      /* the ring, empty (the tick has not moved since the press) */
+    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [-------------]"));
+    frames(50);                                   /* 1000 ms: 6 cells filled, nothing sent */
+    CHECK(sent_n == 0);
+    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [\x7f\x7f\x7f\x7f\x7f\x7f-------]"));
+    a.k = ACT_DIAL_CHANGE;                        /* a repeat of the held key: not a fresh press, no restart */
+    a.arg = 1;
+    CHECK(home_tab_key(a, 1) == 1 && sent_n == 0);
+    frames(49);                                   /* 1980 ms from the press: not yet 2 s (a restart would push it) */
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
+    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f]"));
+    frames(1);                                    /* 2000 ms: HOLD_DONE */
+    CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
     CHECK(app_link.usb_flip == 1 && app_link.flip_at == 0);
+    frames(100);                                  /* held on past the done: the step goes once, not again */
+    CHECK(sent_n == 1);
+    let_go(KC_RIGHT);
+    frames(1);                                    /* the release after the done: nothing else */
+    CHECK(sent_n == 1);
+
+    /* let go before 2 s: the ring goes and nothing is sent, even past 2 s from the press */
     app_link.usb_flip = 0;
     sent_n = 0;
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* asks right */
-    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);  /* the other way asks left, not confirms */
-    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 0xFF));
+    held(KC_RIGHT);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* a new hold */
+    frames(10);                                   /* 200 ms: let go while a tap (before 0.7 s) */
+    let_go(KC_RIGHT);
+    frames(1);
+    CHECK(sent_n == 0 && !at(1, LC_BAR_Y, "REBOOT"));
+    frames(100);                                  /* past 2 s from the press: still nothing */
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
+    held(KC_RIGHT);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* a new hold */
+    frames(50);                                   /* 1000 ms: held (past 0.7 s) */
+    let_go(KC_RIGHT);
+    frames(1);                                    /* the release: HOLD_CANCEL, the ring goes */
+    CHECK(sent_n == 0 && !at(1, LC_BAR_Y, "REBOOT"));
+    frames(60);                                   /* past 2 s from the press: still nothing */
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
+
+    /* any other key cancels (and does its own job); a repeat does not start the hold again, a fresh press does */
+    held(KC_RIGHT);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* a new hold */
+    frames(30);                                   /* 600 ms in */
+    CHECK(key(ACT_PIANO, 60) == 0);               /* any other key cancels (here one HOME does not take) */
+    a.k = ACT_DIAL_CHANGE;
+    a.arg = 1;
+    CHECK(home_tab_key(a, 1) == 1 && sent_n == 0);   /* a repeat: no hold starts again */
+    frames(100);                                  /* past 2 s from the press: nothing goes out */
+    CHECK(sent_n == 0 && app_link.usb_flip == 0 && !at(1, LC_BAR_Y, "REBOOT"));
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* a fresh press: a new hold */
+    draw(0);
+    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [-------------]"));   /* the ring empty again */
+    frames(99);                                   /* the whole 2 s again */
+    CHECK(sent_n == 0);
+    frames(1);
+    CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
+    let_go(KC_RIGHT);
+    frames(1);
+
+    /* the direction is the step key still held at 2 s: LEFT back, and 0 (ACT_OCT_UP) holds too, stepping on */
     app_link.usb_flip = 0;
     sent_n = 0;
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* asks */
-    key(ACT_TEMPO, 1);                                  /* any other key cancels (and does its own job) */
-    key(ACT_TEMPO, -1);                                 /* back to SYSTEM, on ABOUT */
-    CHECK(key(ACT_DIAL_NEXT, 0) == 1);                  /* the PI USB row again */
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0); /* so the next turn asks again, not confirms */
-    for (i = 0; i < 150; i++)                     /* the time cancels too (home_tab_draw counts the arm down) */
-        draw(0);
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* asks again after the timeout */
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
-    app_link.usb_flip = 0;                        /* any other row marks nothing and asks nothing */
-    key(ACT_TEMPO, 1);                            /* back to SCREEN, on COLOR */
+    held(KC_LEFT);
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);  /* the press (its arg is not the direction) */
+    frames(100);
+    CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 0xFF) && app_link.usb_flip == 1);
+    let_go(KC_LEFT);
+    frames(1);
+    app_link.usb_flip = 0;
+    sent_n = 0;
+    held(KC_0);
+    CHECK(key(ACT_OCT_UP, 1) == 1 && sent_n == 0);
+    frames(100);
+    CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
+    let_go(KC_0);
+    frames(1);
+
+    /* any other row steps at once, marks nothing, shows no ring */
+    app_link.usb_flip = 0;
+    key(ACT_TEMPO, 1);                            /* the SCREEN tab, on COLOR */
     sent_n = 0;
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, 0, 1) && app_link.usb_flip == 0);
+    draw(0);
+    CHECK(!at(1, LC_BAR_Y, "REBOOT"));
+    frames(120);                                  /* no hold runs: nothing else goes out */
+    CHECK(sent_n == 1);
+
+    /* the ring full: the confirmed step goes nowhere, no flip marked */
     key(ACT_TEMPO, -1);                           /* SYSTEM again, on ABOUT */
     CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row */
     sent_n = 0;
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* the first turn asks, sends nothing */
-    app_link.send = cap_full;                     /* the ring full: the confirmed step goes nowhere, no flip */
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);
+    app_link.usb_flip = 0;
+    app_link.send = cap_full;
+    held(KC_RIGHT);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* the press starts the hold */
+    frames(100);                                  /* 2 s: HOLD_DONE, the send refused */
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
     app_link.send = cap;
+    let_go(KC_RIGHT);
+    frames(1);
 }
 
 /* 0 on ABOUT opens ABOUT; 1 or BREAK there goes back to the SYSTEM tab of HOME, which waits for a new image */

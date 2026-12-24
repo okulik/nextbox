@@ -660,10 +660,10 @@ static void test_usb_flip_relaunches_on_its_own(void)
     CHECK(lframe(0) == 1 && begins == 0);
 }
 
-/* The bar of the PI USB flip in the status line (lscreen.c): while the flip is pending and the Pi is gone and no
- * attempt runs, launch_bg retags as the wait goes on (2 + the cells, a cell every 1024 frames) and the bar fills
- * without precision; an attempt running shows the launch texts instead, and the bar goes when the flip is
- * cleared (the attach) */
+/* The ring of the PI USB flip in the status line (lscreen.c), as the DELETE ring (hold.h): while the flip is
+ * pending and the Pi is gone and no attempt runs, launch_bg retags as the wait goes on (2 + the cells, a cell
+ * every 512 frames) and the ring fills with solid squares; an attempt running shows the launch texts instead,
+ * and the ring goes when the flip is cleared (the attach) */
 static void test_usb_flip_bar(void)
 {
     CHECK(release(NBB_M_START) == LAUNCH_START && begins == 1);
@@ -674,32 +674,32 @@ static void test_usb_flip_bar(void)
     CHECK(LV.ui == LV_LINKED && LV.files == LV_F_DONE);
     app_link.pi_ok = 0;                                 /* the flip: the Pi reboots, nextboxd gone */
     app_link.nopi = 1;
-    app_link.usb_flip = 1;                              /* the step was sent (home.c) */
+    app_link.usb_flip = 1;                              /* the step was sent (home.c usb_send) */
     app_link.flip_at = 1;                               /* kept in sync: no attempt is due in this test */
-    CHECK(lframe(0) == 2);                              /* the bar tag: 2 + the cells filled */
-    CHECK(!strcmp(bg(0), "PI REBOOTING [------]"));
-    app_link.usb_flip = 1023;                           /* a cell every 1024 frames (the frame counts one) */
-    app_link.flip_at = 1023;
+    CHECK(lframe(0) == 2);                              /* the ring tag: 2 + the cells filled */
+    CHECK(!strcmp(bg(0), "PI REBOOTING  [-------------]"));
+    app_link.usb_flip = 511;                            /* a cell every 512 frames (the frame counts one) */
+    app_link.flip_at = 511;
     CHECK(lframe(0) == 3);
-    CHECK(!strcmp(bg(0), "PI REBOOTING [=-----]"));
-    app_link.usb_flip = 5 * 1024 - 1;
-    app_link.flip_at = 5 * 1024 - 1;
+    CHECK(!strcmp(bg(0), "PI REBOOTING  [\x7f------------]"));
+    app_link.usb_flip = 5 * 512 - 1;
+    app_link.flip_at = 5 * 512 - 1;
     CHECK(lframe(0) == 7);
-    CHECK(!strcmp(bg(0), "PI REBOOTING [=====-]"));
-    app_link.usb_flip = 6 * 1024 - 1;
-    app_link.flip_at = 6 * 1024 - 1;
-    CHECK(lframe(0) == 8);
-    CHECK(!strcmp(bg(0), "PI REBOOTING [======]"));
-    app_link.usb_flip = 0xFFFF;                         /* past the end: full, the tag caps at 65 */
+    CHECK(!strcmp(bg(0), "PI REBOOTING  [\x7f\x7f\x7f\x7f\x7f--------]"));
+    app_link.usb_flip = 13 * 512 - 1;                   /* full at 13 cells */
+    app_link.flip_at = 13 * 512 - 1;
+    CHECK(lframe(0) == 15);
+    CHECK(!strcmp(bg(0), "PI REBOOTING  [\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f]"));
+    app_link.usb_flip = 0xFFFF;                         /* past the end: full, the tag caps at 129 */
     app_link.flip_at = 0xFFFF;
-    CHECK(lframe(0) == 65);
-    CHECK(!strcmp(bg(0), "PI REBOOTING [======]"));
+    CHECK(lframe(0) == 129);
+    CHECK(!strcmp(bg(0), "PI REBOOTING  [\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f]"));
     LV.ui = LV_START;                                   /* an attempt running: the launch texts take over */
     nbb.step = NBB_S_WAIT;
     app_link.usb_flip = 3000;
     app_link.flip_at = 3000;
     CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 0 S"));
-    LV.ui = LV_LINKED;                                  /* the attach: the flip is cleared, the bar goes */
+    LV.ui = LV_LINKED;                                  /* the attach: the flip is cleared, the ring goes */
     nbb.step = NBB_S_DONE;
     app_link.pi_ok = 1;
     app_link.nopi = 0;

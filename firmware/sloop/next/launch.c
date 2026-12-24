@@ -294,9 +294,9 @@ uint8_t launch_bg(uint8_t filebusy)
             return LV.tag;
         }
         if (!app_link.pi_ok && app_link.usb_flip && app_link.nopi)
-            /* the PI USB flip: the Pi is gone and no attempt runs. Retag as the wait goes on (a cell every 1024
-             * frames) so the bar of lscreen.c fills; the launch texts take over when an attempt runs (LV_START) */
-            return (uint8_t)(2 + (app_link.usb_flip >> 10));
+            /* the PI USB flip: the Pi is gone and no attempt runs. Retag as the wait goes on (a ring cell every
+             * 512 frames) so the ring of lscreen.c fills; the launch texts take over when an attempt runs */
+            return (uint8_t)(2 + (app_link.usb_flip >> 9));
         return app_link.nopi;
     }
     if (LV.ui != LV_START)

@@ -36,9 +36,10 @@
 #define SL_IDS_NO_LANES
 #include "sloop_ids.h"                /* SL_G_FXFADE */
 
-/* What kbd.asm owns on the Next */
+/* What kbd.asm owns on the Next (kbd_ticks feeds the PI USB hold of home.c) */
 uint8_t kbd_track, kbd_base = 48;
 volatile uint8_t kbd_st[2 * KBD_ROWS];
+volatile uint16_t kbd_ticks;
 /* What main.c owns on the Next (screens.h) */
 sl_view_t app_view;
 vals_t app_vals;
