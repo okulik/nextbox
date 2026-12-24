@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # A stand-in for a release's files, for the site's build cases: bash site/tests/fake-release.sh OUT VERSION SRC
 # Writes into OUT the installer (a few KB of filler) and its .sha256, a manual PDF (only its %PDF- header is real),
-# the source archive nextbox-VERSION-source.tar.gz (SRC's docs/manual and docs/logo under nextbox-VERSION/), and the
+# the source archive nextbox-VERSION-source.tar.gz (SRC's docs/manual, docs/logo and CHANGELOG.md, when SRC has
+# one, under nextbox-VERSION/), and the
 # repo's SUPPORTED.md. Any other source archive in OUT goes, so OUT holds one release.
 set -euo pipefail
 
@@ -38,5 +39,6 @@ printf '%%PDF-1.7\n%% NEXTBOX stand-in manual, not a document\n%%%%EOF\n' > "$ou
 mkdir -p "$tmp/nextbox-$version/docs"
 cp -R "$src/docs/manual" "$src/docs/logo" "$tmp/nextbox-$version/docs/"
 if [ -d "$src/docs/images" ]; then cp -R "$src/docs/images" "$tmp/nextbox-$version/docs/"; fi
+if [ -f "$src/CHANGELOG.md" ]; then cp "$src/CHANGELOG.md" "$tmp/nextbox-$version/"; fi
 COPYFILE_DISABLE=1 tar -C "$tmp" -czf "$out/nextbox-$version-source.tar.gz" "nextbox-$version"
 cp "$here/../../SUPPORTED.md" "$out/SUPPORTED.md"

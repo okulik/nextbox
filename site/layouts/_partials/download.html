@@ -1,9 +1,9 @@
 {{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
 {{- /* The downloads, read at build from the release's files (fetched/release, not served) and linked to the
   release on GitHub (release-url.html): the installer with its size and SHA-256, its .sha256, the manual PDF, the
-  source archive, What is supported; then "Install in three steps". (dict "h" 2): the level of its heading. A missing
-  file stops the build, or says so in a preview. No download attribute: browsers ignore it across origins, and GitHub
-  sends every release file as an attachment. */ -}}
+  source archive, What is supported, What’s new when the release has it; then "Install in three steps". (dict "h" 2):
+  the level of its heading. A missing file stops the build, or says so in a preview. No download attribute:
+  browsers ignore it across origins, and GitHub sends every release file as an attachment. */ -}}
 {{- $dir := "fetched/release" -}}
 {{- $h := .h | default 2 -}}
 
@@ -73,6 +73,10 @@ sound, on the Pi’s own card.</p>
 <li>{{ with $supported }}<a href="{{ .RelPermalink }}">What is supported</a>
   {{- else }}<span class="file">What is supported</span> <span class="size">(not in this preview)</span>{{ end }}
 <p>The Next, its core and NextZXOS, the Pi and AlpineNext that this release is tested on.</p></li>
+{{- with site.GetPage "/whats-new" }}
+<li><a href="{{ .RelPermalink }}">What’s new</a>
+<p>What changed in this release and the ones before it.</p></li>
+{{- end }}
 </ul>
 
 <h{{ $h }} id="install">Install in three steps</h{{ $h }}>

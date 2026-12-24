@@ -39,8 +39,12 @@ mkdir -p "$repo/docs"
 cp -R "$top/docs/manual" "$top/docs/logo" "$top/docs/images" "$repo/docs/"
 chapter=$(cd "$repo" && find docs/manual -name '03-*.md' | head -1)
 printf '\n%s\n' "$tag_marker" >> "$repo/$chapter"
+log_marker="Logmarker4d2b is in the section of the release."
+soon_marker="Soonmarker8e51 is only under Unreleased."
+printf "# What's new\n\n## Unreleased\n\n- %s\n\n## %s (2026-01-02)\n\n- %s\n" "$soon_marker" "$tag" "$log_marker" \
+  > "$repo/CHANGELOG.md"
 commit() { # commit MESSAGE
-  git -C "$repo" add docs
+  git -C "$repo" add docs CHANGELOG.md
   git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm "$1"
 }
 git -C "$repo" init -q
@@ -52,6 +56,9 @@ bash "$here/fake-release.sh" "$tmp/release" "$tag" "$repo"
 cp -R "$repo" "$tmp/changed"
 printf '\nA sentence the tag does not have.\n' >> "$tmp/changed/$chapter"
 bash "$here/fake-release.sh" "$tmp/release-differs" "$tag" "$tmp/changed"
+cp -R "$repo" "$tmp/changed-log"
+printf -- '- A change the tag does not list.\n' >> "$tmp/changed-log/CHANGELOG.md"
+bash "$here/fake-release.sh" "$tmp/release-log-differs" "$tag" "$tmp/changed-log"
 
 printf '\n%s\n' "$head_marker" >> "$repo/$chapter"
 commit "after the release"
@@ -155,6 +162,10 @@ elif grep -rqF "$head_marker" "$tmp/good-out"; then
   why="the text after the tag '$head_marker' is in the site: not the tag's manual"
 elif ! grep -qF "Download $tag" "$tmp/good-out/index.html"; then
   why="/: no 'Download $tag'"
+elif ! grep -qF "$log_marker" "$tmp/good-out/whats-new/index.html"; then
+  why="/whats-new/: no '$log_marker' from the tag's changelog"
+elif grep -rqF "$soon_marker" "$tmp/good-out"; then
+  why="the Unreleased entry '$soon_marker' is on the site"
 elif ! grep -qxF "curl -sSfIL -o /dev/null $url" "$tmp/good.stub"; then
   why="no curl for $url"
 elif [ -e "$repo/site" ]; then
@@ -203,6 +214,11 @@ verdict bad-tag
 run manual-differs STUB_ASSETS="$tmp/release-differs" -- --out "$tmp/differs-out" "$tag"
 refused manual-differs 1 "the manual at $tag differs from the release's source archive"
 verdict manual-differs
+
+# changelog-differs: the release's source archive is not the tag's changelog
+run changelog-differs STUB_ASSETS="$tmp/release-log-differs" -- --out "$tmp/log-differs-out" "$tag"
+refused changelog-differs 1 "differs from the release's source archive: Files CHANGELOG.md"
+verdict changelog-differs
 
 # dead-link: a release link that does not answer
 run dead-link STUB_CURL_FAIL=1 -- --out "$tmp/dead-out" "$tag"

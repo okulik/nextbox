@@ -133,6 +133,35 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("assets: 2 source archives", r.stderr)
 
+    CHANGELOG = (b"# What's new\n\nIntro.\n\n## Unreleased\n\n- Soon.\n\n## v9.9.10 (2026-02-02)\n\n- Ten.\n\n"
+                 b"## v9.9.9 (2026-01-02)\n\n- Nine, \xc3\xa9.\n\n## v9.9.8 (2026-01-01)\n\n- Eight.\n")
+    HEAD = b'---\ntitle: "What\'s new"\nurl: /whats-new/\n---\n'
+
+    def test_whats_new_from_the_version_down(self):
+        write(os.path.join(self.src, "CHANGELOG.md"), self.CHANGELOG)
+        r = self.run_fetch()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(self.out, "content/whats-new.md"), "rb") as f:
+            page = f.read()
+        self.assertEqual(page, self.HEAD + b"# What's new\n\nIntro.\n\n## v9.9.9 (2026-01-02)\n\n- Nine, \xc3\xa9.\n\n"
+                         b"## v9.9.8 (2026-01-01)\n\n- Eight.\n")
+
+    def test_whats_new_whole_in_a_preview(self):
+        write(os.path.join(self.src, "CHANGELOG.md"), self.CHANGELOG)
+        r = self.run_fetch("--preview", version="v9.9.9-3-gabcdef0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(self.out, "content/whats-new.md"), "rb") as f:
+            self.assertEqual(f.read(), self.HEAD + self.CHANGELOG)
+
+    def test_whats_new_optional(self):
+        r = self.run_fetch()                                # no CHANGELOG.md (a release from before it)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "content/whats-new.md")))
+        write(os.path.join(self.src, "CHANGELOG.md"), self.CHANGELOG.replace(b"v9.9.9 ", b"v9.9.7 "))
+        r = self.run_fetch()                                # no section for the version
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "content/whats-new.md")))
+
     def test_out_emptied_first(self):
         write(os.path.join(self.out, "stale/old.txt"), b"x")
         r = self.run_fetch()

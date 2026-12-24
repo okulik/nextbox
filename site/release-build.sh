@@ -102,19 +102,21 @@ gh_ release download "$tag" -D "$tmp/assets" -p nextbox-installer.nex -p nextbox
 archive=$tmp/assets/nextbox-$tag-source.tar.gz
 [ -f "$archive" ] || fail "the release $tag has no nextbox-$tag-source.tar.gz"
 
-docs_of() { # docs_of REV: the manual's folders at REV; the header image (docs/images) from the release after v0.6.3 on
+docs_of() { # docs_of REV: the manual's folders at REV; the header image (docs/images) from the release after v0.6.3 on,
+  # the changelog (CHANGELOG.md, the site's What's new) from the release after v0.6.6 on
   docs=(docs/manual docs/logo)
   if git -C "$top" cat-file -e "$1:docs/images" 2> /dev/null; then docs+=(docs/images); fi
+  if git -C "$top" cat-file -e "$1:CHANGELOG.md" 2> /dev/null; then docs+=(CHANGELOG.md); fi
 }
 
-# The manual: the tag's, and the same as the release's source archive's
+# The manual and the changelog: the tag's, and the same as the release's source archive's
 git -C "$top" rev-parse -q --verify "refs/tags/$tag^{commit}" > /dev/null || fail "no tag $tag in $top"
 mkdir -p "$tmp/tagged" "$tmp/archived"
 docs_of "$tag"
 git -C "$top" archive "$tag" "${docs[@]}" | tar -x -C "$tmp/tagged" || fail "git archive $tag failed"
 tar -xzf "$archive" -C "$tmp/archived" "${docs[@]/#/nextbox-$tag/}" 2> /dev/null ||
   fail "nextbox-$tag-source.tar.gz has no nextbox-$tag/${docs[*]}"
-if ! diff -rq "$tmp/tagged/docs" "$tmp/archived/nextbox-$tag/docs" > "$tmp/diff"; then
+if ! diff -rq "$tmp/tagged" "$tmp/archived/nextbox-$tag" > "$tmp/diff"; then
   first=$(head -1 "$tmp/diff" | sed -e "s|$tmp/tagged/||g" -e "s|$tmp/archived/||g")
   fail "the manual at $tag differs from the release's source archive: $first"
 fi

@@ -15,6 +15,7 @@ import sys
 DOWNLOADS = ["nextbox-installer.nex", "nextbox-installer.nex.sha256",
              "nextbox-manual.pdf", "SUPPORTED.md"]
 SUPPORTED_HEAD = b'---\ntitle: "What is supported"\nurl: /supported/\n---\n'
+WHATS_NEW_HEAD = b'---\ntitle: "What\'s new"\nurl: /whats-new/\n---\n'
 
 
 def sha256(path):
@@ -27,6 +28,19 @@ def sha256(path):
 def copy(src, dst):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copyfile(src, dst)
+
+
+def whats_new(text, version, preview):
+    """The changelog (CHANGELOG.md, platform/tools/changelog.py) as the site shows it: its title and intro, then the
+    release's own section and the older ones, so Unreleased and any newer section stay off the site; all of it in
+    a preview. None when the changelog has no section for the version."""
+    if preview:
+        return text
+    mine = re.search(rb"(?m)^## %s \(" % re.escape(version.encode()), text)
+    if not mine:
+        return None
+    first = re.search(rb"(?m)^## ", text)
+    return text[:first.start()] + text[mine.start():]
 
 
 def fetch(src, assets, version, preview, out):
@@ -85,6 +99,15 @@ def fetch(src, assets, version, preview, out):
             fields = f.read().split()
         if not fields or fields[0].lower() != sha256(nex):
             problems.append("nextbox-installer.nex: SHA-256 does not match")
+
+    changelog = os.path.join(src, "CHANGELOG.md")
+    if os.path.isfile(changelog):  # a release from before it has none, and an older tag no section for itself
+        with open(changelog, "rb") as f:
+            page = whats_new(f.read(), version, preview)
+        if page is not None:
+            os.makedirs(os.path.join(out, "content"), exist_ok=True)
+            with open(os.path.join(out, "content", "whats-new.md"), "wb") as f:
+                f.write(WHATS_NEW_HEAD + page)
 
     supported = os.path.join(assets, "SUPPORTED.md")
     if os.path.isfile(supported):
