@@ -137,6 +137,8 @@ the mode acts only when NextReg 0x00 reads 0x08 (CSpect), never on a Next.
 ## Commits and pull requests
 
 - One commit for one change, with its tests, its docs and its screenshots.
+- A change a player notices adds a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md): what is new or
+  different, in the manual's words. The site's What's new page and each release's notes come from it.
 - A commit message is one line: the area, a colon, and what is true after it, for example
   `install: the tape sound on the AY, the leader tone and the data with their stripes`.
 - Open the pull request against `main`. CI runs the host tests and the screenshot check, the lint, the platform on

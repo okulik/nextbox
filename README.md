@@ -107,22 +107,27 @@ make smoke                  # with the app running: a short loop through the eve
 
 **Making a release:**
 
-1. Set `SHOT_VERSION` in `firmware/sloop/module.mk` to the version you tag, run `make screenshots`, and commit.
+1. Set `SHOT_VERSION` in `firmware/sloop/module.mk` to the version you tag, run `make screenshots`, head the
+   entries under `## Unreleased` in `CHANGELOG.md` `## vX.Y.Z (YYYY-MM-DD)` (and start a new empty
+   `## Unreleased` above it, or none), and commit.
 2. `make test lint`, then `make release`: it refuses a dirty tree, writes `dist/` and verifies what it writes. Then
    try `dist/nextbox-installer.nex` on the Next ([devloop.md](platform/docs/devloop.md#making-a-release), step 4).
 3. Push the branch and wait for CI's `package` job to pass on that commit.
 4. Tag it and push the tag: `git tag -a vX.Y.Z -m vX.Y.Z`, then `git push origin vX.Y.Z`.
 5. The Release workflow (`.github/workflows/release.yml`) runs `make test`, builds the release with the tag as its
-   version, and makes a draft GitHub release: the installer, its `.sha256`, the source archive, `SUPPORTED.md` and
-   the manual's PDF and HTML, with `SUPPORTED.md` as its notes. Read the draft, then publish it.
+   version (refusing a changelog whose newest section is not the tag), and makes a draft GitHub release: the
+   installer, its `.sha256`, the source archive, `SUPPORTED.md` and the manual's PDF and HTML, with the tag's
+   section of `CHANGELOG.md` and then `SUPPORTED.md` as its notes. Read the draft, then publish it.
 6. Publishing the draft runs the Pages workflow (`.github/workflows/pages.yml`), which builds nextbox.nisdom.com from
-   the tag's manual and the release's files and deploys it. To build it again: Actions, Pages, Run workflow with the
+   the tag's manual and changelog (the What's new page, without its Unreleased section) and the release's files and
+   deploys it. To build it again: Actions, Pages, Run workflow with the
    tag, or `gh workflow run pages.yml -f tag=vX.Y.Z`.
 
 **Publishing a docs fix without a release:** commit the manual change on `main`, push it and run
 `make site-publish-docs` (or `gh workflow run pages.yml -f tag=vX.Y.Z -f manual=main`, with the latest release's
-tag). The site then shows `main`'s manual with that release's files. The release's PDF keeps its own manual until
-the next release, and `main`'s manual must not yet describe anything unreleased.
+tag). The site then shows `main`'s manual and `main`'s changelog, from the release's own section down (Unreleased
+left out), with that release's files. The release's PDF keeps its own manual until the next release, and `main`'s
+manual must not yet describe anything unreleased.
 
 **More:** [platform/docs/devloop.md](platform/docs/devloop.md) has every command, a session on the hardware,
 recovery, making a release in full, and the sound's path from the Pi to the jack;
@@ -138,7 +143,8 @@ recovery, making a release in full, and the sound's path from the Pi to the jack
 - `docs/manual/`: the player's manual, with its screenshots.
 - `docs/logo/`: the Nextbox logo.
 - `site/`: the website nextbox.nisdom.com (Hugo): the product page, the manual and the downloads, built from a release.
-- `SUPPORTED.md`: the setup a release is tested on, and the release's notes.
+- `SUPPORTED.md`: the setup a release is tested on, in each release's notes.
+- `CHANGELOG.md`: what changes in each release, newest first: the site's What's new page and the release notes.
 
 **Licences.** `platform/` is MIT; the release, `nextbox-installer.nex` with nextboxd and the SLOOP engine inside, is
 GPL-3.0-only. [LICENSING.md](LICENSING.md) says which folder carries which licence and why. Each release carries
