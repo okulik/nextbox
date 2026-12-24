@@ -93,9 +93,9 @@ song, but nothing sounds, and files cannot be saved or opened.
 
 - If nextboxd answers again, the line goes by itself, and the song is as you left it: it lives on the Pi.
 - On TRACKS, `ENTER` starts the connection again, as a start does, with the same `PI:` lines.
-- After a PI USB flip ([chapter 9](09-settings.md)) the Pi reboots, so the line shows for its reboot — about two
-  minutes — and Nextbox starts the connection again by itself once the Pi is back, with the `PI:` lines on the
-  bottom line; `ENTER` does it by hand at once.
+- After a PI USB flip ([chapter 9](09-settings.md)) the Pi reboots, so the bottom line shows `PI REBOOTING` with a
+  bar that fills as the wait goes on — about two minutes — and Nextbox starts the connection again by itself once
+  the Pi is back, with the `PI:` lines; `ENTER` does it by hand at once.
 - After `BREAK` on the install screen, `ENTER` on TRACKS tries the install or the start that failed again, in the
   background, with its `PI:` lines on the bottom line. Once the install has ended well, the next retry is a start.
   Such a retry never copies the demo song: start `nextbox-installer.nex` again for that

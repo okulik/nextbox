@@ -75,11 +75,14 @@ If `ssh nextpi` times out:
     nextboxd's `auto` opens it at 44100 Hz with no fallback. The Mac link is down while this line stays — no
     `ssh nextpi`, no `make run-pi`; flip back to `peripheral` and reboot to restore it.
   - **The HOME row PI USB (SYSTEM tab) flips the role without editing the file by hand** (firmware/sloop,
-    `platform/pi/src/piusb.c`): stepping it rewrites the `dr_mode` line — `/boot` remounted rw and back, the file
-    replaced by temp+rename — and nextboxd reboots the Pi about a second later to apply it. The app marks the
-    flip and begins the launch again on its own once the Pi is gone (first attempt 90 s after the step, then
-    every 30 s, `AL_FLIP_*` in `firmware/sloop/next/applink.h`; each attempt waits for the console prompt itself,
-    so a slow boot is ridden out), so no ENTER is needed. The row shows the configured role read live from the
+    `platform/pi/src/piusb.c`): stepping it asks first — a second turn the same way within 3 s confirms, any other
+    key or the time cancels (home.c usb_ask, the AGAIN questions) — then rewrites the `dr_mode` line (`/boot`
+    remounted rw and back, the file replaced by temp+rename), and nextboxd reboots the Pi about a second later to
+    apply it. The app marks the flip and begins the launch again on its own once the Pi is gone (first attempt 90 s
+    after the step, then every 30 s, `AL_FLIP_*` in `firmware/sloop/next/applink.h`; each attempt waits for the
+    console prompt itself, so a slow boot is ridden out), so no ENTER is needed. While the Pi is gone the status
+    line shows `PI REBOOTING` with a bar that fills a cell every 1024 frames (launch.c retags, lscreen.c builds the
+    text); the launch texts take over when an attempt runs. The row shows the configured role read live from the
     file (LINK, CARD, `?` when unreadable); setting the role the Pi booted with cancels a pending reboot, and a
     failed remount answers BADARG and writes nothing. The hand edit above stays the fallback and the way to
     inspect what the row wrote.
