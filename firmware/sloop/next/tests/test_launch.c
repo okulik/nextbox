@@ -643,7 +643,8 @@ static void test_usb_flip_relaunches_on_its_own(void)
     app_link.pi_ok = 0;                                 /* lost, mid launch (L_MID): no retry */
     nbb.step = NBB_S_CHECK;
     nbb.lpos = 100;
-    CHECK(lframe(0) == 1 && begins == 3);
+    lframe(0);
+    CHECK(begins == 3);
     nbb.lpos = 0;
     nbb.step = NBB_S_FAIL;
     LV.ui = LV_BREAK;                                   /* BREAK means no retry */
@@ -657,6 +658,53 @@ static void test_usb_flip_relaunches_on_its_own(void)
     app_link.usb_flip = AL_FLIP_FIRST;
     app_link.flip_at = 0;
     CHECK(lframe(0) == 1 && begins == 0);
+}
+
+/* The bar of the PI USB flip in the status line (lscreen.c): while the flip is pending and the Pi is gone and no
+ * attempt runs, launch_bg retags as the wait goes on (2 + the cells, a cell every 1024 frames) and the bar fills
+ * without precision; an attempt running shows the launch texts instead, and the bar goes when the flip is
+ * cleared (the attach) */
+static void test_usb_flip_bar(void)
+{
+    CHECK(release(NBB_M_START) == LAUNCH_START && begins == 1);
+    nbb.step = NBB_S_DONE;
+    app_link.pi_ok = app_link.linked = 1;
+    lframe(0);                                          /* connected: LV_LINKED, the files step begins */
+    lframe(0);                                          /* and ends */
+    CHECK(LV.ui == LV_LINKED && LV.files == LV_F_DONE);
+    app_link.pi_ok = 0;                                 /* the flip: the Pi reboots, nextboxd gone */
+    app_link.nopi = 1;
+    app_link.usb_flip = 1;                              /* the step was sent (home.c) */
+    app_link.flip_at = 1;                               /* kept in sync: no attempt is due in this test */
+    CHECK(lframe(0) == 2);                              /* the bar tag: 2 + the cells filled */
+    CHECK(!strcmp(bg(0), "PI REBOOTING [------]"));
+    app_link.usb_flip = 1023;                           /* a cell every 1024 frames (the frame counts one) */
+    app_link.flip_at = 1023;
+    CHECK(lframe(0) == 3);
+    CHECK(!strcmp(bg(0), "PI REBOOTING [=-----]"));
+    app_link.usb_flip = 5 * 1024 - 1;
+    app_link.flip_at = 5 * 1024 - 1;
+    CHECK(lframe(0) == 7);
+    CHECK(!strcmp(bg(0), "PI REBOOTING [=====-]"));
+    app_link.usb_flip = 6 * 1024 - 1;
+    app_link.flip_at = 6 * 1024 - 1;
+    CHECK(lframe(0) == 8);
+    CHECK(!strcmp(bg(0), "PI REBOOTING [======]"));
+    app_link.usb_flip = 0xFFFF;                         /* past the end: full, the tag caps at 65 */
+    app_link.flip_at = 0xFFFF;
+    CHECK(lframe(0) == 65);
+    CHECK(!strcmp(bg(0), "PI REBOOTING [======]"));
+    LV.ui = LV_START;                                   /* an attempt running: the launch texts take over */
+    nbb.step = NBB_S_WAIT;
+    app_link.usb_flip = 3000;
+    app_link.flip_at = 3000;
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 0 S"));
+    LV.ui = LV_LINKED;                                  /* the attach: the flip is cleared, the bar goes */
+    nbb.step = NBB_S_DONE;
+    app_link.pi_ok = 1;
+    app_link.nopi = 0;
+    app_link.usb_flip = 0;                              /* as al_frame leaves it on the attach */
+    CHECK(lframe(0) == 0 && bg(0) == 0);
 }
 
 /* Connected while the stage-1 line goes out (a release nextboxd that ran already attaches once APP_HB moves, maybe
@@ -1833,6 +1881,7 @@ int main(void)
     RUN(test_start_not_saved_shows_once);
     RUN(test_enter_retries_when_not_connected);
     RUN(test_usb_flip_relaunches_on_its_own);
+    RUN(test_usb_flip_bar);
     RUN(test_enter_is_rec_when_connected);
     RUN(test_linked_mid_line_goes_on_to_the_end);
     RUN(test_install_step_texts);

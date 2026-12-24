@@ -43,6 +43,7 @@ void host_nr(uint8_t reg, uint8_t val);
 #define HM_TLOGO  ((uint8_t)(256 - NB_LOGO_NT))
 
 #define MSG_FRAMES 75             /* 1.5 s: a message over row 0 (pages.c) */
+#define HM_USB_AGAIN_FRAMES 150   /* 3 s: the PI USB question stays open (usb_ask: the flip reboots the Pi) */
 #define HM_IMG_MAX 600            /* home_img: the image of HOME is SLG_CARD(4), 584 bytes */
 #define HM_TABS 4                 /* tabs on the tab line at most */
 #define AB_RULE_Y 12              /* ABOUT: the rule between the project and SLOOP */
@@ -65,6 +66,8 @@ typedef struct {
     uint8_t tch[HM_NTALL];        /* and which */
     uint8_t bare;                 /* the screen was drawn before an image: the next image draws in full */
     uint8_t tiles;                /* whose tiles are defined: 1 HOME, 2 ABOUT, 0 another screen (home_leave) */
+    uint8_t usb_arm;              /* frames the PI USB question stays open (step asks first: the Pi reboots) */
+    int8_t  usb_dir;              /* the direction the question asks (1 right, -1 left) */
 } hm_t;
 /* The image (home_img, where pg_fetch copies), the line being made (home_line: 80 cells of tile and style) and the
  * seq of pg_fetch (home_seq, outside slot 6 as pg_fetch wants): on the Next in the second page of bank 34, slot 7
@@ -532,6 +535,7 @@ void home_open(void)
     if (app_screen != SCREEN_ABOUT) {
         S.tab = S.row = 0;
         S.help_t = 0;
+        S.usb_arm = 0;
     }
     hm_wait();
     app_screen = SCREEN_HOME;
@@ -560,6 +564,8 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         S.help_msg = 0;
         S.dirty = 1;
     }
+    if (S.usb_arm)
+        S.usb_arm--;                      /* the PI USB question times out: cancelled (help_t takes the message) */
     if (!about && !S.ok && S.tiles == 1 && (!S.bare || (!S.redo && !S.dirty)))
         return;                   /* the screen drawn stays until the next image of HOME */
     if (t != S.theme)
@@ -600,6 +606,26 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         }
 }
 
+/* The PI USB row asks before it sends (cards.c go_key, the AGAIN questions): the flip reboots the Pi and the wait
+ * follows, so the first turn only arms the question, shown over the title row; a second turn the same way within
+ * HM_USB_AGAIN_FRAMES sends it. Any other key, the time, or leaving HOME cancels (home_tab_key, home_tab_draw,
+ * home_leave); a turn the other way asks that way instead. 1 when the step may go out */
+static uint8_t usb_ask(int8_t n)
+{
+    if (S.usb_arm && S.usb_dir == (int8_t)(n > 0 ? 1 : -1)) {
+        S.usb_arm = 0;                    /* confirmed: the question goes */
+        S.help_t = 0;
+        S.help_msg = 0;
+        S.dirty = 1;
+        return 1;
+    }
+    S.usb_arm = HM_USB_AGAIN_FRAMES;
+    S.usb_dir = (int8_t)(n > 0 ? 1 : -1);
+    home_help("REBOOT THE PI? TURN AGAIN");
+    S.help_t = HM_USB_AGAIN_FRAMES;       /* the question stays as long as the arm, not MSG_FRAMES */
+    return 0;
+}
+
 /* LEFT, RIGHT, 0: one step of the row in use (SLC_PAGE, the sign), not on an action */
 static void step(int8_t n)
 {
@@ -611,6 +637,8 @@ static void step(int8_t n)
     a[1] = (uint8_t)(4 * S.tab + S.row);
     a[2] = n > 0 ? 1 : 0xFF;
     a[3] = a[4] = 0;
+    if (a[1] == SLG_HOME_USB && !usb_ask(n))       /* the PI USB row asks first: the flip reboots the Pi */
+        return;
     if (app_link.send(SLC_PAGE, a) && a[1] == SLG_HOME_USB) {
         /* the PI USB row: the Pi reboots to apply the new port role, so nextboxd goes with it. The launch begins
          * again on its own once the Pi is back (applink.h, launch.c launch_bg); ENTER still retries by hand */
@@ -640,6 +668,13 @@ uint8_t home_tab_key(act_t a, uint8_t rep)
         default:
             return 0;
         }
+    }
+    if (S.usb_arm && a.k != ACT_DIAL_CHANGE && a.k != ACT_OCT_UP) {
+        /* any key but a step cancels the PI USB question, and then does its own job (cards.c go_key) */
+        S.usb_arm = 0;
+        S.help_t = 0;
+        S.help_msg = 0;
+        S.dirty = 1;
     }
     switch (a.k) {
     case ACT_OCT_DN:
@@ -690,6 +725,7 @@ void home_status(const char *msg)
 
 void home_leave(void)
 {
+    S.usb_arm = 0;                /* leaving HOME cancels the PI USB question */
     if (app_screen != SCREEN_HOME && app_screen != SCREEN_ABOUT)
         S.tiles = 0;              /* another screen defines its own tiles over these */
     if (!TH_SCREEN(app_screen))

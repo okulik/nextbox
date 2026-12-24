@@ -25,7 +25,10 @@
 #include "nbboot.h"               /* NBB_S_*, and through it nbpl.h: NBB_E_* */
 #include "nb_release.h"           /* NB_VERSION_UC, NB_INSTALL_NEX */
 #include "lpic.h"
+#include "applink.h"              /* app_link.usb_flip: the bar of the PI USB flip */
 #include "../../../platform/proto/nbver.h"
+
+extern al_t app_link;             /* main.c */
 
 #define LS_X      8               /* the panel: cells LS_X to LS_X + LS_W - 1, over the picture */
 #define LS_W      64
@@ -168,6 +171,16 @@ const char *lscreen_status(uint8_t tag)
         ls_cat(d, "NO PI: NEXTBOXD NOT RUNNING");
     } else if (LV.ui == LV_LINKED && LV.warn) {   /* connected after NB-E10 (launch_bg: for LV_HOLD frames) */
         ls_cat(ls_cat(d, "PI: "), ls_fail(LV.warn)->bar);
+    } else if (app_link.usb_flip && LV.ui == LV_LINKED) {
+        /* the PI USB flip (home.c step): the Pi reboots to apply the new port role. launch_bg retags as the wait
+         * goes on (a cell every 1024 frames, the tag 2 + the cells), so this bar fills without precision; the
+         * launch texts take over when an attempt runs (LV_START), and the bar goes when the flip is cleared */
+        uint8_t i, fill = (uint8_t)(tag - 2);
+        d = ls_cat(d, "PI REBOOTING [");
+        for (i = 0; i < 6; i++)
+            *d++ = i < fill ? '=' : '-';
+        *d++ = ']';
+        *d = 0;
     } else if (LV.step != NBB_S_FAIL) {
         ls_step(d, 1);
     } else {

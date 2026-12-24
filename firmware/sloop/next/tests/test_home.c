@@ -507,25 +507,47 @@ static void live_usb(void)
     sent_n = 0;
 }
 
-/* Stepping the PI USB row marks the flip in app_link: the Pi reboots to apply the new port role, so the launch
- * begins again on its own once the Pi is back (applink.h al_flip_due, launch.c launch_bg). Any other row marks
- * nothing, and neither does a step that does not go out (the ring full) */
+/* The PI USB row asks before it sends (home.c usb_ask, the AGAIN questions): the first turn only arms the
+ * question and sends nothing; a second turn the same way sends the step and marks the flip (applink.h, launch.c
+ * launch_bg). A turn the other way asks that way, any other key cancels (and the next turn asks again, not
+ * confirms), the time cancels, and a step that does not go out (the ring full) marks nothing. Any other row marks
+ * nothing and asks nothing */
 static void test_usb_row_marks_the_flip(void)
 {
+    int i;
+
     live_usb();
     key(ACT_TEMPO, -1);                           /* the SYSTEM tab, on ABOUT */
     CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row, under ABOUT */
     sent_n = 0;
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);   /* the first turn asks */
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));   /* same way confirms */
     CHECK(app_link.usb_flip == 1 && app_link.flip_at == 0);
-    app_link.usb_flip = 0;                        /* any other row marks nothing */
+    app_link.usb_flip = 0;
+    sent_n = 0;
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* asks right */
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);  /* the other way asks left, not confirms */
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 0xFF));
+    app_link.usb_flip = 0;
+    sent_n = 0;
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* asks */
+    key(ACT_TEMPO, 1);                                  /* any other key cancels (and does its own job) */
+    key(ACT_TEMPO, -1);                                 /* back to SYSTEM, on ABOUT */
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);                  /* the PI USB row again */
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0); /* so the next turn asks again, not confirms */
+    for (i = 0; i < 150; i++)                     /* the time cancels too (home_tab_draw counts the arm down) */
+        draw(0);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* asks again after the timeout */
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
+    app_link.usb_flip = 0;                        /* any other row marks nothing and asks nothing */
     key(ACT_TEMPO, 1);                            /* back to SCREEN, on COLOR */
     sent_n = 0;
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, 0, 1) && app_link.usb_flip == 0);
-    key(ACT_TEMPO, -1);                           /* SYSTEM again */
+    key(ACT_TEMPO, -1);                           /* SYSTEM again, on ABOUT */
     CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row */
-    app_link.send = cap_full;                     /* the ring full: the step goes nowhere, no flip marked */
     sent_n = 0;
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* the first turn asks, sends nothing */
+    app_link.send = cap_full;                     /* the ring full: the confirmed step goes nowhere, no flip */
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);
     app_link.send = cap;
 }
