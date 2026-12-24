@@ -195,6 +195,47 @@ static void test_set_remounts_only_to_write(void)
     nb_usbrole_reset();
 }
 
+/* the card driver: loaded only when a device sits on the port (a stock Pi runs the port as a host), through the
+ * tool hook; a failed load is not an error the caller sees */
+static int g_loads;
+static char g_last[64];
+static int count_tool(const char *const argv[])
+{
+    g_loads++;
+    g_last[0] = 0;
+    for (int i = 0; argv[i]; i++)
+        snprintf(g_last + strlen(g_last), sizeof g_last - strlen(g_last), "%s%s", i ? " " : "", argv[i]);
+    return 0;
+}
+
+static void test_card_driver(void)
+{
+    char dev[80];
+    nb_usbrole_reset();
+    nb_usbrole_tool(count_tool);
+    snprintf(dev, sizeof dev, "%s.dev", g_path);
+    nb_usbcard_port(dev);                     /* the port device: here a temp file that is there or not */
+    unlink(dev);
+    g_loads = 0;
+    CHECK(nb_usbcard_driver() == 0 && g_loads == 0);   /* nothing on the port: nothing loaded */
+    FILE *f = fopen(dev, "w");
+    CHECK(f != NULL);
+    if (f) fclose(f);
+    CHECK(nb_usbcard_driver() == 1 && g_loads == 1 && !strcmp(g_last, "modprobe -q snd-usb-audio"));
+    unlink(dev);
+    nb_usbrole_reset();
+}
+
+/* the reboot goes through the reboot command (init stops the services and unmounts), not reboot(2) */
+static void test_reboot_is_orderly(void)
+{
+    nb_usbrole_reset();
+    nb_usbrole_tool(count_tool);
+    g_loads = 0;
+    CHECK(nb_usbrole_reboot() == 0 && g_loads == 1 && !strcmp(g_last, "reboot"));
+    nb_usbrole_reset();
+}
+
 int main(void)
 {
     snprintf(g_path, sizeof g_path, "/tmp/test_piusb_%d.cfg", (int)getpid());
@@ -204,6 +245,8 @@ int main(void)
     RUN(test_set_wrapper);
     RUN(test_get_cached);
     RUN(test_set_remounts_only_to_write);
+    RUN(test_card_driver);
+    RUN(test_reboot_is_orderly);
     unlink(g_path);
     T_DONE();
 }

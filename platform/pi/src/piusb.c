@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-/* The Pi USB port role (proto/piusb.h): the dr_mode line of /boot/usercfg.txt, which makes the port the Mac link
+/* The Pi USB port (proto/piusb.h). A stock Pi (no dtoverlay=dwc2 line) runs the port as a USB host with its
+ * dwc_otg driver, so a sound card on it only needs snd-usb-audio, which nb_usbcard_driver loads. A Pi set up for
+ * the Mac link has the dwc2 line, and its role is the dr_mode of that line in /boot/usercfg.txt: the Mac link
  * (peripheral) or a USB host for a sound card (host). The role is boot config, so setting it writes the file and
  * schedules a reboot of the Pi, which nextboxd performs when nb_usbrole_reboot_due says so; setting the role the
  * Pi booted with cancels a pending reboot. get reads the file once and keeps the role, which set updates: the page
@@ -27,6 +29,7 @@
 #define NB_USBROLE_PATHMAX 256
 #define NB_USBROLE_DWC2    "dtoverlay=dwc2"
 #define NB_USBROLE_DRMODE  "dr_mode="
+#define NB_USBCARD_PORT    "/sys/bus/usb/devices/1-1"   /* the device on the Pi's one port, while it is a host */
 
 static int g_boot = -1;                 /* the role the Pi booted with, captured at the first read; -1 not yet */
 static int g_cfg = -1;                  /* the configured role of g_file, kept by get and set; -1 not read yet */
@@ -34,8 +37,11 @@ static int g_pending;                   /* a reboot is scheduled */
 static uint64_t g_deadline;             /* monotonic ms when the reboot is due */
 static unsigned g_delay_ms = 1000;     /* the reply must reach the app before the Pi goes down */
 static const char *g_file = NB_USBROLE_CFG;
+static const char *g_port = NB_USBCARD_PORT;
 static int remount_boot(const char *opt);
 static int (*g_remount)(const char *opt) = remount_boot;
+static int run_tool(const char *const argv[]);
+static int (*g_tool)(const char *const argv[]) = run_tool;
 
 static uint64_t now_ms(void)
 {
@@ -198,22 +204,33 @@ int nb_usbrole_set_at(const char *path, int role)
     return 0;
 }
 
-/* mount -o remount,rw|ro /boot, as pi-access.md does by hand; 0 ok. Tries /sbin/mount then /bin/mount; off the
- * Pi the exec or the mount fails and this returns -1, which fails the set before the file is touched. */
-static int remount_boot(const char *opt)
+/* runs the system tool argv[0] (a NULL-ended argv) from /sbin, /bin or /usr/sbin and waits for it; 0 when it
+ * exited 0. Off the Pi the exec or the tool fails and this returns -1. */
+static int run_tool(const char *const argv[])
 {
-    static const char *const paths[] = { "/sbin/mount", "/bin/mount" };
-    for (unsigned i = 0; i < sizeof paths / sizeof *paths; i++) {
+    static const char *const dirs[] = { "/sbin/", "/bin/", "/usr/sbin/" };
+    char path[NB_USBROLE_PATHMAX];
+    for (unsigned i = 0; i < sizeof dirs / sizeof *dirs; i++) {
+        int n = snprintf(path, sizeof path, "%s%s", dirs[i], argv[0]);
+        if (n < 0 || (size_t)n >= sizeof path) return -1;
         pid_t p = fork();
-        if (p == 0) { execl(paths[i], "mount", "-o", opt, NB_USBROLE_BOOT, (char *)0); _exit(127); }
+        if (p == 0) { execv(path, (char *const *)argv); _exit(127); }
         if (p < 0) return -1;
         int st = 0;
         while (waitpid(p, &st, 0) < 0)
             if (errno != EINTR) return -1;
         if (WIFEXITED(st) && WEXITSTATUS(st) == 0) return 0;
-        if (!WIFEXITED(st) || WEXITSTATUS(st) != 127) return -1;   /* mount ran and failed */
+        if (!WIFEXITED(st) || WEXITSTATUS(st) != 127) return -1;   /* the tool ran and failed */
     }
     return -1;
+}
+
+/* mount -o remount,rw|ro /boot, as pi-access.md does by hand; 0 ok. A failure fails the set before the file is
+ * touched. */
+static int remount_boot(const char *opt)
+{
+    const char *const argv[] = { "mount", "-o", opt, NB_USBROLE_BOOT, NULL };
+    return g_tool(argv);
 }
 
 int nb_usbrole_set(int role)
@@ -236,13 +253,23 @@ int nb_usbrole_set(int role)
 
 int nb_usbrole_reboot_due(void) { return g_pending && now_ms() >= g_deadline; }
 
-void nb_usbrole_reboot(void)
+int nb_usbrole_reboot(void)
 {
+    static const char *const argv[] = { "reboot", NULL };
     g_pending = 0;
     sync();
+    if (g_tool(argv) == 0) return 0;     /* init stops the services, unmounts and reboots: this process included */
 #if defined(__linux__)
-    reboot(RB_AUTOBOOT);
+    if (g_tool == run_tool) reboot(RB_AUTOBOOT);   /* no reboot command: at once, after the sync above */
 #endif
+    return -1;
+}
+
+int nb_usbcard_driver(void)
+{
+    static const char *const argv[] = { "modprobe", "-q", "snd-usb-audio", NULL };
+    if (access(g_port, F_OK) != 0) return 0;
+    return g_tool(argv) == 0 ? 1 : -1;
 }
 
 void nb_usbrole_reboot_delay(unsigned ms) { g_delay_ms = ms; }
@@ -251,8 +278,12 @@ void nb_usbrole_file(const char *path) { g_file = path ? path : NB_USBROLE_CFG; 
 
 void nb_usbrole_remount(int (*fn)(const char *opt)) { g_remount = fn ? fn : remount_boot; }
 
+void nb_usbrole_tool(int (*fn)(const char *const argv[])) { g_tool = fn ? fn : run_tool; }
+
+void nb_usbcard_port(const char *path) { g_port = path ? path : NB_USBCARD_PORT; }
+
 void nb_usbrole_reset(void)
 {
     g_boot = -1; g_cfg = -1; g_pending = 0; g_deadline = 0; g_delay_ms = 1000;
-    g_file = NB_USBROLE_CFG; g_remount = remount_boot;
+    g_file = NB_USBROLE_CFG; g_remount = remount_boot; g_tool = run_tool; g_port = NB_USBCARD_PORT;
 }

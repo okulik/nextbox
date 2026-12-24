@@ -577,8 +577,8 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     log_ts("audio released");
     if (nb_usbrole_reboot_due()) {
         log_ts("usb role flip: rebooting the Pi to apply the new port role");
-        nb_usbrole_reboot();               /* sync + reboot(2); returns only when the reboot failed */
-        log_ts("usb role flip: reboot failed, continuing with the config written");
+        if (nb_usbrole_reboot() != 0)      /* the reboot command: the shutdown then stops this process too */
+            log_ts("usb role flip: reboot failed, continuing with the config written");
     }
     return rc;
 }
@@ -695,6 +695,13 @@ int main(int argc, char **argv)
     if (r) return r == 1 ? 0 : 2;
     if (take_one_lock(&o)) return 4;
     g_eng = o.eng;
+    /* a USB sound card on the port (a stock Pi runs it as a host): its driver, before any audio opens, so auto
+     * finds it (piusb.c); once, on this thread, before the audio thread exists */
+    if (!strcmp(o.dev, AUDIO_DEV_AUTO)) {
+        int card = nb_usbcard_driver();
+        if (card) log_ts(card > 0 ? "usb: a device on the port, snd-usb-audio loaded"
+                                  : "usb: a device on the port, but modprobe snd-usb-audio failed");
+    }
     return o.demo ? run_demo(&o) : run_attach(&o);
 }
 #endif
