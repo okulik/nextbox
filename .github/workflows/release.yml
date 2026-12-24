@@ -26,9 +26,15 @@ jobs:
       - uses: ./.github/actions/pi-image
       # RELEASE_TAG makes the build refuse a VERSION that is not the tag.
       - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
+      # The notes: the release's section of CHANGELOG.md (make release checked it is there), then SUPPORTED.md
+      - run: |
+          mkdir -p build
+          { echo "# What's new in $GITHUB_REF_NAME"; echo
+            python3 platform/tools/changelog.py notes CHANGELOG.md "$GITHUB_REF_NAME"; echo
+            cat SUPPORTED.md; } > build/release-notes.md
       # A draft: the owner reads it and publishes it.
       - run: >-
           gh release create "$GITHUB_REF_NAME" dist/*
-          --draft --verify-tag --title "nextbox $GITHUB_REF_NAME" --notes-file SUPPORTED.md
+          --draft --verify-tag --title "nextbox $GITHUB_REF_NAME" --notes-file build/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

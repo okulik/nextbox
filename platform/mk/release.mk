@@ -17,7 +17,9 @@
 #   NB_RELEASE_FILES_DIR  the folder on the Next card they are for (nbpl.h: the files part)
 #
 # make release         refuses a dirty tree (git status --porcelain, submodules included) unless ALLOW_DIRTY=1, and
-#                      with RELEASE_TAG set a VERSION that differs; builds nextboxd (make pi) and the app with this
+#                      with RELEASE_TAG set a VERSION that differs, or a changelog (NB_CHANGELOG, when the repo has
+#                      one) whose newest section is not RELEASE_TAG with a date (tools/changelog.py check); builds
+#                      nextboxd (make pi) and the app with this
 #                      run's VERSION, in parallel; writes $(DIST)/<name>.nex (verified as it is packed),
 #                      <name>.nex.sha256, nextbox-<version>-source.tar.gz (tools/srcarchive.py: under
 #                      nextbox-<version>/) and SUPPORTED.md, then makes the NB_RELEASE_EXTRA goals; then
@@ -28,6 +30,7 @@
 #                      then runs NB_RELEASE_CHECKS. `make release release-broken` runs the two in order, so the
 #                      checks of the second see both files.
 NB_SUPPORTED ?= SUPPORTED.md
+NB_CHANGELOG ?= CHANGELOG.md
 NBPACK       := python3 $(NB_TOOLS)/nxdev/nbpack.py
 NB_RELEASE_NEX = $(DIST)/$(NB_RELEASE_NAME).nex
 NB_BROKEN_NEX  = $(DIST)-test/$(NB_RELEASE_NAME)-broken.nex
@@ -87,6 +90,9 @@ release: $(NB_RELEASE_FILES)
 	  echo "make release: the tree is dirty (above): commit first, or ALLOW_DIRTY=1 for a test build"; exit 1; fi
 	@if [ -n "$(RELEASE_TAG)" ] && [ "$(RELEASE_TAG)" != "$(VERSION)" ]; then \
 	  echo "make release: VERSION $(VERSION) is not RELEASE_TAG $(RELEASE_TAG)"; exit 1; fi
+	@if [ -n "$(RELEASE_TAG)" ] && [ -f "$(NB_CHANGELOG)" ]; then \
+	  python3 $(NB_TOOLS)/changelog.py check $(NB_CHANGELOG) $(RELEASE_TAG) || \
+	  { echo "make release: head the changes ## $(RELEASE_TAG) (YYYY-MM-DD) in $(NB_CHANGELOG), tag again"; exit 1; }; fi
 	+$(NB_RELEASE_BUILD)
 	@mkdir -p $(DIST)
 	rm -f $(NB_RELEASE_NEX) $(NB_RELEASE_NEX).sha256 $(DIST)/nextbox-*-source.tar.gz $(DIST)/SUPPORTED.md
