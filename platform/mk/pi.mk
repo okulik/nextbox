@@ -27,14 +27,14 @@ endif
 
 # DAEMON_SRC is the daemon with no engine; each variant adds its engines and its table.
 DAEMON_SRC := $(addprefix $(PSRC)/,nextboxd.c nbopts.c onelock.c stats.c mailbox.c link_spi.c link_loopback.c \
-  link_dzrp.c spilock.c spidev.c pidbg.c) $(PROTO)/crc32.c
+  link_dzrp.c spilock.c spidev.c pidbg.c piusb.c) $(PROTO)/crc32.c
 DAEMON_DEP := $(DAEMON_SRC) $(wildcard $(PSRC)/*.h) $(PROTO)/nbnx.h $(PROTO)/crc32.h
 
 # The platform's Pi tests (nb_host_tests, defs.mk), in their run order. test_attach: the daemon's attach mode with no
 # main (NB_NO_MAIN), on a loopback link, testeng and null audio.
 PI_TESTS := stats:src/stats.c pidbg:src/pidbg.c \
   mailbox:src/mailbox.c,src/link_loopback.c,src/spilock.c,../proto/crc32.c \
-  link_dzrp:src/link_dzrp.c evq cmdq gov audio_pick:src/audio_pick.c \
+  link_dzrp:src/link_dzrp.c evq cmdq gov audio_pick:src/audio_pick.c piusb:src/piusb.c \
   opts:src/nbopts.c,tests/testeng.c onelock:src/onelock.c \
   attach:$(subst $(nb_space),$(nb_comma),$(abspath $(DAEMON_SRC))),src/audio_null.c,tests/testeng.c
 PI_TESTS_DIR := $(NB_PLATFORM)/pi
