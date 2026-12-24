@@ -6,8 +6,8 @@ weight: 9
 # Settings
 
 HOME holds Nextbox's settings: the colours of the screens, the resonance of the track filters, and two settings for
-editing notes and drums. Its last tab opens ABOUT. The settings belong to Nextbox, not to a song: they stay the same
-whatever song you open.
+editing notes and drums. Its last tab holds PI USB, the role of the Pi's USB port, and ABOUT. The settings belong to
+Nextbox, not to a song: they stay the same whatever song you open.
 
 ## HOME
 
@@ -27,6 +27,7 @@ HOME has four tabs, SCREEN, AUDIO, SEQ and SYSTEM, each with one or two rows:
 | AUDIO | VOL | 0 to 100, in steps of 5 | 100 |
 | SEQ | STEP ADVANCE | ON, OFF | ON |
 | SEQ | DRUM PREVIEW | ON, OFF | OFF |
+| SYSTEM | PI USB | LINK, CARD | LINK |
 | SYSTEM | ABOUT | opens ABOUT | |
 
 The keys, as the two lines at the bottom list them:
@@ -40,7 +41,8 @@ The keys, as the two lines at the bottom list them:
 The piano keys play no notes on HOME, and the tempo keys pick the tab in place of the tempo.
 
 Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the music
-is stopped, whatever song is open, so they come back at the next start. After a card error (`NO CARD`) leaves the song
+is stopped, whatever song is open, so they come back at the next start. PI USB is not one of them: its role is the
+Pi's boot config, which the row reads live (below). After a card error (`NO CARD`) leaves the song
 without a name (the header shows none), the write waits until the song has a name again, after a save, say. The autosave time is on SAVE's
 FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
 
@@ -106,6 +108,28 @@ DRUM PREVIEW lets you hear the drums as you pick them:
 - OFF: picking makes no sound; the pads still play.
 
 `RIGHT` sets ON and `LEFT` sets OFF.
+
+## PI USB
+
+PI USB sets the role of the Pi's USB port — the one port the Pi Zero has, which the Next wires to its own USB
+socket:
+
+- LINK: the port is a USB peripheral, the Ethernet gadget that links the Next to a Mac. This is the role a fresh
+  install has, and the one the Mac link needs;
+- CARD: the port is a USB host, so a USB sound card plugged into the socket works, and nextboxd plays through it
+  (its output device is `auto`, which prefers a card) at the full 16 bits, through the card's own output, instead
+  of the Next's audio jack and HDMI. The Mac link is down while the port is a host: one role or the other, never
+  both.
+
+`RIGHT` sets CARD and `LEFT` sets LINK. The row shows the role the Pi's boot config holds, read live, so it names
+what the next boot of the Pi will use; `?` means the config could not be read.
+
+The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: turning the dial writes it and reboots the Pi to
+apply it. The music stops while the Pi reboots — about two minutes — and the song the Pi holds in its memory is
+lost with the reboot, so save it first ([chapter 8](08-songs-and-files.md)); the file on the card is safe, and OPEN
+brings it back. Nextbox starts nextboxd again by itself once the Pi is back: the bottom line shows the `PI:` lines
+of the launch, and `NO PI` until it connects. `ENTER` on TRACKS still starts the connection by hand, as
+[chapter 10](10-troubleshooting.md) describes.
 
 ## ABOUT
 

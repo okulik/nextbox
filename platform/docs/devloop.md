@@ -70,7 +70,9 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
   has no integrity check.
 - **Audio from the Pi** goes into the Next's mixer, so it reaches the 3.5 mm jack, the internal speaker and HDMI,
   as the Next's own sound does: see "The sound path" below. A USB sound card on the Pi plays instead, at the full
-  16 bits, through the card's own output.
+  16 bits, through the card's own output. The card needs the port as a host: the HOME row PI USB (SYSTEM tab)
+  flips the role and reboots the Pi (pi-access.md) — and the Mac link is down while it is a host, so flip back to
+  LINK before `ssh nextpi` or `make run-pi`.
 - Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without agreeing it first with whoever looks after the Pi.
 
 ## The sound path
