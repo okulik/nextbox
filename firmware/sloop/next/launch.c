@@ -107,7 +107,7 @@ static void l_begin(void)
     nbb_begin();
 }
 
-/* The retry of ENTER (launch_enter) and of the PI USB flip (launch_bg): the launch nbb holds begins again in the
+/* The retry of ENTER (launch_enter) and of the DEV MODE flip (launch_bg): the launch nbb holds begins again in the
  * background (LV_START); after an install that ended done, a start of the installed pair */
 static void l_retry(void)
 {
@@ -259,7 +259,7 @@ static void l_warn(void)
 uint8_t launch_bg(uint8_t filebusy)
 {
     l_attached(app_link.pi_ok);
-    /* The PI USB flip (applink.h): the frames since its step was sent, counted here, in the code that runs every
+    /* The DEV MODE flip (applink.h): the frames since its step was sent, counted here, in the code that runs every
      * frame with the launch (the install screens never see a flip: HOME needs an attach first). A re-attach
      * clears it (nextboxd is back), and so does a flip that never took the Pi down: no NO PI within
      * AL_FLIP_GIVEUP frames (the set failed or changed nothing) */
@@ -294,7 +294,7 @@ uint8_t launch_bg(uint8_t filebusy)
             return LV.tag;
         }
         if (!app_link.pi_ok && app_link.usb_flip && app_link.nopi)
-            /* the PI USB flip: the Pi is gone and no attempt runs. Retag as the wait goes on (a ring cell every
+            /* the DEV MODE flip: the Pi is gone and no attempt runs. Retag as the wait goes on (a ring cell every
              * 512 frames) so the ring of lscreen.c fills; the launch texts take over when an attempt runs */
             return (uint8_t)(2 + (app_link.usb_flip >> 9));
         return app_link.nopi;

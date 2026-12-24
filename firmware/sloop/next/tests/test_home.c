@@ -20,7 +20,7 @@
 #include "nb_release.h"
 #define HM_TLOGO (256 - NB_LOGO_NT)              /* home.c: the logo ends at tile 255 */
 
-/* What kbd.asm owns on the Next (keys.c: the key modes); kbd_st and kbd_ticks feed the PI USB hold (home.c) */
+/* What kbd.asm owns on the Next (keys.c: the key modes); kbd_st and kbd_ticks feed the DEV MODE hold (home.c) */
 volatile uint16_t kbd_ticks;
 volatile uint8_t kbd_st[2 * KBD_ROWS];
 uint8_t kbd_track, kbd_base = 48, kbd_flags = KBD_F_NOTES;
@@ -368,7 +368,7 @@ static void draw(uint8_t full)
     home_tab_draw(&v, 0, full);
 }
 
-/* The key k held down / let go in kbd_st (kbd.h kbd_held): the PI USB hold polls the step keys (home.c usb_down) */
+/* The key k held down / let go in kbd_st (kbd.h kbd_held): the DEV MODE hold polls the step keys (home.c usb_down) */
 static void held(uint8_t k)
 {
     kbd_st[2 * (k >> 3) + 1] |= (uint8_t)(1 << (k & 7));
@@ -518,45 +518,48 @@ static void test_row_step_sends_page_cmd(void)
     CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS && sent_n == 0);
 }
 
-/* HOME with the PI USB row of the Pi image (sloop_page.c: SYSTEM place 1, SLG_HOME_USB) posted over the standard
- * one */
-static void live_usb(void)
+/* HOME with the DEV MODE row of the Pi image (sloop_page.c: SYSTEM place 1, SLG_HOME_USB) posted over the standard
+ * one, its value v (OFF: the stock host port, USB audio; ON: the link to a development computer) */
+static void live_usb(const char *v)
 {
     live();
-    row(3, 1, "PI USB", "LINK", 0);
+    row(3, 1, "DEV MODE", v, 0);
     post();
     draw(0);
     sent_n = 0;
 }
 
-/* The PI USB row holds to confirm (home.c usb_key, as DELETE clears a track with hold.h): the press starts the
- * ring over row 0 and sends nothing; 2 s held (HOLD_DONE) sends the step and marks the flip (applink.h, launch.c
- * launch_bg), once, however long the key stays down; let go earlier cancels, any other key cancels (and does its
- * own job), a fresh press starts a new hold, a repeat never starts or restarts one. The direction is the step key
- * still held at 2 s (LEFT back, RIGHT or 0 on). A step that does not go out (the ring full) marks nothing. Any
- * other row steps at once, marks nothing, shows no ring */
+#define RING_ON  "DEV MODE ON: USB AUDIO OFF. REBOOT THE PI?  "
+#define RING_OFF "DEV MODE OFF: USB AUDIO ON. REBOOT THE PI?  "
+
+/* The DEV MODE row holds to confirm (home.c usb_key, as DELETE clears a track with hold.h): the press picks the
+ * direction (RIGHT or 0 ON, LEFT OFF), and the ring over row 0 says what it does to USB audio; a press toward the
+ * value the row shows already does nothing. 2 s held (HOLD_DONE) sends the step and marks the flip (applink.h,
+ * launch.c launch_bg), once, however long the key stays down; let go earlier cancels, any other key cancels (and
+ * does its own job), a fresh press starts a new hold, a repeat never starts or restarts one. A step that does not
+ * go out (the ring full) marks nothing. Any other row steps at once, marks nothing, shows no ring */
 static void test_usb_row_marks_the_flip(void)
 {
     act_t a;
 
-    live_usb();
+    live_usb("OFF");
     key(ACT_TEMPO, -1);                           /* the SYSTEM tab, on ABOUT */
-    CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row, under ABOUT */
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the DEV MODE row, under ABOUT */
     sent_n = 0;
     kbd_ticks = 1000;                             /* the press at a known tick */
     held(KC_RIGHT);                               /* RIGHT held from the press on */
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);   /* the press starts the ring */
     draw(0);                                      /* the ring, empty (the tick has not moved since the press) */
-    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [-------------]"));
+    CHECK(at(1, LC_BAR_Y, RING_ON "[-------------]"));
     frames(50);                                   /* 1000 ms: 6 cells filled, nothing sent */
     CHECK(sent_n == 0);
-    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [\x7f\x7f\x7f\x7f\x7f\x7f-------]"));
+    CHECK(at(1, LC_BAR_Y, RING_ON "[\x7f\x7f\x7f\x7f\x7f\x7f-------]"));
     a.k = ACT_DIAL_CHANGE;                        /* a repeat of the held key: not a fresh press, no restart */
     a.arg = 1;
     CHECK(home_tab_key(a, 1) == 1 && sent_n == 0);
     frames(49);                                   /* 1980 ms from the press: not yet 2 s (a restart would push it) */
     CHECK(sent_n == 0 && app_link.usb_flip == 0);
-    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f]"));
+    CHECK(at(1, LC_BAR_Y, RING_ON "[\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f]"));
     frames(1);                                    /* 2000 ms: HOLD_DONE */
     CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
     CHECK(app_link.usb_flip == 1 && app_link.flip_at == 0);
@@ -574,7 +577,7 @@ static void test_usb_row_marks_the_flip(void)
     frames(10);                                   /* 200 ms: let go while a tap (before 0.7 s) */
     let_go(KC_RIGHT);
     frames(1);
-    CHECK(sent_n == 0 && !at(1, LC_BAR_Y, "REBOOT"));
+    CHECK(sent_n == 0 && !at(1, LC_BAR_Y, "DEV MODE ON"));
     frames(100);                                  /* past 2 s from the press: still nothing */
     CHECK(sent_n == 0 && app_link.usb_flip == 0);
     held(KC_RIGHT);
@@ -582,7 +585,7 @@ static void test_usb_row_marks_the_flip(void)
     frames(50);                                   /* 1000 ms: held (past 0.7 s) */
     let_go(KC_RIGHT);
     frames(1);                                    /* the release: HOLD_CANCEL, the ring goes */
-    CHECK(sent_n == 0 && !at(1, LC_BAR_Y, "REBOOT"));
+    CHECK(sent_n == 0 && !at(1, LC_BAR_Y, "DEV MODE ON"));
     frames(60);                                   /* past 2 s from the press: still nothing */
     CHECK(sent_n == 0 && app_link.usb_flip == 0);
 
@@ -595,10 +598,10 @@ static void test_usb_row_marks_the_flip(void)
     a.arg = 1;
     CHECK(home_tab_key(a, 1) == 1 && sent_n == 0);   /* a repeat: no hold starts again */
     frames(100);                                  /* past 2 s from the press: nothing goes out */
-    CHECK(sent_n == 0 && app_link.usb_flip == 0 && !at(1, LC_BAR_Y, "REBOOT"));
+    CHECK(sent_n == 0 && app_link.usb_flip == 0 && !at(1, LC_BAR_Y, "DEV MODE ON"));
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* a fresh press: a new hold */
     draw(0);
-    CHECK(at(1, LC_BAR_Y, "REBOOT THE PI?  KEEP HOLDING  [-------------]"));   /* the ring empty again */
+    CHECK(at(1, LC_BAR_Y, RING_ON "[-------------]"));   /* the ring empty again */
     frames(99);                                   /* the whole 2 s again */
     CHECK(sent_n == 0);
     frames(1);
@@ -606,22 +609,60 @@ static void test_usb_row_marks_the_flip(void)
     let_go(KC_RIGHT);
     frames(1);
 
-    /* the direction is the step key still held at 2 s: LEFT back, and 0 (ACT_OCT_UP) holds too, stepping on */
+    /* toward the value shown already: nothing (OFF, LEFT); 0 holds ON as RIGHT does */
     app_link.usb_flip = 0;
     sent_n = 0;
     held(KC_LEFT);
-    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);  /* the press (its arg is not the direction) */
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);
+    draw(0);
+    CHECK(!at(1, LC_BAR_Y, "DEV MODE"));
+    frames(100);
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
+    let_go(KC_LEFT);
+    frames(1);
+    held(KC_0);
+    CHECK(key(ACT_OCT_UP, 1) == 1 && sent_n == 0);
+    draw(0);
+    CHECK(at(1, LC_BAR_Y, RING_ON "[-------------]"));
+    frames(100);
+    CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
+    let_go(KC_0);
+    frames(1);
+
+    /* the row ON: LEFT holds OFF, and its ring says USB audio comes back; RIGHT and 0 do nothing; a press toward
+     * the value shown cancels a running hold */
+    live_usb("ON");
+    key(ACT_TEMPO, -1);
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);
+    app_link.usb_flip = 0;
+    sent_n = 0;
+    held(KC_LEFT);
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);
+    draw(0);
+    CHECK(at(1, LC_BAR_Y, RING_OFF "[-------------]"));
     frames(100);
     CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 0xFF) && app_link.usb_flip == 1);
     let_go(KC_LEFT);
     frames(1);
     app_link.usb_flip = 0;
     sent_n = 0;
-    held(KC_0);
-    CHECK(key(ACT_OCT_UP, 1) == 1 && sent_n == 0);
+    held(KC_RIGHT);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && key(ACT_OCT_UP, 1) == 1 && sent_n == 0);
     frames(100);
-    CHECK(sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
-    let_go(KC_0);
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
+    let_go(KC_RIGHT);
+    frames(1);
+    held(KC_LEFT);
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1);         /* a hold OFF */
+    frames(30);
+    held(KC_RIGHT);
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1);          /* RIGHT pressed too: toward ON, shown already: the hold goes */
+    draw(0);
+    CHECK(!at(1, LC_BAR_Y, "DEV MODE"));
+    frames(100);
+    CHECK(sent_n == 0 && app_link.usb_flip == 0);
+    let_go(KC_LEFT);
+    let_go(KC_RIGHT);
     frames(1);
 
     /* any other row steps at once, marks nothing, shows no ring */
@@ -630,22 +671,22 @@ static void test_usb_row_marks_the_flip(void)
     sent_n = 0;
     CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, 0, 1) && app_link.usb_flip == 0);
     draw(0);
-    CHECK(!at(1, LC_BAR_Y, "REBOOT"));
+    CHECK(!at(1, LC_BAR_Y, "DEV MODE"));
     frames(120);                                  /* no hold runs: nothing else goes out */
     CHECK(sent_n == 1);
 
     /* the ring full: the confirmed step goes nowhere, no flip marked */
     key(ACT_TEMPO, -1);                           /* SYSTEM again, on ABOUT */
-    CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row */
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the DEV MODE row */
     sent_n = 0;
     app_link.usb_flip = 0;
     app_link.send = cap_full;
-    held(KC_RIGHT);
-    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0);   /* the press starts the hold */
+    held(KC_LEFT);
+    CHECK(key(ACT_DIAL_CHANGE, -1) == 1 && sent_n == 0);  /* the press starts the hold (ON shown: LEFT holds) */
     frames(100);                                  /* 2 s: HOLD_DONE, the send refused */
     CHECK(sent_n == 0 && app_link.usb_flip == 0);
     app_link.send = cap;
-    let_go(KC_RIGHT);
+    let_go(KC_LEFT);
     frames(1);
 }
 

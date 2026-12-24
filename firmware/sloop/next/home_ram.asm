@@ -10,8 +10,8 @@
 ;   mapcheck keeps under HM_RAM (15,360 bytes; pg_fetch maps the bulk page into slot 6): home_img (600 bytes, where
 ;   pg_fetch copies bulk slot 4: the image of HOME is 8 + 4 x 144 = 584), home_line (80 cells of tile and style) and
 ;   home_seq (the seq of pg_fetch, which also reads and writes it with the bulk page in slot 6) and home_ring (the
-;   ring of the PI USB hold, 46 bytes). They need no start value: home.c fills each before it reads it (home_open
-;   zeroes home_seq). 0xFC00 + 807 = 0xFF27.
+;   ring of the DEV MODE hold, 60 bytes). They need no start value: home.c fills each before it reads it (home_open
+;   zeroes home_seq). 0xFC00 + 821 = 0xFF35.
 ; No apostrophes in this file.
 
     SECTION BANK_34
@@ -22,7 +22,7 @@
     PUBLIC _home_ring
 
 _home_ram:
-    defs 40
+    defs 42
 
     defc HM_RAM = 0xFC00
     defc _home_img = HM_RAM

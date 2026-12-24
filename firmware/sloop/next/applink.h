@@ -28,7 +28,7 @@
 
 #define AL_NOPI_FRAMES 150        /* 3 s of 20 ms frames */
 
-/* The PI USB flip (home.c step on SLG_HOME_USB, proto/sloop_page.h): the Pi reboots to apply the new port role
+/* The DEV MODE flip (home.c step on SLG_HOME_USB, proto/sloop_page.h): the Pi reboots to apply the new port role
  * (platform/pi/src/piusb.c), nextboxd goes with it and the app shows NO PI. usb_flip counts the frames since the
  * step was sent (0: no flip pending) and flip_at holds usb_flip at the last launch attempt; home.c zeroes both
  * with each flip. The counting, the clears and the due check are launch.c launch_bg, which runs every frame with
@@ -64,7 +64,7 @@ typedef struct {
     hold_t   del;                 /* DELETE */
     uint8_t  del_undo;            /* the tap deleted a note on NOTES: SLC_UNDO at the ring */
     uint8_t  del_trk;             /* the track at the press */
-    uint16_t usb_flip;            /* the PI USB flip: frames since its step was sent (0: none pending) */
+    uint16_t usb_flip;            /* the DEV MODE flip: frames since its step was sent (0: none pending) */
     uint16_t flip_at;             /* usb_flip at the last launch attempt (home.c zeroes it with each flip) */
 } al_t;
 

@@ -22,7 +22,7 @@
 #include "scr.h"
 #include "layout.h"
 #include "applink.h"
-#include "hold.h"                 /* the PI USB hold: hold_tick, the ring of hold_text (DELETE clears a track) */
+#include "hold.h"                 /* the DEV MODE hold: hold_tick, the ring of hold_text (DELETE clears a track) */
 #include "kbd.h"                  /* kbd_held, kbd_ticks: the hold knows when the key is let go */
 #include "screens.h"              /* app_link, app_screen (cards.h) */
 #include "theme.h"
@@ -46,10 +46,14 @@ void host_nr(uint8_t reg, uint8_t val);
 
 #define MSG_FRAMES 75             /* 1.5 s: a message over row 0 (pages.c) */
 
-/* The ring of the PI USB hold, as the DELETE ring of hold.c (hold_text): the words, then the fill cells in
- * brackets, HOLD_STEPS of them, a solid square (HOLD_CH_FULL) for each filled, a dash (HOLD_CH_TOGO) the rest */
-#define HM_USB_TXT_BAR 31         /* the first fill cell of HM_USB_RING */
-static const char HM_USB_RING[HOLD_TEXT_LEN + 1] = "REBOOT THE PI?  KEEP HOLDING  [-------------]";
+/* The ring of the DEV MODE hold, as the DELETE ring of hold.c (hold_text): the words, which say what the switch
+ * does to USB audio (ON: the Pi port links to a development computer, so no USB sound card plays), then the fill
+ * cells in brackets, HOLD_STEPS of them, a solid square (HOLD_CH_FULL) for each filled, a dash (HOLD_CH_TOGO) the
+ * rest */
+#define HM_USB_RING_LEN 59
+#define HM_USB_TXT_BAR  45        /* the first fill cell of both */
+static const char HM_USB_ON[HM_USB_RING_LEN + 1] = "DEV MODE ON: USB AUDIO OFF. REBOOT THE PI?  [-------------]";
+static const char HM_USB_OFF[HM_USB_RING_LEN + 1] = "DEV MODE OFF: USB AUDIO ON. REBOOT THE PI?  [-------------]";
 #define HM_IMG_MAX 600            /* home_img: the image of HOME is SLG_CARD(4), 584 bytes */
 #define HM_TABS 4                 /* tabs on the tab line at most */
 #define AB_RULE_Y 12              /* ABOUT: the rule between the project and SLOOP */
@@ -72,27 +76,28 @@ typedef struct {
     uint8_t tch[HM_NTALL];        /* and which */
     uint8_t bare;                 /* the screen was drawn before an image: the next image draws in full */
     uint8_t tiles;                /* whose tiles are defined: 1 HOME, 2 ABOUT, 0 another screen (home_leave) */
-    hold_t h;                     /* the PI USB hold (usb_key): 2 s held sends the step, let go cancels */
+    hold_t h;                     /* the DEV MODE hold (usb_key): 2 s held sends the step, let go cancels */
+    int8_t hdir;                  /* its direction, from the press: 1 ON, -1 OFF */
 } hm_t;
 /* The image (home_img, where pg_fetch copies), the line being made (home_line: 80 cells of tile and style), the
- * seq of pg_fetch (home_seq, outside slot 6 as pg_fetch wants) and the ring of the PI USB hold shown over row 0
+ * seq of pg_fetch (home_seq, outside slot 6 as pg_fetch wants) and the ring of the DEV MODE hold shown over row 0
  * (home_ring, from HM_USB_RING): on the Next in the second page of bank 34, slot 7 (home_ram.asm). Only home.c
  * draws home_ring (home_help keeps the pointer for its own row 0), so it needs no resident copy. */
 #ifdef __SDCC
-#define HOME_RAM 40               /* the bytes of home_ram in home_ram.asm: at least sizeof (hm_t), checked here */
+#define HOME_RAM 42               /* the bytes of home_ram in home_ram.asm: at least sizeof (hm_t), checked here */
 typedef char hm_fits[sizeof(hm_t) <= HOME_RAM ? 1 : -1];
 extern hm_t home_ram;
 extern uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
-extern char home_ring[HOLD_TEXT_LEN + 1];
+extern char home_ring[HM_USB_RING_LEN + 1];
 #else
 static hm_t home_ram;
 static uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
-static char home_ring[HOLD_TEXT_LEN + 1];
+static char home_ring[HM_USB_RING_LEN + 1];
 #endif
 #define S home_ram
 #define L home_line
 
-/* The PI USB hold (usb_key and below), called from home_tab_draw before their definitions */
+/* The DEV MODE hold (usb_key and below), called from home_tab_draw before their definitions */
 static uint16_t hm_now(void);
 static uint8_t usb_down(void);
 static void usb_ring(uint8_t n);
@@ -580,7 +585,7 @@ void home_tab_draw(const sl_view_t *v, sl_diff_t diff, uint8_t full)
         S.dirty = 1;
     }
     if (S.h.stage) {
-        /* the PI USB hold, once a frame (hold.h: a call per key change and at least one a frame) */
+        /* the DEV MODE hold, once a frame (hold.h: a call per key change and at least one a frame) */
         uint8_t e = hold_tick(&S.h, usb_down(), hm_now());
         if (e == HOLD_DONE) {
             usb_send();
@@ -642,7 +647,7 @@ static uint16_t hm_now(void)
     return t;
 }
 
-/* 1 when a step key (LEFT, RIGHT, 0) is held now: the PI USB hold continues while one is (kbd.h kbd_held) */
+/* 1 when a step key (LEFT, RIGHT, 0) is held now: the DEV MODE hold continues while one is (kbd.h kbd_held) */
 static uint8_t usb_down(void)
 {
     return (uint8_t)(((kbd_held(KC_RIGHT >> 3) >> (KC_RIGHT & 7)) & 1)
@@ -650,12 +655,13 @@ static uint8_t usb_down(void)
                    | ((kbd_held(KC_0 >> 3) >> (KC_0 & 7)) & 1));
 }
 
-/* The ring with n cells filled, shown over row 0 (home_help refreshes its time on every fill) */
+/* The ring of the direction held with n cells filled, shown over row 0 (home_help refreshes its time on every
+ * fill) */
 static void usb_ring(uint8_t n)
 {
     uint8_t i;
 
-    memcpy(home_ring, HM_USB_RING, sizeof HM_USB_RING);
+    memcpy(home_ring, S.hdir > 0 ? HM_USB_ON : HM_USB_OFF, HM_USB_RING_LEN + 1);
     for (i = 0; i < n && i < HOLD_STEPS; i++)
         home_ring[HM_USB_TXT_BAR + i] = HOLD_CH_FULL;
     home_help(home_ring);
@@ -668,17 +674,16 @@ static void usb_ring_off(void)
     S.dirty = 1;
 }
 
-/* HOLD_DONE (2 s held): the step goes out, the direction of the key still held (LEFT back, RIGHT or 0 on), and
- * the flip is marked (applink.h): the Pi reboots to apply the new port role, and the launch begins again on its
- * own once the Pi is back (launch.c launch_bg); ENTER still retries by hand */
+/* HOLD_DONE (2 s held): the step goes out in the direction of the press, and the flip is marked (applink.h): the
+ * Pi reboots to apply the new port role, and the launch begins again on its own once the Pi is back (launch.c
+ * launch_bg); ENTER still retries by hand */
 static void usb_send(void)
 {
     uint8_t a[5];
-    int8_t dir = (kbd_held(KC_LEFT >> 3) >> (KC_LEFT & 7)) & 1 ? -1 : 1;
 
     a[0] = SLG_B_HOME;
     a[1] = (uint8_t)(4 * S.tab + S.row);
-    a[2] = dir > 0 ? 1 : 0xFF;
+    a[2] = S.hdir > 0 ? 1 : 0xFF;
     a[3] = a[4] = 0;
     if (app_link.send(SLC_PAGE, a)) {
         app_link.usb_flip = 1;
@@ -686,26 +691,33 @@ static void usb_send(void)
     }
 }
 
-/* LEFT, RIGHT, 0 on the PI USB row: hold to confirm, as DELETE clears a track (hold.h) — the press starts the
- * ring over row 0, 2 s held (HOLD_DONE) sends the step, let go earlier cancels. A fresh press while holding
- * starts the hold again; a repeat never starts or restarts one (a running hold is driven by the frame tick of
- * home_tab_draw, a canceled one stays canceled until a fresh press). 1 when the key was the hold key, 0 when the
- * row is not PI USB (the caller steps it as usual) */
+/* LEFT, RIGHT, 0 on the DEV MODE row: hold to confirm, as DELETE clears a track (hold.h). The press picks the
+ * direction (LEFT OFF, RIGHT or 0 ON) and starts the ring over row 0, which says what the switch does to USB audio;
+ * 2 s held (HOLD_DONE) sends the step, let go earlier cancels. A press toward the value shown already does nothing
+ * (and cancels a running hold). A fresh press while holding starts the hold again; a repeat never starts or
+ * restarts one (a running hold is driven by the frame tick of home_tab_draw, a canceled one stays canceled until a
+ * fresh press). 1 when the key was the hold key, 0 when the row is not DEV MODE (the caller steps it as usual) */
 static uint8_t usb_key(act_t a, uint8_t rep)
 {
-    (void)a;
+    int8_t dir;
+
     if (!is_row(S.row) || (uint8_t)(4 * S.tab + S.row) != SLG_HOME_USB)
-        return 0;                             /* (a stock Pi sends no PI USB row: is_row) */
+        return 0;                             /* (the emulator sends no DEV MODE row: is_row) */
     if (rep)
         return 1;                             /* a repeat: never a press of the hold */
-    if (S.h.stage)
-        memset(&S.h, 0, sizeof S.h);          /* a fresh press while holding: the hold starts again */
+    dir = a.k == ACT_DIAL_CHANGE && (int8_t)a.arg < 0 ? -1 : 1;
+    memset(&S.h, 0, sizeof S.h);              /* a fresh press while holding: the hold starts again, or goes */
+    if ((val(S.row)[SLG_V_TEXT + 1] == 'N') == (dir > 0)) {   /* ON shown and ON pressed, or OFF and OFF */
+        usb_ring_off();
+        return 1;
+    }
+    S.hdir = dir;
     hold_tick(&S.h, 1, hm_now());             /* the press: HOLD_TAP, the ring appears empty */
     usb_ring(0);
     return 1;
 }
 
-/* LEFT, RIGHT, 0: one step of the row in use (SLC_PAGE, the sign), not on an action, not the PI USB row (usb_key
+/* LEFT, RIGHT, 0: one step of the row in use (SLC_PAGE, the sign), not on an action, not the DEV MODE row (usb_key
  * holds that one) */
 static void step(int8_t n)
 {
@@ -742,7 +754,7 @@ uint8_t home_tab_key(act_t a, uint8_t rep)
         }
     }
     if (S.h.stage && a.k != ACT_DIAL_CHANGE && a.k != ACT_OCT_UP) {
-        /* any key but a step key cancels the PI USB hold, and then does its own job (cards.c go_key) */
+        /* any key but a step key cancels the DEV MODE hold, and then does its own job (cards.c go_key) */
         hold_tick(&S.h, 0, hm_now());
         usb_ring_off();
     }
@@ -796,7 +808,7 @@ void home_status(const char *msg)
 
 void home_leave(void)
 {
-    memset(&S.h, 0, sizeof S.h);  /* leaving HOME cancels the PI USB hold */
+    memset(&S.h, 0, sizeof S.h);  /* leaving HOME cancels the DEV MODE hold */
     if (app_screen != SCREEN_HOME && app_screen != SCREEN_ABOUT)
         S.tiles = 0;              /* another screen defines its own tiles over these */
     if (!TH_SCREEN(app_screen))

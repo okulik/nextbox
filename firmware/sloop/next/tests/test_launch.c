@@ -583,7 +583,7 @@ static void test_enter_retries_when_not_connected(void)
     CHECK(lframe(0) >= 2 && frames > 0);             /* the launch text again */
 }
 
-/* The PI USB flip (applink.h): the Pi reboots to apply the new port role, so with the flip pending and the Pi gone
+/* The DEV MODE flip (applink.h): the Pi reboots to apply the new port role, so with the flip pending and the Pi gone
  * the launch begins again on its own at the first due (AL_FLIP_FIRST frames from the step), then every
  * AL_FLIP_EVERY from the last. launch_bg counts the frames (one a lframe here; al_frame belongs to main, not the
  * test) and clears the flip: a re-attach (nextboxd is back), or no NO PI within AL_FLIP_GIVEUP frames (the set
@@ -660,7 +660,7 @@ static void test_usb_flip_relaunches_on_its_own(void)
     CHECK(lframe(0) == 1 && begins == 0);
 }
 
-/* The ring of the PI USB flip in the status line (lscreen.c), as the DELETE ring (hold.h): while the flip is
+/* The ring of the DEV MODE flip in the status line (lscreen.c), as the DELETE ring (hold.h): while the flip is
  * pending and the Pi is gone and no attempt runs, launch_bg retags as the wait goes on (2 + the cells, a cell
  * every 512 frames) and the ring fills with solid squares; an attempt running shows the launch texts instead,
  * and the ring goes when the flip is cleared (the attach) */
