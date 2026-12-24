@@ -121,17 +121,25 @@ socket:
   of the Next's audio jack and HDMI. The Mac link is down while the port is a host: one role or the other, never
   both.
 
-`RIGHT` sets CARD and `LEFT` sets LINK, but the row asks first: the flip reboots the Pi, so the first turn shows
-`REBOOT THE PI? TURN AGAIN` over the title and sends nothing. A second turn the same way within 3 seconds sets it;
-any other key, a turn the other way, or the time cancels, and nothing changes. The row shows the role the Pi's boot
-config holds, read live, so it names what the next boot of the Pi will use; `?` means the config could not be read.
+`RIGHT` sets CARD and `LEFT` sets LINK, but the row asks first: the flip reboots the Pi, so the key is held, as
+`DELETE` is held to clear a track ([chapter 6](06-recording.md)). The press shows the question over the title and
+sends nothing:
 
-The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: a confirmed turn writes it and reboots the Pi to
+```
+REBOOT THE PI?  KEEP HOLDING  [-------------]
+```
+
+The ring fills as the hold goes on, and at 2 seconds the step goes out. The direction is the key still held then:
+`LEFT` sets LINK, `RIGHT` or `0` sets CARD. Let go earlier, or press any other key, and nothing changes. The row
+shows the role the Pi's boot config holds, read live, so it names what the next boot of the Pi will use; `?` means
+the config could not be read.
+
+The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: a confirmed hold writes it and reboots the Pi to
 apply it. The music stops while the Pi reboots — about two minutes — and the song the Pi holds in its memory is
 lost with the reboot, so save it first ([chapter 8](08-songs-and-files.md)); the file on the card is safe, and OPEN
-brings it back. While the Pi is gone the bottom line shows `PI REBOOTING` with a bar that fills as the wait goes on
-(it is not precise), and then the `PI:` lines once Nextbox tries to start nextboxd again by itself. `ENTER` on
-TRACKS still starts the connection by hand, as [chapter 10](10-troubleshooting.md) describes.
+brings it back. While the Pi is gone the bottom line shows `PI REBOOTING` with the same ring, filling as the wait
+goes on (it is not precise), and then the `PI:` lines once Nextbox tries to start nextboxd again by itself. `ENTER`
+on TRACKS still starts the connection by hand, as [chapter 10](10-troubleshooting.md) describes.
 
 ## ABOUT
 
