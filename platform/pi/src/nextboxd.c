@@ -23,6 +23,7 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include "../../proto/piusb.h"
 #include "audio.h"
 #include "cmdq.h"
 #include "engine.h"
@@ -564,6 +565,7 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
             rc = PLAY_FAILED;
             break;
         }
+        if (nb_usbrole_reboot_due()) break;   /* a PI USB flip: leave cleanly, then reboot below */
     }
     g_st.attached = 0;
     o->eng->panic();                       /* all notes off */
@@ -573,6 +575,11 @@ static int play_attached(const nb_opts_t *o, int null_dev, int16_t *buf, uint64_
     if (lock >= 0) close(lock);
     gov_restore();
     log_ts("audio released");
+    if (nb_usbrole_reboot_due()) {
+        log_ts("usb role flip: rebooting the Pi to apply the new port role");
+        nb_usbrole_reboot();               /* sync + reboot(2); returns only when the reboot failed */
+        log_ts("usb role flip: reboot failed, continuing with the config written");
+    }
     return rc;
 }
 

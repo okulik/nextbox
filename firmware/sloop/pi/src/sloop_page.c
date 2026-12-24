@@ -7,6 +7,7 @@
  * alone. */
 #include "sloop_page.h"
 #include "sloop_state.h"
+#include "piusb.h"
 
 /* the family of each button but HOME (HOME has its own rows, below) */
 static const uint8_t PG_FAM[SLG_B_HOME] = {FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_ARP, FAM_GLO};
@@ -346,13 +347,13 @@ static void vol_apply(void)
     song.master_q12 = (v * v * 4096u + 5000u) / 10000u;
 }
 
-enum { HM_COLOR, HM_FRESO, HM_VOL, HM_ADV, HM_DPREV, HM_ABOUT, HM_N };
+enum { HM_COLOR, HM_FRESO, HM_VOL, HM_ADV, HM_DPREV, HM_USB, HM_ABOUT, HM_N };
 #define HM_CARDS 4u
 static const struct {
     uint8_t card, slot;
     const char *name;                                   /* ui_menu.c:15 MI_NAME */
 } HM[HM_N] = {{0, 0, "COLOR"}, {1, 0, "FILTER RESO"}, {1, 1, "VOL"}, {2, 0, "STEP ADVANCE"},
-              {2, 1, "DRUM PREVIEW"}, {3, 0, "ABOUT"}};
+              {2, 1, "DRUM PREVIEW"}, {3, 1, "PI USB"}, {3, 0, "ABOUT"}};
 static const char *const HM_TAB[HM_CARDS] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};   /* ui_menu.c:21 MS_NAME */
 static const char *const HM_PALETTE[5] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"}; /* gfx.c:46 PALETTES names */
 
@@ -380,6 +381,10 @@ static const char *hm_value(uint32_t r, char b[4])
         return b;
     case HM_ADV: return ed_step_adv_off ? "OFF" : "ON";
     case HM_DPREV: return ed_drum_preview ? "ON" : "OFF";
+    case HM_USB: {                                     /* the boot config, read live (piusb.c) */
+        int role = nb_usbrole_get();
+        return role == NB_USBROLE_CARD ? "CARD" : role == NB_USBROLE_LINK ? "LINK" : "?";
+    }
     default: return "";                                 /* (an action: ABOUT) */
     }
 }
@@ -387,8 +392,9 @@ static const char *hm_value(uint32_t r, char b[4])
 /* ported from ui_menu.c:233 mi_set, a knob turned s (SLOOP calls it once a frame with the turn of that frame: the
  * sign moves the value, one value a call). COLOR round both ways over the five palettes (palette_set is the Next
  * drawing with SLS_THEME), FILTER RESO and VOL (5 a step) stop at the ends, STEP ADVANCE and DRUM PREVIEW right ON,
- * left OFF. */
-static void hm_set(uint32_t r, int32_t s)
+ * left OFF. PI USB is not a SLOOP value: right sets the card role (host), left the link role (peripheral), through
+ * piusb, which writes the boot config and schedules the reboot; its result is the command status. */
+static int hm_set(uint32_t r, int32_t s)
 {
     switch (r) {
     case HM_COLOR:
@@ -413,19 +419,25 @@ static void hm_set(uint32_t r, int32_t s)
     case HM_DPREV:
         ed_drum_preview = (uint8_t)(s > 0 ? 1u : 0u);
         break;
+    case HM_USB:
+        return nb_usbrole_set(s > 0 ? NB_USBROLE_CARD : NB_USBROLE_LINK);
     default:
         break;
     }
+    return 0;
 }
 
 /* the widths of a row (as pg_widths): the widest of the texts hm_value gives it; no unit. COLOR the palette names,
- * FILTER RESO OFF and 1..10, VOL 0..100, STEP ADVANCE and DRUM PREVIEW ON and OFF; ABOUT none. */
+ * FILTER RESO OFF and 1..10, VOL 0..100, STEP ADVANCE and DRUM PREVIEW ON and OFF, PI USB LINK and CARD, ABOUT
+ * none. */
 static uint8_t hm_widths(uint32_t r)
 {
     uint32_t t = 0, i;
     if (r == HM_COLOR)
         for (i = 0; i < 5u; i++)
             t = strlen(HM_PALETTE[i]) > t ? (uint32_t)strlen(HM_PALETTE[i]) : t;
+    else if (r == HM_USB)
+        t = (uint32_t)strlen("LINK");
     else if (r < HM_ABOUT)
         t = (uint32_t)strlen("OFF");                    /* the widest of OFF and 1..10, of 0..100, of ON and OFF */
     return pg_wbits(t, 0);
@@ -451,18 +463,19 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
     }
 }
 
-/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is */
+/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is. PI USB is not a SETTINGS.CFG
+ * value (the boot config holds it), so it never marks the cfg changed; its status is piusb's. */
 static int hm_step(uint8_t idx, int8_t steps)
 {
     uint32_t r = hm_row(idx);
     uint8_t was[5] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview, ed_vol};
     if (r >= HM_ABOUT)
         return -1;
-    hm_set(r, steps);
+    int st = hm_set(r, steps);
     if (was[0] != ed_theme || was[1] != flt_reso || was[2] != ed_step_adv_off || was[3] != ed_drum_preview ||
         was[4] != ed_vol)
         edit_cfg_changed();
-    return 0;
+    return st;
 }
 
 uint8_t core_home(uint32_t i)

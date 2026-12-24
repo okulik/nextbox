@@ -85,6 +85,7 @@ SLOOP_FW := $(shell find $(SLOOP)/firmware -name '*.[ch]' 2>/dev/null)
 # CRC-32 (proto/crc32.c): whatever links the core links it too (HOSTCORE_LINK; nextboxd has it already).
 SLOOP_CORE_DEP = $(SLOOP_SRC)/sloop_core.c $(SLOOP_SRC)/sloop_core.h $(SLOOP_SRC)/sloop_edit.c $(SLOOP_SRC)/sloop_edit.h \
   $(SLOOP_SRC)/sloop_keys.c $(SLOOP_SRC)/sloop_page.c $(SLOOP_PROTO)/sloop_page.h $(NB_PLATFORM)/proto/nbnx.h \
+  $(NB_PLATFORM)/proto/piusb.h \
   $(SLOOP_SRC)/sloop_files.c $(SLOOP_SRC)/sloop_files.h $(NB_PLATFORM)/proto/crc32.h \
   $(SLOOP_PROTO)/sloop_cmd.h $(SLOOP_PROTO)/sloop_state.h $(SLOOP_PROTO)/sloop_pattern.h $(SLOOP_HEADERS) $(SLOOP_FW) \
   $(SLOOPFW_DONE)
@@ -145,7 +146,7 @@ $(BUILD)/pi/sloop_core.o: $(SLOOP_CORE_DEP) | pi-image
 
 # The module's C tests. They use the platform's test helpers (t.h, capture.h, parse.h) and option parser.
 HOSTCORE    := $(HOSTDIR)/sloop_core.o
-HOSTCORE_LINK := $(HOSTCORE) $(NB_PLATFORM)/proto/crc32.c
+HOSTCORE_LINK := $(HOSTCORE) $(NB_PLATFORM)/proto/crc32.c $(NB_PLATFORM)/pi/src/piusb.c
 NB_PSRC     := $(NB_PLATFORM)/pi/src
 NB_PT       := $(NB_PLATFORM)/pi/tests
 SLOOP_TFLAGS = $(NB_HOSTBASE) $(NB_WARN) -DSLOOP_REC_LAT=$(SLOOP_REC_LAT) $(SLOOP_INC) -I$(SLOOP_SRC) -I$(NB_PSRC) -I$(NB_PT) -I$(SLOOP_PROTO) \

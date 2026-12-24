@@ -129,12 +129,32 @@ static void test_schedule(void)
     CHECK(nb_usbrole_reboot_due() == 0);
 }
 
+static int fake_remount(const char *opt) { (void)opt; return 0; }
+
+static void test_set_wrapper(void)
+{
+    char buf[128];
+    nb_usbrole_reset();
+    nb_usbrole_reboot_delay(0);
+    wfile("dtoverlay=dwc2,dr_mode=peripheral\n");
+    nb_usbrole_file(g_path);                  /* get and set work on this file ... */
+    nb_usbrole_remount(fake_remount);          /* ... through this remount */
+    CHECK(nb_usbrole_get() == NB_USBROLE_LINK);
+    CHECK(nb_usbrole_set(NB_USBROLE_CARD) == 0);
+    rfile(buf, sizeof buf);
+    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=host\n"));
+    CHECK(nb_usbrole_get() == NB_USBROLE_CARD && nb_usbrole_reboot_due() == 1);
+    nb_usbrole_reset();
+    CHECK(nb_usbrole_reboot_due() == 0);
+}
+
 int main(void)
 {
     snprintf(g_path, sizeof g_path, "/tmp/test_piusb_%d.cfg", (int)getpid());
     RUN(test_get);
     RUN(test_set_rewrite);
     RUN(test_schedule);
+    RUN(test_set_wrapper);
     unlink(g_path);
     T_DONE();
 }

@@ -29,6 +29,9 @@ static int g_boot = -1;                 /* the role the Pi booted with, captured
 static int g_pending;                   /* a reboot is scheduled */
 static uint64_t g_deadline;             /* monotonic ms when the reboot is due */
 static unsigned g_delay_ms = 1000;     /* the reply must reach the app before the Pi goes down */
+static const char *g_file = NB_USBROLE_CFG;
+static int remount_boot(const char *opt);
+static int (*g_remount)(const char *opt) = remount_boot;
 
 static uint64_t now_ms(void)
 {
@@ -157,7 +160,7 @@ int nb_usbrole_get_at(const char *path)
 
 int nb_usbrole_get(void)
 {
-    int r = nb_usbrole_get_at(NB_USBROLE_CFG);
+    int r = nb_usbrole_get_at(g_file);
     if (g_boot < 0) g_boot = r;          /* the first read is the boot config */
     return r;
 }
@@ -200,9 +203,9 @@ static int remount_boot(const char *opt)
 int nb_usbrole_set(int role)
 {
     if (role != NB_USBROLE_LINK && role != NB_USBROLE_CARD) return -1;
-    if (remount_boot("remount,rw") != 0) return -1;
-    int r = nb_usbrole_set_at(NB_USBROLE_CFG, role);
-    remount_boot("remount,ro");
+    if (g_remount("remount,rw") != 0) return -1;
+    int r = nb_usbrole_set_at(g_file, role);
+    g_remount("remount,ro");
     if (r == 0) sync();
     return r;
 }
@@ -220,7 +223,12 @@ void nb_usbrole_reboot(void)
 
 void nb_usbrole_reboot_delay(unsigned ms) { g_delay_ms = ms; }
 
+void nb_usbrole_file(const char *path) { g_file = path ? path : NB_USBROLE_CFG; }
+
+void nb_usbrole_remount(int (*fn)(const char *opt)) { g_remount = fn ? fn : remount_boot; }
+
 void nb_usbrole_reset(void)
 {
     g_boot = -1; g_pending = 0; g_deadline = 0; g_delay_ms = 1000;
+    g_file = NB_USBROLE_CFG; g_remount = remount_boot;
 }

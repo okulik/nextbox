@@ -24,10 +24,13 @@ int nb_usbrole_reboot_due(void);
 /* sync and reboot(2), clearing the pending reboot; a no-op off Linux. */
 void nb_usbrole_reboot(void);
 
-/* Test hooks: the file behind get and set, the reboot delay in ms (default 1000), and a reset of the captured
- * boot role, the pending reboot and the delay. */
+/* Test hooks: the file behind get and set (NULL restores /boot/usercfg.txt), the remount behind set (NULL
+ * restores the mount -o remount default), the file-level get and set, the reboot delay in ms (default 1000),
+ * and a reset of all of them with the captured boot role and the pending reboot. */
 int  nb_usbrole_get_at(const char *path);
 int  nb_usbrole_set_at(const char *path, int role);
+void nb_usbrole_file(const char *path);
+void nb_usbrole_remount(int (*fn)(const char *opt));
 void nb_usbrole_reboot_delay(unsigned ms);
 void nb_usbrole_reset(void);
 
