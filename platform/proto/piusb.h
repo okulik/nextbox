@@ -1,21 +1,22 @@
 /* SPDX-License-Identifier: MIT */
-/* The Pi USB port (pi/src/piusb.c). A stock Pi runs the port as a USB host, so a sound card on it needs only its
- * driver (nb_usbcard_driver). A Pi set up for the Mac link has a dtoverlay=dwc2 line in /boot/usercfg.txt, whose
- * dr_mode is the role: the Mac link (peripheral) or a USB host for a sound card (host). The role is boot config:
- * setting it writes the file and schedules a reboot of the Pi, which nextboxd performs when nb_usbrole_reboot_due
- * says so. Plain C99, no apostrophes and no includes, so the module and the host tests include it like nbnx.h. */
+/* The Pi USB port (pi/src/piusb.c), DEV MODE on HOME. A stock Pi runs the port as a USB host, so a sound card on it
+ * needs only its driver (nb_usbcard_driver): dev mode off. Dev mode on is a dtoverlay=dwc2 line in force in
+ * /boot/usercfg.txt, the port a USB peripheral linked to a development computer, and no card plays. The role is
+ * boot config: setting it writes the file and schedules a reboot of the Pi, which nextboxd performs when
+ * nb_usbrole_reboot_due says so. Plain C99, no apostrophes and no includes, so the module and the host tests
+ * include it like nbnx.h. */
 #ifndef PIUSB_H
 #define PIUSB_H
 
-#define NB_USBROLE_LINK    0    /* dr_mode=peripheral: the Ethernet gadget to the Mac */
-#define NB_USBROLE_CARD    1    /* dr_mode=host: a USB sound card on the port */
-#define NB_USBROLE_UNKNOWN 0xFF /* no dwc2 line (a stock Pi: no role to flip), otg, an unreadable file */
+#define NB_USBROLE_LINK    0    /* dev mode on: a dwc2 line in force, not dr_mode=host (the link to a computer) */
+#define NB_USBROLE_CARD    1    /* dev mode off: no dwc2 line in force (a stock Pi) or dr_mode=host (USB audio) */
+#define NB_USBROLE_UNKNOWN 0xFF /* an unreadable file (not a Pi): no DEV MODE row */
 
 /* The configured role, NB_USBROLE_*: what the next boot of the Pi will use. */
 int nb_usbrole_get(void);
 
 /* Writes the role into the boot config and schedules a reboot (nb_usbrole_reboot_due). 0 ok, -1 on a bad role,
- * no dwc2 line, an unwritable file or a failed remount. Setting the configured role again only re-schedules;
+ * an unreadable or unwritable file or a failed remount. Setting the configured role again only re-schedules;
  * setting the role the Pi booted with cancels a pending reboot. */
 int nb_usbrole_set(int role);
 

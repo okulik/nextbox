@@ -27,6 +27,9 @@ static void rfile(char *buf, size_t cap)
     fclose(f);
 }
 
+/* DEV MODE on the role: LINK (dev mode on) is an uncommented dtoverlay=dwc2 line whose dr_mode is not host (the
+ * dwc2 default is otg, which on the KS3 stays a peripheral); CARD (dev mode off) is no such line, a stock Pi, or
+ * dr_mode=host; UNKNOWN only an unreadable file */
 static void test_get(void)
 {
     char buf[128];
@@ -35,54 +38,64 @@ static void test_get(void)
     wfile("dtoverlay=dwc2,dr_mode=host\n");
     CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);
     wfile("dtoverlay=dwc2,dr_mode=otg\n");
-    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_UNKNOWN);
-    wfile("dtoverlay=ramoops\n[pi0]\narm_freq=1000\n");
-    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_UNKNOWN);       /* no dwc2 line */
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_LINK);
     wfile("dtoverlay=dwc2\n");
-    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_UNKNOWN);       /* no dr_mode */
-    wfile("dtoverlay=dwc2foo,dr_mode=host\n");
-    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_UNKNOWN);       /* not the dwc2 overlay */
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_LINK);          /* no dr_mode: otg */
+    wfile("dtoverlay=disable-bt\ndtoverlay=specnext-dac\n");
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);          /* a stock Pi: no dwc2 line, a host */
+    wfile("#dtoverlay=dwc2,dr_mode=peripheral\n");
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);          /* commented out */
+    wfile("dtoverlay=dwc2foo,dr_mode=peripheral\n");
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);          /* not the dwc2 overlay */
     wfile("# c\ndtoverlay=dwc2,dr_mode=host\n[all]\n");
     CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);          /* not the first line */
     wfile("dtoverlay=dwc2,dr_mode=host,x=1\n");
     CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);          /* the value ends at the comma */
     wfile("dtoverlay=dwc2,xdr_mode=host\n");
-    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_UNKNOWN);       /* not a parameter boundary */
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_LINK);          /* not a parameter boundary: no dr_mode */
+    wfile("");
+    CHECK(nb_usbrole_get_at(g_path) == NB_USBROLE_CARD);          /* an empty file */
     snprintf(buf, sizeof buf, "%s.missing", g_path);
     CHECK(nb_usbrole_get_at(buf) == NB_USBROLE_UNKNOWN);          /* no file */
+}
+
+static int set_gives(const char *from, int role, const char *want)
+{
+    char buf[256];
+    wfile(from);
+    if (nb_usbrole_set_at(g_path, role) != 0) { printf("  set failed on '%s'\n", from); return 0; }
+    rfile(buf, sizeof buf);
+    if (!strcmp(buf, want)) return 1;
+    printf("  got '%s'\n  want '%s'\n", buf, want);
+    return 0;
 }
 
 static void test_set_rewrite(void)
 {
     char buf[256], want[256];
     nb_usbrole_reset();
-    wfile("dtoverlay=dwc2,dr_mode=peripheral\ndtoverlay=ramoops\n");
-    CHECK(nb_usbrole_set_at(g_path, NB_USBROLE_CARD) == 0);
-    rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=host\ndtoverlay=ramoops\n"));
-    CHECK(nb_usbrole_set_at(g_path, NB_USBROLE_LINK) == 0);
-    rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=peripheral\ndtoverlay=ramoops\n"));
-    /* a no-op set leaves the file byte-identical */
-    wfile("dtoverlay=dwc2,dr_mode=host\n");
-    CHECK(nb_usbrole_set_at(g_path, NB_USBROLE_CARD) == 0);
-    rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=host\n"));
-    /* a dwc2 line without dr_mode gets one inserted */
-    wfile("dtoverlay=dwc2\ndtoverlay=ramoops\n");
-    CHECK(nb_usbrole_set_at(g_path, NB_USBROLE_CARD) == 0);
-    rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=host\ndtoverlay=ramoops\n"));
-    /* the value ends at a comma: the rest of the line stays */
-    wfile("dtoverlay=dwc2,dr_mode=peripheral,x=1\n");
-    CHECK(nb_usbrole_set_at(g_path, NB_USBROLE_CARD) == 0);
-    rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=host,x=1\n"));
-    /* no dwc2 line: refused, the file unchanged */
-    wfile("dtoverlay=ramoops\n");
-    CHECK(nb_usbrole_set_at(g_path, NB_USBROLE_CARD) == -1);
-    rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=ramoops\n"));
+    /* off (CARD): the dwc2 line is commented out, as a stock Pi has none; on (LINK): back, as a peripheral */
+    CHECK(set_gives("dtoverlay=dwc2,dr_mode=peripheral\ndtoverlay=ramoops\n", NB_USBROLE_CARD,
+                    "#dtoverlay=dwc2,dr_mode=peripheral\ndtoverlay=ramoops\n"));
+    CHECK(set_gives("#dtoverlay=dwc2,dr_mode=peripheral\ndtoverlay=ramoops\n", NB_USBROLE_LINK,
+                    "dtoverlay=dwc2,dr_mode=peripheral\ndtoverlay=ramoops\n"));
+    CHECK(set_gives("dtoverlay=dwc2\n", NB_USBROLE_CARD, "#dtoverlay=dwc2\n"));
+    CHECK(set_gives("#dtoverlay=dwc2\n", NB_USBROLE_LINK, "dtoverlay=dwc2,dr_mode=peripheral\n"));
+    CHECK(set_gives("dtoverlay=dwc2,dr_mode=host\n", NB_USBROLE_LINK, "dtoverlay=dwc2,dr_mode=peripheral\n"));
+    CHECK(set_gives("dtoverlay=dwc2,dr_mode=peripheral,x=1\n", NB_USBROLE_CARD,
+                    "#dtoverlay=dwc2,dr_mode=peripheral,x=1\n"));
+    CHECK(set_gives("#dtoverlay=dwc2,dr_mode=host,x=1\r\n", NB_USBROLE_LINK,
+                    "dtoverlay=dwc2,dr_mode=peripheral,x=1\r\n"));
+    /* a stock Pi: on appends the line, in an [all] section so no filter above it holds it back */
+    CHECK(set_gives("dtoverlay=disable-bt\n[pi0]\narm_freq=1000\n", NB_USBROLE_LINK,
+                    "dtoverlay=disable-bt\n[pi0]\narm_freq=1000\n[all]\ndtoverlay=dwc2,dr_mode=peripheral\n"));
+    CHECK(set_gives("dtoverlay=disable-bt", NB_USBROLE_LINK,
+                    "dtoverlay=disable-bt\n[all]\ndtoverlay=dwc2,dr_mode=peripheral\n"));
+    CHECK(set_gives("", NB_USBROLE_LINK, "[all]\ndtoverlay=dwc2,dr_mode=peripheral\n"));
+    /* no-op sets leave the file byte-identical: off on a stock Pi, on with dev mode on */
+    CHECK(set_gives("dtoverlay=disable-bt\n", NB_USBROLE_CARD, "dtoverlay=disable-bt\n"));
+    CHECK(set_gives("dtoverlay=dwc2,dr_mode=host\n", NB_USBROLE_CARD, "dtoverlay=dwc2,dr_mode=host\n"));
+    CHECK(set_gives("dtoverlay=dwc2,dr_mode=otg\n", NB_USBROLE_LINK, "dtoverlay=dwc2,dr_mode=otg\n"));
     /* a bad role: refused */
     wfile("dtoverlay=dwc2,dr_mode=peripheral\n");
     CHECK(nb_usbrole_set_at(g_path, 2) == -1);
@@ -142,7 +155,7 @@ static void test_set_wrapper(void)
     CHECK(nb_usbrole_get() == NB_USBROLE_LINK);
     CHECK(nb_usbrole_set(NB_USBROLE_CARD) == 0);
     rfile(buf, sizeof buf);
-    CHECK(!strcmp(buf, "dtoverlay=dwc2,dr_mode=host\n"));
+    CHECK(!strcmp(buf, "#dtoverlay=dwc2,dr_mode=peripheral\n"));
     CHECK(nb_usbrole_get() == NB_USBROLE_CARD && nb_usbrole_reboot_due() == 1);
     nb_usbrole_reset();
     CHECK(nb_usbrole_reboot_due() == 0);
@@ -182,13 +195,18 @@ static void test_set_remounts_only_to_write(void)
     CHECK(nb_usbrole_set(NB_USBROLE_CARD) == 0 && g_remounts == 0);    /* the configured role: nothing to write */
     CHECK(nb_usbrole_set(NB_USBROLE_LINK) == 0 && g_remounts == 2);    /* a change: rw, then ro */
     nb_usbrole_reset();                                                  /* (the change above is pending) */
+    nb_usbrole_reboot_delay(0);
     nb_usbrole_file(g_path);
     nb_usbrole_remount(count_remount);
-    wfile("dtoverlay=ramoops\n");                                        /* no dwc2 line */
+    wfile("dtoverlay=ramoops\n");                                        /* a stock Pi: dev mode off */
     g_remounts = 0;
-    CHECK(nb_usbrole_set(NB_USBROLE_CARD) == -1 && g_remounts == 0);
+    CHECK(nb_usbrole_set(NB_USBROLE_CARD) == 0 && g_remounts == 0);     /* off already: nothing to write */
     rfile(buf, sizeof buf);
     CHECK(!strcmp(buf, "dtoverlay=ramoops\n") && !nb_usbrole_reboot_due());
+    CHECK(nb_usbrole_set(NB_USBROLE_LINK) == 0 && g_remounts == 2);     /* on: the line appended */
+    rfile(buf, sizeof buf);
+    CHECK(!strcmp(buf, "dtoverlay=ramoops\n[all]\ndtoverlay=dwc2,dr_mode=peripheral\n") && nb_usbrole_reboot_due());
+    g_remounts = 0;
     snprintf(buf, sizeof buf, "%s.missing", g_path);                    /* no file: /boot is never touched */
     nb_usbrole_file(buf);
     CHECK(nb_usbrole_set(NB_USBROLE_CARD) == -1 && g_remounts == 0);

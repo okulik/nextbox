@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT */
-/* The Pi USB port (proto/piusb.h). A stock Pi (no dtoverlay=dwc2 line) runs the port as a USB host with its
- * dwc_otg driver, so a sound card on it only needs snd-usb-audio, which nb_usbcard_driver loads. A Pi set up for
- * the Mac link has the dwc2 line, and its role is the dr_mode of that line in /boot/usercfg.txt: the Mac link
- * (peripheral) or a USB host for a sound card (host). The role is boot config, so setting it writes the file and
- * schedules a reboot of the Pi, which nextboxd performs when nb_usbrole_reboot_due says so; setting the role the
- * Pi booted with cancels a pending reboot. get reads the file once and keeps the role, which set updates: the page
+/* The Pi USB port (proto/piusb.h), and DEV MODE on HOME. A stock Pi (no dtoverlay=dwc2 line in force) runs the port
+ * as a USB host with its dwc_otg driver, so a sound card on it only needs snd-usb-audio, which nb_usbcard_driver
+ * loads: dev mode off, NB_USBROLE_CARD. Dev mode on, NB_USBROLE_LINK, is the dwc2 line in force in /boot/usercfg.txt
+ * as a peripheral, the USB link to a development computer, and then no card plays. Off comments the line out (back
+ * to the stock port), on uncomments it or appends it. The role is boot config, so setting it writes the file and
+ * schedules a reboot of the Pi, which nextboxd performs when nb_usbrole_reboot_due says so; setting the role the Pi
+ * booted with cancels a pending reboot. get reads the file once and keeps the role, which set updates: the page
  * image of HOME asks on the audio thread, so no file is read there (sloop_page.c core_page_warm reads it first). set
  * reads the file before it remounts /boot, so /boot is remounted only to write a change. The file logic
  * (nb_usbrole_get_at, nb_usbrole_set_at) is pure and host-tested; the remount and the reboot are thin wrappers that
@@ -49,29 +50,26 @@ static uint64_t now_ms(void)
     return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
 }
 
-/* the role of a dr_mode value, NB_USBROLE_* */
-static int role_of(const char *v, size_t n)
+/* the first dwc2 line in the config text at or after from, or NULL: the line must begin with dtoverlay=dwc2 (with
+ * hash, #dtoverlay=dwc2: the line commented out) and end the name at a comma, a carriage return or the end of the
+ * line, so dtoverlay=dwc2foo does not match */
+static char *dwc2_from(char *from, int hash)
 {
-    if (n == 10 && !memcmp(v, "peripheral", 10)) return NB_USBROLE_LINK;
-    if (n == 4 && !memcmp(v, "host", 4)) return NB_USBROLE_CARD;
-    return NB_USBROLE_UNKNOWN;
-}
-
-/* the dwc2 line in the config text, or NULL: the line must begin with dtoverlay=dwc2 and end the name at a comma,
- * a carriage return or the end of the line, so dtoverlay=dwc2foo does not match. */
-static char *dwc2_line(char *text)
-{
-    for (char *p = text; *p;) {
+    size_t h = hash ? 1u : 0u;
+    for (char *p = from; *p;) {
         char *eol = strchr(p, '\n');
         size_t len = eol ? (size_t)(eol - p) : strlen(p);
-        if (len >= 14 && !memcmp(p, NB_USBROLE_DWC2, 14) &&
-            (len == 14 || p[14] == ',' || p[14] == '\r'))
+        if (len >= 14 + h && (!h || p[0] == '#') && !memcmp(p + h, NB_USBROLE_DWC2, 14) &&
+            (len == 14 + h || p[14 + h] == ',' || p[14 + h] == '\r'))
             return p;
         if (!eol) break;
         p = eol + 1;
     }
     return NULL;
 }
+
+/* the dwc2 line in force (not commented out), or NULL */
+static char *dwc2_line(char *text) { return dwc2_from(text, 0); }
 
 /* the end of the line content (before the newline or carriage return) */
 static char *line_end(char *line)
@@ -97,13 +95,16 @@ static int drmode_value(char *line, char **v, size_t *n)
     return 0;
 }
 
-/* the configured role of a config text, NB_USBROLE_* */
+/* the configured role of a config text: LINK (dev mode on) when a dwc2 line is in force and its dr_mode is not
+ * host (none is otg, which the KS3 leaves a peripheral); CARD (dev mode off) otherwise: no dwc2 line, as on a
+ * stock Pi, where the port is a host under dwc_otg, or dr_mode=host */
 static int parse_role(char *text)
 {
     char *line = dwc2_line(text);
     char *v; size_t n;
-    if (!line || !drmode_value(line, &v, &n)) return NB_USBROLE_UNKNOWN;
-    return role_of(v, n);
+    if (!line) return NB_USBROLE_CARD;
+    if (drmode_value(line, &v, &n) && n == 4 && !memcmp(v, "host", 4)) return NB_USBROLE_CARD;
+    return NB_USBROLE_LINK;
 }
 
 /* reads the whole file into buf (cap bytes, NUL-terminated); 0 ok, -1 on an error or a file of cap bytes or more */
@@ -121,11 +122,11 @@ static int read_file(const char *path, char *buf, size_t cap)
 }
 
 /* what a set of role does to the file at path: 0 nothing to write (it says role already), 1 a write, -1 refused (a
- * bad role, an unreadable file, no dwc2 line); *cur the role it says */
+ * bad role, an unreadable file); *cur the role it says */
 static int set_needs(const char *path, int role, char *buf, size_t cap, int *cur)
 {
     if (role != NB_USBROLE_LINK && role != NB_USBROLE_CARD) return -1;
-    if (read_file(path, buf, cap) != 0 || !dwc2_line(buf)) return -1;
+    if (read_file(path, buf, cap) != 0) return -1;
     *cur = parse_role(buf);
     return *cur != role;
 }
@@ -145,13 +146,40 @@ static int write_file(const char *path, const char *buf, size_t len)
     return ok ? 0 : -1;
 }
 
-/* rewrites the dr_mode value of the dwc2 line in text (cap bytes, NUL-terminated) to the role name, inserting
- * ,dr_mode=name when the line has none; 0 ok, -1 on no dwc2 line or a result of cap bytes or more */
+/* inserts the n bytes of s at p in text (cap bytes, NUL-terminated); 0 ok, -1 on a result of cap bytes or more */
+static int insert(char *text, size_t cap, char *p, const char *s, size_t n)
+{
+    if (strlen(text) + n >= cap) return -1;
+    memmove(p + n, p, strlen(p) + 1);
+    memcpy(p, s, n);
+    return 0;
+}
+
+/* rewrites text (cap bytes, NUL-terminated) to role. CARD (dev mode off): every dwc2 line in force is commented
+ * out, which leaves the port to dwc_otg, a host, as on a stock Pi. LINK (dev mode on): the dwc2 line in force, or
+ * else the first one commented out, uncommented, or else a new one appended in an [all] section, gets
+ * dr_mode=peripheral (the value replaced, or inserted when the line has none). 0 ok, -1 on a result of cap bytes or
+ * more */
 static int rewrite(char *text, size_t cap, int role)
 {
-    const char *name = role == NB_USBROLE_CARD ? "host" : "peripheral";
-    char *line = dwc2_line(text);
-    if (!line) return -1;
+    static const char peri[] = "peripheral", add[] = "[all]\n" NB_USBROLE_DWC2 ",dr_mode=peripheral\n";
+    const char *name = peri;
+    char *line;
+    if (role == NB_USBROLE_CARD) {
+        while ((line = dwc2_line(text)) != NULL)
+            if (insert(text, cap, line, "#", 1) != 0) return -1;
+        return 0;
+    }
+    if (!(line = dwc2_line(text))) {
+        if ((line = dwc2_from(text, 1)) != NULL) {
+            memmove(line, line + 1, strlen(line));    /* uncommented (the NUL moves too) */
+        } else {
+            size_t len = strlen(text);
+            int nl = len && text[len - 1] != '\n';
+            if (nl && insert(text, cap, text + len, "\n", 1) != 0) return -1;
+            return insert(text, cap, text + strlen(text), add, sizeof add - 1);
+        }
+    }
     char *lend = line_end(line);
     char *v; size_t n;
     if (drmode_value(line, &v, &n)) {
