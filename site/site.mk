@@ -15,6 +15,9 @@ LINT_SH_FILES   += $(SITE)/build.sh $(SITE)/release-build.sh $(SITE)/tests/run.s
 # network). site-serve serves it at http://127.0.0.1:1313/ until you stop it.
 .PHONY: site site-serve site-test site-publish-docs
 
+# make release-publish follows the site's deploy, which publishing the release starts (platform/mk/release.mk)
+NB_RELEASE_PUBLISH_WATCH := pages.yml
+
 # The release files are those in $(DIST), and this tree's SUPPORTED.md when $(DIST) has none (the manual links to
 # /supported/).
 SITE_PREVIEW = tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \

@@ -25,12 +25,23 @@
 #                      nextbox-<version>/) and SUPPORTED.md, then makes the NB_RELEASE_EXTRA goals; then
 #                      verifies $(DIST)/<name>.nex for VERSION, NB_FWID and the files, and its .sha256, and runs
 #                      NB_RELEASE_CHECKS.
+# make release-publish TAG=vX.Y.Z
+#                      publishes the draft GitHub release that the release workflow (NB_RELEASE_WORKFLOW) made for
+#                      the tag, and makes it the latest, only when the tag is here and on origin on the same commit,
+#                      that commit is on origin/main, the workflow's newest run on it succeeded and the draft
+#                      carries the installer, its .sha256, the source archive, SUPPORTED.md and the module's
+#                      NB_RELEASE_PUBLISH_ASSETS; otherwise it says which does not hold and stops
+#                      (tools/release_publish.py). With NB_RELEASE_PUBLISH_WATCH it then follows the run of that
+#                      workflow which the publish starts.
 # make release-broken  $(DIST)-test/<name>-broken.nex: version <VERSION>-broken, the same files, one byte of the xz
 #                      stream flipped after the header is made (the install failure screen: the Pi finds it damaged);
 #                      then runs NB_RELEASE_CHECKS. `make release release-broken` runs the two in order, so the
 #                      checks of the second see both files.
 NB_SUPPORTED ?= SUPPORTED.md
 NB_CHANGELOG ?= CHANGELOG.md
+NB_RELEASE_WORKFLOW ?= release.yml
+NB_RELEASE_PUBLISH_ASSETS ?=
+NB_RELEASE_PUBLISH_WATCH ?=
 NBPACK       := python3 $(NB_TOOLS)/nxdev/nbpack.py
 NB_RELEASE_NEX = $(DIST)/$(NB_RELEASE_NAME).nex
 NB_BROKEN_NEX  = $(DIST)-test/$(NB_RELEASE_NAME)-broken.nex
@@ -66,7 +77,7 @@ cd $(DIST) && $(SHA256SUM) -c $(NB_RELEASE_NAME).nex.sha256
 $(NB_RELEASE_CHECKS)
 endef
 
-.PHONY: release release-broken nb-release-h-force
+.PHONY: release release-broken release-publish nb-release-h-force
 
 # The release header of the Next app (NB_RELEASE_H): the version (VERSION, the one this make run also gives nextboxd
 # and the payload), in capitals for the screen, the installed file and the firmware id the module names (empty when
@@ -103,6 +114,11 @@ release: $(NB_RELEASE_FILES)
 	$(if $(strip $(NB_RELEASE_EXTRA)),+$(MAKE) --no-print-directory $(NB_RELEASE_EXTRA) VERSION='$(VERSION)')
 	@ls -l $(DIST)
 	$(NB_RELEASE_VERIFY)
+
+release-publish:
+	@python3 $(NB_TOOLS)/release_publish.py '$(TAG)' --workflow $(NB_RELEASE_WORKFLOW) \
+	  --watch '$(NB_RELEASE_PUBLISH_WATCH)' --asset $(NB_RELEASE_NAME).nex --asset $(NB_RELEASE_NAME).nex.sha256 \
+	  --asset 'nextbox-$(TAG)-source.tar.gz' --asset SUPPORTED.md $(addprefix --asset ,$(NB_RELEASE_PUBLISH_ASSETS))
 
 release-broken: $(NB_RELEASE_FILES)
 	$(NB_RELEASE_NEEDS)

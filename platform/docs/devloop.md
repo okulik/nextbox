@@ -210,8 +210,14 @@ version either, so installs over or under that build ask too. Tag releases `vX.Y
    release with the files of `dist/` (the installer, the manual's PDF and HTML, the source archive) and, as its
    notes, the tag's section of `CHANGELOG.md` (`tools/changelog.py notes`) followed by `SUPPORTED.md`. With
    `RELEASE_TAG` set, `make release` refuses a repo whose `CHANGELOG.md` (`NB_CHANGELOG`) does not have the tag as
-   its newest section, dated, with nothing left under `## Unreleased` (`tools/changelog.py check`). Read the draft,
-   then publish it. At the repo root, publishing also deploys the site
+   its newest section, dated, with nothing left under `## Unreleased` (`tools/changelog.py check`). Read the draft
+   (`gh release view vX.Y.Z`), then publish it with `make release-publish TAG=vX.Y.Z` (`tools/release_publish.py`).
+   It publishes the draft and makes it the latest release only when the tag is here and on origin on the same
+   commit, that commit is on `origin/main`, the release workflow's newest run on it succeeded, and the draft
+   carries the installer, its `.sha256`, the source archive, `SUPPORTED.md` and the module's
+   `NB_RELEASE_PUBLISH_ASSETS`; otherwise it says which does not hold and stops. A release published already is
+   nothing to do. With `NB_RELEASE_PUBLISH_WATCH` (the root's: `pages.yml`) it then follows the run that the
+   publish starts. At the repo root, publishing also deploys the site
    (the README's "Making a release").
 
 CI's `package` job builds and checks the release on every push and keeps `dist/` as an artifact.

@@ -49,6 +49,8 @@ Release
   make release                 write dist/: the installer, its .sha256, the source archive, SUPPORTED.md and the
                                module's release extras, verified
   make release-broken          write dist-test/: a copy whose nextboxd arrives damaged
+  make release-publish TAG=vX.Y.Z  publish the tag's draft release once the Release workflow made it, and
+                               follow the site's deploy; it checks first and says what is not ready
 endef
 export NB_HELP_PLATFORM NB_HELP_RELEASE NB_HELP
 

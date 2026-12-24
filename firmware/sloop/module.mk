@@ -510,8 +510,10 @@ NB_RELEASE_FILES_DIR = C:/NEXTBOX/SONGS
 NB_RELEASE_CHECKS    = python3 $(SLOOP_MOD)/tools/namecheck.py --need-names --names $$(ls $(DIST)/* $(DIST)-test/* 2>/dev/null) \
   --strings $(NEXTDIR)/$(NB_RELEASE_APP).nex $(NB_PI_DAEMON).stripped $(NB_TOOLS)/nxdev/nbboot.py \
 
-# The manual's PDF goes in dist/ beside the installer; its HTML too (`make manual` writes both).
+# The manual's PDF goes in dist/ beside the installer; its HTML too (`make manual` writes both), and
+# make release-publish wants both on the draft.
 NB_RELEASE_EXTRA     := manual
+NB_RELEASE_PUBLISH_ASSETS := nextbox-manual.pdf nextbox-manual.html
 # The screenshots show SHOT_VERSION (ABOUT, the install screens), so a release made from a stale one would ship a
 # manual whose images name another version: with RELEASE_TAG set (a tagged release) the release fails unless
 # SHOT_VERSION is the VERSION; a release without a tag only warns. It runs first, before the build.

@@ -112,16 +112,35 @@ make smoke                  # with the app running: a short loop through the eve
    `## Unreleased` above it, or none), and commit.
 2. `make test lint`, then `make release`: it refuses a dirty tree, writes `dist/` and verifies what it writes. Then
    try `dist/nextbox-installer.nex` on the Next ([devloop.md](platform/docs/devloop.md#making-a-release), step 4).
-3. Push the branch and wait for CI's `package` job to pass on that commit.
-4. Tag it and push the tag: `git tag -a vX.Y.Z -m vX.Y.Z`, then `git push origin vX.Y.Z`.
+3. Bring the branch onto `main`, push it and wait for CI's `package` job to pass on that commit.
+4. Tag it and push the tag.
 5. The Release workflow (`.github/workflows/release.yml`) runs `make test`, builds the release with the tag as its
    version (refusing a changelog whose newest section is not the tag), and makes a draft GitHub release: the
    installer, its `.sha256`, the source archive, `SUPPORTED.md` and the manual's PDF and HTML, with the tag's
-   section of `CHANGELOG.md` and then `SUPPORTED.md` as its notes. Read the draft, then publish it.
+   section of `CHANGELOG.md` and then `SUPPORTED.md` as its notes. Read the draft, then publish it with
+   `make release-publish TAG=vX.Y.Z`: it publishes only when the tag is pushed on a commit of `origin/main`, the
+   Release workflow has finished well on it and the draft holds every file, and otherwise says what is not ready.
 6. Publishing the draft runs the Pages workflow (`.github/workflows/pages.yml`), which builds nextbox.nisdom.com from
    the tag's manual and changelog (the What's new page, without its Unreleased section) and the release's files and
-   deploys it. To build it again: Actions, Pages, Run workflow with the
-   tag, or `gh workflow run pages.yml -f tag=vX.Y.Z`.
+   deploys it; `make release-publish` follows that run to its end. To build it again: Actions, Pages, Run workflow
+   with the tag, or `gh workflow run pages.yml -f tag=vX.Y.Z`.
+
+Steps 3 to 6 as commands, from the main checkout (`BRANCH` the release branch, `vX.Y.Z` the version):
+
+```sh
+git status --short                    # prints nothing
+git merge --ff-only BRANCH            # onto main
+git push origin main
+gh run watch --exit-status "$(gh run list -b main -w ci.yml -L 1 --json databaseId -q '.[0].databaseId')"
+git tag -a vX.Y.Z -m vX.Y.Z
+git push origin vX.Y.Z
+gh run watch --exit-status "$(gh run list -w release.yml -L 1 --json databaseId -q '.[0].databaseId')"
+gh release view vX.Y.Z                # read the draft: its notes start with "What's new in vX.Y.Z"
+make release-publish TAG=vX.Y.Z       # publish it, and follow the site's deploy
+```
+
+If the Release workflow refuses the tag (a changelog without `## vX.Y.Z (YYYY-MM-DD)` on top, say), fix it on `main`,
+then move the tag: `git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, and tag and push again.
 
 **Publishing a docs fix without a release:** commit the manual change on `main`, push it and run
 `make site-publish-docs` (or `gh workflow run pages.yml -f tag=vX.Y.Z -f manual=main`, with the latest release's
