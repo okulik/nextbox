@@ -71,6 +71,7 @@ static void usbcfg(const char *text)
 {
     snprintf(g_usbcfg, sizeof g_usbcfg, "/tmp/test_edit_home_usb_%d.cfg", (int)getpid());
     FILE *f = fopen(g_usbcfg, "w");
+    if (!f) { printf("  cannot write %s\n", g_usbcfg); exit(1); }
     fputs(text, f);
     fclose(f);
     nb_usbrole_file(g_usbcfg);
@@ -82,7 +83,9 @@ static int usbcfg_has(const char *needle)
 {
     char buf[256];
     FILE *f = fopen(g_usbcfg, "r");
-    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    size_t n;
+    if (!f) return 0;
+    n = fread(buf, 1, sizeof buf - 1, f);
     fclose(f);
     buf[n] = 0;
     return strstr(buf, needle) != NULL;
