@@ -583,6 +583,82 @@ static void test_enter_retries_when_not_connected(void)
     CHECK(lframe(0) >= 2 && frames > 0);             /* the launch text again */
 }
 
+/* The PI USB flip (applink.h): the Pi reboots to apply the new port role, so with the flip pending and the Pi gone
+ * the launch begins again on its own at the first due (AL_FLIP_FIRST frames from the step), then every
+ * AL_FLIP_EVERY from the last. launch_bg counts the frames (one a lframe here; al_frame belongs to main, not the
+ * test) and clears the flip: a re-attach (nextboxd is back), or no NO PI within AL_FLIP_GIVEUP frames (the set
+ * failed or changed nothing). A due is taken only when the gates pass: not attached, not mid launch (L_MID), not
+ * from LV_BREAK (BREAK means no retry), not in dev, not while the files step runs. ENTER still retries by hand */
+static void test_usb_flip_relaunches_on_its_own(void)
+{
+    CHECK(release(NBB_M_START) == LAUNCH_START && begins == 1);
+    nbb.step = NBB_S_DONE;                              /* the first launch completed */
+    app_link.pi_ok = app_link.linked = 1;
+    lframe(0);                                          /* connected: LV_LINKED, the files step begins */
+    lframe(0);                                          /* and ends (one frame here) */
+    CHECK(LV.ui == LV_LINKED && LV.files == LV_F_DONE);
+    /* the counting and the two clears */
+    app_link.usb_flip = 1;                              /* the step was sent (home.c step) */
+    app_link.flip_at = 0;
+    lframe(0);
+    lframe(0);
+    CHECK(app_link.usb_flip == 3 && begins == 1);       /* the Pi still up: the count grows, no retry */
+    app_link.usb_flip = AL_FLIP_GIVEUP - 1;
+    lframe(0);
+    CHECK(app_link.usb_flip == AL_FLIP_GIVEUP);         /* no NO PI yet */
+    lframe(0);
+    CHECK(app_link.usb_flip == 0);                      /* cleared: the flip did not take the Pi down */
+    app_link.usb_flip = 100;
+    app_link.attached = 1;                              /* the re-attach frame (al_frame sets it in main) */
+    lframe(0);
+    CHECK(app_link.usb_flip == 0);                      /* cleared: nextboxd is back */
+    app_link.attached = 0;
+    /* the due: first at AL_FLIP_FIRST frames from the step, then every AL_FLIP_EVERY from the last */
+    app_link.pi_ok = 0;                                 /* the flip: the Pi reboots, nextboxd gone */
+    app_link.nopi = 1;
+    app_link.usb_flip = AL_FLIP_FIRST - 2;             /* not yet due (the frame counts one more) */
+    lframe(0);
+    CHECK(app_link.usb_flip == AL_FLIP_FIRST - 1 && begins == 1 && LV.ui == LV_LINKED);   /* NO PI as before */
+    lframe(0);                                          /* due: the launch begins again on its own */
+    CHECK(begins == 2 && nbb.step == NBB_S_WAIT && LV.ui == LV_START);
+    CHECK(!strcmp(bg(0), "PI: WAITING FOR ALPINENEXT 0 S"));
+    nbb.step = NBB_S_FAIL;                              /* the attempt fails (the Pi still booting) */
+    nbb.err = NBB_E_NOUART;
+    lframe(0);
+    app_link.usb_flip = AL_FLIP_FIRST + AL_FLIP_EVERY - 2;   /* one frame short of the next due */
+    lframe(0);
+    CHECK(begins == 2);                                 /* not yet */
+    lframe(0);                                          /* due again */
+    CHECK(begins == 3 && nbb.step == NBB_S_WAIT);
+    /* the gates */
+    nbb.step = NBB_S_DONE;
+    app_link.pi_ok = 1;
+    app_link.nopi = 0;
+    lframe(0);                                          /* connected again: LV_LINKED */
+    CHECK(LV.ui == LV_LINKED && app_link.usb_flip == 0);   /* the flip is over (cleared: no NO PI) */
+    app_link.nopi = 1;                                  /* NO PI shown while attached: no retry */
+    app_link.usb_flip = AL_FLIP_FIRST + 2 * AL_FLIP_EVERY;
+    app_link.flip_at = 0;
+    CHECK(lframe(0) == 1 && begins == 3);
+    app_link.pi_ok = 0;                                 /* lost, mid launch (L_MID): no retry */
+    nbb.step = NBB_S_CHECK;
+    nbb.lpos = 100;
+    CHECK(lframe(0) == 1 && begins == 3);
+    nbb.lpos = 0;
+    nbb.step = NBB_S_FAIL;
+    LV.ui = LV_BREAK;                                   /* BREAK means no retry */
+    CHECK(lframe(0) == 1 && begins == 3);
+    LV.ui = LV_LINKED;                                  /* back: the due is taken now */
+    lframe(0);
+    CHECK(begins == 4 && nbb.step == NBB_S_WAIT);
+    fresh();                                            /* dev: no launch at all */
+    CHECK(launch_mode(0xFF) == LAUNCH_DEV && launch_choose() == LAUNCH_NONE);
+    app_link.nopi = 1;
+    app_link.usb_flip = AL_FLIP_FIRST;
+    app_link.flip_at = 0;
+    CHECK(lframe(0) == 1 && begins == 0);
+}
+
 /* Connected while the stage-1 line goes out (a release nextboxd that ran already attaches once APP_HB moves, maybe
  * mid-line): the launch goes on, with no status text, to NBB_S_DONE or NBB_S_FAIL (the loader answers NB-E0 when
  * ours runs), so no half-typed line stays in the shell for the CR of a later nbb_begin to run; ENTER while it does is
@@ -1756,6 +1832,7 @@ int main(void)
     RUN(test_status_texts);
     RUN(test_start_not_saved_shows_once);
     RUN(test_enter_retries_when_not_connected);
+    RUN(test_usb_flip_relaunches_on_its_own);
     RUN(test_enter_is_rec_when_connected);
     RUN(test_linked_mid_line_goes_on_to_the_end);
     RUN(test_install_step_texts);

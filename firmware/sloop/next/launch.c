@@ -107,6 +107,17 @@ static void l_begin(void)
     nbb_begin();
 }
 
+/* The retry of ENTER (launch_enter) and of the PI USB flip (launch_bg): the launch nbb holds begins again in the
+ * background (LV_START); after an install that ended done, a start of the installed pair */
+static void l_retry(void)
+{
+    if (nbb.step == NBB_S_DONE)   /* installed: a background install ended NBB_OK, so a retry is a start of */
+        nbb.mode = NBB_M_START;   /* the installed pair */
+    LV.ui = LV_START;
+    LV.hold = 0;
+    l_begin();
+}
+
 /* The first press this frame of ENTER or BREAK, or of any key with any; 0xFF none. The ring is emptied. */
 static uint8_t l_key(uint8_t any)
 {
@@ -248,6 +259,26 @@ static void l_warn(void)
 uint8_t launch_bg(uint8_t filebusy)
 {
     l_attached(app_link.pi_ok);
+    /* The PI USB flip (applink.h): the frames since its step was sent, counted here, in the code that runs every
+     * frame with the launch (the install screens never see a flip: HOME needs an attach first). A re-attach
+     * clears it (nextboxd is back), and so does a flip that never took the Pi down: no NO PI within
+     * AL_FLIP_GIVEUP frames (the set failed or changed nothing) */
+    if (app_link.usb_flip) {
+        if (app_link.attached || (!app_link.nopi && app_link.usb_flip >= AL_FLIP_GIVEUP))
+            app_link.usb_flip = 0;
+        else if (app_link.usb_flip < 0xFFFF)
+            app_link.usb_flip++;
+    }
+    /* With the flip pending and the Pi gone (NO PI, not attached) the launch begins again on its own at the
+     * first due (AL_FLIP_FIRST frames from the step), then every AL_FLIP_EVERY from the last (flip_at, zeroed by
+     * home.c with each flip). Not in mid launch (L_MID), not from LV_BREAK (BREAK means no retry), not in dev,
+     * not while the files step runs */
+    if (!app_link.pi_ok && !LAUNCH_FILES_RUN && app_link.nopi && app_link.usb_flip >= AL_FLIP_FIRST &&
+        ((LV.ui == LV_LINKED && !L_MID()) || (LV.ui == LV_START && nbb.step == NBB_S_FAIL)) &&
+        (uint16_t)(app_link.usb_flip - app_link.flip_at) >= AL_FLIP_EVERY) {
+        app_link.flip_at = app_link.usb_flip;   /* this attempt: the next waits AL_FLIP_EVERY frames from here */
+        l_retry();
+    }
     if (LV.ui == LV_START && app_link.pi_ok) {   /* connected: ours, or the dev service that ran already */
         LV.ui = LV_LINKED;
         l_warn();
@@ -291,13 +322,8 @@ uint8_t launch_enter(void)
         return 0;
     }
     /* no retry while the files step runs (launch.h): it shares the NEX handle with nbb */
-    if (!LAUNCH_FILES_RUN && ((LV.ui == LV_LINKED && !L_MID()) || nbb.step == NBB_S_FAIL)) {
-        if (nbb.step == NBB_S_DONE)   /* installed: a background install ended NBB_OK, so a retry is a start of */
-            nbb.mode = NBB_M_START;   /* the installed pair */
-        LV.ui = LV_START;
-        LV.hold = 0;
-        l_begin();
-    }
+    if (!LAUNCH_FILES_RUN && ((LV.ui == LV_LINKED && !L_MID()) || nbb.step == NBB_S_FAIL))
+        l_retry();
     return 1;
 }
 

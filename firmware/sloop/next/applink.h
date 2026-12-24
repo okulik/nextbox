@@ -28,6 +28,21 @@
 
 #define AL_NOPI_FRAMES 150        /* 3 s of 20 ms frames */
 
+/* The PI USB flip (home.c step on SLG_HOME_USB, proto/sloop_page.h): the Pi reboots to apply the new port role
+ * (platform/pi/src/piusb.c), nextboxd goes with it and the app shows NO PI. usb_flip counts the frames since the
+ * step was sent (0: no flip pending) and flip_at holds usb_flip at the last launch attempt; home.c zeroes both
+ * with each flip. The counting, the clears and the due check are launch.c launch_bg, which runs every frame with
+ * the launch and reads these fields directly: the shared page has no room for the code (mapcheck). A re-attach
+ * clears the flip (nextboxd is back), and so does a flip that never took the Pi down: no NO PI within
+ * AL_FLIP_GIVEUP frames (the set failed or changed nothing). The launch begins again on its own at the first due
+ * (AL_FLIP_FIRST frames from the step), then every AL_FLIP_EVERY from the last. An attempt waits for the console
+ * prompt itself (nbboot.h NBB_S_WAIT), so a slow boot is ridden out; the first attempt waits past the bootloader
+ * of the Pi, where a key can stop its autoboot, not past the whole boot (the Pi is back in about 2 min,
+ * pi-access.md). */
+#define AL_FLIP_GIVEUP 750        /* 15 s: no NO PI by then, the flip did not take the Pi down */
+#define AL_FLIP_FIRST  4500       /* 90 s before the first attempt */
+#define AL_FLIP_EVERY  1500       /* 30 s between the starts of the attempts */
+
 /* cr_send behind the rule above (main.c send), or a test double: nonzero when the command went out */
 typedef uint8_t (*al_send_t)(uint8_t op, const uint8_t *a5);
 
@@ -49,6 +64,8 @@ typedef struct {
     hold_t   del;                 /* DELETE */
     uint8_t  del_undo;            /* the tap deleted a note on NOTES: SLC_UNDO at the ring */
     uint8_t  del_trk;             /* the track at the press */
+    uint16_t usb_flip;            /* the PI USB flip: frames since its step was sent (0: none pending) */
+    uint16_t flip_at;             /* usb_flip at the last launch attempt (home.c zeroes it with each flip) */
 } al_t;
 
 /* Once per frame, after the state read: pi_hb is PI_HB from the mailbox, state_new 1 when a state was decoded this

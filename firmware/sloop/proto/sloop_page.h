@@ -89,4 +89,9 @@
 #define SLG_GR_SCALE   4        /* [0..1] the 12-note mask, LE (bit n: n semitones above C); [2] ROOT 0..11 (SEL) */
 #define SLG_CURVE_TOP  63
 
+/* The HOME rows the app names, as SLC_PAGE takes them (card x 4 + place). PI USB is on the SYSTEM card, place 1
+ * (ABOUT is place 0): stepping it flips the USB port role of the Pi (platform/pi/src/piusb.c), which reboots the
+ * Pi to apply it, so the app marks the flip (applink.h usb_flip) and begins the launch again on its own. */
+#define SLG_HOME_USB   13
+
 #endif

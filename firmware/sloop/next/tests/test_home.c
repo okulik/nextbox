@@ -339,6 +339,13 @@ static uint8_t cap(uint8_t op, const uint8_t *a5)
     return 1;
 }
 
+static uint8_t cap_full(uint8_t op, const uint8_t *a5)
+{
+    (void)op;
+    (void)a5;
+    return 0;                 /* the ring is full: the command does not go out */
+}
+
 static int sent(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2)
 {
     return sent_n == 1 && sent_op == op && sent_a[0] == a0 && sent_a[1] == a1 && sent_a[2] == a2 && !sent_a[3] &&
@@ -487,6 +494,40 @@ static void test_row_step_sends_page_cmd(void)
     CHECK(key(ACT_OCT_DN, 0) == 1 && app_screen == SCREEN_TRACKS);
     live();
     CHECK(key(ACT_HOME, 0) == 1 && app_screen == SCREEN_TRACKS && sent_n == 0);
+}
+
+/* HOME with the PI USB row of the Pi image (sloop_page.c: SYSTEM place 1, SLG_HOME_USB) posted over the standard
+ * one */
+static void live_usb(void)
+{
+    live();
+    row(3, 1, "PI USB", "LINK", 0);
+    post();
+    draw(0);
+    sent_n = 0;
+}
+
+/* Stepping the PI USB row marks the flip in app_link: the Pi reboots to apply the new port role, so the launch
+ * begins again on its own once the Pi is back (applink.h al_flip_due, launch.c launch_bg). Any other row marks
+ * nothing, and neither does a step that does not go out (the ring full) */
+static void test_usb_row_marks_the_flip(void)
+{
+    live_usb();
+    key(ACT_TEMPO, -1);                           /* the SYSTEM tab, on ABOUT */
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row, under ABOUT */
+    sent_n = 0;
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, SLG_HOME_USB, 1));
+    CHECK(app_link.usb_flip == 1 && app_link.flip_at == 0);
+    app_link.usb_flip = 0;                        /* any other row marks nothing */
+    key(ACT_TEMPO, 1);                            /* back to SCREEN, on COLOR */
+    sent_n = 0;
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent(SLC_PAGE, SLG_B_HOME, 0, 1) && app_link.usb_flip == 0);
+    key(ACT_TEMPO, -1);                           /* SYSTEM again */
+    CHECK(key(ACT_DIAL_NEXT, 0) == 1);            /* the PI USB row */
+    app_link.send = cap_full;                     /* the ring full: the step goes nowhere, no flip marked */
+    sent_n = 0;
+    CHECK(key(ACT_DIAL_CHANGE, 1) == 1 && sent_n == 0 && app_link.usb_flip == 0);
+    app_link.send = cap;
 }
 
 /* 0 on ABOUT opens ABOUT; 1 or BREAK there goes back to the SYSTEM tab of HOME, which waits for a new image */
@@ -823,6 +864,7 @@ int main(void)
     RUN(test_tabs_and_rows_from_image);
     RUN(test_tab_keys);
     RUN(test_row_step_sends_page_cmd);
+    RUN(test_usb_row_marks_the_flip);
     RUN(test_about_opens_and_returns);
     RUN(test_about_text_order);
     RUN(test_about_shows_version);

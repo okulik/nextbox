@@ -611,7 +611,12 @@ static void step(int8_t n)
     a[1] = (uint8_t)(4 * S.tab + S.row);
     a[2] = n > 0 ? 1 : 0xFF;
     a[3] = a[4] = 0;
-    app_link.send(SLC_PAGE, a);
+    if (app_link.send(SLC_PAGE, a) && a[1] == SLG_HOME_USB) {
+        /* the PI USB row: the Pi reboots to apply the new port role, so nextboxd goes with it. The launch begins
+         * again on its own once the Pi is back (applink.h, launch.c launch_bg); ENTER still retries by hand */
+        app_link.usb_flip = 1;
+        app_link.flip_at = 0;
+    }
 }
 
 uint8_t home_tab_key(act_t a, uint8_t rep)
