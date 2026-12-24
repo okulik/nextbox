@@ -50,7 +50,6 @@ void host_nr(uint8_t reg, uint8_t val);
  * brackets, HOLD_STEPS of them, a solid square (HOLD_CH_FULL) for each filled, a dash (HOLD_CH_TOGO) the rest */
 #define HM_USB_TXT_BAR 31         /* the first fill cell of HM_USB_RING */
 static const char HM_USB_RING[HOLD_TEXT_LEN + 1] = "REBOOT THE PI?  KEEP HOLDING  [-------------]";
-static char usb_ring_buf[HOLD_TEXT_LEN + 1];   /* the ring shown (resident, as main.c ring_buf) */
 #define HM_IMG_MAX 600            /* home_img: the image of HOME is SLG_CARD(4), 584 bytes */
 #define HM_TABS 4                 /* tabs on the tab line at most */
 #define AB_RULE_Y 12              /* ABOUT: the rule between the project and SLOOP */
@@ -75,17 +74,20 @@ typedef struct {
     uint8_t tiles;                /* whose tiles are defined: 1 HOME, 2 ABOUT, 0 another screen (home_leave) */
     hold_t h;                     /* the PI USB hold (usb_key): 2 s held sends the step, let go cancels */
 } hm_t;
-/* The image (home_img, where pg_fetch copies), the line being made (home_line: 80 cells of tile and style) and the
- * seq of pg_fetch (home_seq, outside slot 6 as pg_fetch wants): on the Next in the second page of bank 34, slot 7
- * (home_ram.asm). */
+/* The image (home_img, where pg_fetch copies), the line being made (home_line: 80 cells of tile and style), the
+ * seq of pg_fetch (home_seq, outside slot 6 as pg_fetch wants) and the ring of the PI USB hold shown over row 0
+ * (home_ring, from HM_USB_RING): on the Next in the second page of bank 34, slot 7 (home_ram.asm). Only home.c
+ * draws home_ring (home_help keeps the pointer for its own row 0), so it needs no resident copy. */
 #ifdef __SDCC
 #define HOME_RAM 40               /* the bytes of home_ram in home_ram.asm: at least sizeof (hm_t), checked here */
 typedef char hm_fits[sizeof(hm_t) <= HOME_RAM ? 1 : -1];
 extern hm_t home_ram;
 extern uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
+extern char home_ring[HOLD_TEXT_LEN + 1];
 #else
 static hm_t home_ram;
 static uint8_t home_img[HM_IMG_MAX], home_line[2 * SCR_W], home_seq;
+static char home_ring[HOLD_TEXT_LEN + 1];
 #endif
 #define S home_ram
 #define L home_line
@@ -653,10 +655,10 @@ static void usb_ring(uint8_t n)
 {
     uint8_t i;
 
-    memcpy(usb_ring_buf, HM_USB_RING, sizeof HM_USB_RING);
+    memcpy(home_ring, HM_USB_RING, sizeof HM_USB_RING);
     for (i = 0; i < n && i < HOLD_STEPS; i++)
-        usb_ring_buf[HM_USB_TXT_BAR + i] = HOLD_CH_FULL;
-    home_help(usb_ring_buf);
+        home_ring[HM_USB_TXT_BAR + i] = HOLD_CH_FULL;
+    home_help(home_ring);
 }
 
 static void usb_ring_off(void)
