@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* HOME on the Pi (sloop_page.c): the five settings the Next keeps (spec row 171: COLOR, FILTER RESO, STEP ADVANCE,
- * DRUM PREVIEW; and VOL), PI USB (the port role of the Pi, piusb.c: LINK or CARD, a reboot to apply) and ABOUT as
+ * DRUM PREVIEW; and VOL), DEV MODE (the port role of the Pi, piusb.c: ON the link to a development computer, OFF
+ * the stock host port that plays a USB sound card, a reboot to apply) and ABOUT as
  * HOME's page image, stepped as SLOOP's menu steps them (ui_menu.c:233 mi_set), COLOR in the state block (SLS_THEME),
  * FILTER RESO in the track filter (fx.c tflt_reso), VOL in the master level (fx.c song.master_q12), STEP ADVANCE in
  * the NOTES step entry (ui_input.c:747) and DRUM PREVIEW in DRUMS (ui_studio.c drum_hear, audition_step). Through
@@ -57,7 +58,7 @@ static uint8_t slc(uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2, uint8_t a3, u
 #define H_ABOUT 12
 #define H_USB   13                                          /* SYSTEM slot 1 (ABOUT is slot 0) */
 
-/* PI USB's boot config and remount, faked per process (CHECK_FRESH forks, so getpid makes the file unique) */
+/* DEV MODE's boot config and remount, faked per process (CHECK_FRESH forks, so getpid makes the file unique) */
 static char g_usbcfg[64];
 static int g_remount_ok = 1;
 
@@ -145,7 +146,7 @@ static uint64_t home_image_rows_body(void)
 {
     static const char *const TITLE[4] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};
     static const uint8_t NVALS[4] = {1, 2, 2, 2};
-    usbcfg("dtoverlay=dwc2,dr_mode=peripheral\n");   /* PI USB shows the boot config: LINK */
+    usbcfg("dtoverlay=dwc2,dr_mode=peripheral\n");   /* DEV MODE shows the boot config: ON */
     setup();
     CHECK(image() == SLG_HDR + 4 * SLG_CARD_LEN);
     CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == SLG_B_HOME && img[SLG_H_NCARDS] == 4);
@@ -175,8 +176,8 @@ static uint64_t home_image_rows_body(void)
               field_is(value(ROW[r]) + SLG_V_UNIT, "", SLG_UNIT_LEN));
     CHECK(field_is(value(H_ABOUT) + SLG_V_LABEL, "ABOUT", SLG_LABEL_LEN) && text_is(H_ABOUT, ""));
     CHECK(value(H_ABOUT)[SLG_V_FLAGS] == SLG_VF_ACTION && field_is(value(H_ABOUT) + SLG_V_UNIT, "", SLG_UNIT_LEN));
-    CHECK(field_is(value(H_USB) + SLG_V_LABEL, "PI USB", SLG_LABEL_LEN) && text_is(H_USB, "LINK"));
-    CHECK(value(H_USB)[SLG_V_FLAGS] == 4 << SLG_VF_TMAX_SHIFT &&   /* LINK and CARD are 4 wide, no unit */
+    CHECK(field_is(value(H_USB) + SLG_V_LABEL, "DEV MODE", SLG_LABEL_LEN) && text_is(H_USB, "ON"));
+    CHECK(value(H_USB)[SLG_V_FLAGS] == 3 << SLG_VF_TMAX_SHIFT &&   /* ON and OFF: 3 wide, no unit */
           field_is(value(H_USB) + SLG_V_UNIT, "", SLG_UNIT_LEN));
     CHECK(core_home(0) == 4 && core_home(1) == 0 && core_home(2) == 0 && core_home(3) == 0 && core_home(4) == 100);
     CHECK(SEL(3) == OK && image() == SLG_HDR + 4 * SLG_CARD_LEN);   /* the same on the drum track */
@@ -358,44 +359,59 @@ static uint64_t home_about_badarg_body(void)
 }
 static void test_home_about_badarg(void) { CHECK_FRESH(home_about_badarg_body); }
 
-/* -------------------------------------------------------------------------------------- the PI USB row --- */
-/* PI USB (SYSTEM slot 1) shows the dr_mode of the boot config and rewrites it through piusb.c (faked file and
- * remount here): right sets CARD (host), left LINK (peripheral). A set writes the file and schedules the reboot
- * (nb_usbrole_reboot_due); setting the configured role again only re-schedules; setting the role the Pi booted with
- * cancels the pending reboot; a failed remount writes nothing and answers BADARG. */
+/* ------------------------------------------------------------------------------------ the DEV MODE row --- */
+/* DEV MODE (SYSTEM slot 1) shows the boot config (piusb.c, faked file and remount here): ON when a dtoverlay=dwc2
+ * line is in force as a peripheral, the link to a development computer; OFF without one, the stock host port that
+ * plays a USB sound card. Right sets ON, left OFF. A set writes the file and schedules the reboot
+ * (nb_usbrole_reboot_due); setting the configured value again only re-schedules; setting the value the Pi booted
+ * with cancels the pending reboot; a failed remount writes nothing and answers BADARG. */
 static uint64_t usb_row_flips_boot_role_body(void)
 {
     usbcfg("dtoverlay=dwc2,dr_mode=peripheral\n");
     setup();
-    CHECK(field_is(value(H_USB) + SLG_V_LABEL, "PI USB", SLG_LABEL_LEN) && text_is(H_USB, "LINK"));
-    CHECK(HOME(H_USB, 1) == OK && text_is(H_USB, "CARD"));                   /* right: CARD, host */
-    CHECK(usbcfg_has("dr_mode=host") && nb_usbrole_get() == NB_USBROLE_CARD && nb_usbrole_reboot_due());
-    CHECK(HOME(H_USB, 1) == OK && nb_usbrole_reboot_due());                  /* already CARD: re-schedules only */
-    CHECK(HOME(H_USB, -1) == OK && text_is(H_USB, "LINK"));                  /* left: the booted LINK again */
-    CHECK(usbcfg_has("dr_mode=peripheral") && !nb_usbrole_reboot_due());     /* the pending reboot is cancelled */
+    CHECK(field_is(value(H_USB) + SLG_V_LABEL, "DEV MODE", SLG_LABEL_LEN) && text_is(H_USB, "ON"));
+    CHECK(HOME(H_USB, -1) == OK && text_is(H_USB, "OFF"));                  /* left: OFF, the line commented out */
+    CHECK(usbcfg_has("#dtoverlay=dwc2") && nb_usbrole_get() == NB_USBROLE_CARD && nb_usbrole_reboot_due());
+    CHECK(HOME(H_USB, -1) == OK && nb_usbrole_reboot_due());                 /* already OFF: re-schedules only */
+    CHECK(HOME(H_USB, 1) == OK && text_is(H_USB, "ON"));                     /* right: the booted ON again */
+    CHECK(!usbcfg_has("#dtoverlay") && usbcfg_has("dtoverlay=dwc2,dr_mode=peripheral") && !nb_usbrole_reboot_due());
     g_remount_ok = 0;
-    CHECK(HOME(H_USB, 1) == BAD && text_is(H_USB, "LINK"));                  /* the remount fails: nothing written */
-    CHECK(usbcfg_has("dr_mode=peripheral") && !usbcfg_has("dr_mode=host") && !nb_usbrole_reboot_due());
+    CHECK(HOME(H_USB, -1) == BAD && text_is(H_USB, "ON"));                   /* the remount fails: nothing written */
+    CHECK(!usbcfg_has("#dtoverlay") && !nb_usbrole_reboot_due());
     unlink(g_usbcfg);
     return fresh_ok();
 }
 static void test_usb_row_flips_boot_role(void) { CHECK_FRESH(usb_row_flips_boot_role_body); }
 
-/* A stock Pi has no dtoverlay=dwc2 line: its USB port is a host already and a card plays with no flip, so SYSTEM
- * shows ABOUT alone, PI USB is an empty place (BADARG), and the boot config stays as it is. */
-static uint64_t usb_row_hidden_on_stock_pi_body(void)
+/* A stock Pi has no dtoverlay=dwc2 line: DEV MODE shows OFF, and ON appends the line (and schedules the reboot) */
+static uint64_t usb_row_on_stock_pi_body(void)
 {
     usbcfg("dtoverlay=disable-bt\ndtoverlay=specnext-dac\n");
+    setup();
+    CHECK(image() == SLG_HDR + 4 * SLG_CARD_LEN && img[SLG_CARD(3) + SLG_C_NVALS] == 2);
+    CHECK(field_is(value(H_USB) + SLG_V_LABEL, "DEV MODE", SLG_LABEL_LEN) && text_is(H_USB, "OFF"));
+    CHECK(HOME(H_USB, -1) == OK && !usbcfg_has("dwc2") && !nb_usbrole_reboot_due());   /* OFF already */
+    CHECK(HOME(H_USB, 1) == OK && text_is(H_USB, "ON") && nb_usbrole_reboot_due());
+    CHECK(usbcfg_has("specnext-dac\n[all]\ndtoverlay=dwc2,dr_mode=peripheral\n"));
+    unlink(g_usbcfg);
+    return fresh_ok();
+}
+static void test_usb_row_on_stock_pi(void) { CHECK_FRESH(usb_row_on_stock_pi_body); }
+
+/* Not on a Pi (no boot config to read, the emulator's nextboxd): no DEV MODE row, SYSTEM shows ABOUT alone, and a
+ * step there is refused as an empty place is */
+static uint64_t usb_row_hidden_off_the_pi_body(void)
+{
+    usbcfg("dtoverlay=dwc2,dr_mode=peripheral\n");
+    unlink(g_usbcfg);
     setup();
     CHECK(image() == SLG_HDR + 4 * SLG_CARD_LEN && img[SLG_CARD(3) + SLG_C_NVALS] == 1);
     CHECK(value(H_USB)[SLG_V_FLAGS] == SLG_VF_EMPTY && field_is(value(H_USB) + SLG_V_LABEL, "", SLG_LABEL_LEN));
     CHECK(field_is(value(H_ABOUT) + SLG_V_LABEL, "ABOUT", SLG_LABEL_LEN));
-    CHECK(HOME(H_USB, 1) == BAD && HOME(H_USB, -1) == BAD);
-    CHECK(!usbcfg_has("dwc2") && !nb_usbrole_reboot_due());
-    unlink(g_usbcfg);
+    CHECK(HOME(H_USB, 1) == BAD && HOME(H_USB, -1) == BAD && !nb_usbrole_reboot_due());
     return fresh_ok();
 }
-static void test_usb_row_hidden_on_stock_pi(void) { CHECK_FRESH(usb_row_hidden_on_stock_pi_body); }
+static void test_usb_row_hidden_off_the_pi(void) { CHECK_FRESH(usb_row_hidden_off_the_pi_body); }
 
 int main(void)
 {
@@ -408,6 +424,7 @@ int main(void)
     RUN(test_home_change_marks_cfg);
     RUN(test_home_about_badarg);
     RUN(test_usb_row_flips_boot_role);
-    RUN(test_usb_row_hidden_on_stock_pi);
+    RUN(test_usb_row_on_stock_pi);
+    RUN(test_usb_row_hidden_off_the_pi);
     T_DONE();
 }

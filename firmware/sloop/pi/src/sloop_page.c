@@ -256,7 +256,7 @@ void core_page_warm(void)
     const engine_t *e;
     uint32_t i, k, j;
     int32_t v;
-    nb_usbrole_get();   /* PI USB: the boot config read here, so the image never reads a file (piusb.c keeps it) */
+    nb_usbrole_get();   /* DEV MODE: the boot config read here, so the image never reads a file (piusb.c keeps it) */
     for (i = 0; i < P_COUNT; i++)
         pg_widths(&TP[i]);
     for (i = 0; i < G_COUNT; i++)
@@ -354,12 +354,11 @@ static const struct {
     uint8_t card, slot;
     const char *name;                                   /* ui_menu.c:15 MI_NAME */
 } HM[HM_N] = {{0, 0, "COLOR"}, {1, 0, "FILTER RESO"}, {1, 1, "VOL"}, {2, 0, "STEP ADVANCE"},
-              {2, 1, "DRUM PREVIEW"}, {3, 1, "PI USB"}, {3, 0, "ABOUT"}};
+              {2, 1, "DRUM PREVIEW"}, {3, 1, "DEV MODE"}, {3, 0, "ABOUT"}};
 static const char *const HM_TAB[HM_CARDS] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};   /* ui_menu.c:21 MS_NAME */
 static const char *const HM_PALETTE[5] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"}; /* gfx.c:46 PALETTES names */
 
-/* 1 when row r is in the image: PI USB only on a Pi with a dwc2 line (piusb.c knows its role). A stock Pi runs its
- * port as a host already, so a card plays there with nothing to flip */
+/* 1 when row r is in the image: DEV MODE only on a Pi, where piusb.c reads the boot config (not the emulator) */
 static int hm_shown(uint32_t r)
 {
     return r != HM_USB || nb_usbrole_get() != NB_USBROLE_UNKNOWN;
@@ -389,10 +388,7 @@ static const char *hm_value(uint32_t r, char b[4])
         return b;
     case HM_ADV: return ed_step_adv_off ? "OFF" : "ON";
     case HM_DPREV: return ed_drum_preview ? "ON" : "OFF";
-    case HM_USB: {                                     /* the boot config, as piusb.c keeps it */
-        int role = nb_usbrole_get();
-        return role == NB_USBROLE_CARD ? "CARD" : role == NB_USBROLE_LINK ? "LINK" : "?";
-    }
+    case HM_USB: return nb_usbrole_get() == NB_USBROLE_LINK ? "ON" : "OFF";   /* the boot config, piusb.c */
     default: return "";                                 /* (an action: ABOUT) */
     }
 }
@@ -400,8 +396,9 @@ static const char *hm_value(uint32_t r, char b[4])
 /* ported from ui_menu.c:233 mi_set, a knob turned s (SLOOP calls it once a frame with the turn of that frame: the
  * sign moves the value, one value a call). COLOR round both ways over the five palettes (palette_set is the Next
  * drawing with SLS_THEME), FILTER RESO and VOL (5 a step) stop at the ends, STEP ADVANCE and DRUM PREVIEW right ON,
- * left OFF. PI USB is not a SLOOP value: right sets the card role (host), left the link role (peripheral), through
- * piusb, which writes the boot config and schedules the reboot; its result is the command status. */
+ * left OFF. DEV MODE is not a SLOOP value: right sets ON (the port linked to a development computer, no USB audio),
+ * left OFF (the stock host port, a USB sound card plays), through piusb, which writes the boot config and schedules
+ * the reboot; its result is the command status. */
 static int hm_set(uint32_t r, int32_t s)
 {
     switch (r) {
@@ -428,7 +425,7 @@ static int hm_set(uint32_t r, int32_t s)
         ed_drum_preview = (uint8_t)(s > 0 ? 1u : 0u);
         break;
     case HM_USB:
-        return nb_usbrole_set(s > 0 ? NB_USBROLE_CARD : NB_USBROLE_LINK);
+        return nb_usbrole_set(s > 0 ? NB_USBROLE_LINK : NB_USBROLE_CARD);
     default:
         break;
     }
@@ -436,16 +433,13 @@ static int hm_set(uint32_t r, int32_t s)
 }
 
 /* the widths of a row (as pg_widths): the widest of the texts hm_value gives it; no unit. COLOR the palette names,
- * FILTER RESO OFF and 1..10, VOL 0..100, STEP ADVANCE and DRUM PREVIEW ON and OFF, PI USB LINK and CARD, ABOUT
- * none. */
+ * FILTER RESO OFF and 1..10, VOL 0..100, STEP ADVANCE, DRUM PREVIEW and DEV MODE ON and OFF, ABOUT none. */
 static uint8_t hm_widths(uint32_t r)
 {
     uint32_t t = 0, i;
     if (r == HM_COLOR)
         for (i = 0; i < 5u; i++)
             t = strlen(HM_PALETTE[i]) > t ? (uint32_t)strlen(HM_PALETTE[i]) : t;
-    else if (r == HM_USB)
-        t = (uint32_t)strlen("LINK");
     else if (r < HM_ABOUT)
         t = (uint32_t)strlen("OFF");                    /* the widest of OFF and 1..10, of 0..100, of ON and OFF */
     return pg_wbits(t, 0);
@@ -471,9 +465,9 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
     }
 }
 
-/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is, and so is PI USB where it is
- * not shown. PI USB is not a SETTINGS.CFG value (the boot config holds it), so it never marks the cfg changed; its
- * status is piusb's. */
+/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is, and so is DEV MODE where it
+ * is not shown. DEV MODE is not a SETTINGS.CFG value (the boot config holds it), so it never marks the cfg
+ * changed; its status is piusb's. */
 static int hm_step(uint8_t idx, int8_t steps)
 {
     uint32_t r = hm_row(idx);
