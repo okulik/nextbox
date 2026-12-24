@@ -84,10 +84,11 @@ If `ssh nextpi` times out:
     is gone (first attempt 90 s after the step, then every 30 s, `AL_FLIP_*` in `firmware/sloop/next/applink.h`;
     each attempt waits for the console prompt itself, so a slow boot is ridden out), so no ENTER is needed. While
     the Pi is gone the status line shows `PI REBOOTING` with the same ring, a cell every 512 frames (launch.c
-    retags, lscreen.c builds the text); the launch texts take over when an attempt runs. The row shows the
-    configured role read live from the file (LINK, CARD, `?` when unreadable); setting the role the Pi booted with
-    cancels a pending reboot, and a failed remount answers BADARG and writes nothing. The hand edit above stays the
-    fallback and the way to inspect what the row wrote.
+    retags, lscreen.c builds the text); the launch texts take over when an attempt runs. The row shows the configured
+    role, read from the file once when nextboxd starts and kept by each set (LINK, CARD, `?` when unreadable or when
+    the file has no `dtoverlay=dwc2` line, which a set then refuses without touching `/boot`); setting the role the Pi
+    booted with cancels a pending reboot, and a failed remount answers BADARG and writes nothing. The hand edit above
+    stays the fallback and the way to inspect what the row wrote.
   With the card attached and its driver loaded (`modprobe snd-usb-audio`; add `snd-usb-audio` to `/etc/modules`
   to load it at boot), nextboxd finds the card by itself: its output device is `auto` (devloop.md, "The sound
   path").

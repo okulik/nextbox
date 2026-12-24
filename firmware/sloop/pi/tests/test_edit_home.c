@@ -145,7 +145,7 @@ static uint64_t home_image_rows_body(void)
 {
     static const char *const TITLE[4] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};
     static const uint8_t NVALS[4] = {1, 2, 2, 2};
-    usbcfg("dtoverlay=dwc2,dr_mode=peripheral\n");   /* PI USB reads the boot config live: LINK */
+    usbcfg("dtoverlay=dwc2,dr_mode=peripheral\n");   /* PI USB shows the boot config: LINK */
     setup();
     CHECK(image() == SLG_HDR + 4 * SLG_CARD_LEN);
     CHECK(img[SLG_H_VER] == SLG_VER && img[SLG_H_BTN] == SLG_B_HOME && img[SLG_H_NCARDS] == 4);
@@ -359,7 +359,7 @@ static uint64_t home_about_badarg_body(void)
 static void test_home_about_badarg(void) { CHECK_FRESH(home_about_badarg_body); }
 
 /* -------------------------------------------------------------------------------------- the PI USB row --- */
-/* PI USB (SYSTEM slot 1) shows the dr_mode of the boot config live and rewrites it through piusb.c (faked file and
+/* PI USB (SYSTEM slot 1) shows the dr_mode of the boot config and rewrites it through piusb.c (faked file and
  * remount here): right sets CARD (host), left LINK (peripheral). A set writes the file and schedules the reboot
  * (nb_usbrole_reboot_due); setting the configured role again only re-schedules; setting the role the Pi booted with
  * cancels the pending reboot; a failed remount writes nothing and answers BADARG. */

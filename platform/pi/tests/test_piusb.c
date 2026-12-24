@@ -148,6 +148,53 @@ static void test_set_wrapper(void)
     CHECK(nb_usbrole_reboot_due() == 0);
 }
 
+/* get reads the file once and keeps the role (the page image calls it on the audio thread): a later change of the
+ * file is not seen, a set is, and nb_usbrole_file reads again */
+static void test_get_cached(void)
+{
+    nb_usbrole_reset();
+    nb_usbrole_reboot_delay(0);
+    wfile("dtoverlay=dwc2,dr_mode=peripheral\n");
+    nb_usbrole_file(g_path);
+    nb_usbrole_remount(fake_remount);
+    CHECK(nb_usbrole_get() == NB_USBROLE_LINK);
+    wfile("dtoverlay=dwc2,dr_mode=host\n");                     /* a hand edit behind its back */
+    CHECK(nb_usbrole_get() == NB_USBROLE_LINK);                 /* not read again */
+    nb_usbrole_file(g_path);
+    CHECK(nb_usbrole_get() == NB_USBROLE_CARD);                 /* the file named again: read again */
+    CHECK(nb_usbrole_set(NB_USBROLE_LINK) == 0 && nb_usbrole_get() == NB_USBROLE_LINK);   /* a set: kept */
+    nb_usbrole_reset();
+}
+
+static int g_remounts;
+static int count_remount(const char *opt) { (void)opt; g_remounts++; return 0; }
+
+/* set remounts /boot only to write a change: not for the configured role, not for a file it cannot change */
+static void test_set_remounts_only_to_write(void)
+{
+    char buf[128];
+    nb_usbrole_reset();
+    nb_usbrole_reboot_delay(0);
+    nb_usbrole_file(g_path);
+    nb_usbrole_remount(count_remount);
+    wfile("dtoverlay=dwc2,dr_mode=host\n");
+    g_remounts = 0;
+    CHECK(nb_usbrole_set(NB_USBROLE_CARD) == 0 && g_remounts == 0);    /* the configured role: nothing to write */
+    CHECK(nb_usbrole_set(NB_USBROLE_LINK) == 0 && g_remounts == 2);    /* a change: rw, then ro */
+    nb_usbrole_reset();                                                  /* (the change above is pending) */
+    nb_usbrole_file(g_path);
+    nb_usbrole_remount(count_remount);
+    wfile("dtoverlay=ramoops\n");                                        /* no dwc2 line */
+    g_remounts = 0;
+    CHECK(nb_usbrole_set(NB_USBROLE_CARD) == -1 && g_remounts == 0);
+    rfile(buf, sizeof buf);
+    CHECK(!strcmp(buf, "dtoverlay=ramoops\n") && !nb_usbrole_reboot_due());
+    snprintf(buf, sizeof buf, "%s.missing", g_path);                    /* no file: /boot is never touched */
+    nb_usbrole_file(buf);
+    CHECK(nb_usbrole_set(NB_USBROLE_CARD) == -1 && g_remounts == 0);
+    nb_usbrole_reset();
+}
+
 int main(void)
 {
     snprintf(g_path, sizeof g_path, "/tmp/test_piusb_%d.cfg", (int)getpid());
@@ -155,6 +202,8 @@ int main(void)
     RUN(test_set_rewrite);
     RUN(test_schedule);
     RUN(test_set_wrapper);
+    RUN(test_get_cached);
+    RUN(test_set_remounts_only_to_write);
     unlink(g_path);
     T_DONE();
 }

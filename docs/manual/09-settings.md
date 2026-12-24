@@ -42,7 +42,7 @@ The piano keys play no notes on HOME, and the tempo keys pick the tab in place o
 
 Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the music
 is stopped, whatever song is open, so they come back at the next start. PI USB is not one of them: its role is the
-Pi's boot config, which the row reads live (below). After a card error (`NO CARD`) leaves the song
+Pi's boot config, which the row shows (below). After a card error (`NO CARD`) leaves the song
 without a name (the header shows none), the write waits until the song has a name again, after a save, say. The autosave time is on SAVE's
 FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
 
@@ -131,7 +131,7 @@ REBOOT THE PI?  KEEP HOLDING  [-------------]
 
 The ring fills as the hold goes on, and at 2 seconds the step goes out. The direction is the key still held then:
 `LEFT` sets LINK, `RIGHT` or `0` sets CARD. Let go earlier, or press any other key, and nothing changes. The row
-shows the role the Pi's boot config holds, read live, so it names what the next boot of the Pi will use; `?` means
+shows the role the Pi's boot config holds, so it names what the next boot of the Pi will use; `?` means
 the config could not be read.
 
 The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: a confirmed hold writes it and reboots the Pi to

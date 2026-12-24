@@ -256,6 +256,7 @@ void core_page_warm(void)
     const engine_t *e;
     uint32_t i, k, j;
     int32_t v;
+    nb_usbrole_get();   /* PI USB: the boot config read here, so the image never reads a file (piusb.c keeps it) */
     for (i = 0; i < P_COUNT; i++)
         pg_widths(&TP[i]);
     for (i = 0; i < G_COUNT; i++)
@@ -381,7 +382,7 @@ static const char *hm_value(uint32_t r, char b[4])
         return b;
     case HM_ADV: return ed_step_adv_off ? "OFF" : "ON";
     case HM_DPREV: return ed_drum_preview ? "ON" : "OFF";
-    case HM_USB: {                                     /* the boot config, read live (piusb.c) */
+    case HM_USB: {                                     /* the boot config, as piusb.c keeps it */
         int role = nb_usbrole_get();
         return role == NB_USBROLE_CARD ? "CARD" : role == NB_USBROLE_LINK ? "LINK" : "?";
     }

@@ -2,8 +2,11 @@
 /* The Pi USB port role (proto/piusb.h): the dr_mode line of /boot/usercfg.txt, which makes the port the Mac link
  * (peripheral) or a USB host for a sound card (host). The role is boot config, so setting it writes the file and
  * schedules a reboot of the Pi, which nextboxd performs when nb_usbrole_reboot_due says so; setting the role the
- * Pi booted with cancels a pending reboot. The file logic (nb_usbrole_get_at, nb_usbrole_set_at) is pure and
- * host-tested; the remount and the reboot are thin wrappers that fail cleanly off the Pi. */
+ * Pi booted with cancels a pending reboot. get reads the file once and keeps the role, which set updates: the page
+ * image of HOME asks on the audio thread, so no file is read there (sloop_page.c core_page_warm reads it first). set
+ * reads the file before it remounts /boot, so /boot is remounted only to write a change. The file logic
+ * (nb_usbrole_get_at, nb_usbrole_set_at) is pure and host-tested; the remount and the reboot are thin wrappers that
+ * fail cleanly off the Pi. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -26,6 +29,7 @@
 #define NB_USBROLE_DRMODE  "dr_mode="
 
 static int g_boot = -1;                 /* the role the Pi booted with, captured at the first read; -1 not yet */
+static int g_cfg = -1;                  /* the configured role of g_file, kept by get and set; -1 not read yet */
 static int g_pending;                   /* a reboot is scheduled */
 static uint64_t g_deadline;             /* monotonic ms when the reboot is due */
 static unsigned g_delay_ms = 1000;     /* the reply must reach the app before the Pi goes down */
@@ -110,6 +114,16 @@ static int read_file(const char *path, char *buf, size_t cap)
     return 0;
 }
 
+/* what a set of role does to the file at path: 0 nothing to write (it says role already), 1 a write, -1 refused (a
+ * bad role, an unreadable file, no dwc2 line); *cur the role it says */
+static int set_needs(const char *path, int role, char *buf, size_t cap, int *cur)
+{
+    if (role != NB_USBROLE_LINK && role != NB_USBROLE_CARD) return -1;
+    if (read_file(path, buf, cap) != 0 || !dwc2_line(buf)) return -1;
+    *cur = parse_role(buf);
+    return *cur != role;
+}
+
 /* writes len bytes to path through path.new (fsynced, renamed); 0 ok */
 static int write_file(const char *path, const char *buf, size_t len)
 {
@@ -160,19 +174,21 @@ int nb_usbrole_get_at(const char *path)
 
 int nb_usbrole_get(void)
 {
-    int r = nb_usbrole_get_at(g_file);
-    if (g_boot < 0) g_boot = r;          /* the first read is the boot config */
-    return r;
+    if (g_cfg < 0) {
+        g_cfg = nb_usbrole_get_at(g_file);
+        if (g_boot < 0) g_boot = g_cfg;  /* the first read is the boot config */
+    }
+    return g_cfg;
 }
 
 int nb_usbrole_set_at(const char *path, int role)
 {
-    if (role != NB_USBROLE_LINK && role != NB_USBROLE_CARD) return -1;
     char buf[NB_USBROLE_MAX];
-    if (read_file(path, buf, sizeof buf) != 0) return -1;
-    int cur = parse_role(buf);
+    int cur;
+    int need = set_needs(path, role, buf, sizeof buf, &cur);
+    if (need < 0) return -1;
     if (g_boot < 0) g_boot = cur;        /* the first read is the boot config */
-    if (cur != role) {
+    if (need) {
         if (rewrite(buf, sizeof buf, role) != 0) return -1;
         if (write_file(path, buf, strlen(buf)) != 0) return -1;
     }
@@ -202,11 +218,19 @@ static int remount_boot(const char *opt)
 
 int nb_usbrole_set(int role)
 {
-    if (role != NB_USBROLE_LINK && role != NB_USBROLE_CARD) return -1;
-    if (g_remount("remount,rw") != 0) return -1;
-    int r = nb_usbrole_set_at(g_file, role);
-    g_remount("remount,ro");
-    if (r == 0) sync();
+    char buf[NB_USBROLE_MAX];
+    int cur, r;
+    int need = set_needs(g_file, role, buf, sizeof buf, &cur);
+    if (need < 0) return -1;             /* refused before /boot is touched */
+    if (need) {
+        if (g_remount("remount,rw") != 0) return -1;
+        r = nb_usbrole_set_at(g_file, role);
+        g_remount("remount,ro");
+        if (r == 0) sync();
+    } else {
+        r = nb_usbrole_set_at(g_file, role);   /* nothing to write: the schedule only */
+    }
+    if (r == 0) g_cfg = role;
     return r;
 }
 
@@ -223,12 +247,12 @@ void nb_usbrole_reboot(void)
 
 void nb_usbrole_reboot_delay(unsigned ms) { g_delay_ms = ms; }
 
-void nb_usbrole_file(const char *path) { g_file = path ? path : NB_USBROLE_CFG; }
+void nb_usbrole_file(const char *path) { g_file = path ? path : NB_USBROLE_CFG; g_cfg = -1; }
 
 void nb_usbrole_remount(int (*fn)(const char *opt)) { g_remount = fn ? fn : remount_boot; }
 
 void nb_usbrole_reset(void)
 {
-    g_boot = -1; g_pending = 0; g_deadline = 0; g_delay_ms = 1000;
+    g_boot = -1; g_cfg = -1; g_pending = 0; g_deadline = 0; g_delay_ms = 1000;
     g_file = NB_USBROLE_CFG; g_remount = remount_boot;
 }
