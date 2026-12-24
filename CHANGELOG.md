@@ -4,13 +4,18 @@ What changes in each release of Nextbox, newest first. Each release's installer,
 [GitHub release](https://github.com/okulik/nextbox/releases), and the latest on the
 [download page](https://nextbox.nisdom.com/download/).
 
-## Unreleased
+## v0.6.7 (2026-12-24)
 
+- A USB sound card plays the full 16 bits through its own output, in place of the Next's jack, speaker and HDMI,
+  which carry about 10 bits. Power the Next off, plug the card into the Next's USB socket and power it on: Nextbox
+  loads the card's driver and plays through it, with nothing to set up on the Pi, and plays through the Next when
+  no card is there.
+- DEV MODE on HOME's SYSTEM tab is for developing Nextbox over a USB cable to a computer, and turns USB audio off
+  while it is ON. The switch is held for 2 seconds, says what it does to USB audio, and restarts the Pi; Nextbox
+  connects again by itself once the Pi is back.
 - VOL on HOME's AUDIO tab sets the level of the whole mix, from 0 to 100 in steps of 5. It is kept in
   `SETTINGS.CFG` with the other settings, and a fresh install has it at 100.
-- nextboxd can play through a USB sound card on the Pi: the full 16 bits through the card's own output, in place of
-  the Next's jack, speaker and HDMI, which carry about 10 bits. It uses the card when the Pi has one ready, and the
-  Next otherwise.
+- The site has a What's new page, and each release's notes start with what is new in it.
 
 ## v0.6.6 (2026-12-20)
 
