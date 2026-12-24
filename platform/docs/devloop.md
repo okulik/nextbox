@@ -70,9 +70,9 @@ ssh nextpi 'rc-service nextboxd stop; tail /var/log/nextboxd.log'
   has no integrity check.
 - **Audio from the Pi** goes into the Next's mixer, so it reaches the 3.5 mm jack, the internal speaker and HDMI,
   as the Next's own sound does: see "The sound path" below. A USB sound card on the Pi plays instead, at the full
-  16 bits, through the card's own output. The card needs the port as a host: the HOME row PI USB (SYSTEM tab)
-  flips the role and reboots the Pi (pi-access.md) — and the Mac link is down while it is a host, so flip back to
-  LINK before `ssh nextpi` or `make run-pi`.
+  16 bits, through the card's own output. A stock Pi takes it as it is; this dev Pi, set up for the Mac link,
+  needs the port as a host: the HOME row PI USB (SYSTEM tab) flips the role and reboots the Pi (pi-access.md) — and
+  the Mac link is down while it is a host, so flip back to LINK before `ssh nextpi` or `make run-pi`.
 - Don't change `/opt/nextpi`, `/boot`, sshd or the Pi's packages without agreeing it first with whoever looks after the Pi.
 
 ## The sound path
@@ -137,14 +137,14 @@ card. The steps below are read from the Next's FPGA core,
 So the sound reaches the jack and HDMI at about 10 bits of resolution (roughly 60 dB of dynamic range), not the
 16 bits nextboxd renders. That is a limit of the Next's Pi audio input, not of the engines.
 
-**A USB sound card bypasses all of it.** When ALSA sees a USB audio card (its driver loaded, `snd-usb-audio` for
-the usual cards), `auto` opens that card instead of `hw:0`, and the sound leaves the Pi through the card's own
+**A USB sound card bypasses all of it.** When ALSA sees a USB audio card (its driver, `snd-usb-audio` for the
+usual cards, is loaded by nextboxd at start when a device sits on the port), `auto` opens that card instead of `hw:0`, and the sound leaves the Pi through the card's own
 output at the full 16 bits nextboxd renders: the FPGA, its 10-bit truncation and its DAC are out of the path, and
 so are the Next's jack, speaker and HDMI. The card is found by its driver's name, so it can be any card number. A
 card that will not open at 44.1 kHz 16-bit stereo is skipped with a warning in nextboxd's log and the I2S is used;
-`--device plughw:N` names a card explicitly, with ALSA's conversion. The Pi Zero has one USB port and AlpineNext
-uses it as the Ethernet gadget to the Mac, so the card and the Mac link are never attached at the same time: see
-[pi-access.md](pi-access.md) for the port's role.
+`--device plughw:N` names a card explicitly, with ALSA's conversion. The Pi Zero has one USB port: a stock Pi runs
+it as a host, so a card just plugs in, while the dev Pi runs it as the Ethernet gadget to the Mac, so there the card
+and the Mac link are never attached at the same time: see [pi-access.md](pi-access.md) for the port's role.
 
 ## In CSpect
 

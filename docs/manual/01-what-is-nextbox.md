@@ -83,6 +83,8 @@ and the TV over HDMI. The Next's own sound chips stay silent.
 **A USB sound card plays instead, at full quality.** The Next keeps only the top 10 bits of each of the Pi's
 samples, so its jack and HDMI carry about 10 bits of the 16 the Pi makes. A USB sound card on the Pi bypasses the
 Next: Nextbox finds the card by itself and plays the full 16 bits through the card's own output, falling back to
-the Next when no card is attached. The Pi Zero has one USB port, which AlpineNext uses as the link to a computer,
-so the card and that link cannot be attached at the same time, and setting the port up for a card is a change to
-the Pi's system rather than to Nextbox.
+the Next when no card is attached. To use one, power the Next off, plug the card into the Next's USB socket, which
+leads to the Pi's one USB port, and power the Next on: Nextbox loads the card's driver when it starts, with nothing
+to set up on the Pi. Plug the card in and out only while the Next is off; a card plugged in while Nextbox runs is
+found at its next start. A Pi set up for a USB link to a computer needs its port switched first: PI USB on HOME
+([chapter 9](09-settings.md#pi-usb)) does that.

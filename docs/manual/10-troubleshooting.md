@@ -93,7 +93,7 @@ song, but nothing sounds, and files cannot be saved or opened.
 
 - If nextboxd answers again, the line goes by itself, and the song is as you left it: it lives on the Pi.
 - On TRACKS, `ENTER` starts the connection again, as a start does, with the same `PI:` lines.
-- After a PI USB flip ([chapter 9](09-settings.md)) the Pi reboots, so the bottom line shows `PI REBOOTING` with the
+- After a PI USB switch ([chapter 9](09-settings.md#pi-usb)) the Pi reboots, so the bottom line shows `PI REBOOTING` with the
   same ring of cells filling as the wait goes on — about two minutes — and Nextbox starts the connection again by
   itself once the Pi is back, with the `PI:` lines; `ENTER` does it by hand at once.
 - After `BREAK` on the install screen, `ENTER` on TRACKS tries the install or the start that failed again, in the
@@ -135,6 +135,15 @@ of the Next's input for the Pi, not of Nextbox. A loud mix keeps the most of tho
 Nextbox high, short of distorting, and turn the amplifier down rather than the mix. A USB sound card on the Pi
 avoids the limit altogether: Nextbox then plays the full 16 bits through the card's own output
 ([chapter 1](01-what-is-nextbox.md#where-the-sound-comes-out)).
+
+**The USB sound card stays silent, and the sound comes from the Next.** Nextbox looks for the card when it starts,
+and plays through the Next when it finds none. Check, in this order:
+
+1. The card was plugged in while the Next was off. Power it off and on again with the card in.
+2. In `.term`, `cat /proc/asound/cards` lists a card with `USB-Audio`. If it does not, the Pi does not see the card:
+   try another card, or one without a hub between it and the Next.
+3. On a Pi set up for a USB link to a computer, PI USB on HOME shows CARD ([chapter 9](09-settings.md#pi-usb)).
+4. The card's output is turned up, and the headphones or the amplifier are on its jack, not the Next's.
 
 **Quieter over HDMI.** The Next sends the mix to the TV well below the loudest a TV can take, so turn the TV up
 further than for other sources.

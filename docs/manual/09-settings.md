@@ -6,8 +6,9 @@ weight: 9
 # Settings
 
 HOME holds Nextbox's settings: the colours of the screens, the resonance of the track filters, and two settings for
-editing notes and drums. Its last tab holds PI USB, the role of the Pi's USB port, and ABOUT. The settings belong to
-Nextbox, not to a song: they stay the same whatever song you open.
+editing notes and drums. Its last tab opens ABOUT, and on a Pi set up for a USB link to a computer it also holds PI
+USB, the role of the Pi's USB port. The settings belong to Nextbox, not to a song: they stay the same whatever song
+you open.
 
 ## HOME
 
@@ -27,8 +28,8 @@ HOME has four tabs, SCREEN, AUDIO, SEQ and SYSTEM, each with one or two rows:
 | AUDIO | VOL | 0 to 100, in steps of 5 | 100 |
 | SEQ | STEP ADVANCE | ON, OFF | ON |
 | SEQ | DRUM PREVIEW | ON, OFF | OFF |
-| SYSTEM | PI USB | LINK, CARD | LINK |
 | SYSTEM | ABOUT | opens ABOUT | |
+| SYSTEM | PI USB | LINK, CARD (only on a Pi set up for a computer link) | |
 
 The keys, as the two lines at the bottom list them:
 
@@ -112,14 +113,14 @@ DRUM PREVIEW lets you hear the drums as you pick them:
 ## PI USB
 
 PI USB sets the role of the Pi's USB port — the one port the Pi Zero has, which the Next wires to its own USB
-socket:
+socket. A Pi as AlpineNext sets it up has no such row: its port takes a USB sound card as it is
+([chapter 1](01-what-is-nextbox.md#where-the-sound-comes-out)). The row shows only on a Pi set up for a USB link to a
+computer, the line `dtoverlay=dwc2` in its `/boot/usercfg.txt`, where the port is one or the other:
 
-- LINK: the port is a USB peripheral, the Ethernet gadget that links the Next to a Mac. This is the role a fresh
-  install has, and the one the Mac link needs;
-- CARD: the port is a USB host, so a USB sound card plugged into the socket works, and nextboxd plays through it
-  (its output device is `auto`, which prefers a card) at the full 16 bits, through the card's own output, instead
-  of the Next's audio jack and HDMI. The Mac link is down while the port is a host: one role or the other, never
-  both.
+- LINK: the port is a USB peripheral, the Ethernet gadget that links the Next to a computer;
+- CARD: the port is a USB host, so a USB sound card plugged into the socket works, and Nextbox plays through it at
+  the full 16 bits, through the card's own output, instead of the Next's audio jack and HDMI. The computer link is
+  down while the port is a host.
 
 `RIGHT` sets CARD and `LEFT` sets LINK, but the row asks first: the flip reboots the Pi, so the key is held, as
 `DELETE` is held to clear a track ([chapter 6](06-recording.md)). The press shows the question over the title and
@@ -131,11 +132,10 @@ REBOOT THE PI?  KEEP HOLDING  [-------------]
 
 The ring fills as the hold goes on, and at 2 seconds the step goes out. The direction is the key still held then:
 `LEFT` sets LINK, `RIGHT` or `0` sets CARD. Let go earlier, or press any other key, and nothing changes. The row
-shows the role the Pi's boot config holds, so it names what the next boot of the Pi will use; `?` means
-the config could not be read.
+shows the role the Pi's boot config holds, so it names what the next boot of the Pi will use.
 
-The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: a confirmed hold writes it and reboots the Pi to
-apply it. The music stops while the Pi reboots — about two minutes — and the song the Pi holds in its memory is
+The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: a confirmed hold writes it and restarts the Pi to
+apply it, the way the `reboot` command does. The music stops while the Pi reboots — about two minutes — and the song the Pi holds in its memory is
 lost with the reboot, so save it first ([chapter 8](08-songs-and-files.md)); the file on the card is safe, and OPEN
 brings it back. While the Pi is gone the bottom line shows `PI REBOOTING` with the same ring, filling as the wait
 goes on (it is not precise), and then the `PI:` lines once Nextbox tries to start nextboxd again by itself. `ENTER`
