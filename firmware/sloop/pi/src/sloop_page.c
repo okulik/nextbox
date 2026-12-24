@@ -358,6 +358,13 @@ static const struct {
 static const char *const HM_TAB[HM_CARDS] = {"SCREEN", "AUDIO", "SEQ", "SYSTEM"};   /* ui_menu.c:21 MS_NAME */
 static const char *const HM_PALETTE[5] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"}; /* gfx.c:46 PALETTES names */
 
+/* 1 when row r is in the image: PI USB only on a Pi with a dwc2 line (piusb.c knows its role). A stock Pi runs its
+ * port as a host already, so a card plays there with nothing to flip */
+static int hm_shown(uint32_t r)
+{
+    return r != HM_USB || nb_usbrole_get() != NB_USBROLE_UNKNOWN;
+}
+
 /* the row at value idx (card x 4 + place), HM_N for none */
 static uint32_t hm_row(uint32_t idx)
 {
@@ -454,7 +461,7 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
         cd[SLG_C_VAL(s) + SLG_V_FLAGS] = SLG_VF_EMPTY;
     for (r = 0; r < HM_N; r++) {
         uint8_t *v = cd + SLG_C_VAL(HM[r].slot);
-        if (HM[r].card != c)
+        if (HM[r].card != c || !hm_shown(r))
             continue;
         if (HM[r].slot >= cd[SLG_C_NVALS])
             cd[SLG_C_NVALS] = (uint8_t)(HM[r].slot + 1u);
@@ -464,13 +471,14 @@ static void hm_card_image(uint32_t c, uint8_t *cd)
     }
 }
 
-/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is. PI USB is not a SETTINGS.CFG
- * value (the boot config holds it), so it never marks the cfg changed; its status is piusb's. */
+/* SLC_PAGE on HOME: ABOUT is an action (SLG_VF_ACTION), refused as an empty place is, and so is PI USB where it is
+ * not shown. PI USB is not a SETTINGS.CFG value (the boot config holds it), so it never marks the cfg changed; its
+ * status is piusb's. */
 static int hm_step(uint8_t idx, int8_t steps)
 {
     uint32_t r = hm_row(idx);
     uint8_t was[5] = {ed_theme, flt_reso, ed_step_adv_off, ed_drum_preview, ed_vol};
-    if (r >= HM_ABOUT)
+    if (r >= HM_ABOUT || !hm_shown(r))
         return -1;
     int st = hm_set(r, steps);
     if (was[0] != ed_theme || was[1] != flt_reso || was[2] != ed_step_adv_off || was[3] != ed_drum_preview ||

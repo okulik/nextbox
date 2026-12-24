@@ -381,6 +381,22 @@ static uint64_t usb_row_flips_boot_role_body(void)
 }
 static void test_usb_row_flips_boot_role(void) { CHECK_FRESH(usb_row_flips_boot_role_body); }
 
+/* A stock Pi has no dtoverlay=dwc2 line: its USB port is a host already and a card plays with no flip, so SYSTEM
+ * shows ABOUT alone, PI USB is an empty place (BADARG), and the boot config stays as it is. */
+static uint64_t usb_row_hidden_on_stock_pi_body(void)
+{
+    usbcfg("dtoverlay=disable-bt\ndtoverlay=specnext-dac\n");
+    setup();
+    CHECK(image() == SLG_HDR + 4 * SLG_CARD_LEN && img[SLG_CARD(3) + SLG_C_NVALS] == 1);
+    CHECK(value(H_USB)[SLG_V_FLAGS] == SLG_VF_EMPTY && field_is(value(H_USB) + SLG_V_LABEL, "", SLG_LABEL_LEN));
+    CHECK(field_is(value(H_ABOUT) + SLG_V_LABEL, "ABOUT", SLG_LABEL_LEN));
+    CHECK(HOME(H_USB, 1) == BAD && HOME(H_USB, -1) == BAD);
+    CHECK(!usbcfg_has("dwc2") && !nb_usbrole_reboot_due());
+    unlink(g_usbcfg);
+    return fresh_ok();
+}
+static void test_usb_row_hidden_on_stock_pi(void) { CHECK_FRESH(usb_row_hidden_on_stock_pi_body); }
+
 int main(void)
 {
     RUN(test_home_image_rows);
@@ -392,5 +408,6 @@ int main(void)
     RUN(test_home_change_marks_cfg);
     RUN(test_home_about_badarg);
     RUN(test_usb_row_flips_boot_role);
+    RUN(test_usb_row_hidden_on_stock_pi);
     T_DONE();
 }

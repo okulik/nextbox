@@ -694,8 +694,8 @@ static void usb_send(void)
 static uint8_t usb_key(act_t a, uint8_t rep)
 {
     (void)a;
-    if (!S.ok || (uint8_t)(4 * S.tab + S.row) != SLG_HOME_USB)
-        return 0;
+    if (!is_row(S.row) || (uint8_t)(4 * S.tab + S.row) != SLG_HOME_USB)
+        return 0;                             /* (a stock Pi sends no PI USB row: is_row) */
     if (rep)
         return 1;                             /* a repeat: never a press of the hold */
     if (S.h.stage)
