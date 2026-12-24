@@ -61,7 +61,8 @@ def released(text):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ("check", "notes", "released") or len(argv) != (2 if argv[0] == "released" else 3):
+    want = {"check": 3, "notes": 3, "released": 2}
+    if not argv or len(argv) != want.get(argv[0]):
         sys.stderr.write(__doc__)
         return 2
     with open(argv[1], encoding="utf-8") as f:

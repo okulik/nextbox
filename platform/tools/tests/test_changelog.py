@@ -64,7 +64,10 @@ class ChangelogTest(unittest.TestCase):
             path = os.path.join(t, "CHANGELOG.md")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(TEXT)
-            run = lambda *a: subprocess.run([sys.executable, TOOL, *a], capture_output=True, text=True)
+
+            def run(*a):
+                return subprocess.run([sys.executable, TOOL, *a], capture_output=True, text=True)
+
             r = run("notes", path, "v0.6.5")
             self.assertEqual((r.returncode, r.stdout), (0, "- Five.\n"))
             r = run("notes", path, "v9.9.9")
