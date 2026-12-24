@@ -57,7 +57,7 @@ If `ssh nextpi` times out:
 
 ## Pi-side setup that makes this work
 
-- `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral`, `dtoverlay=ramoops` and
+- `/boot/usercfg.txt` contains `dtoverlay=dwc2,dr_mode=peripheral` (DEV MODE ON, below), `dtoverlay=ramoops` and
   `[pi0] arm_freq=1000 [all]`: the Pi runs at up to 1 GHz under `ondemand`, and
   nextboxd holds the `performance` governor while it plays. `/boot` is mounted read-only, so remount it with
   `mount -o remount,rw /boot` before editing.
@@ -69,38 +69,38 @@ If `ssh nextpi` times out:
   start when a device sits on the port (`nb_usbcard_driver`, piusb.c: `modprobe -q snd-usb-audio` when
   `/sys/bus/usb/devices/1-1` exists, device `auto` only), so a user powers the Next off, plugs the card in, powers
   on and starts Nextbox, with nothing to set up. A card plugged in while nextboxd runs is found at its next start.
-- **With the Mac link the card needs the port switched to a host.** As configured above the port is a peripheral — the Pi is the
-  USB device (the Ethernet gadget) — and a sound card or a hub plugs into a host, so nothing enumerates while
-  `dr_mode=peripheral`; a hub does not change that. The options, and none of them keeps the Mac link while the
-  card is attached:
+- **The Mac link and USB audio exclude each other.** With the dwc2 line in force as a peripheral the Pi is the USB
+  device (the Ethernet gadget), and a sound card or a hub plugs into a host, so nothing enumerates; a hub does not
+  change that. Two other roles were tried, and neither keeps the Mac link while the card is attached:
   - `dr_mode=otg`: should let the cable decide the role — the Mac's ordinary cable leaves the Pi a peripheral,
     a micro-USB OTG adapter (ID pin grounded) should make it the host — but on the KS3 it does not switch: with
     the adapter and a card attached the port stays peripheral (the card stays unpowered, the bus stays empty).
     The ID pin does not seem to reach the Pi through the Next's wiring. Swap cables only with the Next powered
     off — the cable rule above is about exactly this replug.
   - `dr_mode=host`: verified on the KS3 with a bus-powered C-Media card — the port sources VBUS (the card's LED
-    lights), the card enumerates as `usb 1-1`, ALSA lists it as a second card with driver `USB-Audio`, and
-    nextboxd's `auto` opens it at 44100 Hz with no fallback. The Mac link is down while this line stays — no
-    `ssh nextpi`, no `make run-pi`; flip back to `peripheral` and reboot to restore it.
-  - **The HOME row PI USB (SYSTEM tab) flips the role without editing the file by hand** (firmware/sloop,
-    `platform/pi/src/piusb.c`): stepping it holds to confirm, as DELETE clears a track (hold.h) — the press shows
-    the ring `REBOOT THE PI?  KEEP HOLDING  [...]` over the title and sends nothing, 2 s held (HOLD_DONE) sends the
-    step in the direction of the key still held, let go earlier or any other key cancels, and a repeat never starts
-    or restarts the hold (home.c usb_key; the frame tick of home_tab_draw drives a running hold) — then rewrites
-    the `dr_mode` line (`/boot` remounted rw and back, the file replaced by temp+rename), and nextboxd reboots the
-    Pi about a second later to apply it, through the `reboot` command (OpenRC stops the services and unmounts;
-    `reboot(2)` at once only when the command is missing). The app marks the flip and begins the launch again on its own once the Pi
-    is gone (first attempt 90 s after the step, then every 30 s, `AL_FLIP_*` in `firmware/sloop/next/applink.h`;
-    each attempt waits for the console prompt itself, so a slow boot is ridden out), so no ENTER is needed. While
-    the Pi is gone the status line shows `PI REBOOTING` with the same ring, a cell every 512 frames (launch.c
-    retags, lscreen.c builds the text); the launch texts take over when an attempt runs. The row shows the configured
-    role, read from the file once when nextboxd starts and kept by each set (LINK or CARD). The row is in the image
-    only when the file has a `dtoverlay=dwc2` line with `dr_mode` peripheral or host: a stock Pi (no line) has
-    none, and a step there answers BADARG without touching `/boot`; setting the role the Pi
-    booted with cancels a pending reboot, and a failed remount answers BADARG and writes nothing. The hand edit above
-    stays the fallback and the way to inspect what the row wrote.
-  With the card attached nextboxd loads its driver and finds it by itself: its output device is `auto`
-  (devloop.md, "The sound path").
+    lights), the card enumerates as `usb 1-1`, ALSA lists it as `USB-Audio`, and nextboxd's `auto` opens it at
+    44100 Hz with no fallback. It does what the stock port does, so DEV MODE OFF comments the line out instead.
+- **DEV MODE on HOME (SYSTEM tab) switches between the two** without editing the file by hand (firmware/sloop,
+  `platform/pi/src/piusb.c`). ON: a dwc2 line in force that is not `dr_mode=host`, the Mac link, no USB audio.
+  OFF: no dwc2 line in force (a stock Pi) or `dr_mode=host`, USB audio. OFF comments every dwc2 line out; ON
+  uncomments the first commented one, or else appends `[all]` and `dtoverlay=dwc2,dr_mode=peripheral`, and sets
+  `dr_mode=peripheral` on it. The row reads the file once when nextboxd starts and keeps the value with each set;
+  it is in the image wherever the file can be read (not in the emulator). Stepping it holds to confirm, as DELETE
+  clears a track (hold.h): the press picks the direction (LEFT OFF, RIGHT or 0 ON; toward the value shown, nothing)
+  and shows `DEV MODE ON: USB AUDIO OFF. REBOOT THE PI?` or `DEV MODE OFF: USB AUDIO ON. REBOOT THE PI?` with the
+  ring over the title, sending nothing; 2 s held (HOLD_DONE) sends the step, let go earlier or any other key
+  cancels, and a repeat never starts or restarts the hold (home.c usb_key; the frame tick of home_tab_draw drives a
+  running hold). Then piusb rewrites the file (`/boot` remounted rw and back only when it changes, the file
+  replaced by temp+rename), and nextboxd reboots the Pi about a second later to apply it, through the `reboot`
+  command (OpenRC stops the services and unmounts; `reboot(2)` at once only when the command is missing). Setting
+  the value the Pi booted with cancels a pending reboot, and a failed remount answers BADARG and writes nothing. The
+  app marks the flip and begins the launch again on its own once the Pi is gone (first attempt 90 s after the step,
+  then every 30 s, `AL_FLIP_*` in `firmware/sloop/next/applink.h`; each attempt waits for the console prompt
+  itself, so a slow boot is ridden out), so no ENTER is needed. While the Pi is gone the status line shows
+  `PI REBOOTING` with the same ring, a cell every 512 frames (launch.c retags, lscreen.c builds the text); the
+  launch texts take over when an attempt runs. DEV MODE ON gives only the gadget's port: `g_ether` in
+  `/etc/modules`, its MACs, `usb0` and sshd (this list) are the rest of the dev link. The hand edit above stays the
+  fallback and the way to inspect what the row wrote.
 - `/etc/local.d/` (run by the `local` service in the default runlevel): `pstore-save.start` (crash logs, below)
   and `usb0-keepalive.start`, which pings the Mac every 2 s so the USB link never idles (pid file
   `/run/usb0-keepalive.pid`; delete the file to undo).

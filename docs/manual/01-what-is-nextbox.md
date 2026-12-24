@@ -86,5 +86,5 @@ Next: Nextbox finds the card by itself and plays the full 16 bits through the ca
 the Next when no card is attached. To use one, power the Next off, plug the card into the Next's USB socket, which
 leads to the Pi's one USB port, and power the Next on: Nextbox loads the card's driver when it starts, with nothing
 to set up on the Pi. Plug the card in and out only while the Next is off; a card plugged in while Nextbox runs is
-found at its next start. A Pi set up for a USB link to a computer needs its port switched first: PI USB on HOME
-([chapter 9](09-settings.md#pi-usb)) does that.
+found at its next start. With DEV MODE ON ([chapter 9](09-settings.md#dev-mode)), the switch for developing
+Nextbox over a USB cable, no card plays: the port links the Pi to a computer instead.

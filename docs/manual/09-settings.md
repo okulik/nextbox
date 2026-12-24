@@ -6,9 +6,9 @@ weight: 9
 # Settings
 
 HOME holds Nextbox's settings: the colours of the screens, the resonance of the track filters, and two settings for
-editing notes and drums. Its last tab opens ABOUT, and on a Pi set up for a USB link to a computer it also holds PI
-USB, the role of the Pi's USB port. The settings belong to Nextbox, not to a song: they stay the same whatever song
-you open.
+editing notes and drums. Its last tab opens ABOUT and holds DEV MODE, the switch for developing Nextbox over a USB
+cable, which turns USB audio off. The settings belong to Nextbox, not to a song: they stay the same whatever song you
+open.
 
 ## HOME
 
@@ -29,7 +29,7 @@ HOME has four tabs, SCREEN, AUDIO, SEQ and SYSTEM, each with one or two rows:
 | SEQ | STEP ADVANCE | ON, OFF | ON |
 | SEQ | DRUM PREVIEW | ON, OFF | OFF |
 | SYSTEM | ABOUT | opens ABOUT | |
-| SYSTEM | PI USB | LINK, CARD (only on a Pi set up for a computer link) | |
+| SYSTEM | DEV MODE | OFF, ON (ON: no USB sound card plays) | OFF |
 
 The keys, as the two lines at the bottom list them:
 
@@ -42,7 +42,7 @@ The keys, as the two lines at the bottom list them:
 The piano keys play no notes on HOME, and the tempo keys pick the tab in place of the tempo.
 
 Nextbox keeps the settings in `C:/NEXTBOX/SETTINGS.CFG` and writes the file by itself when one changes, once the music
-is stopped, whatever song is open, so they come back at the next start. PI USB is not one of them: its role is the
+is stopped, whatever song is open, so they come back at the next start. DEV MODE is not one of them: it is the
 Pi's boot config, which the row shows (below). After a card error (`NO CARD`) leaves the song
 without a name (the header shows none), the write waits until the song has a name again, after a save, say. The autosave time is on SAVE's
 FILE card ([chapter 8](08-songs-and-files.md)), and the metronome is CLICK on GLO ([chapter 7](07-sounds.md)).
@@ -110,36 +110,37 @@ DRUM PREVIEW lets you hear the drums as you pick them:
 
 `RIGHT` sets ON and `LEFT` sets OFF.
 
-## PI USB
+## DEV MODE
 
-PI USB sets the role of the Pi's USB port — the one port the Pi Zero has, which the Next wires to its own USB
-socket. A Pi as AlpineNext sets it up has no such row: its port takes a USB sound card as it is
-([chapter 1](01-what-is-nextbox.md#where-the-sound-comes-out)). The row shows only on a Pi set up for a USB link to a
-computer, the line `dtoverlay=dwc2` in its `/boot/usercfg.txt`, where the port is one or the other:
+DEV MODE is for developing Nextbox, with a USB cable from the Next's USB socket to a computer. It sets what the
+Pi's USB port does — the one port the Pi Zero has, which the Next wires to that socket:
 
-- LINK: the port is a USB peripheral, the Ethernet gadget that links the Next to a computer;
-- CARD: the port is a USB host, so a USB sound card plugged into the socket works, and Nextbox plays through it at
-  the full 16 bits, through the card's own output, instead of the Next's audio jack and HDMI. The computer link is
-  down while the port is a host.
+- OFF, as a fresh install has it: the port takes a USB sound card, and Nextbox plays through the card when one is
+  plugged in ([chapter 1](01-what-is-nextbox.md#where-the-sound-comes-out)). Leave it OFF to play.
+- ON: the port links the Pi to a computer, and **no USB sound card plays**. The sound comes from the Next's jack,
+  speaker and HDMI, even with a card plugged in. The rest of a development link, the network over the cable and SSH
+  on the Pi, is set up by hand, as the developer notes in `platform/docs/pi-access.md` describe.
 
-`RIGHT` sets CARD and `LEFT` sets LINK, but the row asks first: the flip reboots the Pi, so the key is held, as
-`DELETE` is held to clear a track ([chapter 6](06-recording.md)). The press shows the question over the title and
-sends nothing:
+`RIGHT` or `0` sets ON and `LEFT` sets OFF, but the row asks first: the switch restarts the Pi, so the key is held,
+as `DELETE` is held to clear a track ([chapter 6](06-recording.md)). The press sends nothing, and shows over the
+title what the switch does to USB audio:
 
 ```
-REBOOT THE PI?  KEEP HOLDING  [-------------]
+DEV MODE ON: USB AUDIO OFF. REBOOT THE PI?  [-------------]
+DEV MODE OFF: USB AUDIO ON. REBOOT THE PI?  [-------------]
 ```
 
-The ring fills as the hold goes on, and at 2 seconds the step goes out. The direction is the key still held then:
-`LEFT` sets LINK, `RIGHT` or `0` sets CARD. Let go earlier, or press any other key, and nothing changes. The row
-shows the role the Pi's boot config holds, so it names what the next boot of the Pi will use.
+The ring fills as the hold goes on, and at 2 seconds the switch goes out. Let go earlier, or press any other key,
+and nothing changes. A key toward the value the row shows already does nothing.
 
-The role is the Pi's boot config, not a setting in `SETTINGS.CFG`: a confirmed hold writes it and restarts the Pi to
-apply it, the way the `reboot` command does. The music stops while the Pi reboots — about two minutes — and the song the Pi holds in its memory is
-lost with the reboot, so save it first ([chapter 8](08-songs-and-files.md)); the file on the card is safe, and OPEN
-brings it back. While the Pi is gone the bottom line shows `PI REBOOTING` with the same ring, filling as the wait
-goes on (it is not precise), and then the `PI:` lines once Nextbox tries to start nextboxd again by itself. `ENTER`
-on TRACKS still starts the connection by hand, as [chapter 10](10-troubleshooting.md) describes.
+DEV MODE is the Pi's boot config, not a setting in `SETTINGS.CFG`: the line `dtoverlay=dwc2` in the Pi's
+`/boot/usercfg.txt`, which OFF comments out and ON puts back, or adds. The row shows what the next start of the Pi
+will use. A confirmed hold writes it and restarts the Pi to apply it, the way the `reboot` command does. The music
+stops while the Pi restarts — about two minutes — and the song the Pi holds in its memory is lost with the restart,
+so save it first ([chapter 8](08-songs-and-files.md)); the file on the card is safe, and OPEN brings it back. While
+the Pi is gone the bottom line shows `PI REBOOTING` with the same ring, filling as the wait goes on (it is not
+precise), and then the `PI:` lines once Nextbox tries to start nextboxd again by itself. `ENTER` on TRACKS still
+starts the connection by hand, as [chapter 10](10-troubleshooting.md) describes.
 
 ## ABOUT
 

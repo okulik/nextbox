@@ -93,9 +93,9 @@ song, but nothing sounds, and files cannot be saved or opened.
 
 - If nextboxd answers again, the line goes by itself, and the song is as you left it: it lives on the Pi.
 - On TRACKS, `ENTER` starts the connection again, as a start does, with the same `PI:` lines.
-- After a PI USB switch ([chapter 9](09-settings.md#pi-usb)) the Pi reboots, so the bottom line shows `PI REBOOTING` with the
-  same ring of cells filling as the wait goes on — about two minutes — and Nextbox starts the connection again by
-  itself once the Pi is back, with the `PI:` lines; `ENTER` does it by hand at once.
+- After a DEV MODE switch ([chapter 9](09-settings.md#dev-mode)) the Pi reboots, so the bottom line shows
+  `PI REBOOTING` with the same ring of cells filling as the wait goes on — about two minutes — and Nextbox starts
+  the connection again by itself once the Pi is back, with the `PI:` lines; `ENTER` does it by hand at once.
 - After `BREAK` on the install screen, `ENTER` on TRACKS tries the install or the start that failed again, in the
   background, with its `PI:` lines on the bottom line. Once the install has ended well, the next retry is a start.
   Such a retry never copies the demo song: start `nextbox-installer.nex` again for that
@@ -142,7 +142,7 @@ and plays through the Next when it finds none. Check, in this order:
 1. The card was plugged in while the Next was off. Power it off and on again with the card in.
 2. In `.term`, `cat /proc/asound/cards` lists a card with `USB-Audio`. If it does not, the Pi does not see the card:
    try another card, or one without a hub between it and the Next.
-3. On a Pi set up for a USB link to a computer, PI USB on HOME shows CARD ([chapter 9](09-settings.md#pi-usb)).
+3. DEV MODE on HOME (SYSTEM tab) is OFF: with it ON, no USB sound card plays ([chapter 9](09-settings.md#dev-mode)).
 4. The card's output is turned up, and the headphones or the amplifier are on its jack, not the Next's.
 
 **Quieter over HDMI.** The Next sends the mix to the TV well below the loudest a TV can take, so turn the TV up
