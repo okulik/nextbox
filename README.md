@@ -90,6 +90,7 @@ make test lint    # the host tests and the checks
 | `make nextbox` | builds the app, `build/next/nextbox.nex` |
 | `make pi` | cross-builds nextboxd for the Pi, `build/pi/nextboxd-fm1` |
 | `make screenshots` | draws the manual's screenshots in `docs/manual/images/`; `make screenshots-check` fails when one is stale |
+| `make diagrams` | draws the diagrams of the manual's synthesis basics, `docs/manual/images/syn-*.svg`, from `firmware/sloop/tools/diagrams.py`; `make py-test` fails when one is stale |
 | `make manual` | writes the manual, `dist/nextbox-manual.pdf` and `dist/nextbox-manual.html` |
 | `make site` | builds the website into `site/public/` from this tree's manual and `dist/` (needs Hugo 0.172.3) |
 | `make site-serve` | the same, then serves it at `http://127.0.0.1:1313/` |

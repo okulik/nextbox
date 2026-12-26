@@ -59,7 +59,8 @@ def fetch(src, assets, version, preview, out):
             continue
         seen[name] = path
         copy(path, os.path.join(out, "content", "manual", name))
-    for path in sorted(glob.glob(os.path.join(manual, "images", "*.png"))):
+    images = glob.glob(os.path.join(manual, "images", "*.png")) + glob.glob(os.path.join(manual, "images", "*.svg"))
+    for path in sorted(images):
         copy(path, os.path.join(out, "static", "manual", "images", os.path.basename(path)))
     logo = os.path.join(src, "docs", "logo", "nextbox.svg")
     if os.path.isfile(logo):

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="150" viewBox="0 0 640 150" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+<style>@media (prefers-color-scheme: dark){.s-ink{stroke:#ececea}.f-ink{fill:#ececea}.s-acc{stroke:#ff8b5d}.f-acc{fill:#ff8b5d}.s-mut{stroke:#b3b3b3}.f-mut{fill:#b3b3b3}.s-tint{stroke:#ff8b5d33}.f-tint{fill:#ff8b5d33}.s-shade{stroke:#ececea12}.f-shade{fill:#ececea12}}</style>
+<rect x="8" y="20" width="112" height="50" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="64" y="41" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">OSCILLATOR</text>
+<text x="64" y="59" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">the raw tone</text>
+<line x1="122" y1="45" x2="143" y2="45" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="150,45 143,48.5 143,41.5" fill="#181d16" class="f-ink"/>
+<rect x="152" y="20" width="112" height="50" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="208" y="41" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">FILTER</text>
+<text x="208" y="59" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">its colour</text>
+<line x1="266" y1="45" x2="287" y2="45" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="294,45 287,48.5 287,41.5" fill="#181d16" class="f-ink"/>
+<rect x="296" y="20" width="112" height="50" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="352" y="41" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">LEVEL</text>
+<text x="352" y="59" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">its loudness</text>
+<line x1="410" y1="45" x2="431" y2="45" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="438,45 431,48.5 431,41.5" fill="#181d16" class="f-ink"/>
+<rect x="440" y="20" width="112" height="50" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="496" y="41" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">EFFECTS</text>
+<text x="496" y="59" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">the finish</text>
+<line x1="562" y1="45" x2="585" y2="45" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="592,45 585,48.5 585,41.5" fill="#181d16" class="f-ink"/>
+<rect x="596" y="37" width="9" height="16" fill="#181d16" class="f-ink"/>
+<polygon points="605,37 620,26 620,64 605,53" fill="#181d16" class="f-ink"/>
+<rect x="152" y="100" width="112" height="44" rx="6" stroke-width="1.5" stroke="#c2501c" fill="none" class="s-acc"/>
+<text x="208" y="119" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">LFO</text>
+<text x="208" y="135" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">moves it</text>
+<line x1="208" y1="98" x2="208" y2="80" stroke-width="1.5" stroke-dasharray="4 3" stroke="#c2501c" fill="none" class="s-acc"/>
+<polygon points="208,73 211.5,80 204.5,80" fill="#c2501c" class="f-acc"/>
+<rect x="296" y="100" width="112" height="44" rx="6" stroke-width="1.5" stroke="#c2501c" fill="none" class="s-acc"/>
+<text x="352" y="119" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">ENVELOPE</text>
+<text x="352" y="135" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">shapes it in time</text>
+<line x1="352" y1="98" x2="352" y2="80" stroke-width="1.5" stroke-dasharray="4 3" stroke="#c2501c" fill="none" class="s-acc"/>
+<polygon points="352,73 355.5,80 348.5,80" fill="#c2501c" class="f-acc"/>
+</svg>

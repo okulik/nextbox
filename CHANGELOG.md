@@ -4,6 +4,12 @@ What changes in each release of Nextbox, newest first. Each release's installer,
 [GitHub release](https://github.com/okulik/nextbox/releases), and the latest on the
 [download page](https://nextbox.nisdom.com/download/).
 
+## Unreleased
+
+- The manual's Synthesis basics appendix has a diagram for each idea it explains: the chain of a sound, the waves,
+  detune, the filters, the envelope, the LFO, the effects and sends, ducking, the voice modes, FM and granular
+  synthesis, the keyboard, scales and chords, steps and swing, the arpeggiator and pan.
+
 ## v0.6.7 (2026-12-24)
 
 - A USB sound card plays the full 16 bits through its own output, in place of the Next's jack, speaker and HDMI,

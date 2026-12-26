@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="214" viewBox="0 0 640 214" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+<style>@media (prefers-color-scheme: dark){.s-ink{stroke:#ececea}.f-ink{fill:#ececea}.s-acc{stroke:#ff8b5d}.f-acc{fill:#ff8b5d}.s-mut{stroke:#b3b3b3}.f-mut{fill:#b3b3b3}.s-tint{stroke:#ff8b5d33}.f-tint{fill:#ff8b5d33}.s-shade{stroke:#ececea12}.f-shade{fill:#ececea12}}</style>
+<rect x="8" y="94" width="96" height="44" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="56" y="113" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">TRACK</text>
+<text x="56" y="129" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">one of four</text>
+<line x1="106" y1="116" x2="127" y2="116" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="134,116 127,119.5 127,112.5" fill="#181d16" class="f-ink"/>
+<rect x="136" y="94" width="96" height="44" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="184" y="113" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">INSERT</text>
+<text x="184" y="129" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">its own effect</text>
+<line x1="234" y1="116" x2="300" y2="116" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<circle cx="300" cy="116" r="3.5" fill="#181d16" class="f-ink"/>
+<text x="404" y="14" font-size="12" text-anchor="middle" fill="#181d16" class="f-ink">for the whole song</text>
+<line x1="300" y1="48" x2="300" y2="200" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<line x1="300" y1="48" x2="341.5" y2="48" stroke-width="1.5" stroke="#c2501c" fill="none" class="s-acc"/>
+<polygon points="350,48 341.5,52.2 341.5,43.8" fill="#c2501c" class="f-acc"/>
+<rect x="352" y="26" width="104" height="44" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="404" y="45" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">CHO</text>
+<text x="404" y="61" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">chorus</text>
+<line x1="458" y1="48" x2="512.5" y2="90.9" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="518,95.2 510.3,93.6 514.7,88.1" fill="#181d16" class="f-ink"/>
+<line x1="300" y1="100" x2="340" y2="100" stroke-width="3" stroke="#c2501c" fill="none" class="s-acc"/>
+<polygon points="350,100 340,105 340,95" fill="#c2501c" class="f-acc"/>
+<rect x="352" y="78" width="104" height="44" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="404" y="97" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">DLY</text>
+<text x="404" y="113" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">delay</text>
+<line x1="458" y1="100" x2="511.2" y2="114.2" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="518,116 510.3,117.6 512.1,110.8" fill="#181d16" class="f-ink"/>
+<line x1="300" y1="152" x2="338" y2="152" stroke-width="5" stroke="#c2501c" fill="none" class="s-acc"/>
+<polygon points="350,152 338,158 338,146" fill="#c2501c" class="f-acc"/>
+<rect x="352" y="130" width="104" height="44" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="404" y="149" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">REV</text>
+<text x="404" y="165" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">reverb</text>
+<line x1="458" y1="152" x2="511.2" y2="138.5" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="518,136.8 512.1,141.9 510.4,135.1" fill="#181d16" class="f-ink"/>
+<text x="326" y="40" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">sends</text>
+<line x1="300" y1="200" x2="572" y2="200" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<line x1="572" y1="200" x2="572" y2="147" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<polygon points="572,140 575.5,147 568.5,147" fill="#181d16" class="f-ink"/>
+<text x="436" y="194" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">dry</text>
+<rect x="520" y="76" width="104" height="62" rx="6" stroke-width="1.5" stroke="#181d16" fill="#181d160d" class="s-ink f-shade"/>
+<text x="572" y="104" font-size="13" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">MIX</text>
+<text x="572" y="120" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">to the speakers</text>
+</svg>

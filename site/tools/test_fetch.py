@@ -29,6 +29,7 @@ class FetchTest(unittest.TestCase):
         os.makedirs(self.src)
         os.makedirs(self.assets)
         write(os.path.join(self.src, "docs/manual/images/a.png"), b"\x89PNG a")
+        write(os.path.join(self.src, "docs/manual/images/b.svg"), b"<svg/>")
         write(os.path.join(self.src, "docs/logo/nextbox.svg"), b"<svg/>")
         self.chapter("00-index.md", b"# Index\n")
         self.chapter("03-first-steps.md", b"# First\r\nsteps \xc3\xa9\n")
@@ -65,8 +66,9 @@ class FetchTest(unittest.TestCase):
                          ("synthesis-basics.md", "synthesis-basics.md")]:
             self.assertTrue(filecmp.cmp(os.path.join(m, src),
                             os.path.join(self.out, "content/manual", dst), shallow=False), dst)
-        self.assertTrue(filecmp.cmp(os.path.join(m, "images/a.png"),
-                        os.path.join(self.out, "static/manual/images/a.png"), shallow=False))
+        for image in ("a.png", "b.svg"):
+            self.assertTrue(filecmp.cmp(os.path.join(m, "images", image),
+                            os.path.join(self.out, "static/manual/images", image), shallow=False), image)
         self.assertTrue(filecmp.cmp(os.path.join(self.src, "docs/logo/nextbox.svg"),
                         os.path.join(self.out, "static/logo/nextbox.svg"), shallow=False))
 

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="206" viewBox="0 0 640 206" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+<style>@media (prefers-color-scheme: dark){.s-ink{stroke:#ececea}.f-ink{fill:#ececea}.s-acc{stroke:#ff8b5d}.f-acc{fill:#ff8b5d}.s-mut{stroke:#b3b3b3}.f-mut{fill:#b3b3b3}.s-tint{stroke:#ff8b5d33}.f-tint{fill:#ff8b5d33}.s-shade{stroke:#ececea12}.f-shade{fill:#ececea12}}</style>
+<polygon points="40,150 130,30 230,80 450,80 600,150 40,150" fill="#c2501c26" class="f-tint"/>
+<line x1="130" y1="26" x2="130" y2="150" stroke-width="1" stroke-dasharray="3 3" stroke="#737b6f" fill="none" class="s-mut"/>
+<line x1="230" y1="26" x2="230" y2="150" stroke-width="1" stroke-dasharray="3 3" stroke="#737b6f" fill="none" class="s-mut"/>
+<line x1="450" y1="26" x2="450" y2="150" stroke-width="1" stroke-dasharray="3 3" stroke="#737b6f" fill="none" class="s-mut"/>
+<polyline points="40,150 130,30 230,80 450,80 600,150" stroke-width="2.5" stroke-linejoin="round" stroke="#c2501c" fill="none" class="s-acc"/>
+<line x1="40" y1="22" x2="40" y2="150" stroke-width="1" stroke="#181d16" fill="none" class="s-ink"/>
+<line x1="40" y1="150" x2="624" y2="150" stroke-width="1" stroke="#181d16" fill="none" class="s-ink"/>
+<text x="340" y="72" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">SUS: the level held</text>
+<text x="85" y="168" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">ATK</text>
+<text x="180" y="168" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">DEC</text>
+<text x="525" y="168" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">REL</text>
+<line x1="40" y1="184" x2="450" y2="184" stroke-width="3" stroke="#737b6f" fill="none" class="s-mut"/>
+<line x1="40" y1="178" x2="40" y2="190" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<line x1="450" y1="178" x2="450" y2="190" stroke-width="1.5" stroke="#181d16" fill="none" class="s-ink"/>
+<text x="44" y="202" font-size="11" fill="#181d16" class="f-ink">key down</text>
+<text x="450" y="202" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">key up</text>
+<text x="245" y="178" font-size="11" text-anchor="middle" fill="#181d16" class="f-ink">the key is held</text>
+</svg>

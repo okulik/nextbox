@@ -518,7 +518,7 @@ figure.shot {
 }
 
 figure.shot img,
-img[src^="/manual/images/"] {
+img[src^="/manual/images/"]:not([src$=".svg"]) {
   display: block;
   image-rendering: pixelated;
   max-width: none;
@@ -528,6 +528,24 @@ img[src^="/manual/images/"] {
 }
 
 figure.shot figcaption {
+  margin-top: 6px;
+  font-size: 0.9rem;
+}
+
+/* The diagrams of synthesis basics (images/syn-*.svg, drawn by firmware/sloop/tools/diagrams.py): drawn to scale,
+   so shrunk with the text where it is narrower; no frame. Their own style block gives them the dark colours. */
+
+figure.diagram {
+  margin: 1.5em 0;
+}
+
+figure.diagram img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+figure.diagram figcaption {
   margin-top: 6px;
   font-size: 0.9rem;
 }

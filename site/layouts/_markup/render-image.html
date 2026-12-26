@@ -1,20 +1,28 @@
 {{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
 {{- /* images/x.png is the manual's copy at /manual/images/x.png, with its size; a block image is a figure, its alt
-  text the caption. */ -}}
+  text the caption. An SVG (a diagram, images/syn-*.svg) takes its size from its svg element and is a figure of the
+  diagram class, which scales with the text. */ -}}
 {{- $src := .Destination -}}
 {{- $w := 0 -}}
 {{- $h := 0 -}}
+{{- $class := "shot" -}}
 {{- if hasPrefix $src "images/" -}}
   {{- $file := printf "fetched/static/manual/%s" $src -}}
-  {{- if fileExists $file -}}
-    {{- with images.Config $file }}{{ $w = .Width }}{{ $h = .Height }}{{ end -}}
-  {{- else -}}
+  {{- if not (fileExists $file) -}}
     {{- errorf "manual image %q: no file %s" $src $file -}}
+  {{- else if hasSuffix $src ".svg" -}}
+    {{- $class = "diagram" -}}
+    {{- $svg := readFile $file -}}
+    {{- with findRESubmatch `<svg[^>]* width="(\d+)" height="(\d+)"` $svg 1 -}}
+      {{- $w = index (index . 0) 1 }}{{ $h = index (index . 0) 2 -}}
+    {{- end -}}
+  {{- else -}}
+    {{- with images.Config $file }}{{ $w = .Width }}{{ $h = .Height }}{{ end -}}
   {{- end -}}
   {{- $src = printf "/manual/%s" $src -}}
 {{- end -}}
 {{- if .IsBlock -}}
-<figure class="shot"><img src="{{ $src }}" alt="{{ .PlainText }}"
+<figure class="{{ $class }}"><img src="{{ $src }}" alt="{{ .PlainText }}"
   {{- with $w }} width="{{ . }}" height="{{ $h }}"{{ end }} loading="lazy"><figcaption>{{ .Text }}</figcaption></figure>
 {{- else -}}
 <img src="{{ $src }}" alt="{{ .PlainText }}"{{ with $w }} width="{{ . }}" height="{{ $h }}"{{ end }} loading="lazy">

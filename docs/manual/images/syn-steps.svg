@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+<style>@media (prefers-color-scheme: dark){.s-ink{stroke:#ececea}.f-ink{fill:#ececea}.s-acc{stroke:#ff8b5d}.f-acc{fill:#ff8b5d}.s-mut{stroke:#b3b3b3}.f-mut{fill:#b3b3b3}.s-tint{stroke:#ff8b5d33}.f-tint{fill:#ff8b5d33}.s-shade{stroke:#ececea12}.f-shade{fill:#ececea12}}</style>
+<rect x="22" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="58" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="94" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="130" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="174" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="210" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="246" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="282" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="326" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="362" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="398" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="434" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="478" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="514" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="550" y="22" width="32" height="32" rx="3" fill="#c2501c" class="f-acc"/>
+<rect x="586" y="22" width="32" height="32" rx="3" stroke-width="1.2" stroke="#737b6f" fill="none" class="s-mut"/>
+<text x="92" y="14" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">beat 1</text>
+<text x="244" y="14" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">beat 2</text>
+<text x="396" y="14" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">beat 3</text>
+<text x="548" y="14" font-size="12" text-anchor="middle" font-weight="600" fill="#181d16" class="f-ink">beat 4</text>
+<text x="22" y="70" font-size="11" fill="#181d16" class="f-ink">one bar: 16 steps, 4 to a beat; a filled step plays</text>
+<text x="22" y="92" font-size="12" fill="#181d16" class="f-ink">straight</text>
+<line x1="22" y1="106" x2="618" y2="106" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="38" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="74" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="110" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="146" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="190" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="226" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="262" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="298" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="342" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="378" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="414" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="450" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="494" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="530" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="566" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="602" cy="106" r="5" fill="#c2501c" class="f-acc"/>
+<text x="22" y="130" font-size="12" fill="#181d16" class="f-ink">with swing: every second step a little late</text>
+<line x1="22" y1="144" x2="618" y2="144" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="38" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="74" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="86" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="110" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="146" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="158" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="190" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="226" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="238" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="262" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="298" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="310" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="342" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="378" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="390" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="414" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="450" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="462" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="494" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="530" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="542" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="566" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+<circle cx="602" cy="144" r="4" stroke-width="1" stroke="#737b6f" fill="none" class="s-mut"/>
+<circle cx="614" cy="144" r="5" fill="#c2501c" class="f-acc"/>
+</svg>

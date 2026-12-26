@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="236" viewBox="0 0 640 236" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+<style>@media (prefers-color-scheme: dark){.s-ink{stroke:#ececea}.f-ink{fill:#ececea}.s-acc{stroke:#ff8b5d}.f-acc{fill:#ff8b5d}.s-mut{stroke:#b3b3b3}.f-mut{fill:#b3b3b3}.s-tint{stroke:#ff8b5d33}.f-tint{fill:#ff8b5d33}.s-shade{stroke:#ececea12}.f-shade{fill:#ececea12}}</style>
+<text x="60" y="28" font-size="12" text-anchor="end" font-weight="600" fill="#181d16" class="f-ink">KEYS</text>
+<text x="60" y="62" font-size="12" text-anchor="end" font-weight="600" fill="#181d16" class="f-ink">POLY</text>
+<line x1="72" y1="76" x2="630" y2="76" stroke-width="0.5" stroke="#737b6f" fill="none" class="s-mut"/>
+<text x="60" y="96" font-size="12" text-anchor="end" font-weight="600" fill="#181d16" class="f-ink">MONO</text>
+<line x1="72" y1="110" x2="630" y2="110" stroke-width="0.5" stroke="#737b6f" fill="none" class="s-mut"/>
+<text x="60" y="130" font-size="12" text-anchor="end" font-weight="600" fill="#181d16" class="f-ink">LEG</text>
+<line x1="72" y1="144" x2="630" y2="144" stroke-width="0.5" stroke="#737b6f" fill="none" class="s-mut"/>
+<text x="60" y="164" font-size="12" text-anchor="end" font-weight="600" fill="#181d16" class="f-ink">UNI</text>
+<line x1="72" y1="178" x2="630" y2="178" stroke-width="0.5" stroke="#737b6f" fill="none" class="s-mut"/>
+<text x="60" y="198" font-size="12" text-anchor="end" font-weight="600" fill="#181d16" class="f-ink">GLD</text>
+<line x1="72" y1="212" x2="630" y2="212" stroke-width="0.5" stroke="#737b6f" fill="none" class="s-mut"/>
+<rect x="90" y="26.5" width="340" height="7" rx="2" stroke-width="1" stroke="#181d16" fill="none" class="s-ink"/>
+<rect x="280" y="12.5" width="310" height="7" rx="2" stroke-width="1" stroke="#181d16" fill="none" class="s-ink"/>
+<text x="436" y="34" font-size="11" fill="#181d16" class="f-ink">key 1</text>
+<text x="274" y="20" font-size="11" text-anchor="end" fill="#181d16" class="f-ink">key 2</text>
+<rect x="90" y="60.5" width="340" height="7" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="280" y="46.5" width="310" height="7" rx="2" fill="#c2501c" class="f-acc"/>
+<circle cx="90" cy="64" r="4.5" fill="#181d16" class="f-ink"/>
+<circle cx="280" cy="50" r="4.5" fill="#181d16" class="f-ink"/>
+<rect x="90" y="94.5" width="188" height="7" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="280" y="80.5" width="310" height="7" rx="2" fill="#c2501c" class="f-acc"/>
+<circle cx="90" cy="98" r="4.5" fill="#181d16" class="f-ink"/>
+<circle cx="280" cy="84" r="4.5" fill="#181d16" class="f-ink"/>
+<polyline points="90,132 280,132 280,118 590,118" stroke-width="7" stroke-linejoin="miter" stroke="#c2501c" fill="none" class="s-acc"/>
+<circle cx="90" cy="132" r="4.5" fill="#181d16" class="f-ink"/>
+<rect x="90" y="162" width="340" height="2" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="280" y="148" width="310" height="2" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="90" y="165" width="340" height="2" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="280" y="151" width="310" height="2" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="90" y="168" width="340" height="2" rx="2" fill="#c2501c" class="f-acc"/>
+<rect x="280" y="154" width="310" height="2" rx="2" fill="#c2501c" class="f-acc"/>
+<circle cx="90" cy="166" r="4.5" fill="#181d16" class="f-ink"/>
+<circle cx="280" cy="152" r="4.5" fill="#181d16" class="f-ink"/>
+<polyline points="90,200 280,200 340,186 590,186" stroke-width="7" stroke-linejoin="round" stroke="#c2501c" fill="none" class="s-acc"/>
+<circle cx="90" cy="200" r="4.5" fill="#181d16" class="f-ink"/>
+<circle cx="78" cy="226" r="4.5" fill="#181d16" class="f-ink"/>
+<text x="88" y="230" font-size="11" fill="#181d16" class="f-ink">a note starts, and its envelope with it</text>
+<text x="630" y="230" font-size="11" text-anchor="end" fill="#181d16" class="f-ink">time →</text>
+</svg>

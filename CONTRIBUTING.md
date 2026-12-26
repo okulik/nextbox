@@ -31,7 +31,7 @@ make test lint    # the host tests and the checks: both should pass before you c
 | `platform/` | the reusable part (MIT): nextboxd, the Next's libraries, the protocol, the build, the dev tools |
 | `firmware/sloop/` | the SLOOP module (GPL-3.0-only): the engine on the Pi (`pi/`), the app's screens (`next/`) |
 | `firmware/sloop/third_party/sloop-fm1/` | SLOOP itself, a git submodule: never edited here |
-| `docs/manual/` | the player's manual and its screenshots |
+| `docs/manual/` | the player's manual, its screenshots and its diagrams (`make diagrams`) |
 | `site/` | the website, built from a release |
 
 [platform/README.md](platform/README.md) and [firmware/sloop/docs/README.md](firmware/sloop/docs/README.md) describe
@@ -47,7 +47,9 @@ the two halves in full.
    budget (`mapcheck`: each bank and the resident area have a limit, and the build fails past it).
 3. `make screenshots` redraws the manual's images from the app's own code. Look at the ones that changed: they are
    what the Next will show. Commit them with the change; CI fails when an image is stale (`make screenshots-check`).
-4. If the player sees the change, update the manual (`docs/manual/`) in the same commit.
+4. If the player sees the change, update the manual (`docs/manual/`) in the same commit. The diagrams of its synthesis
+   basics (`images/syn-*.svg`) are drawn by `firmware/sloop/tools/diagrams.py`: change it, run `make diagrams` and
+   commit both; `make py-test` fails when a diagram is stale.
 
 **Changing the sound engine side** (`firmware/sloop/pi/`, `platform/pi/`): `make fm1-test` and `make test` run the
 engine and nextboxd on the host; `make pi` cross-builds nextboxd for the Pi. The golden check
