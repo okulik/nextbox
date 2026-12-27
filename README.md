@@ -149,6 +149,12 @@ tag). The site then shows `main`'s manual and `main`'s changelog, from the relea
 left out), with that release's files. The release's PDF keeps its own manual until the next release, and `main`'s
 manual must not yet describe anything unreleased.
 
+**Search engines:** the site has a sitemap (`/sitemap.xml`, named in `/robots.txt`), which Google Search Console
+reads. Each deploy also tells IndexNow (Bing, Yandex and the others it serves) which pages it added or changed:
+the Pages workflow compares the built pages with the live ones before the deploy and submits the difference after it,
+with the key in `site/static/indexnow.txt`. `make site-indexnow` submits every page of the live site, for a first
+submission or after a change of key.
+
 **More:** [platform/docs/devloop.md](platform/docs/devloop.md) has every command, a session on the hardware,
 recovery, making a release in full, and the sound's path from the Pi to the jack;
 [platform/docs/pi-access.md](platform/docs/pi-access.md) has the Pi link, logging in and debugging on the Pi;

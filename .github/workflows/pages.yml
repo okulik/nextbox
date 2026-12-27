@@ -5,7 +5,10 @@ name: Pages
 # (site/release-build.sh). Publishing a release deploys it if it is the latest and not a prerelease (a draft never
 # fires this event). By hand (Actions, Pages, Run workflow): main's site code with TAG's manual, for a rebuild or an
 # older release (the github-pages environment deploys only from main and v* tags). With MANUAL (a branch or commit
-# that contains TAG, such as main) the manual is that ref's: a docs fix published without a release.
+# that contains TAG, such as main) the manual is that ref's: a docs fix published without a release. After the deploy,
+# IndexNow (Bing, Yandex and the others it serves; not Google) hears which pages are new or changed
+# (site/tools/indexnow.py): the build compares each page of its sitemap with the live site before the deploy replaces
+# it. A refused submission is a warning; the deploy stands.
 on:
   release:
     types: [published]
@@ -33,6 +36,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.changed.outputs.urls }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       MANUAL: ${{ inputs.manual }}
@@ -57,6 +62,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      # The pages that differ from the live site (a tag from before IndexNow has no indexnow.py: none)
+      - id: changed
+        run: |
+          urls=""
+          if [ -f site/tools/indexnow.py ]; then
+            urls=$(python3 site/tools/indexnow.py changed site/public --base "$SITE_URL" | tr '\n' ' ') || {
+              urls=""
+              echo "::warning::indexnow.py changed failed: IndexNow is not told about this deploy"
+            }
+          fi
+          echo "urls=$urls" >> "$GITHUB_OUTPUT"
+          echo "changed: ${urls:-no page}"
+        env:
+          SITE_URL: https://nextbox.nisdom.com/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/public
@@ -85,3 +104,22 @@ jobs:
           HOST: ${{ steps.pages.outputs.host }}
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # The new and changed pages to IndexNow, once they are live; the key is site/static/indexnow.txt, served at
+  # /indexnow.txt, where IndexNow reads it
+  indexnow:
+    needs: [build, deploy]
+    if: needs.build.outputs.changed != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: site
+      - run: |
+          read -ra urls <<< "$CHANGED"
+          python3 site/tools/indexnow.py submit site/static/indexnow.txt --base "$SITE_URL" "${urls[@]}" ||
+            echo "::warning::IndexNow refused the pages of this deploy (the site is deployed)"
+        env:
+          CHANGED: ${{ needs.build.outputs.changed }}
+          SITE_URL: https://nextbox.nisdom.com/

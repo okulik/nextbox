@@ -13,7 +13,7 @@ LINT_SH_FILES   += $(SITE)/build.sh $(SITE)/release-build.sh $(SITE)/tests/run.s
 
 # The local preview: this tree's manual and whatever make release left in $(DIST), search included (npx and the
 # network). site-serve serves it at http://127.0.0.1:1313/ until you stop it.
-.PHONY: site site-serve site-test site-publish-docs
+.PHONY: site site-serve site-test site-publish-docs site-indexnow
 
 # make release-publish follows the site's deploy, which publishing the release starts (platform/mk/release.mk)
 NB_RELEASE_PUBLISH_WATCH := pages.yml
@@ -51,6 +51,13 @@ site-publish-docs:
 	  echo "site-publish-docs: the site of $$tag with the manual from main ($$(git rev-parse --short origin/main))" && \
 	  gh workflow run pages.yml --ref main -f tag="$$tag" -f manual=main
 
+# site-indexnow: every page of the live site's sitemap to IndexNow (site/tools/indexnow.py), once, after the deploy
+# that first serves the key (/indexnow.txt): each deploy then submits only the pages it changes (pages.yml).
+SITE_URL := https://nextbox.nisdom.com/
+site-indexnow:
+	@urls=$$(python3 $(SITE)/tools/indexnow.py live --base $(SITE_URL)) && \
+	  python3 $(SITE)/tools/indexnow.py submit $(SITE)/static/indexnow.txt --base $(SITE_URL) $$urls
+
 # The site's lines of `make help`, after the module's (GNU make 3.81 has no define +=).
 define SITE_HELP
 Site (nextbox.nisdom.com)
@@ -60,6 +67,8 @@ Site (nextbox.nisdom.com)
                                then the release build's cases
   make site-publish-docs       deploy the site with main's manual and the latest release's files (TAG=vX.Y.Z for
                                another release): a docs fix without a release; main must be pushed
+  make site-indexnow           submit every page of the live site to IndexNow (Bing, Yandex), once; each deploy
+                               then submits the pages it changes
 endef
 define SITE_NL
 
