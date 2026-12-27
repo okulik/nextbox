@@ -307,6 +307,40 @@ case_sizes() {
 }
 case_sizes
 
+# crawl (on the good build): robots.txt lets every page be crawled and names the sitemap at the site's address; the
+# sitemap lists the manual's pages; a page has its canonical address and a description from its first words, without
+# its heading. A preview's robots.txt lets nothing be crawled, and its pages are noindex.
+case_crawl() {
+  local why page
+  why=""
+  page=$out/manual/first-steps/index.html
+  if [ "$good" -ne 0 ]; then
+    why="no good build"
+  elif [ "$(cat "$out/robots.txt" 2>/dev/null)" != "$(printf 'User-agent: *\nAllow: /\n\nSitemap: https://nextbox.nisdom.com/sitemap.xml')" ]; then
+    why="robots.txt: not Allow: / with the sitemap"
+  elif ! grep -qF '<loc>https://nextbox.nisdom.com/manual/synthesis-basics/</loc>' "$out/sitemap.xml"; then
+    why="sitemap.xml: no /manual/synthesis-basics/"
+  elif ! grep -Eq '<link rel="?canonical"? href="?https://nextbox.nisdom.com/manual/first-steps/"?>' "$page"; then
+    why="first-steps: no canonical link"
+  elif ! grep -Eq '<meta name="?description"? content="?This chapter starts Nextbox' "$page"; then
+    why="first-steps: the description is not its first words"
+  elif grep -q 'noindex' "$page"; then
+    why="first-steps: noindex in a release build"
+  else
+    prepare crawl
+    build_case crawl --preview
+    if [ "$code" -ne 0 ]; then
+      why="--preview: exit $code"
+    elif ! grep -qx 'Disallow: /' "$tmp/crawl/out/robots.txt"; then
+      why="--preview: robots.txt does not disallow every page"
+    elif ! grep -q 'noindex' "$tmp/crawl/out/manual/first-steps/index.html"; then
+      why="--preview: first-steps is not noindex"
+    fi
+  fi
+  verdict crawl
+}
+case_crawl
+
 # hero: the home page shows the header image when the source has docs/images/nextbox-hero.jpg, the logo without it
 case_hero() {
   local page

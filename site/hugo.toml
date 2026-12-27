@@ -6,6 +6,8 @@ baseURL = "https://nextbox.nisdom.com/"
 title = "Nextbox"
 locale = "en-gb"
 disableKinds = ["taxonomy", "term", "rss"]
+# robots.txt from layouts/robots.txt (it names the sitemap, which Hugo writes as sitemap.xml)
+enableRobotsTXT = true
 
 [markup.goldmark.renderer]
 unsafe = true # the key reference's <div class="keyref">
@@ -35,6 +37,8 @@ source = "layouts"
 target = "layouts"
 
 [params]
+# the meta description of a page that has no words of its own to start with (the home page, the downloads)
+description = "Nextbox, a groovebox for the ZX Spectrum Next: four tracks, twelve synth engines, drums and songs, played on the Next's keys and sounding from its Pi."
 version = ""
 preview = false
 releases = ""

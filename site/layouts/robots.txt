@@ -1,0 +1,7 @@
+{{- /* SPDX-License-Identifier: GPL-3.0-only */ -}}
+{{- /* robots.txt (enableRobotsTXT in hugo.toml): every page may be crawled, and the sitemap lists them; a preview
+  (which also marks each page noindex) may not be crawled at all. */ -}}
+User-agent: *
+{{ if site.Params.preview }}Disallow: /{{ else }}Allow: /{{ end }}
+
+Sitemap: {{ "sitemap.xml" | absURL }}

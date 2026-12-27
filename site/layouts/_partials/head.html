@@ -6,6 +6,15 @@
 {{- if site.Params.preview }}
 <meta name="robots" content="noindex">
 {{- end }}
+{{- /* the description search engines show: the page's own, else its first words (its heading left out), else the site's */ -}}
+{{- $desc := .Description -}}
+{{- if and (not $desc) (not .IsHome) -}}
+  {{- $desc = .Content | replaceRE `(?s)<h1[^>]*>.*?</h1>` "" | plainify | htmlUnescape | replaceRE `\s+` " " -}}
+  {{- $desc = strings.TrimSpace $desc -}}
+{{- end -}}
+{{- if not $desc }}{{ $desc = site.Params.description }}{{ end }}
+<meta name="description" content="{{ $desc | truncate 160 }}">
+<link rel="canonical" href="{{ .Permalink }}">
 <link rel="icon" href="/logo/nextbox.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/site.css">
