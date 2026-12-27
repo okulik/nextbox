@@ -22,7 +22,7 @@ make test lint    # the host tests and the checks: both should pass before you c
 ```
 
 `--recursive` brings SLOOP's source, a git submodule in `firmware/sloop/third_party/`. In a clone without it,
-`git submodule update --init` fetches it. The site needs Hugo 0.172.3 (`make site`, `make site-test`).
+`git submodule update --init` fetches it. The site needs Hugo 0.173.1 (`make site`, `make site-test`).
 
 ## Where things are
 

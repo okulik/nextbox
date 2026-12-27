@@ -12,7 +12,7 @@
 set -euo pipefail
 
 site=$(cd "$(dirname "$0")" && pwd)
-hugo_want=v0.172.3
+hugo_want=v0.173.1
 releases=https://github.com/okulik/nextbox/releases/download/
 
 usage() {

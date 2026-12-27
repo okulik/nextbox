@@ -266,8 +266,8 @@ CI=true PATH="$tmp/hugo-bin:$PATH" bash "$here/../build.sh" --src "$repo" --asse
 why=""
 if [ "$code" -ne 1 ]; then
   why="exit $code, not 1"
-elif ! grep -q '^build: hugo v0\.171\.0.*v0\.172\.3' "$tmp/hugo-version.log"; then
-  why="no 'build: hugo v0.171.0 ... v0.172.3' line"
+elif ! grep -q '^build: hugo v0\.171\.0.*v0\.173\.1' "$tmp/hugo-version.log"; then
+  why="no 'build: hugo v0.171.0 ... v0.173.1' line"
 fi
 verdict hugo-version
 
